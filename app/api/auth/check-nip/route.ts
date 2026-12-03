@@ -4,12 +4,20 @@ import { findCompanyByNip, handleSignupNipAttempt, requestMeta } from '@/lib/joi
 export const dynamic = 'force-dynamic'
 
 /**
- * POST /api/auth/check-nip { nip, name?, email?, phone? }
+ * POST /api/auth/check-nip { nip, name?, email?, phone?, position?, message? }
+ * (position / message – „Kim jesteś w tej firmie?” i wiadomość do właściciela, uzupełniają prośbę)
  * Rejestracja: czy firma o tym NIP jest już w systemie. Jeśli tak – zgłoszenie do właściciela
  * i superadmina (kto, e-mail, telefon, IP, urządzenie). Nazwy firmy nie zwracamy.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { nip?: unknown; name?: unknown; email?: unknown; phone?: unknown }
+  const body = (await request.json().catch(() => ({}))) as {
+    nip?: unknown
+    name?: unknown
+    email?: unknown
+    phone?: unknown
+    position?: unknown
+    message?: unknown
+  }
   const nip = String(body.nip ?? '').replace(/\D/g, '')
   if (nip.length !== 10) return NextResponse.json({ success: false, error: 'NIP musi mieć 10 cyfr' }, { status: 400 })
   const company = await findCompanyByNip(nip)
@@ -18,7 +26,7 @@ export async function POST(request: NextRequest) {
   const { notified } = await handleSignupNipAttempt(
     company,
     nip,
-    { name: str(body.name), email: str(body.email), phone: str(body.phone) },
+    { name: str(body.name), email: str(body.email), phone: str(body.phone), position: str(body.position), message: str(body.message) },
     requestMeta(request),
   ).catch(e => {
     console.error('[check-nip]', (e as Error).message)

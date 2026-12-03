@@ -59,7 +59,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .from('company_invitations')
       .update({ status: 'rejected', decided_by: access.user.id, decided_at: now })
       .eq('id', id)
-    return NextResponse.json({ success: true })
+    const { emailSent, whatsappSent } = await notifyRejected(access.company, person, req.user_id as string | null)
+    return NextResponse.json({ success: true, emailSent, whatsappSent })
   }
 
   if (body.action === 'report') {
@@ -181,6 +182,40 @@ async function notifyAccepted(
   }
   if (userId) {
     await sendPushToUser(userId, { title: 'Zaproszenie zaakceptowane', body: `Masz dostęp do ${company.name}`, url: '/login', tag: 'join-accepted' }).catch(
+      () => 0,
+    )
+  }
+  return { emailSent, whatsappSent }
+}
+
+/**
+ * Wiadomość do osoby: właściciel nie przyznał dostępu. Bez nazwy firmy (osoba podała tylko NIP –
+ * odmowa nie może zdradzać, czyja to firma), e-mail, WhatsApp i push.
+ */
+async function notifyRejected(
+  company: { id: string; name: string; nip?: string | null },
+  person: { name: string; email: string; phone: string | null },
+  userId: string | null,
+) {
+  const nip = String(company.nip ?? '').replace(/\D/g, '')
+  const firm = nip ? `firmy o NIP ${nip}` : 'firmy'
+  const text =
+    `Właściciel ${firm} nie przyznał Ci dostępu w aplikacji MiSK. Twoja prośba została odrzucona i nie masz dostępu do danych tej firmy.\n\n` +
+    `Jeśli to pomyłka, skontaktuj się bezpośrednio z właścicielem firmy – może Cię zaprosić w aplikacji.`
+  const emailSent = person.email ? await trySendEmail([person.email], `Prośba o dostęp odrzucona – ${firm}`, text) : false
+  let whatsappSent = false
+  if (person.phone && whatsappConfigured()) {
+    const r = await sendWhatsAppText({
+      to: person.phone,
+      body: `Właściciel ${firm} nie przyznał Ci dostępu w aplikacji MiSK. Jeśli to pomyłka, skontaktuj się z nim bezpośrednio.`,
+      companyId: company.id,
+      companyName: company.name,
+      userName: person.name || null,
+    }).catch(() => ({ ok: false as const }))
+    whatsappSent = r.ok
+  }
+  if (userId) {
+    await sendPushToUser(userId, { title: 'Prośba o dostęp odrzucona', body: `Właściciel ${firm} nie przyznał dostępu`, url: '/join', tag: 'join-rejected' }).catch(
       () => 0,
     )
   }

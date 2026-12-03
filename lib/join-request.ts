@@ -4,6 +4,7 @@ import { normalizePhone } from '@/lib/phone'
 import { sendPushToUser } from '@/lib/push/send'
 import { withCompany } from '@/lib/company-link'
 import { sendWhatsAppText, sessionOpen, whatsappConfigured } from '@/lib/whatsapp/send'
+import { cleanPosition } from '@/lib/join-positions'
 
 /**
  * Prośba o dołączenie do istniejącej firmy (ten sam NIP).
@@ -46,6 +47,7 @@ export async function requestJoinCompany(
   company: { id: string; name: string },
   user: JoinRequester,
   message?: string | null,
+  position?: string | null,
 ): Promise<JoinRequestResult> {
   const supabase = createServiceRoleClient()
 
@@ -58,12 +60,14 @@ export async function requestJoinCompany(
   if (link && link.length > 0) return { status: 'already_member', companyId: company.id, companyName: company.name }
 
   const msg = (message ?? '').trim().slice(0, 500) || null
+  const pos = cleanPosition(position)
   const { error } = await supabase.from('company_invitations').insert({
     company_id: company.id,
     kind: 'request',
     email: user.email.toLowerCase(),
     user_id: user.id,
     message: msg,
+    ...(pos ? { requester_position: pos } : {}),
     created_by: user.id,
   })
   if (error) {
@@ -72,7 +76,7 @@ export async function requestJoinCompany(
     return { status: 'error', error: error.message }
   }
 
-  await notifyOwnersAboutJoinRequest(company, user, msg).catch(e =>
+  await notifyOwnersAboutJoinRequest(company, user, msg, pos).catch(e =>
     console.error('[join-request] powiadomienie:', (e as Error).message),
   )
   return { status: 'created', companyId: company.id, companyName: company.name }
@@ -95,6 +99,7 @@ export async function notifyOwnersAboutJoinRequest(
   company: { id: string; name: string },
   user: JoinRequester,
   message: string | null,
+  position: string | null = null,
 ) {
   const supabase = createServiceRoleClient()
   const owners = await ownersOf(company.id)
@@ -102,6 +107,7 @@ export async function notifyOwnersAboutJoinRequest(
   const title = `Prośba o dostęp: ${user.name}`
   const text =
     `${user.name} (${user.email}) podał(a) NIP Twojej firmy ${company.name} i prosi o dołączenie do niej.` +
+    (position ? `\nFunkcja w firmie (wg tej osoby): ${position}` : '') +
     (message ? `\n\nWiadomość: ${message}` : '') +
     `\n\nDopóki nie zaakceptujesz prośby, ta osoba nie widzi żadnych danych firmy. ` +
     `Jeśli jej nie znasz, odrzuć prośbę. Akceptując, wybierasz rolę i zakres dostępu.`
@@ -179,6 +185,8 @@ export interface NipAttempt {
   email: string | null
   phone?: string | null
   message?: string | null
+  /** funkcja w firmie podana przez tę osobę, np. „Członek zarządu” */
+  position?: string | null
   userId?: string | null
   source: 'register' | 'add_company'
   joinRequested: boolean
@@ -192,6 +200,7 @@ export function attemptDetailsText(a: NipAttempt, at = new Date()): string {
     `Kto: ${a.name ?? 'nie podano'}`,
     `E-mail: ${a.email ?? 'nie podano'}`,
     `Telefon: ${a.phone || 'nie podano'}`,
+    a.position ? `Funkcja w firmie (wg tej osoby): ${a.position}` : '',
     `Kiedy: ${when}`,
     `Firma: ${a.company.name}, NIP ${a.nip}`,
     `Gdzie: ${a.source === 'register' ? 'formularz rejestracji' : 'dodawanie firmy w panelu (zalogowany)'}`,
@@ -237,6 +246,7 @@ export async function reportNipAttempt(a: NipAttempt): Promise<{ repeated: boole
       email,
       phone: a.phone || null,
       message: a.message || null,
+      position: a.position || null,
       source: a.source,
       join_requested: a.joinRequested,
       ip: a.meta?.ip ?? null,
@@ -325,7 +335,7 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
 export async function handleSignupNipAttempt(
   company: { id: string; name: string },
   nip: string,
-  person: { name: string | null; email: string | null; phone: string | null },
+  person: { name: string | null; email: string | null; phone: string | null; position?: string | null; message?: string | null },
   meta: AttemptMeta,
 ): Promise<{ notified: boolean }> {
   const email = (person.email ?? '').trim().toLowerCase()
@@ -337,6 +347,8 @@ export async function handleSignupNipAttempt(
     name: name || null,
     email: email || null,
     phone: (person.phone ?? '').trim().slice(0, 40) || null,
+    position: cleanPosition(person.position),
+    message: (person.message ?? '').trim().slice(0, 500) || null,
     source: 'register',
     joinRequested: hasContact,
     meta,
@@ -345,11 +357,32 @@ export async function handleSignupNipAttempt(
   if (!hasContact) return { notified: false }
   // Osoba od razu na liście „Osoby z dostępem” jako oczekująca (bez konta i bez dostępu do danych)
   if (!flood) {
-    await upsertPendingSignupRequest(company, { name, email, phone: attempt.phone ?? null }).catch(e =>
-      console.error('[signup-attempt] prośba:', (e as Error).message),
-    )
+    await upsertPendingSignupRequest(company, {
+      name,
+      email,
+      phone: attempt.phone ?? null,
+      position: attempt.position ?? null,
+      message: attempt.message ?? null,
+    }).catch(e => console.error('[signup-attempt] prośba:', (e as Error).message))
   }
   if (!repeated && !flood) await notifyOwnersAboutSignupAttempt(attempt)
+  // Powtórka z uzupełnioną funkcją / wiadomością: bez kolejnego e-maila, tylko dzwonek u właściciela
+  else if (repeated && !flood && (attempt.position || attempt.message)) {
+    const { error } = await createServiceRoleClient()
+      .from('client_notifications')
+      .insert({
+        company_id: company.id,
+        title: `${name} uzupełnił(a) prośbę o dostęp`,
+        body:
+          (attempt.position ? `Funkcja w firmie (wg tej osoby): ${attempt.position}\n` : '') +
+          (attempt.message ? `Wiadomość: ${attempt.message}\n` : '') +
+          `Prośba czeka w Dostępach firmy – zatwierdź z wybranymi uprawnieniami albo odrzuć.`,
+        type: 'system',
+        status: 'unread',
+        metadata: { kind: 'signup_nip_attempt', email, link: '/users' },
+      })
+    if (error) console.error('[signup-attempt] dzwonek (uzupełnienie):', error.message)
+  }
   return { notified: true }
 }
 
@@ -360,7 +393,7 @@ export async function handleSignupNipAttempt(
  */
 export async function upsertPendingSignupRequest(
   company: { id: string; name: string },
-  person: { name: string; email: string; phone: string | null },
+  person: { name: string; email: string; phone: string | null; position?: string | null; message?: string | null },
 ): Promise<'created' | 'updated' | 'member'> {
   const supabase = createServiceRoleClient()
   const email = person.email.trim().toLowerCase()
@@ -391,7 +424,12 @@ export async function upsertPendingSignupRequest(
   if (existing) {
     await supabase
       .from('company_invitations')
-      .update({ requester_name: person.name || null, ...(phone ? { requester_phone: phone } : {}) })
+      .update({
+        requester_name: person.name || null,
+        ...(phone ? { requester_phone: phone } : {}),
+        ...(person.position ? { requester_position: person.position } : {}),
+        ...(person.message ? { message: person.message } : {}),
+      })
       .eq('id', existing)
     return 'updated'
   }
@@ -403,6 +441,8 @@ export async function upsertPendingSignupRequest(
     user_id: null,
     requester_name: person.name || null,
     requester_phone: phone,
+    ...(person.position ? { requester_position: person.position } : {}),
+    ...(person.message ? { message: person.message } : {}),
     created_by: null,
   })
   if (error && error.code !== '23505') throw new Error(error.message)

@@ -22,6 +22,8 @@ export async function POST(request: NextRequest) {
       referralCode,
       inviteToken,
       existingNipAction, // 'request' = świadomie wysyła prośbę do właściciela firmy o tym NIP
+      requesterPosition, // funkcja w firmie podana przy prośbie o dostęp (np. „Członek zarządu”)
+      requestMessage, // wiadomość do właściciela przy prośbie o dostęp
       legalForm, taxForm, ryczaltRate, accountingRecords, pkdMain, ipBox,
       accountType, // 'office' = biuro rachunkowe / księgowa (panel biura), domyślnie konto firmy
     } = body
@@ -113,6 +115,8 @@ export async function POST(request: NextRequest) {
           name: typeof name === 'string' ? name : null,
           email: typeof email === 'string' ? email : null,
           phone: typeof phone === 'string' ? phone : null,
+          position: typeof requesterPosition === 'string' ? requesterPosition : null,
+          message: typeof requestMessage === 'string' ? requestMessage : null,
         },
         requestMeta(request),
       ).catch(e => {
@@ -333,7 +337,12 @@ export async function POST(request: NextRequest) {
     // Podany NIP należy do firmy z systemu: tylko prośba do właściciela, bez dostępu do danych
     let joinRequest: { company: string; status: string } | null = null
     if (existingCompany) {
-      const jr = await requestJoinCompany(existingCompany, { id: newUser.id, name: newUser.name ?? name, email: newUser.email ?? email })
+      const jr = await requestJoinCompany(
+        existingCompany,
+        { id: newUser.id, name: newUser.name ?? name, email: newUser.email ?? email },
+        typeof requestMessage === 'string' ? requestMessage : null,
+        typeof requesterPosition === 'string' ? requesterPosition : null,
+      )
       joinRequest = { company: existingCompany.name, status: jr.status }
       await reportNipAttempt({ meta: requestMeta(request), phone: typeof phone === "string" ? phone : null,
         company: existingCompany,

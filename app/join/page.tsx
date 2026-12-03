@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { JOIN_POSITIONS } from '@/lib/join-positions'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface JoinData {
@@ -36,6 +37,7 @@ export default function JoinPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [nip, setNip] = useState('')
   const [message, setMessage] = useState('')
+  const [position, setPosition] = useState('')
   const [personalOpen, setPersonalOpen] = useState(false)
 
   const load = useCallback(async () => {
@@ -94,7 +96,7 @@ export default function JoinPage() {
       const res = await fetch('/api/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'request', nip, message }),
+        body: JSON.stringify({ action: 'request', nip, message, position }),
       })
       const json = await res.json()
       if (!res.ok || !json.success) throw new Error(json.error || 'Nie udało się wysłać prośby')
@@ -237,6 +239,22 @@ export default function JoinPage() {
                   value={nip}
                   onChange={e => setNip(e.target.value.replace(/[^\d-\s]/g, '').slice(0, 13))}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="join-position">Kim jesteś w tej firmie?</Label>
+                <select
+                  id="join-position"
+                  value={position}
+                  onChange={e => setPosition(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                >
+                  <option value="">Wybierz (opcjonalnie)…</option>
+                  {JOIN_POSITIONS.map(p => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="join-msg">Wiadomość do właściciela (opcjonalnie)</Label>

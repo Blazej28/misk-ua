@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   if (access.canManage) {
     const { data: inv } = await supabase
       .from('company_invitations')
-      .select('id, kind, email, user_id, role, permissions, message, status, token, created_at, expires_at, requester_name, requester_phone, users:user_id (name, email, phone)')
+      .select('id, kind, email, user_id, role, permissions, message, status, token, created_at, expires_at, requester_name, requester_phone, requester_position, users:user_id (name, email, phone)')
       .eq('company_id', access.company.id)
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
       expires_at: string | null
       requester_name: string | null
       requester_phone: string | null
+      requester_position: string | null
       users: { name: string; email: string; phone: string | null } | null
     }
     const list = (inv ?? []) as unknown as InvRow[]
@@ -90,6 +91,7 @@ export async function GET(request: NextRequest) {
         phone: i.users?.phone || i.requester_phone || null,
         has_account: !!i.user_id,
         message: i.message,
+        position: i.requester_position ?? null,
         created_at: i.created_at,
       }))
   }

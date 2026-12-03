@@ -14,6 +14,7 @@ import {
   Pencil,
   Phone,
   ShieldCheck,
+  ShieldQuestion,
   Trash2,
   UserPlus,
   Users,
@@ -76,8 +77,21 @@ interface JoinRequest {
   phone: string | null
   has_account: boolean
   message: string | null
+  /** funkcja w firmie podana przez tę osobę (np. „Członek zarządu”) */
+  position: string | null
   created_at: string
 }
+type KsefCheck =
+  | { loading: true }
+  | { loading?: false; error: string }
+  | { loading?: false; available: false; reason: string }
+  | {
+      loading?: false
+      available: true
+      name: string
+      personsInKsef: number
+      matches: { name: string; id: string; exact: boolean; permissions: string[] }[]
+    }
 type Draft = { role: TeamRole; permissions: Permission[] }
 
 const EMPLOYEE_NOTE =
@@ -139,6 +153,18 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
   const [abuse, setAbuse] = useState<{ request: JoinRequest; note: string } | null>(null)
+  // „Sprawdź w KSeF” przy prośbie: czy ta osoba ma uprawnienia w KSeF tej firmy
+  const [ksefChecks, setKsefChecks] = useState<Record<string, KsefCheck>>({})
+
+  const checkKsef = async (r: JoinRequest) => {
+    setKsefChecks(prev => ({ ...prev, [r.id]: { loading: true } }))
+    try {
+      const res = await call(`/api/team/requests/${r.id}/ksef`)
+      setKsefChecks(prev => ({ ...prev, [r.id]: res as KsefCheck }))
+    } catch (e) {
+      setKsefChecks(prev => ({ ...prev, [r.id]: { error: e instanceof Error ? e.message : 'Nie udało się' } }))
+    }
+  }
 
   const savePhone = async () => {
     if (!phoneEdit) return
@@ -274,7 +300,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
         toast.success(`Zgłoszono nadużycie i usunięto z listy: ${who}`)
         setAbuse(null)
       } else {
-        toast.success(`Odrzucono: ${who}`)
+        const sent = [res.emailSent && 'e-mail', res.whatsappSent && 'WhatsApp'].filter(Boolean).join(' i ')
+        toast.success(`Odrzucono: ${who}.` + (sent ? ` Wysłaliśmy ${sent}, że nie przyznano dostępu.` : ''))
       }
       setDrafts(prev => {
         const n = { ...prev }
@@ -368,7 +395,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     <Phone className="h-3 w-3" />
                     {r.phone ? `WhatsApp: ${r.phone}` : 'brak numeru WhatsApp'}
                   </div>
+                  {r.position && (
+                    <div className="text-sm">
+                      <span className="text-muted-foreground">Podaje się jako:</span>{' '}
+                      <span className="font-medium">{r.position}</span>
+                      <span className="text-xs text-muted-foreground"> (wpisane przez tę osobę, niesprawdzone)</span>
+                    </div>
+                  )}
                   {r.message && <div className="text-sm italic text-muted-foreground">„{r.message}”</div>}
+                  <KsefCheckBox check={ksefChecks[r.id]} onCheck={() => checkKsef(r)} />
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">Rola:</span>
                     <Select
@@ -813,6 +848,51 @@ export function TeamManager({ companyId }: { companyId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+/** Wynik „Sprawdź w KSeF” przy prośbie o dostęp (tylko informacja – niczego nie nadaje). */
+function KsefCheckBox({ check, onCheck }: { check: KsefCheck | undefined; onCheck: () => void }) {
+  if (!check) {
+    return (
+      <div>
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onCheck}>
+          <ShieldQuestion className="h-3.5 w-3.5 mr-1" /> Sprawdź w KSeF
+        </Button>
+      </div>
+    )
+  }
+  if (check.loading) {
+    return (
+      <div className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" /> Sprawdzam uprawnienia w KSeF…
+      </div>
+    )
+  }
+  if ('error' in check) return <div className="text-xs text-destructive">KSeF: {check.error}</div>
+  if (!check.available) return <div className="text-xs text-muted-foreground">KSeF: {check.reason}</div>
+  return (
+    <div className="rounded-md border bg-background px-2 py-1.5 text-xs space-y-1">
+      {check.matches.length > 0 ? (
+        check.matches.map(m => (
+          <div key={m.id}>
+            <span className="font-medium text-emerald-700 dark:text-emerald-400">
+              {m.exact ? 'Jest w KSeF tej firmy' : 'Podobna osoba w KSeF'}:
+            </span>{' '}
+            {m.name} ({m.id}) – {m.permissions.join(', ') || 'bez uprawnień'}
+          </div>
+        ))
+      ) : (
+        <div>
+          <span className="font-medium text-amber-700 dark:text-amber-400">Brak w KSeF:</span> {check.name} nie ma uprawnień
+          nadanych w KSeF tej firmy (sprawdzono {check.personsInKsef} os.).
+        </div>
+      )}
+      <div className="text-muted-foreground">
+        Porównanie po imieniu i nazwisku. Właściciela z rejestru (CEIDG, VAT) KSeF na tej liście nie pokazuje – widać tylko
+        uprawnienia nadane innym osobom. To informacja pomocnicza, decyzja należy do Ciebie.
+      </div>
     </div>
   )
 }

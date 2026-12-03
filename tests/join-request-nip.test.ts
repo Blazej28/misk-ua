@@ -130,4 +130,20 @@ describe('NIP firmy, która już jest w systemie', () => {
     expect(inserts.some(i => i.table === 'company_invitations' && i.row.company_id === 'B')).toBe(true)
     expect(inserts.some(i => i.table === 'company_admin_events' && (i.row.details as { join_requested: boolean }).join_requested)).toBe(true)
   })
+
+  it('„Kim jesteś w tej firmie?”: funkcja i wiadomość trafiają do prośby i do dziennika', async () => {
+    const { POST } = await import('@/app/api/auth/check-nip/route')
+    const res = await POST(
+      post('/api/auth/check-nip', { nip: '1234567890', name: 'Jan Zarząd', email: 'z@x.pl', position: 'Członek zarządu', message: 'Proszę o dostęp' }),
+    )
+    expect(await res.json()).toMatchObject({ exists: true, notified: true })
+    expect(inserts.find(i => i.table === 'company_invitations')?.row).toMatchObject({
+      kind: 'request',
+      email: 'z@x.pl',
+      requester_position: 'Członek zarządu',
+      message: 'Proszę o dostęp',
+    })
+    expect((inserts.find(i => i.table === 'company_admin_events')?.row.details as { position?: string }).position).toBe('Członek zarządu')
+    expect(inserts.some(i => i.table === 'company_users')).toBe(false)
+  })
 })

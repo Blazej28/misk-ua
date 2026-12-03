@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/session'
 import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
 import { reportNipAttempt, requestMeta, requestJoinCompany } from '@/lib/join-request'
 import { roleLabel } from '@/lib/team'
+import { cleanPosition } from '@/lib/join-positions'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,7 +80,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ success: false, error: 'Zaloguj się' }, { status: 401 })
-  let body: { action?: string; nip?: string; message?: string; invitationId?: string }
+  let body: { action?: string; nip?: string; message?: string; position?: string; invitationId?: string }
   try {
     body = await request.json()
   } catch {
@@ -147,11 +148,11 @@ export async function POST(request: NextRequest) {
 
   let created = 0
   for (const c of targets) {
-    const jr = await requestJoinCompany(c, { id: user.id, name: user.name, email: user.email }, message)
+    const jr = await requestJoinCompany(c, { id: user.id, name: user.name, email: user.email }, message, cleanPosition(body.position))
     if (jr.status === 'error') return NextResponse.json({ success: false, error: jr.error }, { status: 500 })
     if (jr.status === 'created') {
       created++
-      await reportNipAttempt({ meta: requestMeta(request), message,
+      await reportNipAttempt({ meta: requestMeta(request), message, position: cleanPosition(body.position),
         company: c, nip, name: user.name, email: user.email, userId: user.id, source: 'add_company', joinRequested: true,
       }).catch(() => undefined)
     }

@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth'
 import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-fields'
 import { noKrs, taxFieldsFromRegistry } from '@/lib/tax-forms'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
+import { JOIN_POSITIONS } from '@/lib/join-positions'
 
 interface AccountantInfo {
   name: string
@@ -57,6 +58,13 @@ function RegisterForm() {
   // Podany NIP jest już zarejestrowany: osoba wybiera – prośba do administratora firmy albo inny NIP
   const [nipExists, setNipExists] = useState<{ nip: string; notified: boolean } | null>(null)
   const [checkedNip, setCheckedNip] = useState<string | null>(null)
+  // Uzupełnienie prośby do właściciela: funkcja w firmie i wiadomość
+  const [joinDetails, setJoinDetails] = useState<{ position: string; message: string; busy: boolean; sent: boolean }>({
+    position: '',
+    message: '',
+    busy: false,
+    sent: false,
+  })
   const [passwordError, setPasswordError] = useState<string | null>(null)
   // Forma prawna i opodatkowania firmy – od nich zależą moduły księgowości (KPiR / pełna księgowość, CIT)
   const [taxForm, setTaxForm] = useState<TaxFormValue>({
@@ -223,8 +231,37 @@ function RegisterForm() {
   // NIP ostatnio pobranej firmy: ten sam podmiot zachowuje wybraną formę opodatkowania
   const lastLookupNip = useRef<string | null>(null)
 
+  // Wysyła właścicielowi funkcję w firmie i wiadomość (ta sama prośba – konto dalej nie powstaje)
+  const sendJoinDetails = async () => {
+    if (!nipExists) return
+    setJoinDetails(d => ({ ...d, busy: true }))
+    try {
+      const res = await fetch('/api/auth/check-nip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nip: nipExists.nip,
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          position: joinDetails.position,
+          message: joinDetails.message,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok || !json?.exists || !json?.notified) throw new Error(json?.error || 'Nie udało się wysłać')
+      setJoinDetails(d => ({ ...d, sent: true }))
+      toast.success('Wysłaliśmy właścicielowi firmy, kim jesteś')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Nie udało się wysłać')
+    } finally {
+      setJoinDetails(d => ({ ...d, busy: false }))
+    }
+  }
+
   const showNipTaken = (nip: string, notified: boolean) => {
     setNipExists({ nip, notified })
+    setJoinDetails({ position: '', message: '', busy: false, sent: false })
     setGusSource(null)
     setFormData(prev => ({ ...prev, nip: '', companyName: '', regon: '', krs: '', address: '', city: '', postalCode: '' }))
     // forma prawna, opodatkowanie i PKD też nie zostają po zajętej firmie
@@ -352,7 +389,7 @@ function RegisterForm() {
               </AlertDescription>
             </Alert>
             <p className="text-sm text-muted-foreground">
-              Status prośby zobaczysz po zalogowaniu. Gdy właściciel ją zaakceptuje, dostaniesz e-mail.
+              Status prośby zobaczysz po zalogowaniu. Gdy właściciel ją zaakceptuje albo odrzuci, dostaniesz e-mail.
             </p>
             <Button className="w-full" onClick={() => router.push('/login?next=/join')}>
               Przejdź do logowania
@@ -567,6 +604,45 @@ function RegisterForm() {
                         </p>
                       ) : (
                         <p className="text-sm">Bez zgody administratora tej firmy nie zobaczysz jej danych.</p>
+                      )}
+                      {nipExists.notified && !joinDetails.sent && (
+                        <div className="space-y-2 rounded-md border border-amber-200 bg-white/70 p-2">
+                          <Label htmlFor="join-position" className="text-sm text-amber-900">
+                            Kim jesteś w tej firmie? (pomoże właścicielowi zdecydować)
+                          </Label>
+                          <select
+                            id="join-position"
+                            value={joinDetails.position}
+                            onChange={e => setJoinDetails(d => ({ ...d, position: e.target.value }))}
+                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                          >
+                            <option value="">Wybierz…</option>
+                            {JOIN_POSITIONS.map(p => (
+                              <option key={p} value={p}>
+                                {p}
+                              </option>
+                            ))}
+                          </select>
+                          <Input
+                            aria-label="Wiadomość do właściciela"
+                            maxLength={500}
+                            placeholder="Wiadomość do właściciela (opcjonalnie)"
+                            value={joinDetails.message}
+                            onChange={e => setJoinDetails(d => ({ ...d, message: e.target.value }))}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={joinDetails.busy || (!joinDetails.position && !joinDetails.message.trim())}
+                            onClick={sendJoinDetails}
+                          >
+                            {joinDetails.busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                            Wyślij właścicielowi
+                          </Button>
+                        </div>
+                      )}
+                      {joinDetails.sent && (
+                        <p className="text-sm">Właściciel zobaczy przy Twojej prośbie, kim jesteś w firmie.</p>
                       )}
                       <p className="text-sm font-medium">Podaj NIP innej firmy, którą chcesz prowadzić.</p>
                     </AlertDescription>
