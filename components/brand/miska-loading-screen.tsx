@@ -29,7 +29,7 @@ export function MiskaLoadingScreen({ message = 'Ładowanie…' }: { message?: st
         />
       </div>
       {/* Napis z logo: MiSK – Moja Interaktywna Super Księgowa */}
-      <div className="relative aspect-[900/331] w-[min(70vw,16rem)]">
+      <div className="relative aspect-[900/361] w-[min(70vw,16rem)]">
         <Image
           src="/images/misk-napis.webp"
           alt=""

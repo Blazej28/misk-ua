@@ -35,7 +35,7 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
   return (
     <div
       className={cn(
-        'relative aspect-[900/331] shrink-0',
+        'relative aspect-[900/361] shrink-0',
         size === 'lg' ? 'w-[clamp(13rem,32vh,20rem)]' : 'w-[clamp(9.5rem,42vw,13rem)]',
         className,
       )}
