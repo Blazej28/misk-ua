@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseMiskaLine } from '@/lib/si-msk/rich-text'
+import { parseMiskaLine, whatsappLinks } from '@/lib/si-msk/rich-text'
 
 describe('linki w odpowiedziach MiSKI', () => {
   it('goły link do szkicu faktury → link w aplikacji', () => {
@@ -18,5 +18,29 @@ describe('linki w odpowiedziach MiSKI', () => {
   })
   it('javascript: nie staje się linkiem', () => {
     expect(parseMiskaLine('[klik](javascript:alert(1))').every(x => x.kind !== 'link')).toBe(true)
+  })
+})
+
+describe('gołe ścieżki ekranów i linki na WhatsAppie', () => {
+  it('ścieżka ekranu w tekście jest klikalna w aplikacji', () => {
+    const p = parseMiskaLine('Ustawienia → Integracje → KSeF (/integrations/ksef).')
+    expect(p).toContainEqual({ kind: 'link', text: '/integrations/ksef', href: '/integrations/ksef', internal: true })
+    expect(p.at(-1)).toEqual({ kind: 'text', text: ').' })
+  })
+  it('ścieżka z parametrem', () => {
+    expect(parseMiskaLine('Zakładka: /invoices/bank?filter=uncovered')).toContainEqual({ kind: 'link', text: '/invoices/bank?filter=uncovered', href: '/invoices/bank?filter=uncovered', internal: true })
+  })
+  it('daty, ułamki i nieznane ścieżki zostają tekstem', () => {
+    for (const t of ['faktura 12/2026', 'stawka 1/2 etatu', 'plik /tmp/x', 'a/invoices']) expect(parseMiskaLine(t).every(x => x.kind !== 'link')).toBe(true)
+  })
+  it('WhatsApp: [tekst](adres) → tekst: pełny adres, ścieżka → pełny adres', () => {
+    expect(whatsappLinks('Otwórz [Integracje KSeF](https://mojasuperksiegowa.pl/integrations/ksef).', 'https://mojasuperksiegowa.pl')).toBe(
+      'Otwórz Integracje KSeF: https://mojasuperksiegowa.pl/integrations/ksef.',
+    )
+    expect(whatsappLinks('Wejdź w /invoices/bank?filter=uncovered i dopasuj.', 'https://mojasuperksiegowa.pl/')).toBe(
+      'Wejdź w https://mojasuperksiegowa.pl/invoices/bank?filter=uncovered i dopasuj.',
+    )
+    expect(whatsappLinks('[szkic](/invoices/sales/abc)', 'https://x.pl')).toBe('szkic: https://x.pl/invoices/sales/abc')
+    expect(whatsappLinks('Faktura 12/2026 i https://mojasuperksiegowa.pl/client', 'https://mojasuperksiegowa.pl')).toBe('Faktura 12/2026 i https://mojasuperksiegowa.pl/client')
   })
 })

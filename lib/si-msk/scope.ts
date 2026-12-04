@@ -3,7 +3,7 @@ import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 
 /** Adres aplikacji do pełnych linków w odpowiedziach MiSKI (w aplikacji zamieniane na ścieżkę, na WhatsAppie klikalne). */
-const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
 /**
  * MiSKA (Moja Interaktywna Super Księgowa AI) – zasady bez zależności serwerowych (testowalne).

@@ -7,7 +7,8 @@ import { lineSearchTool } from '@/lib/si-msk/line-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { loadKnowledge } from '@/lib/si-msk/knowledge'
-import { ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
+import { whatsappLinks } from '@/lib/si-msk/rich-text'
+import { APP_URL, ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
@@ -119,7 +120,7 @@ export async function askSiMsk(opts: {
     }) +
     (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE + WHATSAPP_MARKERS_NOTE : '') +
     (opts.channel === 'whatsapp'
-      ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*.'
+      ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*. Linki do ekranów podawaj jako pełny adres (np. ' + APP_URL + '/integrations/ksef), bez nawiasów [ ]( ).'
       : '') +
     (opts.companies && opts.companies.length > 1
       ? `\n\nTa osoba ma dostęp do ${opts.companies.length} firm: ${opts.companies.map(c => `${escapeData(c.name)} (${escapeData(c.role)})`).join('; ')}. Ta rozmowa i wszystkie dane powyżej dotyczą tylko firmy „${escapeData(data.companyName)}”. Gdy pyta o inną firmę albo o wszystkie naraz, wymień jej firmy i napisz, że wystarczy podać nazwę firmy w pytaniu (np. „polisy w ${escapeData(opts.companies.find(c => c.name !== data.companyName)?.name.split(' ')[0] ?? 'Firma')}”) – odpowiesz wtedy z danych tamtej firmy, w zakresie jej uprawnień w tamtej firmie.`
@@ -214,7 +215,8 @@ export async function askSiMsk(opts: {
     }
     return {
       ok: true,
-      text: reviewed.text,
+      // WhatsApp nie zna linków Markdown: [tekst](adres) i same ścieżki → pełny, klikalny adres
+      text: channel === 'whatsapp' ? whatsappLinks(reviewed.text, APP_URL) : reviewed.text,
       tools: used,
       invoiceId: draftState.drafts[0]?.invoiceId ?? null,
       usage,
