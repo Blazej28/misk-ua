@@ -9,10 +9,14 @@ import catalog from '@/lib/i18n/catalog.json'
 
 describe('języki interfejsu', () => {
   it('rozpoznaje tylko obsługiwane języki', () => {
-    expect(cleanUiLanguage('de')).toBe('de')
     expect(cleanUiLanguage('uk')).toBe('uk')
-    expect(cleanUiLanguage('fr')).toBe('pl')
-    expect(cleanUiLanguage(null)).toBe('pl')
+    expect(cleanUiLanguage('ru')).toBe('ru')
+    expect(cleanUiLanguage('en')).toBe('en')
+    // MiSK Україна: polski i niemiecki wyłączone, domyślnie ukraiński
+    expect(cleanUiLanguage('pl')).toBe('uk')
+    expect(cleanUiLanguage('de')).toBe('uk')
+    expect(cleanUiLanguage('fr')).toBe('uk')
+    expect(cleanUiLanguage(null)).toBe('uk')
   })
 
   it('dzieli napis na znaki dookoła i rdzeń', () => {
