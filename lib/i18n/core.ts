@@ -6,7 +6,8 @@
  * Dokumenty (faktury, wydruki) oznaczone `data-no-i18n` zostają nietknięte.
  */
 
-export const UI_LANGUAGES = [
+/** Wszystkie języki, które zna mechanizm tłumaczenia ('pl' = język źródłowy programu). */
+export const ALL_UI_LANGUAGES = [
   { code: 'pl', label: 'Polski', short: 'PL' },
   { code: 'en', label: 'English', short: 'EN' },
   { code: 'de', label: 'Deutsch', short: 'DE' },
@@ -14,14 +15,24 @@ export const UI_LANGUAGES = [
   { code: 'uk', label: 'Українська', short: 'UA' },
 ] as const
 
-export type UiLanguage = (typeof UI_LANGUAGES)[number]['code']
+export type UiLanguage = (typeof ALL_UI_LANGUAGES)[number]['code']
 export type TargetLanguage = Exclude<UiLanguage, 'pl'>
+
+/**
+ * MiSK Україна: do wyboru tylko ukraiński (domyślny), rosyjski i angielski.
+ * Polski i niemiecki są w tej wersji wyłączone (polski zostaje tylko jako język źródłowy napisów).
+ */
+export const ENABLED_UI_LANGUAGES = ['uk', 'ru', 'en'] as const satisfies readonly UiLanguage[]
+export const DEFAULT_UI_LANGUAGE = 'uk' satisfies UiLanguage
+
+/** Języki pokazywane w przełączniku (kolejność jak w ENABLED_UI_LANGUAGES). */
+export const UI_LANGUAGES = ENABLED_UI_LANGUAGES.map(code => ALL_UI_LANGUAGES.find(l => l.code === code)!)
 
 export const LANG_COOKIE = 'msk_lang'
 export const LANG_STORAGE = 'msk-lang'
 
 export function cleanUiLanguage(v: unknown): UiLanguage {
-  return v === 'en' || v === 'de' || v === 'ru' || v === 'uk' ? v : 'pl'
+  return (ENABLED_UI_LANGUAGES as readonly unknown[]).includes(v) ? (v as UiLanguage) : DEFAULT_UI_LANGUAGE
 }
 
 export function isTargetLanguage(v: unknown): v is TargetLanguage {

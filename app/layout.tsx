@@ -40,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="pl" className="bg-background" suppressHydrationWarning>
+    <html lang="uk" className="bg-background" suppressHydrationWarning>
       <head>
         {/* Rozmiar widoku (A-/A+ w menu konta) przed pierwszym malowaniem */}
         <script dangerouslySetInnerHTML={{ __html: UI_SCALE_INIT_SCRIPT }} />
