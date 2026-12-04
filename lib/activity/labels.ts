@@ -62,6 +62,7 @@ const LABELS: Record<string, string> = {
   '/hr/delegacje': 'Delegacje',
   '/hr/zaswiadczenia': 'Zaświadczenia o zatrudnieniu',
   '/hr/stanowiska': 'Stanowiska i jawność płac',
+  '/hr/ppk-autozapis': 'Autozapis do PPK 2027',
   '/companies/protokoly-przekazania': 'Protokoły przekazania dokumentów',
   '/invoices/offers/new': 'Nowa oferta',
   '/invoices/offers/:id': 'Oferta',

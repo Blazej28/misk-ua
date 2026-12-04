@@ -115,6 +115,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
         { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
         { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
+        { title: 'Autozapis do PPK 2027', icon: Repeat, href: '/hr/ppk-autozapis' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],

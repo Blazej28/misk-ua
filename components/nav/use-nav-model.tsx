@@ -206,6 +206,7 @@ export function useNavModel() {
         { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
         { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
         { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
+        { title: 'Autozapis do PPK 2027', icon: Repeat, href: '/hr/ppk-autozapis' },
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
         { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
