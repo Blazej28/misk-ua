@@ -86,6 +86,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { buildPanelV2 } from '@/components/nav/panel-v2'
 import { usePanelVersion } from '@/components/nav/use-panel-version'
+import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
 
 
 export function useNavModel() {
@@ -139,7 +140,7 @@ export function useNavModel() {
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
-  ]
+  ].filter(item => !isPlOnlyPath(item.href))
   const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
     {
       id: 'acc-docs',
@@ -216,6 +217,8 @@ export function useNavModel() {
   ]
   // Moduły dodatkowe wyłączone w wybranej firmie znikają z menu (Ustawienia programu → Moduły)
   const moduleVisible = (href: string) => {
+    // MiSK Україна: ekrany tylko-PL (KSeF, ZUS, JPK, PIT…) są wyłączone
+    if (isPlOnlyPath(href)) return false
     const m = moduleForPath(href)
     if (m === 'site_workers' && !(moduleAccess?.view.site_workers ?? false)) return false
     return !m || moduleOn(moduleAccess, m)
@@ -236,7 +239,7 @@ export function useNavModel() {
   const v2Visible = <T extends { href: string }>(items: T[]) =>
     items.filter(item => {
       const path = item.href.split('?')[0]
-      return moduleVisible(path) && scopeVisible(path)
+      return !isPlOnlyPath(item.href) && moduleVisible(path) && scopeVisible(path)
     })
   const v2Raw = buildPanelV2(scope, messageBadge)
   const v2 = {
@@ -440,7 +443,7 @@ export function useNavModel() {
   const hiddenModuleItems = (viewMode === 'accountant'
     ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
     : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
-  ).filter((item, i, arr) => !moduleVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
+  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
 
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,

@@ -2,13 +2,13 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'MiSKA – Moja Interaktywna Super Księgowa AI',
+    name: 'MiSKA – Моя Інтерактивна Супер Бухгалтерка AI',
     id: '/',
     short_name: 'MiSKA',
-    description: 'Osobista asystentka Twojej firmy: faktury, księgowość, kadry, finanse i automatyzacja.',
+    description: 'Менше ганятися за клієнтами. Особиста AI-бухгалтерка для бюро та ФОП.',
     start_url: '/',
     scope: '/',
-    lang: 'pl',
+    lang: 'uk',
     // Chrome/Edge na komputerze: okno z przyciskami Wstecz i Odśwież.
     // Gdzie minimal-ui nie działa (np. iPhone), zostaje standalone z przyciskiem w programie.
     display_override: ['minimal-ui'],

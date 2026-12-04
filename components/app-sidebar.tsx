@@ -127,18 +127,18 @@ export function AppSidebar() {
             <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
               <Image
                 src="/images/logo.webp"
-                alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+                alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
                 fill
                 className="object-cover"
               />
             </div>
           </div>
           <div className="flex flex-col sidebar-brand-text">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
-              Moja Interaktywna
+            <span data-no-i18n className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
+              Моя Інтерактивна
             </span>
-            <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent">
-              Super Księgowa
+            <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent" data-no-i18n>
+              Супер Бухгалтерка
             </span>
           </div>
         </Link>

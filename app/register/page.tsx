@@ -414,13 +414,13 @@ function RegisterForm() {
             <div className="relative h-16 w-16 overflow-hidden rounded-lg">
               <Image
                 src="/images/logo.webp"
-                alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+                alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
                 fill
                 className="object-cover"
               />
             </div>
           </div>
-          <CardTitle className="text-2xl">MiSKA – Moja Interaktywna Super Księgowa</CardTitle>
+          <CardTitle className="text-2xl">MiSKA – Моя Інтерактивна Супер Бухгалтерка</CardTitle>
           <CardDescription>
             {isOffice
               ? 'Załóż konto biura rachunkowego i prowadź klientów w jednym panelu'

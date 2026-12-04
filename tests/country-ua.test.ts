@@ -73,3 +73,22 @@ describe('ФОП i ПДВ', () => {
     expect(uaVat(107, 7, 'gross')).toEqual({ net: 100, vat: 7, gross: 107 })
   })
 })
+
+import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
+
+describe('ekrany tylko-PL', () => {
+  it('wyłącza KSeF, ZUS, JPK, PIT i podstrony', () => {
+    expect(isPlOnlyPath('/ksef')).toBe(true)
+    expect(isPlOnlyPath('/ksef/123')).toBe(true)
+    expect(isPlOnlyPath('/companies/zus')).toBe(true)
+    expect(isPlOnlyPath('/invoices/vat/informacje')).toBe(true)
+    expect(isPlOnlyPath('/rozliczenie?sekcja=zus')).toBe(true)
+  })
+  it('zostawia wspólne ekrany', () => {
+    expect(isPlOnlyPath('/invoices')).toBe(false)
+    expect(isPlOnlyPath('/invoices?tab=sales')).toBe(false)
+    expect(isPlOnlyPath('/rozliczenie')).toBe(false)
+    expect(isPlOnlyPath('/ksefx')).toBe(false)
+    expect(isPlOnlyPath('/companies')).toBe(false)
+  })
+})
