@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiSK Україна – прототип панелі клієнта</title>
+<style>
+  :root { --navy:#1b2e5e; --teal:#14a39a; --teal-soft:#e6f6f4; --bg:#f5f7fb; --line:#e3e8f0; --muted:#5b6880; --warn:#c2410c; --warn-soft:#fff3e8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:#17233d; }
+  .app { display:grid; grid-template-columns:240px 1fr; min-height:100vh; }
+  aside { background:#fff; border-right:1px solid var(--line); padding:18px 14px; }
+  aside img { width:100%; max-width:200px; display:block; margin:0 auto 18px; }
+  nav a { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:10px; color:#2a3753; text-decoration:none; font-size:14px; margin-bottom:2px; }
+  nav a.on { background:var(--teal-soft); color:var(--navy); font-weight:600; }
+  nav a span.i { width:18px; text-align:center; }
+  main { padding:22px 28px 40px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0; color:var(--navy); }
+  .sub { color:var(--muted); font-size:13px; margin-top:3px; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .lang button { border:0; background:none; padding:7px 12px; font-weight:600; font-size:13px; color:var(--muted); cursor:pointer; }
+  .lang button.on { background:var(--navy); color:#fff; }
+  .grid { display:grid; grid-template-columns: 1.3fr 1fr; gap:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .card h2 { font-size:15px; margin:0 0 12px; color:var(--navy); }
+  .pay { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-top:1px solid var(--line); font-size:14px; gap:12px; }
+  .pay:first-of-type { border-top:0; }
+  .pay small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .amt { font-weight:700; white-space:nowrap; }
+  .due { font-size:12px; padding:3px 8px; border-radius:20px; background:var(--teal-soft); color:#0d6e68; white-space:nowrap; }
+  .due.soon { background:var(--warn-soft); color:var(--warn); }
+  .btn { display:inline-block; background:var(--teal); color:#fff; border:0; border-radius:10px; padding:9px 14px; font-weight:600; font-size:13px; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--navy); border:1px solid var(--line); }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .kpi b { display:block; font-size:20px; color:var(--navy); margin-top:4px; }
+  .kpi span { font-size:12px; color:var(--muted); }
+  .miss li { margin:6px 0; font-size:14px; }
+  .miska { display:flex; gap:12px; align-items:flex-start; background:linear-gradient(135deg,#eef8f7,#eef2fb); border-radius:14px; padding:14px; margin-top:18px; }
+  .miska img { width:56px; height:56px; border-radius:50%; }
+  .bubble { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:14px; }
+  .slogan { margin-top:22px; text-align:center; color:var(--teal); font-weight:700; font-style:italic; }
+  .tag { font-size:11px; color:var(--muted); background:#eef1f6; border-radius:6px; padding:2px 6px; margin-left:6px; }
+  @media (max-width: 820px) { .app { grid-template-columns:1fr; } aside { display:none; } .grid, .kpis { grid-template-columns:1fr; } main { padding:16px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <img src="../logo/misk-napis-ua.png" alt="MiSK – Моя Інтерактивна Супер Бухгалтерка">
+    <nav>
+      <a class="on" href="#"><span class="i">🏠</span><span data-t="nav_home"></span></a>
+      <a href="#"><span class="i">📄</span><span data-t="nav_docs"></span></a>
+      <a href="#"><span class="i">🧾</span><span data-t="nav_inv"></span></a>
+      <a href="#"><span class="i">🏦</span><span data-t="nav_bank"></span></a>
+      <a href="#"><span class="i">📅</span><span data-t="nav_tax"></span></a>
+      <a href="#"><span class="i">👥</span><span data-t="nav_hr"></span></a>
+      <a href="#"><span class="i">💬</span><span data-t="nav_chat"></span></a>
+      <a href="#"><span class="i">⚙️</span><span data-t="nav_set"></span></a>
+    </nav>
+  </aside>
+  <main>
+    <header>
+      <div>
+        <h1 data-t="hello"></h1>
+        <div class="sub" data-t="firm"></div>
+      </div>
+      <div class="lang" role="group" aria-label="Мова">
+        <button data-l="uk" class="on">UA</button><button data-l="ru">RU</button><button data-l="en">EN</button>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi"><span data-t="k_income"></span><b>412 860 ₴</b></div>
+      <div class="kpi"><span data-t="k_limit"></span><b>4,1 %</b></div>
+      <div class="kpi"><span data-t="k_docs"></span><b>27</b></div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2 data-t="pay_title"></h2>
+        <div class="pay"><div><span data-t="p1"></span><small data-t="p1s"></small></div><span class="due soon" data-t="d1"></span></div>
+        <div class="pay"><div><span data-t="p2"></span><small data-t="p2s"></small></div><div><span class="amt">18 240 ₴</span> <span class="due soon" data-t="d2"></span></div></div>
+        <div class="pay"><div><span data-t="p3"></span><small data-t="p3s"></small></div><div><span class="amt">5 707,02 ₴</span> <span class="due" data-t="d3"></span></div></div>
+        <div class="pay"><div><span data-t="p4"></span><small data-t="p4s"></small></div><div><span class="amt">4 128,60 ₴</span> <span class="due" data-t="d4"></span></div></div>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+          <button class="btn" data-t="b_pay"></button>
+          <button class="btn ghost" data-t="b_qr"></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 data-t="miss_title"></h2>
+        <ul class="miss">
+          <li data-t="m1"></li>
+          <li data-t="m2"></li>
+          <li data-t="m3"></li>
+        </ul>
+        <button class="btn" data-t="b_send"></button>
+        <div class="miska">
+          <img src="../logo/miska-avatar.png" alt="MiSKA">
+          <div class="bubble" data-t="miska"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="slogan" data-t="slogan"></div>
+  </main>
+</div>
+<script>
+const T = {
+  uk: {
+    nav_home:'Головна', nav_docs:'Документи', nav_inv:'Рахунки та накладні', nav_bank:'Банк', nav_tax:'Податки і звіти', nav_hr:'Кадри', nav_chat:'Чат з бухгалтером', nav_set:'Налаштування',
+    hello:'Добрий день, Олено!', firm:'ФОП Коваленко О. М. · 3 група, 3% + ПДВ · РНОКПП 3123456789',
+    k_income:'Дохід за 2026 рік', k_limit:'Використано ліміту 3 групи', k_docs:'Документів за листопад',
+    pay_title:'До сплати', b_pay:'Сплатити через банк', b_qr:'Показати QR-код',
+    p1:'Реєстрація податкових накладних у ЄРПН', p1s:'4 накладні за 1–15 грудня', d1:'до 31.12',
+    p2:'ПДВ за листопад', p2s:'декларація до 21.12', d2:'до 30.12',
+    p3:'ЄСВ за IV квартал', p3s:'мінімальний внесок за себе', d3:'до 20.01',
+    p4:'Єдиний податок 3% + військовий збір 1%', p4s:'за IV квартал, декларація до 09.02', d4:'до 19.02',
+    miss_title:'Бракує документів', m1:'Виписка monobank за листопад', m2:'Акт виконаних робіт від ТОВ «Дельта»', m3:'Чек ПРРО за 28.11', b_send:'Надіслати фото або файл',
+    miska:'Я нагадаю вам за 3 дні до кожного терміну. Сфотографуйте документ, а я сама його розпізнаю й передам бухгалтеру.',
+    slogan:'MiSK — Менше ганятися за клієнтами'
+  },
+  ru: {
+    nav_home:'Главная', nav_docs:'Документы', nav_inv:'Счета и накладные', nav_bank:'Банк', nav_tax:'Налоги и отчёты', nav_hr:'Кадры', nav_chat:'Чат с бухгалтером', nav_set:'Настройки',
+    hello:'Добрый день, Елена!', firm:'ФЛП Коваленко Е. Н. · 3 группа, 3% + НДС · РНУКПН 3123456789',
+    k_income:'Доход за 2026 год', k_limit:'Использовано лимита 3 группы', k_docs:'Документов за ноябрь',
+    pay_title:'К оплате', b_pay:'Оплатить через банк', b_qr:'Показать QR-код',
+    p1:'Регистрация налоговых накладных в ЕРНН', p1s:'4 накладные за 1–15 декабря', d1:'до 31.12',
+    p2:'НДС за ноябрь', p2s:'декларация до 21.12', d2:'до 30.12',
+    p3:'ЕСВ за IV квартал', p3s:'минимальный взнос за себя', d3:'до 20.01',
+    p4:'Единый налог 3% + военный сбор 1%', p4s:'за IV квартал, декларация до 09.02', d4:'до 19.02',
+    miss_title:'Не хватает документов', m1:'Выписка monobank за ноябрь', m2:'Акт выполненных работ от ООО «Дельта»', m3:'Чек ПРРО за 28.11', b_send:'Отправить фото или файл',
+    miska:'Я напомню вам за 3 дня до каждого срока. Сфотографируйте документ, а я сама его распознаю и передам бухгалтеру.',
+    slogan:'MiSK — Меньше гоняться за клиентами'
+  },
+  en: {
+    nav_home:'Home', nav_docs:'Documents', nav_inv:'Invoices', nav_bank:'Bank', nav_tax:'Taxes & reports', nav_hr:'HR', nav_chat:'Chat with accountant', nav_set:'Settings',
+    hello:'Good afternoon, Olena!', firm:'Sole proprietor (FOP) Kovalenko O. · group 3, 3% + VAT · Tax ID 3123456789',
+    k_income:'Income in 2026', k_limit:'Group 3 limit used', k_docs:'Documents in November',
+    pay_title:'To pay', b_pay:'Pay via bank', b_qr:'Show QR code',
+    p1:'Register tax invoices in the ERPN', p1s:'4 invoices from 1–15 December', d1:'by 31.12',
+    p2:'VAT for November', p2s:'return due 21.12', d2:'by 30.12',
+    p3:'Social contribution (ESV), Q4', p3s:'minimum contribution for yourself', d3:'by 20.01',
+    p4:'Single tax 3% + military levy 1%', p4s:'for Q4, return due 09.02', d4:'by 19.02',
+    miss_title:'Missing documents', m1:'monobank statement for November', m2:'Work completion act from Delta LLC', m3:'PRRO receipt of 28.11', b_send:'Send a photo or file',
+    miska:'I will remind you 3 days before every deadline. Take a photo of a document and I will read it and pass it to your accountant.',
+    slogan:'MiSK — Less chasing clients'
+  }
+};
+function setLang(l){
+  document.documentElement.lang = l;
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[l][e.dataset.t] || e.dataset.t; });
+  document.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === l));
+}
+document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => setLang(b.dataset.l));
+const q = new URLSearchParams(location.search).get('lang');
+setLang(T[q] ? q : 'uk');
+</script>
+</body>
+</html>
