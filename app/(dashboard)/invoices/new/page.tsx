@@ -19,6 +19,8 @@ function NewInvoice() {
   const offerId = sp.get('oferta') ?? undefined
   const copyId = sp.get('kopia') ?? undefined
   const copyFromKsef = sp.get('zrodlo') === 'ksef'
+  const nipFix = sp.get('blad') === 'nip'
+  const replaceBuyer = sp.get('nowy_nabywca') === '1'
   if (!activeCompany || pending) {
     return <div className="p-6 text-center text-muted-foreground">{pending ? 'Przełączanie firmy…' : 'Wybierz firmę, aby wystawić fakturę.'}</div>
   }
@@ -26,8 +28,14 @@ function NewInvoice() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <InvoicingModeNotice companyId={activeCompany.id} />
       {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && <ProtocolUploadButton companyId={activeCompany.id} />}
+      {replaceBuyer && copyId && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          Nowa faktura w miejsce faktury z błędnym NIP nabywcy. Pozycje, data sprzedaży i kurs są jak w oryginale, więc VAT trafi do tego samego okresu.
+          Wpisz prawidłowy NIP nabywcy (dane pobiorą się z rejestru) i wystaw fakturę.
+        </div>
+      )}
       <InvoiceEditor
-        key={correctId ?? fromAdvanceId ?? offerId ?? copyId ?? kind ?? buyerNip ?? 'new'}
+        key={`${correctId ?? fromAdvanceId ?? offerId ?? copyId ?? kind ?? buyerNip ?? 'new'}${nipFix ? '-nip' : ''}${replaceBuyer ? '-nabywca' : ''}`}
         companyId={activeCompany.id}
         correctId={correctId}
         initialKind={kind}
@@ -36,6 +44,8 @@ function NewInvoice() {
         fromOfferId={offerId}
         copyFromId={copyId}
         copyFromKsef={copyFromKsef}
+        nipFix={nipFix}
+        replaceBuyer={replaceBuyer}
       />
     </div>
   )

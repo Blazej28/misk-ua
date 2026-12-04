@@ -94,6 +94,35 @@ export interface Fa3Invoice {
   buyer_eori?: string | null
   /** Podmioty trzecie (Podmiot3): odbiorca, JST, członek grupy VAT, płatnik… */
   third_parties?: ThirdParty[] | null
+  /** KOR: dane nabywcy z faktury korygowanej (Fa/Podmiot2K) – gdy korekta zmienia nazwę lub adres nabywcy */
+  corrected_buyer?: CorrectedBuyer | null
+}
+
+/** Nabywca z faktury korygowanej (te same pola co na fakturze). */
+export type CorrectedBuyer = Pick<
+  Fa3Invoice,
+  'buyer_id_type' | 'buyer_nip' | 'buyer_eu_code' | 'buyer_tax_id' | 'buyer_name' | 'buyer_address' | 'buyer_postal_code' | 'buyer_city' | 'buyer_country'
+>
+
+const norm = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** Numer identyfikujący nabywcę (NIP / VAT UE / inny) – tego KSeF nie pozwala skorygować. */
+export function buyerKey(b: CorrectedBuyer): string {
+  if (b.buyer_id_type === 'NIP') return 'NIP:' + cleanNip(b.buyer_nip)
+  if (b.buyer_id_type === 'UE') return 'UE:' + (b.buyer_eu_code ?? '').toUpperCase() + (b.buyer_tax_id ?? '').replace(/\s/g, '').toUpperCase()
+  if (b.buyer_id_type === 'OTHER') return 'ID:' + (b.buyer_tax_id ?? '').trim().toUpperCase()
+  return 'BRAK'
+}
+
+/** Czy korekta zmienia nazwę lub adres nabywcy (wtedy w XML jest Podmiot2K z danymi sprzed korekty). */
+export function buyerDataChanged(now: CorrectedBuyer, before: CorrectedBuyer): boolean {
+  return (
+    norm(now.buyer_name) !== norm(before.buyer_name) ||
+    norm(now.buyer_address) !== norm(before.buyer_address) ||
+    norm(now.buyer_postal_code) !== norm(before.buyer_postal_code) ||
+    norm(now.buyer_city) !== norm(before.buyer_city) ||
+    (now.buyer_country || 'PL').toUpperCase() !== (before.buyer_country || 'PL').toUpperCase()
+  )
 }
 
 const esc = (v: unknown) =>
@@ -168,7 +197,7 @@ function contacts(email?: string | null, phone?: string | null) {
   return `<DaneKontaktowe>${el('Email', email)}${el('Telefon', phone)}</DaneKontaktowe>`
 }
 
-function buyerIdentification(inv: Fa3Invoice): string {
+function buyerIdentification(inv: CorrectedBuyer): string {
   let id = ''
   if (inv.buyer_id_type === 'NIP') id = el('NIP', cleanNip(inv.buyer_nip))
   else if (inv.buyer_id_type === 'UE') id = el('KodUE', inv.buyer_eu_code?.toUpperCase()) + el('NrVatUE', inv.buyer_tax_id?.replace(/\s/g, ''))
@@ -303,7 +332,13 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
       (inv.corrected_ksef_number
         ? `<NrKSeF>1</NrKSeF>${el('NrKSeFFaKorygowanej', inv.corrected_ksef_number)}`
         : '<NrKSeFN>1</NrKSeFN>') +
-      '</DaneFaKorygowanej>'
+      '</DaneFaKorygowanej>' +
+      (inv.corrected_buyer && buyerDataChanged(inv, inv.corrected_buyer)
+        ? '<Podmiot2K>' +
+          buyerIdentification(inv.corrected_buyer) +
+          address(inv.corrected_buyer.buyer_country, inv.corrected_buyer.buyer_address, inv.corrected_buyer.buyer_postal_code, inv.corrected_buyer.buyer_city) +
+          '</Podmiot2K>'
+        : '')
     : ''
 
   let payment = ''
@@ -388,6 +423,10 @@ export function buildFa3Xml(inv: Fa3Invoice, items: Fa3Item[], opts: Fa3Options 
   )
 }
 
+/** KSeF nie pozwala skorygować NIP nabywcy (XSD FA(3), Podmiot2K; interpretacja KIS 0114-KDIP1-1.4012.342.2026.1.AWY). */
+export const NIP_CHANGE_ERROR =
+  'Błędnego NIP nabywcy nie da się poprawić korektą. Wystaw korektę do zera (przyczyna „Błędny NIP nabywcy”), a potem nową fakturę z prawidłowym NIP.'
+
 /** Kontrole, których XSD nie wyrazi, a KSeF odrzuci albo które są wymagane ustawą. */
 export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
   const errors: string[] = []
@@ -409,6 +448,8 @@ export function checkFa3Invoice(inv: Fa3Invoice, items: Fa3Item[]): string[] {
     if (inv.buyer_id_type !== 'NIP') errors.push('Faktura uproszczona wymaga NIP nabywcy')
   }
   if (inv.kind === 'KOR' && (!inv.corrected_number || !inv.corrected_issue_date)) errors.push('Brak danych faktury korygowanej')
+  if (inv.kind === 'KOR' && inv.corrected_buyer && buyerKey(inv) !== buyerKey(inv.corrected_buyer))
+    errors.push(NIP_CHANGE_ERROR)
   if (items.some(i => !i.is_before && getVatRate(i.vat_rate).code === 'zw') && !inv.exemption_basis)
     errors.push('Brak podstawy zwolnienia z VAT')
   const ossItems = items.filter(i => !i.is_before && ossPercent(i.vat_rate) !== null)

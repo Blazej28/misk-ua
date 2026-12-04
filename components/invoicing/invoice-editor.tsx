@@ -33,6 +33,7 @@ import type { Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
+import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
 
 interface Settings {
   default_payment_days: number
@@ -126,7 +127,8 @@ const CORRECTION_PRESETS: { label: string; reason: string; type: 'amount' | 'non
   { label: 'Błędna cena', reason: 'Pomyłka w cenie', type: 'amount' },
   { label: 'Błędna ilość', reason: 'Pomyłka w ilości', type: 'amount' },
   { label: 'Błędna stawka VAT', reason: 'Pomyłka w stawce VAT', type: 'amount' },
-  { label: 'Dane nabywcy', reason: 'Pomyłka w danych nabywcy', type: 'non_amount' },
+  { label: 'Nazwa / adres nabywcy', reason: 'Pomyłka w nazwie lub adresie nabywcy', type: 'non_amount' },
+  { label: 'Błędny NIP nabywcy', reason: NIP_FIX_REASON, type: 'amount', zero: true },
 ]
 
 const emptyItem = (): SalesInvoiceItem => ({
@@ -177,11 +179,15 @@ export interface InvoiceEditorProps {
   copyFromId?: string
   /** copyFromId wskazuje fakturę sprzedaży pobraną z KSeF (wystawioną poza aplikacją) */
   copyFromKsef?: boolean
+  /** Korekta: od razu „Błędny NIP nabywcy” (korekta do zera) */
+  nipFix?: boolean
+  /** Kopia w miejsce faktury z błędnym NIP: data sprzedaży i kurs jak w oryginale, nabywca do wpisania od nowa */
+  replaceBuyer?: boolean
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | null>(null)
@@ -432,7 +438,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           }))
           const orig = baseItems.filter(i => !i.is_before)
           setBefore(orig.map(i => ({ ...i, id: undefined, is_before: true })))
-          setItems(orig.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
+          setItems(
+            orig.map(i => ({ ...i, id: undefined, is_before: false, quantity: nipFix ? '0' : s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })),
+          )
+          if (nipFix) setF(p => ({ ...p, correction_reason: NIP_FIX_REASON, correction_type: 'amount' }))
         } else {
           if (fromAdvanceId) {
             // Faktura końcowa do zaliczki: nabywca i pozycje zamówienia z faktury zaliczkowej
@@ -474,6 +483,25 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               exchange_rate: foreign ? '' : p.exchange_rate,
               exchange_rate_date: foreign ? '' : p.exchange_rate_date,
               exchange_rate_table: foreign ? '' : p.exchange_rate_table,
+              // W miejsce faktury z błędnym NIP: ta sama data sprzedaży i kurs (VAT w tym samym okresie), nabywca od nowa
+              ...(replaceBuyer
+                ? {
+                    sale_date: s(c.invoice.sale_date || c.invoice.issue_date),
+                    exchange_rate: s(c.invoice.exchange_rate),
+                    exchange_rate_date: s(c.invoice.exchange_rate_date),
+                    exchange_rate_table: s(c.invoice.exchange_rate_table),
+                    buyer_id_type: 'NIP' as const,
+                    buyer_nip: '',
+                    buyer_name: '',
+                    buyer_address: '',
+                    buyer_postal_code: '',
+                    buyer_city: '',
+                    buyer_email: '',
+                    notes: [customerNotes(c.invoice.notes), `Faktura wystawiona w miejsce faktury ${c.invoice.number ?? ''} z błędnym NIP nabywcy (skorygowanej do zera).`]
+                      .filter(Boolean)
+                      .join('\n'),
+                  }
+                : {}),
             }))
             const its = c.items.filter(i => !i.is_before)
             if (its.length)
@@ -541,7 +569,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {
@@ -925,6 +953,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 ))}
               </div>
               {baseNote && <p className="text-xs text-muted-foreground">{baseNote}</p>}
+              {original && (original.buyer_nip ?? '').replace(/\D/g, '') !== (f.buyer_nip ?? '').replace(/\D/g, '') && f.correction_reason !== NIP_FIX_REASON && (
+                <p className="text-xs text-red-600">
+                  NIP nabywcy różni się od faktury korygowanej. KSeF nie pozwala poprawić NIP korektą: wybierz „Błędny NIP nabywcy” (korekta do zera z
+                  NIP z oryginału), a potem wystaw nową fakturę z prawidłowym NIP.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>

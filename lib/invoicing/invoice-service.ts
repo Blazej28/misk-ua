@@ -11,6 +11,7 @@ import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 import { cleanInvoiceLanguage } from './bilingual'
 import { cleanThirdParties, thirdPartyErrors } from './third-parties'
+import { buyerKey, NIP_CHANGE_ERROR, type CorrectedBuyer } from './fa3-xml'
 
 /**
  * Zapis faktur wystawianych w aplikacji (tabele sales_invoices + sales_invoice_items).
@@ -348,6 +349,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
  * „TAK” na WhatsAppie i przycisk w aplikacji) pobierały wcześniej dwa numery z licznika, przez co jeden przepadał.
  */
 export async function issueInvoice(invoiceId: string, issuedBy?: string | null): Promise<{ number: string } | { error: string }> {
+  const nipErr = await correctionNipError(invoiceId)
+  if (nipErr) return { error: nipErr }
   const r = await issueInvoiceOnce(invoiceId)
   // Kto wystawił (id użytkownika albo „recurring”); pierwszy zapis zostaje. Bez migracji 062 tylko pomijamy.
   if (issuedBy && 'number' in r) {
@@ -368,6 +371,17 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
     if (error && !/sales_invoice_id|superseded_at/.test(error.message)) console.error('[issueInvoice] dokument ze zdjęcia:', error.message)
   }
   return r
+}
+
+/** Korekta nie może zmienić NIP nabywcy (KSeF) – wtedy korekta do zera i nowa faktura. */
+async function correctionNipError(invoiceId: string): Promise<string | null> {
+  const supabase = createServiceRoleClient()
+  const cols = 'buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id'
+  const { data: inv } = await supabase.from('sales_invoices').select(`kind, corrected_invoice_id, ${cols}`).eq('id', invoiceId).maybeSingle()
+  if (!inv || inv.kind !== 'KOR' || !inv.corrected_invoice_id) return null
+  const { data: orig } = await supabase.from('sales_invoices').select(cols).eq('id', inv.corrected_invoice_id).maybeSingle()
+  if (!orig) return null
+  return buyerKey(inv as CorrectedBuyer) !== buyerKey(orig as CorrectedBuyer) ? NIP_CHANGE_ERROR : null
 }
 
 async function issueInvoiceOnce(invoiceId: string): Promise<{ number: string } | { error: string }> {

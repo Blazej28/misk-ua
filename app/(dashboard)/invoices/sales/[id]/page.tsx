@@ -1,5 +1,6 @@
 'use client'
 
+import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
 import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
 import { ModuleOnly } from '@/components/modules/module-only'
@@ -283,6 +284,23 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               {/* Korekta korekty = kolejna korekta pierwotnej faktury (stan „przed” po ostatniej korekcie) */}
               <Link href={`/invoices/new?korekta=${inv.kind === 'KOR' ? inv.corrected_invoice_id : id}`}>
                 <FilePlus2 className="mr-2 h-4 w-4" /> {inv.kind === 'KOR' ? 'Kolejna korekta' : 'Wystaw korektę'}
+              </Link>
+            </Button>
+          )}
+          {inv.status === 'issued' && (inv.kind === 'VAT' || inv.kind === 'UPR') && inv.buyer_id_type === 'NIP' && (
+            <Button variant="outline" asChild>
+              <Link
+                href={`/invoices/new?korekta=${id}&blad=nip`}
+                title="KSeF nie pozwala poprawić NIP nabywcy: korekta do zera, potem nowa faktura z prawidłowym NIP (obie w okresie tej faktury)"
+              >
+                <FilePlus2 className="mr-2 h-4 w-4" /> Błędny NIP nabywcy
+              </Link>
+            </Button>
+          )}
+          {inv.status === 'issued' && inv.kind === 'KOR' && inv.corrected_invoice_id && inv.correction_reason === NIP_FIX_REASON && (
+            <Button asChild>
+              <Link href={`/invoices/new?kopia=${inv.corrected_invoice_id}&nowy_nabywca=1`}>
+                <Copy className="mr-2 h-4 w-4" /> Wystaw nową fakturę z prawidłowym NIP
               </Link>
             </Button>
           )}

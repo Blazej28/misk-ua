@@ -24,6 +24,14 @@ export async function getInvoiceXml(
     .eq('invoice_id', invoiceId)
     .order('is_before', { ascending: false })
     .order('position')
+  if (inv.kind === 'KOR' && inv.corrected_invoice_id) {
+    const { data: orig } = await supabase
+      .from('sales_invoices')
+      .select('buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id, buyer_name, buyer_address, buyer_postal_code, buyer_city, buyer_country')
+      .eq('id', inv.corrected_invoice_id)
+      .maybeSingle()
+    if (orig) inv.corrected_buyer = orig
+  }
   const errors = checkFa3Invoice(inv as Fa3Invoice, (items ?? []) as Fa3Item[])
   if (errors.length) return { errors }
   const xml = buildFa3Xml(inv as Fa3Invoice, (items ?? []) as Fa3Item[])
