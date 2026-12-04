@@ -3,9 +3,9 @@
 // rzadziej używane działy pod „Więcej”. Ekrany i adresy są te same co w panelu 1.0.
 import {
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
-  CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileSignature, FileSpreadsheet,
+  CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
-  Mail, MessageSquare, PenLine, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Users, Users2, Warehouse,
+  Mail, MessageSquare, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Users, Users2, Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import type { AccountingScope } from '@/lib/tax-forms'
@@ -31,6 +31,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Składki i podatki klientów', icon: Send, href: '/tax-obligations/klienci' },
     { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
+    { title: 'Protokoły przekazania dokumentów', icon: ClipboardList, href: '/companies/protokoly-przekazania' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
   ]
 
@@ -49,6 +50,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },
         { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse' },
         { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
+        { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty' },
       ],
     },
     {
@@ -110,6 +112,9 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
+        { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
+        { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
+        { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],

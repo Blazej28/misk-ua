@@ -5,6 +5,7 @@ import { jsonError } from '@/lib/auth/company-access'
 import { emailConfigured, sendEmail, textToHtml, EMAIL_NOT_CONFIGURED } from '@/lib/email/send'
 import { HISTORY_LINK_DAYS, cleanPeriods, historyRequestMessage, newHistoryToken } from '@/lib/hr/insurance-history'
 import { waitingPeriodEnd } from '@/lib/hr/sickness'
+import { countsForSickness, seniorityKind, senioritySummary } from '@/lib/hr/seniority'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,14 +31,33 @@ export async function GET(request: NextRequest) {
   const emp = await employeeOf(companyId!, sp.get('employeeId') ?? '')
   if (!emp) return jsonError(404, 'Nie znaleziono pracownika')
   const supabase = createServiceRoleClient()
-  const [{ data: periods }, { data: req }] = await Promise.all([
-    supabase.from('insurance_periods').select('id, date_from, date_to, payer, source, created_at').eq('employee_id', emp.id).order('date_from'),
+  const periodsQuery = (cols: string) => supabase.from('insurance_periods').select(cols).eq('employee_id', emp.id).order('date_from')
+  const [first, { data: req }] = await Promise.all([
+    periodsQuery('id, date_from, date_to, payer, source, created_at, kind, document'),
     supabase.from('insurance_history_requests').select('created_at, expires_at, completed_at').eq('employee_id', emp.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
   ])
+  // bez skryptu bazy 160 nie ma kolumn kind/document – wtedy wszystkie okresy to umowa o pracę
+  const kindsReady = !first.error
+  const periods = (kindsReady ? first.data : (await periodsQuery('id, date_from, date_to, payer, source, created_at')).data) as
+    | { id: string; date_from: string; date_to: string | null; payer: string | null; source: string; kind?: string | null; document?: string | null }[]
+    | null
   const exempt = emp.waiting_exempt === 'graduate' || emp.waiting_exempt === 'ten_years'
-  const paidFrom = waitingPeriodEnd({ start: emp.hire_date, periods: (periods ?? []).map(p => ({ from: p.date_from, to: p.date_to })), exempt })
+  const paidFrom = waitingPeriodEnd({ start: emp.hire_date, periods: (periods ?? []).filter(p => countsForSickness(p.kind)).map(p => ({ from: p.date_from, to: p.date_to })), exempt })
   return NextResponse.json(
-    { periods: periods ?? [], waiting_exempt: emp.waiting_exempt, hire_date: emp.hire_date, paid_from: paidFrom, request: req ?? null, email: emp.email },
+    {
+      periods: periods ?? [],
+      waiting_exempt: emp.waiting_exempt,
+      hire_date: emp.hire_date,
+      paid_from: paidFrom,
+      request: req ?? null,
+      email: emp.email,
+      kinds_ready: kindsReady,
+      seniority: senioritySummary({
+        periods: (periods ?? []).map(p => ({ from: p.date_from, to: p.date_to, kind: p.kind ?? 'employment' })),
+        hireDate: emp.hire_date,
+        today: new Date().toISOString().slice(0, 10),
+      }),
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
@@ -68,9 +88,14 @@ export async function POST(request: NextRequest) {
       })),
     )
     if (!list.length) return jsonError(400, 'Podaj okres od–do')
-    const { error } = await supabase.from('insurance_periods').insert(
-      list.map(p => ({ company_id: companyId, employee_id: emp.id, date_from: p.from, date_to: p.to, payer: p.payer, source: body.source === 'file' ? 'file' : 'manual', created_by: userId })),
-    )
+    const kind = seniorityKind(body.kind)
+    const document = typeof body.document === 'string' && body.document.trim() ? body.document.trim().slice(0, 120) : null
+    const rows = list.map(p => ({ company_id: companyId, employee_id: emp.id, date_from: p.from, date_to: p.to, payer: p.payer, source: body.source === 'file' ? 'file' : 'manual', created_by: userId }))
+    let { error } = await supabase.from('insurance_periods').insert(rows.map(r => ({ ...r, kind, document })))
+    if (error && /kind|document/.test(error.message)) {
+      if (kind !== 'employment' || document) return jsonError(503, 'Rodzaje okresów do stażu czekają na uruchomienie skryptu bazy 160. Na razie można dodać okres umowy o pracę.')
+      ;({ error } = await supabase.from('insurance_periods').insert(rows))
+    }
     if (error) return jsonError(500, error.message)
     return NextResponse.json({ ok: true, added: list.length })
   }

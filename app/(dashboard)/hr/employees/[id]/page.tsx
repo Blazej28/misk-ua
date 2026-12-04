@@ -61,6 +61,11 @@ export default function EditEmployeePage() {
           </h1>
           <p className="text-muted-foreground">Edycja danych pracownika</p>
         </div>
+        {employee && (
+          <Button variant="outline" size="sm" className="ml-auto" asChild>
+            <Link href={`/hr/zaswiadczenia?pracownik=${employee.id}`}>Zaświadczenie o zatrudnieniu</Link>
+          </Button>
+        )}
       </div>
       {loadError ? (
         <p className="text-destructive">{loadError}</p>

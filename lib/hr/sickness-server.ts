@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BENEFIT_TYPES, benefitBase, benefitPart, birthFromPesel, employerDaysLimit, splitSickLeave, waitingPeriodEnd, type SickCause, type SickPart } from './sickness'
+import { countsForSickness } from '@/lib/hr/seniority'
 
 /**
  * Dane do wyliczenia L4 pracownika: podstawa ze średniej z list płac z 12 miesięcy przed miesiącem choroby
@@ -50,7 +51,7 @@ export async function computeSickLeave(
     supabase.from('absences').select('id, days_count, start_date').eq('company_id', opts.companyId).eq('employee_id', opts.employeeId).eq('rsa_code', '331').gte('start_date', `${year}-01-01`).lt('start_date', opts.from),
     supabase.from('zus_client_settings').select('pays_benefits').eq('company_id', opts.companyId).maybeSingle(),
     supabase.from('employment_contracts').select('salary_gross, is_active, start_date').eq('employee_id', opts.employeeId).order('start_date', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('insurance_periods').select('date_from, date_to').eq('employee_id', opts.employeeId),
+    supabase.from('insurance_periods').select('*').eq('employee_id', opts.employeeId),
   ])
 
   let base = 0
@@ -94,7 +95,7 @@ export async function computeSickLeave(
   }
   const hire = (emp.hire_date as string | null) ?? null
   const exempt = emp.waiting_exempt === 'graduate' || emp.waiting_exempt === 'ten_years'
-  const prior = ((periods.data ?? []) as { date_from: string; date_to: string | null }[]).map(p => ({ from: p.date_from, to: p.date_to }))
+  const prior = ((periods.data ?? []) as { date_from: string; date_to: string | null; kind?: string | null }[]).filter(p => countsForSickness(p.kind)).map(p => ({ from: p.date_from, to: p.date_to }))
   const paidFrom = waitingPeriodEnd({ start: hire, periods: prior, exempt })
   const waitingNote = !hire
     ? 'brak daty zatrudnienia – okres wyczekiwania nie sprawdzony'

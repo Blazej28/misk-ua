@@ -16,6 +16,9 @@ const LABELS: Record<string, string> = {
   '/hr/documents': 'Dokumenty kadrowe',
   '/hr/deadlines': 'Terminy',
   '/hr/legalizacja': 'Legalizacja pobytu',
+  '/hr/delegacje': 'Delegacje',
+  '/hr/zaswiadczenia': 'Zaświadczenia',
+  '/hr/stanowiska': 'Stanowiska i jawność płac',
 }
 
 /** Strony, które mają już własną strzałkę powrotu w nagłówku. */

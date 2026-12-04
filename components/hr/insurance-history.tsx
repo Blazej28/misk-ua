@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SENIORITY_DOCUMENTS, SENIORITY_KINDS, SENIORITY_PRIVATE_FROM, SENIORITY_PROOF_MONTHS, toYmd, ymdLabel } from '@/lib/hr/seniority'
 
 interface Period {
   id?: string
@@ -15,6 +16,8 @@ interface Period {
   date_to: string | null
   payer: string | null
   source?: string
+  kind?: string | null
+  document?: string | null
 }
 interface Data {
   periods: Period[]
@@ -23,6 +26,8 @@ interface Data {
   paid_from: string | null
   request: { created_at: string; expires_at: string; completed_at: string | null } | null
   email: string | null
+  kinds_ready?: boolean
+  seniority?: { totalDays: number; employmentDays: number; addedByNewRules: number; byKind: Record<string, number> }
 }
 
 const fmt = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '')
@@ -41,6 +46,8 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [payer, setPayer] = useState('')
+  const [kind, setKind] = useState('employment')
+  const [doc, setDoc] = useState('')
   const [email, setEmail] = useState('')
   const [read, setRead] = useState<{ from: string; to: string | null; payer: string | null }[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -100,7 +107,7 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Historia ubezpieczeń (okres wyczekiwania przy L4)</CardTitle>
+        <CardTitle>Historia ubezpieczeń i staż pracy</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <p className="text-muted-foreground">
@@ -118,7 +125,9 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
               <div key={p.id} className="flex items-center justify-between gap-2 border-b pb-1 last:border-0">
                 <span className="min-w-0 truncate">
                   {fmt(p.date_from)} – {p.date_to ? fmt(p.date_to) : 'trwa'} {p.payer ? `· ${p.payer}` : ''}{' '}
-                  <span className="text-xs text-muted-foreground">({SOURCE[p.source ?? 'manual'] ?? p.source})</span>
+                  <span className="text-xs text-muted-foreground">
+                    ({[p.kind && p.kind !== 'employment' ? SENIORITY_KINDS[p.kind] : null, p.document, SOURCE[p.source ?? 'manual'] ?? p.source].filter(Boolean).join(', ')})
+                  </span>
                 </span>
                 <Button size="icon" variant="ghost" aria-label="Usuń okres" onClick={() => post('delete', { id: p.id })}>
                   <Trash2 className="h-4 w-4" />
@@ -130,21 +139,61 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
         <div className="grid gap-2 sm:grid-cols-4">
           <Input type="date" aria-label="Od" value={from} onChange={e => setFrom(e.target.value)} />
           <Input type="date" aria-label="Do" value={to} onChange={e => setTo(e.target.value)} />
-          <Input placeholder="Płatnik (opcjonalnie)" value={payer} onChange={e => setPayer(e.target.value)} />
+          <Input placeholder="Płatnik / zleceniodawca (opcjonalnie)" value={payer} onChange={e => setPayer(e.target.value)} />
+          <Select value={kind} onValueChange={setKind}>
+            <SelectTrigger aria-label="Rodzaj okresu">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(SENIORITY_KINDS).map(([k, l]) => (
+                <SelectItem key={k} value={k}>
+                  {l}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input list="seniority-docs" className="sm:col-span-3" placeholder="Dokument potwierdzający (np. zaświadczenie z ZUS US-7)" value={doc} onChange={e => setDoc(e.target.value)} />
+          <datalist id="seniority-docs">
+            {SENIORITY_DOCUMENTS.map(d => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
           <Button
             variant="outline"
             disabled={!from || !!busy}
             onClick={async () => {
-              if (await post('add', { periods: [{ from, to: to || null, payer }] })) {
+              if (await post('add', { periods: [{ from, to: to || null, payer }], kind, document: doc })) {
                 setFrom('')
                 setTo('')
                 setPayer('')
+                setDoc('')
+                setKind('employment')
               }
             }}
           >
             <Plus className="mr-2 h-4 w-4" /> Dodaj okres
           </Button>
         </div>
+        {data.seniority && data.seniority.totalDays > 0 && (
+          <div className="space-y-1 rounded border bg-muted/30 p-3">
+            <p className="font-medium">Staż pracy (zasady od 2026): {ymdLabel(toYmd(data.seniority.totalDays))}</p>
+            {data.seniority.addedByNewRules > 0 && (
+              <p className="text-xs">
+                w tym {ymdLabel(toYmd(data.seniority.addedByNewRules))} z nowych okresów (
+                {Object.entries(data.seniority.byKind)
+                  .filter(([k]) => k !== 'employment')
+                  .map(([k, d]) => `${SENIORITY_KINDS[k]}: ${ymdLabel(toYmd(d))}`)
+                  .join('; ')}
+                )
+              </p>
+            )}
+            <p className="text-[11px] italic text-muted-foreground/80">
+              Okresy nakładające się liczone raz, z bieżącym zatrudnieniem od daty zatrudnienia. Do stażu wliczają się też umowy zlecenia, działalność gospodarcza z opłaconymi składkami, praca za granicą i w gospodarstwie rolnym. Pracodawcy prywatni stosują to od{' '}
+              {fmt(SENIORITY_PRIVATE_FROM)}, pracownik ma {SENIORITY_PROOF_MONTHS} miesiące na dostarczenie dokumentów. Staż wpływa na wymiar urlopu, dodatek stażowy, nagrody jubileuszowe i odprawy; okresy dodane tylko do stażu nie skracają okresu wyczekiwania przy L4.
+            </p>
+            {data.kinds_ready === false && <p className="text-xs text-amber-700">Rodzaje okresów (zlecenie, JDG, zagranica) będą dostępne po uruchomieniu skryptu bazy 160.</p>}
+          </div>
+        )}
         <input
           ref={fileRef}
           type="file"

@@ -45,6 +45,8 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Sparkles,
   type LucideIcon,
   ClipboardCheck,
+  FileMinus2,
+  Plane,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -149,6 +151,7 @@ export function useNavModel() {
         { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
         { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals' },
         { title: 'Checklisty JDG', icon: ClipboardList, href: '/checklists' },
+        { title: 'Protokoły przekazania dokumentów', icon: ClipboardList, href: '/companies/protokoly-przekazania' },
       ],
     },
     {
@@ -200,6 +203,9 @@ export function useNavModel() {
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
+        { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
+        { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
+        { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
         { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
@@ -267,6 +273,7 @@ export function useNavModel() {
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
+        { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty', area: 'invoices' },
         // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
         { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
