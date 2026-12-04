@@ -211,7 +211,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       // Tryb wybrany wcześniej przełącznikiem trybów; tryb księgowej tylko dla ról, które mają do niego prawo
       const preferred = readViewMode()
       const canAccountant = canUseAccountantMode(authUser.role, authUser.company_accountant)
-      setViewModeState(!canAccountant ? 'client' : preferred ?? (userType === 'accountant' ? 'accountant' : 'client'))
+      // Bez zapamiętanego wyboru: tryb księgowej domyślnie tylko dla kont księgowych. Klient, który jest też
+      // księgową w jednej firmie, po zalogowaniu ląduje w Panelu klienta (/client) i ma go od razu widzieć.
+      const accountantAccount = ['accountant', 'accountant_admin', 'super_admin'].includes(authUser.role)
+      setViewModeState(!canAccountant ? 'client' : preferred ?? (accountantAccount ? 'accountant' : 'client'))
     } else if (initialUserId) {
       // Mock user for demo
       const mockUser = mockUsers.find(u => u.id === initialUserId) || mockUsers[0]

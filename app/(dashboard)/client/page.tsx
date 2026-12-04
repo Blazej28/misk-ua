@@ -190,15 +190,16 @@ export default function ClientDashboard() {
     else if (access?.ownOnly) router.replace('/client/documents')
   }, [access, router])
 
-  // If accountant view, show redirect
+  // Panel klienta otwarty w trybie księgowej (np. zapamiętany tryb z innego konta na tym telefonie):
+  // ten adres to zawsze widok klienta, więc przełączamy tryb sam, bez ekranu „Przełącz na widok klienta”
+  useEffect(() => {
+    if (viewMode === 'accountant') setViewMode('client')
+  }, [viewMode, setViewMode])
+
   if (viewMode === 'accountant') {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <h1 className="text-2xl font-semibold">Panel księgowej</h1>
-        <p className="text-muted-foreground">Przełącz widok na klienta, aby zobaczyć panel klienta</p>
-        <Button onClick={() => setViewMode('client')}>
-          Przełącz na widok klienta
-        </Button>
+      <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin" />
       </div>
     )
   }

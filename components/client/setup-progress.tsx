@@ -89,7 +89,8 @@ export function SetupProgress({ companyId }: { companyId: string }) {
               <span className="text-sm font-semibold tabular-nums">{status.percent}%</span>
             </div>
             <ul className="mt-4 divide-y">
-              {status.steps.map(s => (
+              {/* KSeF ma własny pasek wyżej: bez powtarzania tego samego wiersza na liście */}
+              {status.steps.filter(s => !(s.id === 'ksef' && !s.done)).map(s => (
                 <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="flex min-w-0 items-start gap-2.5">
                     {s.done ? (
