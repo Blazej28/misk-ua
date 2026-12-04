@@ -248,7 +248,8 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
 
   if (number && s.auto_ksef) {
     try {
-      const [res] = await sendInvoicesToKsef(s.company_id, [created.id])
+      // Wysyłka tylko własnym dostępem: idzie tokenem osoby, która ustawiła fakturę cykliczną
+      const [res] = await sendInvoicesToKsef(s.company_id, [created.id], { actorUserId: typeof s.created_by === 'string' ? s.created_by : null })
       if (res && (res.status === 'rejected' || res.status === 'error')) note = `KSeF: ${res.message ?? res.status}`
     } catch (e) {
       note = `KSeF: ${(e as Error).message}`

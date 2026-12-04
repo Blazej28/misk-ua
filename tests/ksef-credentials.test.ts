@@ -57,15 +57,15 @@ function fakeSupabase(tables: Record<string, Record<string, unknown>[]>) {
 }
 
 describe('wysyłka do KSeF: czyim tokenem', () => {
-  it('najpierw własny token osoby; przy „tylko własnym tokenem” bez tokena firmy', async () => {
+  it('zawsze tylko własny dostęp osoby; token firmy tylko dla jego autora', async () => {
     process.env.KSEF_CREDENTIALS_KEY = 'klucz-testowy-2'
     const { sealSecret, sendCredentials } = await import('@/lib/ksef/credentials')
     const tok = (t: string) => sealSecret({ type: 'token', token: t })
     const base = { revoked_at: null, company_id: 'c1', can_write: true }
-    const db = (ownOnly: boolean, passes: Record<string, unknown>[] = []) =>
+    const db = (passes: Record<string, unknown>[] = []) =>
       fakeSupabase({
         ksef_send_passes: passes,
-        companies: [{ id: 'c1', ksef_send_own_token_only: ownOnly }],
+        companies: [{ id: 'c1', ksef_send_own_token_only: false }],
         company_users: [],
         ksef_credentials: [
           { ...base, id: 'firma', kind: 'company_token', user_id: 'owner', user_name: 'Właściciel', encrypted: tok('F') },
@@ -73,22 +73,33 @@ describe('wysyłka do KSeF: czyim tokenem', () => {
           { ...base, id: 'olek', kind: 'user_token', user_id: 'u-olek', user_name: 'Olek', encrypted: tok('O'), can_write: false },
         ],
       })
-    expect((await sendCredentials('c1', 'u-ania', db(false))).map(c => c.id)).toEqual(['ania', 'firma'])
-    expect((await sendCredentials('c1', 'u-olek', db(false))).map(c => c.id)).toEqual(['firma'])
-    expect((await sendCredentials('c1', 'u-ania', db(true))).map(c => c.id)).toEqual(['ania'])
-    expect((await sendCredentials('c1', 'u-olek', db(true))).map(c => c.id)).toEqual([])
-    expect((await sendCredentials('c1', null, db(true))).map(c => c.id)).toEqual([])
-    // autor tokena firmy (dodał go w MiSK) wysyła nim także przy „tylko własnym tokenem”
-    expect((await sendCredentials('c1', 'owner', db(true))).map(c => c.id)).toEqual(['firma'])
-    // tymczasowa zgoda właściciela: ważna → token firmy; wygasła albo cofnięta → nic
+    // nawet gdy firma ma stare ustawienie wyłączone, wysyłka idzie tylko własnym tokenem
+    expect((await sendCredentials('c1', 'u-ania', db())).map(c => c.id)).toEqual(['ania'])
+    expect((await sendCredentials('c1', 'u-olek', db())).map(c => c.id)).toEqual([])
+    expect((await sendCredentials('c1', null, db())).map(c => c.id)).toEqual([])
+    // autor tokena firmy (dodał go w MiSK) wysyła nim jak własnym
+    expect((await sendCredentials('c1', 'owner', db())).map(c => c.id)).toEqual(['firma'])
+    // dawne tymczasowe zgody nie działają
     const future = new Date(Date.now() + 3600_000).toISOString()
-    const past = new Date(Date.now() - 60_000).toISOString()
     const pass = { id: 'p1', company_id: 'c1', user_id: 'u-olek', revoked_at: null, valid_until: future, used_count: 0 }
-    const passes = [pass]
-    expect((await sendCredentials('c1', 'u-olek', db(true, passes))).map(c => c.id)).toEqual(['firma'])
-    expect(pass.used_count).toBe(1)
-    expect((await sendCredentials('c1', 'u-olek', db(true, [{ ...pass, valid_until: past }]))).map(c => c.id)).toEqual([])
-    expect((await sendCredentials('c1', 'u-olek', db(true, [{ ...pass, revoked_at: past }]))).map(c => c.id)).toEqual([])
-    expect((await sendCredentials('c1', 'u-ania', db(true, [{ ...pass, user_id: 'u-ania' }]))).map(c => c.id)).toEqual(['ania'])
+    expect((await sendCredentials('c1', 'u-olek', db([pass]))).map(c => c.id)).toEqual([])
+  })
+})
+
+describe('pobieranie z KSeF: wspólne dla firmy', () => {
+  it('token firmy i tokeny osób z prawem przeglądania pobierają dla wszystkich', async () => {
+    process.env.KSEF_CREDENTIALS_KEY = 'klucz-testowy-3'
+    const { sealSecret, downloadCredentials } = await import('@/lib/ksef/credentials')
+    const tok = (t: string) => sealSecret({ type: 'token', token: t })
+    const base = { revoked_at: null, company_id: 'c1', can_read: true }
+    const db = fakeSupabase({
+      company_users: [],
+      ksef_credentials: [
+        { ...base, id: 'ania', kind: 'user_token', user_id: 'u-ania', user_name: 'Ania', encrypted: tok('A') },
+        { ...base, id: 'olek', kind: 'user_token', user_id: 'u-olek', user_name: 'Olek', encrypted: tok('O'), can_read: false },
+        { ...base, id: 'inna', kind: 'user_token', user_id: 'u-x', user_name: 'X', encrypted: tok('X'), company_id: 'c2' },
+      ],
+    })
+    expect((await downloadCredentials('c1', db)).map(c => c.id)).toEqual(['ania'])
   })
 })

@@ -7,8 +7,13 @@
  *   ze zgodą. Służy do POBIERANIA faktur firm, w których ma rolę Księgowa (klient nie musi nic nadawać, jeśli
  *   w KSeF dał już uprawnienie jej lub jej biuru). Wysyłka tym certyfikatem tylko wtedy, gdy kliknie ona sama.
  * - token osoby ('user_token'): token KSeF wygenerowany przez konkretną osobę w kontekście NIP firmy (w KSeF
- *   autorem jest ta osoba). Służy do WYSYŁKI, gdy wysyła ta osoba. Przy companies.ksef_send_own_token_only
- *   wysyłka tylko tym tokenem (albo certyfikatem księgowej, gdy wysyła ona sama).
+ *   autorem jest ta osoba). Służy do WYSYŁKI, gdy wysyła ta osoba, a jeśli ma prawo przeglądania – także do
+ *   POBIERANIA faktur dla całej firmy.
+ *
+ * Zasady (od 4.12.2026, dla wszystkich firm):
+ * - pobieranie jest wspólne: jeśli ktokolwiek w firmie ma dostęp do pobierania, pobierają wszyscy uprawnieni w MiSK,
+ * - wysyłka tylko własnym dostępem osoby, która klika „Wyślij”: jej token, token firmy dodany przez nią (w KSeF
+ *   jest jego autorem) albo certyfikat księgowej, gdy wysyła ona sama. Bez wysyłki cudzym tokenem.
  * - certyfikat platformy z env jest wyłączony od 3.12.2026 (lib/ksef/ksef-client.ts → platformCertEnabled).
  *
  * Sekrety są tylko zaszyfrowane (AES-256-GCM). Klucz: KSEF_CREDENTIALS_KEY (zalecany), inaczej
@@ -79,7 +84,7 @@ export async function accountantIds(supabase: Supa, companyId: string): Promise<
   return Array.from(new Set((data ?? []).map((r: { user_id: string }) => String(r.user_id))))
 }
 
-/** Poświadczenia do POBIERANIA faktur firmy: token firmy, potem certyfikaty jej księgowych (ze zgodą). */
+/** Poświadczenia do POBIERANIA faktur firmy (wspólne dla wszystkich w firmie): token firmy, tokeny osób z prawem przeglądania, certyfikaty księgowych (ze zgodą). */
 export async function downloadCredentials(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<StoredCredential[]> {
   const out: StoredCredential[] = []
   const { data: tokens } = await supabase
@@ -91,6 +96,19 @@ export async function downloadCredentials(companyId: string, supabase: Supa = cr
     .is('revoked_at', null)
     .order('created_at', { ascending: false })
   for (const r of (tokens ?? []) as Row[]) {
+    const c = toCred(r)
+    if (c) out.push(c)
+  }
+  // Tokeny osób z prawem przeglądania – pobieranie jest wspólne dla całej firmy
+  const { data: personal } = await supabase
+    .from('ksef_credentials')
+    .select('id, kind, user_id, user_name, encrypted')
+    .eq('kind', 'user_token')
+    .eq('company_id', companyId)
+    .eq('can_read', true)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false })
+  for (const r of (personal ?? []) as Row[]) {
     const c = toCred(r)
     if (c) out.push(c)
   }
@@ -123,63 +141,46 @@ export async function userTokenCredentials(companyId: string, supabase: Supa = c
   return ((data ?? []) as Row[]).map(toCred).filter((c): c is StoredCredential => !!c)
 }
 
-/** Czy firma wymaga wysyłki do KSeF tylko własnym tokenem osoby */
-export async function sendOwnTokenOnly(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<boolean> {
-  const { data } = await supabase.from('companies').select('ksef_send_own_token_only').eq('id', companyId).maybeSingle()
-  return !!data?.ksef_send_own_token_only
+/** Wysyłka do KSeF zawsze tylko własnym dostępem osoby (zasada dla wszystkich firm od 4.12.2026). */
+export const SEND_OWN_ACCESS_ONLY = true
+
+/** Zgodność wsteczna: zawsze true (dawne ustawienie firmy „Wysyłka tylko własnym tokenem” jest teraz stałą zasadą). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function sendOwnTokenOnly(_companyId?: string, _supabase?: Supa): Promise<boolean> {
+  return SEND_OWN_ACCESS_ONLY
 }
 
 /**
- * Tymczasowa zgoda właściciela na wysyłkę tokenem firmy (tabela ksef_send_passes, migracja 138) – działa tylko
- * przy „Wysyłka tylko własnym tokenem”, dla osoby bez własnego tokena. Zwraca id ważnej zgody albo null.
- */
-export async function activeSendPass(companyId: string, userId: string, supabase: Supa = createServiceRoleClient()): Promise<{ id: string; validUntil: string } | null> {
-  const { data } = await supabase
-    .from('ksef_send_passes')
-    .select('id, valid_until')
-    .eq('company_id', companyId)
-    .eq('user_id', String(userId))
-    .is('revoked_at', null)
-    .gt('valid_until', new Date().toISOString())
-    .order('valid_until', { ascending: false })
-    .limit(1)
-  const r = (data ?? [])[0]
-  return r ? { id: String(r.id), validUntil: String(r.valid_until) } : null
-}
-
-/**
- * Poświadczenia do WYSYŁKI faktur firmy, w kolejności:
- *  1. własny token osoby, która wysyła (user_token z prawem wystawiania),
- *  2. certyfikat księgowej – tylko gdy wysyła ona sama i ma w tej firmie rolę Księgowa,
- *  3. token firmy z prawem wystawiania – pomijany, gdy firma ma włączone „Wysyłka tylko własnym tokenem”,
- *     chyba że to osoba, która ten token dodała (jego autor w KSeF), albo ma ważną tymczasową zgodę właściciela (activeSendPass; użycie zapisuje się w zgodzie).
+ * Poświadczenia do WYSYŁKI faktur firmy – tylko własny dostęp osoby, która wysyła:
+ *  1. jej własny token (user_token z prawem wystawiania),
+ *  2. certyfikat księgowej – gdy wysyła ona sama i ma w tej firmie rolę Księgowa,
+ *  3. token firmy z prawem wystawiania, który dodała ta osoba (w KSeF jest jego autorem).
+ * Bez osoby (actorUserId) nic nie zwraca – wysyłka zawsze ma autora.
  */
 export async function sendCredentials(
   companyId: string,
   actorUserId?: string | null,
   supabase: Supa = createServiceRoleClient(),
-  ownOnly?: boolean,
 ): Promise<StoredCredential[]> {
   const out: StoredCredential[] = []
+  if (!actorUserId) return out
   const push = (rows: Row[] | null | undefined) => {
     for (const r of rows ?? []) {
       const c = toCred(r)
       if (c) out.push(c)
     }
   }
-  if (actorUserId) {
-    const { data: mine } = await supabase
-      .from('ksef_credentials')
-      .select('id, kind, user_id, user_name, encrypted')
-      .eq('kind', 'user_token')
-      .eq('company_id', companyId)
-      .eq('user_id', String(actorUserId))
-      .eq('can_write', true)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false })
-    push(mine as Row[])
-  }
-  if (actorUserId && (await accountantIds(supabase, companyId)).includes(String(actorUserId))) {
+  const { data: mine } = await supabase
+    .from('ksef_credentials')
+    .select('id, kind, user_id, user_name, encrypted')
+    .eq('kind', 'user_token')
+    .eq('company_id', companyId)
+    .eq('user_id', String(actorUserId))
+    .eq('can_write', true)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false })
+  push(mine as Row[])
+  if ((await accountantIds(supabase, companyId)).includes(String(actorUserId))) {
     const { data: certs } = await supabase
       .from('ksef_credentials')
       .select('id, kind, user_id, user_name, encrypted')
@@ -189,38 +190,16 @@ export async function sendCredentials(
       .order('created_at', { ascending: false })
     push(certs as Row[])
   }
-  if (ownOnly ?? (await sendOwnTokenOnly(companyId, supabase))) {
-    if (out.length || !actorUserId) return out
-    // Token firmy dodany w MiSK przez tę osobę („Połącz z KSeF” albo wklejony) – w KSeF jego autorem jest ona,
-    // więc wysyła nim „własnym tokenem”
-    const { data: authored } = await supabase
-      .from('ksef_credentials')
-      .select('id, kind, user_id, user_name, encrypted')
-      .eq('kind', 'company_token')
-      .eq('company_id', companyId)
-      .eq('user_id', String(actorUserId))
-      .eq('can_write', true)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false })
-    push(authored as Row[])
-    if (out.length) return out
-    const pass = await activeSendPass(companyId, String(actorUserId), supabase)
-    if (!pass) return out
-    const { data: cur } = await supabase.from('ksef_send_passes').select('used_count').eq('id', pass.id).maybeSingle()
-    await supabase
-      .from('ksef_send_passes')
-      .update({ used_count: Number(cur?.used_count ?? 0) + 1, last_used_at: new Date().toISOString() })
-      .eq('id', pass.id)
-  }
-  const { data: tokens } = await supabase
+  const { data: authored } = await supabase
     .from('ksef_credentials')
     .select('id, kind, user_id, user_name, encrypted')
     .eq('kind', 'company_token')
     .eq('company_id', companyId)
+    .eq('user_id', String(actorUserId))
     .eq('can_write', true)
     .is('revoked_at', null)
     .order('created_at', { ascending: false })
-  push(tokens as Row[])
+  push(authored as Row[])
   return out
 }
 

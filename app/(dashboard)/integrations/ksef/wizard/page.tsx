@@ -28,6 +28,7 @@ import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 import { KSEF_SUBJECTS, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
 import { KsefConnectDialog } from '@/components/ksef/ksef-connect-panel'
+import { SEND_MISSING_TEXT, SEND_OWN_MISSING_TEXT } from '@/components/ksef/ksef-access-card'
 
 const KSEF_FIRST_DAY = '2026-02-01'
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
@@ -61,6 +62,9 @@ export default function KsefConfigWizardPage() {
   const [configStatus, setConfigStatus] = useState<ConfigStatus>('not_started')
   const [receiveInvoices, setReceiveInvoices] = useState(true)
   const [sendInvoices, setSendInvoices] = useState(false)
+  // Czy firma ma czym wysyłać faktury do KSeF (token z uprawnieniem do wystawiania) – z /api/ksef/credentials
+  const [sendMissing, setSendMissing] = useState<boolean | null>(null)
+  const [sendMissingText, setSendMissingText] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [integration, setIntegration] = useState<any>(null)
   // Krok 3: które faktury pobierać i od kiedy
@@ -82,8 +86,20 @@ export default function KsefConfigWizardPage() {
     }
   }, [activeCompany?.id])
 
+  const loadSendAccess = (companyId: string) => {
+    fetch(`/api/ksef/credentials?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!d?.success) return
+        setSendMissing(!!d.sendMissing)
+        setSendMissingText(d.sendOwnTokenOnly ? SEND_OWN_MISSING_TEXT : SEND_MISSING_TEXT)
+      })
+      .catch(() => undefined)
+  }
+
   const fetchIntegrationStatus = async () => {
     if (!activeCompany?.id) return
+    loadSendAccess(activeCompany.id)
     try {
       const response = await fetch(`/api/integrations/ksef?company_id=${activeCompany.id}`)
       if (response.ok) {
@@ -439,11 +455,30 @@ export default function KsefConfigWizardPage() {
                 {configStatus === 'connected' ? 'Zapisz i pobierz faktury' : 'Zapisz ustawienia'}
               </Button>
               {!integration && <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po podłączeniu firmy do KSeF.</p>}
-              <div className="flex items-start gap-3 p-3 rounded-lg border opacity-50">
-                <input type="checkbox" checked={sendInvoices} readOnly disabled className="mt-1" />
-                <div className="flex-1">
-                  <p className="font-medium">Wysyłanie faktur do KSeF</p>
-                  <p className="text-sm text-muted-foreground">Dostępne wkrótce</p>
+              <div
+                className={`flex items-start gap-3 p-3 rounded-lg border ${
+                  sendMissing === false ? 'border-green-300 bg-green-50 dark:bg-green-950/20' : sendMissing ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20' : ''
+                }`}
+              >
+                {sendMissing === false ? (
+                  <CheckCircle2 className="h-5 w-5 mt-0.5 shrink-0 text-green-600" />
+                ) : (
+                  <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0 text-amber-600" />
+                )}
+                <div className="flex-1 space-y-2">
+                  <p className="font-medium">
+                    Wysyłanie faktur do KSeF: {sendMissing === false ? 'działa' : sendMissing ? 'brak uprawnienia' : 'sprawdzam…'}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {sendMissing
+                      ? sendMissingText
+                      : 'Fakturę wystawioną w aplikacji wysyłasz w Faktury → Sprzedaż: zaznacz faktury i kliknij „Wyślij do KSeF” (albo „Wyślij do KSeF” na karcie faktury). Numer KSeF i UPO pojawią się na fakturze.'}
+                  </p>
+                  {sendMissing === false && (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/invoices">Przejdź do faktur sprzedaży</Link>
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

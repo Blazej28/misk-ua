@@ -13,18 +13,14 @@ export const maxDuration = 60
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
-/** Na ile godzin można dać tymczasową zgodę na wysyłkę tokenem firmy */
-const SEND_PASS_HOURS = [1, 4, 8, 24, 72]
-
 /**
  * Własne połączenia firmy z KSeF (lib/ksef/credentials.ts).
  * GET    ?companyId=…                          → „Kto ma jaki dostęp” (tabela + podsumowanie)
  * POST   { companyId, action: 'company_token', token }                       → token firmy (sprawdzony w KSeF)
  * POST   { companyId, action: 'accountant_cert', certPem, keyPem, password, consent } → certyfikat księgowej
  * POST   { companyId, action: 'user_token', token }                          → „Mój token KSeF” (każda osoba w firmie)
- * POST   { companyId, action: 'settings', sendOwnTokenOnly }                 → „Wysyłka tylko własnym tokenem” (właściciel / admin)
- * POST   { companyId, action: 'send_pass', userId, hours, reason }        → tymczasowa zgoda na wysyłkę tokenem firmy (właściciel / admin)
- * POST   { companyId, action: 'send_pass_revoke', id }                     → cofnięcie zgody
+ * POST   { companyId, action: 'send_pass_revoke', id }                     → cofnięcie dawnej zgody na wysyłkę tokenem firmy
+ *        ('settings' i 'send_pass' są wyłączone: od 4.12.2026 wysyłka zawsze tylko własnym tokenem)
  * POST   { companyId, action: 'check' }        → sprawdź w KSeF wszystkie zapisane dostępy tej firmy
  * DELETE ?companyId=…&id=…                     → usuń token firmy albo własny certyfikat
  */
@@ -72,7 +68,8 @@ export async function POST(request: NextRequest) {
   const user = g.access.user
 
   if (body.action === 'check') {
-    const creds = [...(await downloadCredentials(companyId!, supabase)), ...(await userTokenCredentials(companyId!, supabase))].map(fromStored)
+    const all = [...(await downloadCredentials(companyId!, supabase)), ...(await userTokenCredentials(companyId!, supabase))]
+    const creds = all.filter((c, i) => all.findIndex(x => x.id === c.id) === i).map(fromStored)
     // certyfikat księgowej bez zgody też sprawdzamy, gdy to jej własny
     for (const c of creds) {
       try {
@@ -87,10 +84,8 @@ export async function POST(request: NextRequest) {
 
   let secret: StoredSecret
   if (body.action === 'settings') {
-    if (!canManageToken(g.access)) return jsonError(403, 'To ustawienie zmienia właściciel albo administrator firmy')
-    await supabase.from('companies').update({ ksef_send_own_token_only: body.sendOwnTokenOnly === true }).eq('id', companyId!)
-    const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
-    return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
+    // Od 4.12.2026 wysyłka zawsze tylko własnym dostępem – ustawienia nie da się już wyłączyć
+    return jsonError(400, 'Faktury do KSeF wysyła się zawsze własnym tokenem osoby – tego nie da się zmienić')
   }
 
   if (body.action === 'send_pass' || body.action === 'send_pass_revoke') {
@@ -106,27 +101,7 @@ export async function POST(request: NextRequest) {
         .eq('company_id', companyId!)
         .is('revoked_at', null)
     } else {
-      const hours = Number(body.hours)
-      if (!SEND_PASS_HOURS.includes(hours)) return jsonError(400, 'Wybierz, na jak długo dać zgodę')
-      const userId = String(body.userId ?? '')
-      const { data: member } = await supabase
-        .from('company_users')
-        .select('user_id, users:user_id (name, email)')
-        .eq('company_id', companyId!)
-        .eq('user_id', userId)
-        .maybeSingle()
-      if (!member) return jsonError(400, 'Ta osoba nie należy do firmy')
-      const m = member as any
-      const { error } = await supabase.from('ksef_send_passes').insert({
-        company_id: companyId,
-        user_id: userId,
-        user_name: m.users?.name ?? m.users?.email ?? null,
-        granted_by: user.id,
-        granted_by_name: actorName,
-        reason: String(body.reason ?? '').trim().slice(0, 300) || null,
-        valid_until: new Date(Date.now() + hours * 3600_000).toISOString(),
-      })
-      if (error) return jsonError(500, 'Nie udało się zapisać zgody')
+      return jsonError(400, 'Faktury do KSeF wysyła się tylko własnym tokenem – zgód na wysyłkę tokenem firmy już nie ma')
     }
     const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
     return NextResponse.json({ success: true, ...summary }, { headers: NO_STORE })
@@ -210,6 +185,16 @@ export async function POST(request: NextRequest) {
   await markCredentialUsed(row.id, { companyId, read: r.canReceiveInvoices, write: r.canSendInvoices, permissions: r.permissions })
   // Pobieranie od teraz bez starego tokenu z pamięci (mógł pochodzić z innego certyfikatu); token osoby pobierania nie zmienia
   if (kind !== 'user_token') await supabase.from('ksef_integrations').update({ access_token: null, refresh_token: null, token_valid_until: null }).eq('company_id', companyId!)
+  // Pobieranie jest wspólne dla firmy: token osoby z przeglądaniem faktur włącza pobieranie, gdy firma nie miała innego dostępu
+  if (kind === 'user_token' && r.canReceiveInvoices) {
+    const { data: integ } = await supabase.from('ksef_integrations').select('connection_status, can_receive_invoices').eq('company_id', companyId!).maybeSingle()
+    if (integ && (integ.connection_status !== 'connected' || !integ.can_receive_invoices)) {
+      await supabase
+        .from('ksef_integrations')
+        .update({ connection_status: 'connected', can_receive_invoices: true, last_verified_at: now, last_error: null })
+        .eq('company_id', companyId!)
+    }
+  }
 
   const summary = await accessSummary(supabase, companyId!, { id: user.id, canManageToken: canManageToken(g.access) })
   return NextResponse.json({ success: true, read: r.canReceiveInvoices, write: r.canSendInvoices, ...summary }, { headers: NO_STORE })

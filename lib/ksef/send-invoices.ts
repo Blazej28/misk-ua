@@ -5,7 +5,7 @@ import axios, { type AxiosError } from 'axios'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getToken } from '@/lib/ksef/sync-company'
 import { sendCredentials } from '@/lib/ksef/credentials'
-import { createKsefClient, fromStored, ksefCredentials } from '@/lib/ksef/ksef-client'
+import { createKsefClient, fromStored } from '@/lib/ksef/ksef-client'
 import { getInvoiceXml } from '@/lib/invoicing/invoice-xml'
 import { FA3_SCHEMA_VERSION, FA3_SYSTEM_CODE } from '@/lib/invoicing/fa3-xml'
 
@@ -126,24 +126,22 @@ async function companyToken(supabase: Supa, companyId: string): Promise<{ token:
 export const NO_SEND_INTEGRATION_MESSAGE =
   'Brak integracji z KSeF na wysyłanie faktur. Wklej token KSeF firmy z uprawnieniem do wystawiania faktur (Integracje → KSeF → „Wklej token KSeF”) albo poproś księgową, żeby wysłała fakturę.'
 
-/** Firma ma włączone „Wysyłka tylko własnym tokenem”, a ta osoba nie ma własnego tokena z prawem wystawiania */
+/** Osoba, która wysyła, nie ma własnego tokena z prawem wystawiania (wysyłka zawsze tylko własnym tokenem) */
 export const OWN_TOKEN_REQUIRED_MESSAGE =
-  'Brak Twojej integracji z KSeF na wysyłanie faktur. W tej firmie każda osoba wysyła faktury własnym tokenem KSeF. Dodaj go: Integracje → KSeF → „Mój token KSeF” (Profil Zaufany albo wklejony token z uprawnieniem do wystawiania faktur) albo poproś właściciela o „Tymczasową zgodę na wysyłkę tokenem firmy”.'
+  'Brak Twojej integracji z KSeF na wysyłanie faktur. Faktury do KSeF wysyła się tylko własnym upoważnieniem: dodaj swój token w Integracje → KSeF → „Mój token KSeF” (Profil Zaufany albo wklejony token z uprawnieniem do wystawiania faktur). Właściciel musi wcześniej nadać Ci w KSeF uprawnienie do wystawiania faktur.'
 
 /**
- * Logowanie do WYSYŁKI (lib/ksef/credentials.ts → sendCredentials): własny token osoby, certyfikat księgowej
- * (gdy wysyła ona sama), token firmy (o ile firma nie wymaga własnych tokenów). Zawsze świeże logowanie –
+ * Logowanie do WYSYŁKI (lib/ksef/credentials.ts → sendCredentials): tylko własny dostęp osoby, która wysyła
+ * (jej token, token firmy dodany przez nią, certyfikat księgowej gdy wysyła ona sama). Zawsze świeże logowanie –
  * KSeF przy każdej wysyłce podaje aktualne uprawnienia; poświadczenie bez prawa wystawiania jest pomijane.
  */
 async function sendToken(companyId: string, actorUserId?: string | null): Promise<{ token: string; nip: string }> {
   const supabase = createServiceRoleClient()
-  const { data: company } = await supabase.from('companies').select('id, nip, ksef_send_own_token_only').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('id, nip').eq('id', companyId).maybeSingle()
   const nip = String(company?.nip ?? '').replace(/\D/g, '')
   if (nip.length !== 10) throw new Error('Firma nie ma poprawnego NIP-u')
-  const ownOnly = !!company?.ksef_send_own_token_only
-  const missing = ownOnly ? OWN_TOKEN_REQUIRED_MESSAGE : NO_SEND_INTEGRATION_MESSAGE
-  const own = (await sendCredentials(companyId, actorUserId, supabase, ownOnly)).map(fromStored)
-  const creds = ownOnly ? own : [...own, ...ksefCredentials()]
+  const missing = OWN_TOKEN_REQUIRED_MESSAGE
+  const creds = (await sendCredentials(companyId, actorUserId, supabase)).map(fromStored)
   if (!creds.length) throw new Error(missing)
   const client = createKsefClient({ companyId, nip, environment: 'production', authMethod: 'certificate', canReceiveInvoices: true, canSendInvoices: true })
   let lastError: unknown = null
@@ -199,8 +197,8 @@ async function applyStatus(supabase: Supa, invoiceId: string, st: InvoiceStatus)
  * Faktury muszą być wystawione i jeszcze nie przyjęte przez KSeF.
  */
 /**
- * opts.actorUserId: kto klika „Wyślij” (tylko wtedy można użyć certyfikatu księgowej – jej własnego).
- * Wysyłki automatyczne (faktury cykliczne, po akceptacji) idą tokenem firmy albo certyfikatem platformy.
+ * opts.actorUserId: kto wysyła – faktura idzie tylko jego własnym dostępem do KSeF. Wysyłki automatyczne
+ * podają osobę: faktury cykliczne – autora harmonogramu, po akceptacji – osobę akceptującą.
  */
 export async function sendInvoicesToKsef(companyId: string, invoiceIds: string[], opts: { actorUserId?: string | null } = {}): Promise<SendResult[]> {
   // Firma demo nigdy nie łączy się z KSeF (lib/demo/guard.ts)
