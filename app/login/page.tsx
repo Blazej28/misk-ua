@@ -31,7 +31,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 
 /**
- * Napis z logo (MiSK – Moja Interaktywna Super Księgowa), wycięty z pełnego logo.
+ * Napis z logo (MiSK – Моя Інтерактивна Супер Бухгалтерка), wycięty z pełnego logo.
  * Na jasnym tle (telefon) napis bez białej podkładki, żeby nie było białej plamy; na ciemnym tle (panel marki, tryb ciemny) z podkładką, żeby granatowe „Mi” było czytelne.
  */
 function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; className?: string }) {
@@ -48,7 +48,7 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
         <>
           <Image
             src="/images/misk-napis-bez-tla.webp"
-            alt="MiSK – Moja Interaktywna Super Księgowa"
+            alt="MiSK – Моя Інтерактивна Супер Бухгалтерка"
             fill
             priority
             sizes={sizes}
@@ -59,7 +59,7 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
       ) : (
         <Image
           src="/images/misk-napis.webp"
-          alt="MiSK – Moja Interaktywna Super Księgowa"
+          alt="MiSK – Моя Інтерактивна Супер Бухгалтерка"
           fill
           priority
           sizes={sizes}
@@ -196,7 +196,7 @@ function LoginInner() {
             <div aria-hidden className="absolute -bottom-2 left-[10%] right-[10%] h-6 rounded-[50%] bg-black/40 blur-md" />
             <Image
               src="/images/miska-postac.webp"
-              alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+              alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
               fill
               priority
               sizes="360px"
@@ -214,7 +214,7 @@ function LoginInner() {
             <div aria-hidden className="absolute inset-[10%] rounded-full bg-sidebar-primary/30 blur-3xl" />
             <Image
               src="/images/miska-popiersie.webp"
-              alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+              alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
               fill
               priority
               sizes="320px"
@@ -225,6 +225,9 @@ function LoginInner() {
           <MiskaWordmark />
 
           <div className="space-y-3">
+            <p data-no-i18n className="text-[clamp(1rem,2.4vh,1.5rem)] font-semibold text-sidebar-primary">
+              Менше ганятися за клієнтами
+            </p>
             <h2 className="text-[clamp(1.5rem,4.2vh,2.85rem)] xl:text-[clamp(1.5rem,3.6vh,2.4rem)] font-semibold leading-[1.1] tracking-tight">
               Księgowość Twojej firmy,{" "}
               <br className="xl:hidden 2xl:block" />
@@ -285,7 +288,7 @@ function LoginInner() {
               <div aria-hidden className="absolute inset-[14%] rounded-full bg-teal-300/40 blur-2xl dark:bg-teal-400/25" />
               <Image
                 src="/images/miska-popiersie.webp"
-                alt="MiSKA – Moja Interaktywna Super Księgowa AI"
+                alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
                 fill
                 priority
                 sizes="(min-width: 640px) 148px, 122px"

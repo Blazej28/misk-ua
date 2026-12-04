@@ -123,7 +123,7 @@ export function MiskaLoadingScreen({ message = 'Ładowanie…' }: { message?: st
             <div aria-hidden className="absolute -bottom-1 left-[12%] right-[12%] h-4 rounded-[50%] bg-black/15 blur-md" />
             <Image
               src="/images/miska-chodzi.webp"
-              alt="MiSKA – Moja Interaktywna Super Księgowa"
+              alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка"
               fill
               priority
               sizes="205px"

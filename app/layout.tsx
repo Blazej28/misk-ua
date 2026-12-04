@@ -21,8 +21,8 @@ const inter = Inter({
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' }
 
 export const metadata: Metadata = {
-  title: 'MiSKA – Moja Interaktywna Super Księgowa AI',
-  description: 'Nowoczesny system księgowy AI dla biur rachunkowych i ich klientów. Faktury, dokumenty, rozliczenia, automatyzacja i komunikacja WhatsApp.',
+  title: 'MiSKA – Моя Інтерактивна Супер Бухгалтерка AI',
+  description: 'Менше ганятися за клієнтами. Бухгалтерська програма з AI для бухгалтерських бюро та ФОП: рахунки, документи, податковий календар, ЄСВ і єдиний податок.',
   generator: 'v0.app',
   applicationName: 'MiSKA',
   icons: {
