@@ -135,7 +135,7 @@ export function MobileBottomNav() {
   if (isPersonalPath(pathname)) return null
 
   const startHref = accountant ? '/' : '/client'
-  const invoicesHref = has('/invoices') ? '/invoices' : accountant ? '/ksef' : null
+  const invoicesHref = has('/invoices') ? '/invoices' : null // MiSK Україна: bez KSeF
   const miskaHref = has('/si-msk') ? '/si-msk' : null
   const activeHref = accountant ? nav.activeAccountantHref : nav.activeClientHref
 
@@ -171,7 +171,7 @@ export function MobileBottomNav() {
         {invoicesHref ? (
           <Link href={invoicesHref} className={tabClass(tab(invoicesHref))}>
             <FileText className="h-6 w-6" />
-            {invoicesHref === '/ksef' ? 'KSeF' : 'Faktury'}
+            Faktury
           </Link>
         ) : (
           <Link href="/messages" className={tabClass(tab('/messages'))}>
