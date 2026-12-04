@@ -216,6 +216,22 @@
     padding: 0;
     overflow: visible;
   }
+  /* Długa faktura z KSeF: gęstsze wiersze pozycji, wiersz nie dzieli się między strony, nagłówek tabeli na każdej stronie */
+  .ksef-lines {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .ksef-lines th,
+  .ksef-lines td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .ksef-lines tr {
+    break-inside: avoid;
+  }
+  .ksef-lines thead {
+    display: table-header-group;
+  }
   /* Listy obecności i rachunki: same kartki A4 */
   body:has(.attendance-print),
   body:has(.attendance-print) .dashboard-inset,

@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { GlAccountRow, LedgerLine, TurnoverRow } from '@/lib/gl/ledger'
 import { InfoTip } from '@/components/personal/info-tip'
+import { KsefDiffPanel } from '@/components/ksiegowosc/ksef-diff-panel'
 
 interface Line { id?: string; account_number: string; side: 'Wn' | 'Ma'; amount: number | string; description?: string | null; counterparty_nip?: string | null; counterparty_name?: string | null; settlement_doc?: string | null }
 interface Entry { id: string; entry_no: number | null; journal: string; doc_number: string; doc_date: string; booking_date: string; description: string; counterparty_name: string | null; status: 'buffer' | 'posted'; source_key: string | null; gl_lines: Line[] }
@@ -140,6 +141,7 @@ export default function GeneralLedgerPage() {
           <TabsTrigger value="turnover">Obroty i salda</TabsTrigger>
           <TabsTrigger value="ledger">Konto</TabsTrigger>
           <TabsTrigger value="accounts">Plan kont</TabsTrigger>
+          <TabsTrigger value="ksef">Różnice z KSeF</TabsTrigger>
         </TabsList>
 
         <TabsContent value="journal" className="space-y-4">
@@ -355,6 +357,10 @@ export default function GeneralLedgerPage() {
               </Table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="ksef">
+          {cid && <KsefDiffPanel companyId={cid} month={ym} monthLabel={`${MONTHS[month - 1].toLowerCase()} ${year}`} />}
         </TabsContent>
       </Tabs>
 

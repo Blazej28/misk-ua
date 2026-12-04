@@ -273,7 +273,7 @@ export default function KsefInvoicePreviewPage({
           </section>
 
           <section className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="ksef-lines w-full text-sm">
               <thead>
                 <tr className="border-y bg-muted/50 text-left text-xs text-muted-foreground">
                   <th className="px-2 py-2 font-medium">Lp.</th>

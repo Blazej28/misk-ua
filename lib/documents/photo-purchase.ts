@@ -180,7 +180,7 @@ export async function promotePhotoPurchase(
 
   // Braki z odczytu uzupełniamy tym, co już wiadomo o dokumencie
   if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
-  if (!reading.sellerNip && doc.ai_contractor_nip) reading.sellerNip = String(doc.ai_contractor_nip).replace(/\D/g, '') || null
+  if (!reading.sellerNip && !reading.foreign && doc.ai_contractor_nip) reading.sellerNip = String(doc.ai_contractor_nip).replace(/\D/g, '') || null
   if (!reading.sellerName && doc.ai_contractor_name) reading.sellerName = doc.ai_contractor_name
   if (!reading.issueDate) reading.issueDate = isoDate(doc.doc_date) ?? now.slice(0, 10)
 
@@ -476,6 +476,10 @@ function readingFromRow(inv: PhotoRow): PurchaseReading {
     sellerName: inv.seller_name,
     sellerNip: inv.seller_nip,
     sellerAddress: fa?.seller.address1 ?? null,
+    sellerCountry: fa?.seller.country ?? null,
+    sellerVatId: fa?.seller.idOther ?? null,
+    foreign: !!fa?.seller.country && fa.seller.country !== 'PL',
+    reverseCharge: false,
     buyerName: fa?.buyer.name ?? inv.buyer_name,
     buyerNip: fa?.buyer.nip ?? inv.buyer_nip,
     paymentMethod: (fa?.payment?.method && METHOD_BY_LABEL[fa.payment.method]) || null,

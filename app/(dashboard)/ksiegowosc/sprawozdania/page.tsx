@@ -19,6 +19,7 @@ import { ADJ_LABELS, type CitAdjustment, type CitSettings, type CitYear } from '
 import { InfoTip } from '@/components/personal/info-tip'
 import { JpkKrPdPanel } from '@/components/ksiegowosc/jpk-kr-pd-panel'
 import { ESprawozdaniePanel } from '@/components/ksiegowosc/e-sprawozdanie-panel'
+import { EksportPanel } from '@/components/ksiegowosc/eksport-panel'
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
 const pln = (v: number | null | undefined) => (v == null ? '' : v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -121,6 +122,7 @@ export default function StatementsPage() {
             <TabsTrigger value="close">Zamknięcie roku</TabsTrigger>
             <TabsTrigger value="jpk">JPK_KR_PD</TabsTrigger>
             <TabsTrigger value="esf">e-Sprawozdanie</TabsTrigger>
+            <TabsTrigger value="export">Eksport do innych programów</TabsTrigger>
           </TabsList>
 
           {s.unmapped.length > 0 && (
@@ -317,6 +319,10 @@ export default function StatementsPage() {
 
           <TabsContent value="esf">
             <ESprawozdaniePanel companyId={cid} year={year} onGoToJpk={() => setTab('jpk')} />
+          </TabsContent>
+
+          <TabsContent value="export">
+            <EksportPanel companyId={cid} year={year} />
           </TabsContent>
         </Tabs>
       )}

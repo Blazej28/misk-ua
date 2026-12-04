@@ -294,6 +294,8 @@ export function InvoicePreview({
       lang="pl"
       className={`invoice-sheet ksef-print relative mx-auto max-w-[210mm] overflow-hidden bg-white px-8 pb-6 pt-0 text-[12px] leading-snug text-neutral-800 shadow-sm print:max-w-none print:p-0 print:shadow-none`}
     >
+      {/* Wydruk: A4 z marginesem 24 pt jak w „Pobierz PDF”, więc szerokość treści na kartce = w podglądzie i ściśnięcie liczy się tak samo */}
+      <style>{'@media print { @page { size: A4; margin: 24pt; } }'}</style>
       {/* Górny pasek: granat i złota linia */}
       <div className="-mx-8 h-1.5 bg-[#0b1f3a] print:mx-0" />
       <div className="-mx-8 mb-5 h-px bg-[#b08d57] print:mx-0" />

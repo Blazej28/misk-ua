@@ -291,9 +291,9 @@ export function PhotoPurchasePanel({
                   className="h-9 rounded-md border bg-background px-2 text-sm"
                   aria-label="Stawka VAT"
                 >
-                  {['23', '8', '5', '0', 'zw'].map(v => (
+                  {['23', '8', '5', '0', 'zw', 'np'].map(v => (
                     <option key={v} value={v}>
-                      {v === 'zw' ? 'zw' : `${v}%`}
+                      {v === 'zw' || v === 'np' ? v : `${v}%`}
                     </option>
                   ))}
                 </select>
