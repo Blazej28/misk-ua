@@ -1,5 +1,6 @@
 'use client'
 
+import { ClientLimitsCard } from '@/components/office/limits-card'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import {
   FileText,
@@ -659,6 +660,9 @@ export default function ClientDashboard() {
 
       </>
       )}
+
+      {/* Limity roczne: zwolnienie z VAT, ryczałt, KPiR → pełne księgi (tylko gdy dotyczą firmy) */}
+      {view.invoices && <ClientLimitsCard key={`limits-${activeCompany.id}`} companyId={activeCompany.id} />}
 
       {/* Lista faktur po kliknięciu kafla „Sprzedaż” / „Zakupy” */}
       {((openTile === 'sales' && view.invoices) || (openTile === 'purchases' && view.documents)) && (

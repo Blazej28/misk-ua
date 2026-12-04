@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, Download, FileText, Gavel, Loader2, Percent, RefreshCw, Scale } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Download, FileText, Gavel, Loader2, Percent, RefreshCw, Scale, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { interestRows, type PartySummary, type SettlementItem } from '@/lib/gl/s
 import { balanceConfirmationHtml, interestNoteHtml, paymentDemandHtml, type LetterParty } from '@/lib/gl/letters'
 import { elixirFile, toCp1250, validateTransfer, type ElixirTransfer } from '@/lib/bank/elixir'
 import { InfoTip } from '@/components/personal/info-tip'
+import { WHITELIST_LIMIT, type WhitelistStatus } from '@/lib/bank/whitelist'
 
 const RATE_KEY = 'sk-late-interest-rate'
 const pln = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -66,6 +67,8 @@ export default function SettlementsPage() {
   const [accEdit, setAccEdit] = useState<Record<string, string>>({})
   const [payDate, setPayDate] = useState(today())
   const [fromAcc, setFromAcc] = useState('')
+  const [wl, setWl] = useState<Record<string, { status: WhitelistStatus; requestId: string | null; error?: string; account: string }>>({})
+  const [wlChecking, setWlChecking] = useState(false)
 
   const load = useCallback(async () => {
     if (!cid) return
@@ -155,8 +158,42 @@ export default function SettlementsPage() {
   const keyOf = (i: SettlementItem) => `${i.account}|${i.partyKey}|${i.doc}`
   const accountFor = (i: SettlementItem) => accEdit[keyOf(i)] ?? data?.supplierAccounts[`${i.nip}|${i.doc}`] ?? ''
   const chosen = payables.filter(i => sel[keyOf(i)])
-  const exportElixir = () => {
+  const wlFor = (i: SettlementItem) => {
+    const r = wl[keyOf(i)]
+    return r && r.account === accountFor(i).replace(/\D/g, '') ? r : null
+  }
+  const checkWhitelist = async () => {
+    const list = (chosen.length ? chosen : payables).filter(i => accountFor(i).replace(/\D/g, '').length === 26)
+    if (!list.length) return toast.error('Brak rachunków do sprawdzenia — wpisz numery rachunków (26 cyfr).')
+    setWlChecking(true)
+    try {
+      const res = await fetch('/api/whitelist/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company_id: cid, items: list.map(i => ({ key: keyOf(i), nip: i.nip, account: accountFor(i) })) }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Nie udało się sprawdzić')
+      const byKey = new Map(list.map(i => [keyOf(i), accountFor(i).replace(/\D/g, '')]))
+      setWl(s => ({ ...s, ...Object.fromEntries((json.results as { key: string; status: WhitelistStatus; requestId: string | null; error?: string }[]).map(r => [r.key, { ...r, account: byKey.get(r.key) ?? '' }])) }))
+      const bad = (json.results as { status: string }[]).filter(r => r.status === 'not_listed').length
+      if (bad) toast.warning(`${bad} rachunków nie ma na białej liście VAT dla NIP dostawcy.`)
+      else toast.success('Sprawdzone rachunki są na białej liście VAT.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setWlChecking(false)
+    }
+  }
+  const exportElixir = (force = false) => {
     if (!chosen.length) return toast.error('Zaznacz zobowiązania do zapłaty.')
+    const risky = chosen.filter(i => i.remaining > WHITELIST_LIMIT && wlFor(i)?.status !== 'ok')
+    if (!force && risky.length) {
+      return toast.warning(`${risky.length} przelew(y) powyżej 15 000 zł bez potwierdzenia na białej liście VAT (${risky.map(i => i.name).slice(0, 3).join(', ')}). Taka płatność może wyłączyć koszt podatkowy.`, {
+        duration: 15000,
+        action: { label: 'Zapisz mimo to', onClick: () => exportElixir(true) },
+      })
+    }
     const transfers: ElixirTransfer[] = chosen.map(i => ({ date: payDate, amount: i.remaining, fromAccount: fromAcc, fromName: `${company.name} ${company.address ?? ''}`, toAccount: accountFor(i), toName: i.name, title: `${i.doc}${i.nip ? ` NIP ${i.nip}` : ''}` }))
     for (const t of transfers) {
       const err = validateTransfer(t)
@@ -298,12 +335,13 @@ export default function SettlementsPage() {
                     ) : <Input value={fromAcc} onChange={e => setFromAcc(e.target.value)} placeholder="26 cyfr" />}
                   </div>
                   <div><Label className="text-xs">Data realizacji</Label><Input type="date" value={payDate} onChange={e => e.target.value && setPayDate(e.target.value)} className="w-40" /></div>
-                  <Button onClick={exportElixir} disabled={!chosen.length}><Download className="mr-2 h-4 w-4" /> Zapisz paczkę ({chosen.length}) · {pln(r2(chosen.reduce((s, i) => s + i.remaining, 0)))} zł</Button>
+                  <Button variant="outline" onClick={checkWhitelist} disabled={wlChecking || !payables.length}>{wlChecking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />} Sprawdź na białej liście</Button>
+                  <Button onClick={() => exportElixir()} disabled={!chosen.length}><Download className="mr-2 h-4 w-4" /> Zapisz paczkę ({chosen.length}) · {pln(r2(chosen.reduce((s, i) => s + i.remaining, 0)))} zł</Button>
                 </CardContent>
               </Card>
               <Card><CardContent className="overflow-x-auto p-0">
                 <Table>
-                  <TableHeader><TableRow><TableHead className="w-8"><Checkbox checked={payables.length > 0 && chosen.length === payables.length} onCheckedChange={v => setSel(Object.fromEntries(payables.map(i => [keyOf(i), !!v])))} /></TableHead><TableHead>Dostawca</TableHead><TableHead>Dokument</TableHead><TableHead>Termin</TableHead><TableHead className="text-right">Do zapłaty</TableHead><TableHead>Rachunek odbiorcy</TableHead></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead className="w-8"><Checkbox checked={payables.length > 0 && chosen.length === payables.length} onCheckedChange={v => setSel(Object.fromEntries(payables.map(i => [keyOf(i), !!v])))} /></TableHead><TableHead>Dostawca</TableHead><TableHead>Dokument</TableHead><TableHead>Termin</TableHead><TableHead className="text-right">Do zapłaty</TableHead><TableHead>Rachunek odbiorcy</TableHead><TableHead>Biała lista</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {payables.map(i => (
                       <TableRow key={keyOf(i)}>
@@ -313,13 +351,20 @@ export default function SettlementsPage() {
                         <TableCell className="whitespace-nowrap">{dpl(i.dueDate)} {i.daysOverdue > 0 && <Badge variant="destructive" className="ml-1">{i.daysOverdue} dni</Badge>}</TableCell>
                         <TableCell className="text-right tabular-nums">{pln(i.remaining)}</TableCell>
                         <TableCell><Input className="h-8 w-72 font-mono text-xs" value={accountFor(i)} placeholder="26 cyfr" onChange={e => setAccEdit(s => ({ ...s, [keyOf(i)]: e.target.value }))} /></TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">{(() => {
+                          const r = wlFor(i)
+                          if (!r) return i.remaining > WHITELIST_LIMIT ? <span className="text-amber-700">nie sprawdzono · powyżej 15 000 zł</span> : <span className="text-muted-foreground">nie sprawdzono</span>
+                          if (r.status === 'ok') return <Badge variant="outline" className="border-emerald-300 text-emerald-700" title={r.requestId ? `Identyfikator zapytania MF: ${r.requestId}` : undefined}>na liście</Badge>
+                          if (r.status === 'not_listed') return <Badge variant="destructive" title={r.requestId ? `Identyfikator zapytania MF: ${r.requestId}` : undefined}>brak na liście</Badge>
+                          return <span className="text-muted-foreground" title={r.error}>{r.status === 'skipped' ? 'brak NIP lub rachunku' : 'błąd sprawdzenia'}</span>
+                        })()}</TableCell>
                       </TableRow>
                     ))}
-                    {!payables.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">Brak otwartych zobowiązań z numerem dokumentu.</TableCell></TableRow>}
+                    {!payables.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">Brak otwartych zobowiązań z numerem dokumentu.</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </CardContent></Card>
-              <p className="text-xs text-muted-foreground">Przed importem sprawdź rachunki na białej liście VAT — płatność powyżej 15 000 zł na rachunek spoza wykazu wyłącza koszt podatkowy. Dla faktur z obowiązkowym MPP użyj przelewu split payment w banku.</p>
+              <p className="text-xs text-muted-foreground">„Sprawdź na białej liście” sprawdza w wykazie MF zaznaczone rachunki (albo wszystkie, gdy nic nie zaznaczono); identyfikator zapytania MF widać po najechaniu na status. Płatność powyżej 15 000 zł na rachunek spoza wykazu wyłącza koszt podatkowy — przy zapisie paczki z takim przelewem program ostrzega. Dla faktur z obowiązkowym MPP użyj przelewu split payment w banku.</p>
             </TabsContent>
           </Tabs>
         </>

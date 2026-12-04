@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useApp } from '@/lib/context'
+import { OfficeLimitsCard } from '@/components/office/limits-card'
 
 interface CompanyRow {
   id: string
@@ -230,6 +231,8 @@ export default function AccountantDashboard() {
               href="/companies"
             />
           </div>
+
+          <OfficeLimitsCard />
 
           <Card>
             <CardHeader>
