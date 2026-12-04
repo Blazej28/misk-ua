@@ -24,17 +24,17 @@ interface Integration {
 
 const statusConfig: Record<IntegrationStatus, { label: string; badgeClass: string; icon: React.ReactNode }> = {
   connected: { 
-    label: 'Polaczono', 
+    label: 'Połączono', 
     badgeClass: 'bg-green-100 text-green-700',
     icon: <CheckCircle2 className="h-3 w-3 text-green-700" />
   },
   disconnected: { 
-    label: 'Niepolaczono', 
+    label: 'Niepołączono', 
     badgeClass: 'bg-red-100 text-red-700',
     icon: <XCircle className="h-3 w-3 text-red-700" />
   },
   error: { 
-    label: 'Blad', 
+    label: 'Błąd', 
     badgeClass: 'bg-red-100 text-red-700',
     icon: <AlertCircle className="h-3 w-3 text-red-700" />
   },
@@ -106,10 +106,10 @@ export default function IntegrationsPage() {
     {
       id: 'whatsapp',
       name: 'WhatsApp Business',
-      description: 'Automatyczna komunikacja z klientami przez WhatsApp. Odbieraj dokumenty, odpowiadaj na pytania i wysylaj powiadomienia.'
+      description: 'Automatyczna komunikacja z klientami przez WhatsApp. Odbieraj dokumenty, odpowiadaj na pytania i wysyłaj powiadomienia.'
         + (waStatus === 'connected' && waInfo?.displayNumber ? ` Numer MiSKI: ${waInfo.displayNumber}.` : '')
-        + (waInfo?.lastMessageAt ? ` Ostatnia wiadomosc: ${new Date(waInfo.lastMessageAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}.` : '')
-        + (waStatus === 'error' ? ' Meta nie potwierdzila polaczenia - sprawdz konfiguracje.' : ''),
+        + (waInfo?.lastMessageAt ? ` Ostatnia wiadomość: ${new Date(waInfo.lastMessageAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}.` : '')
+        + (waStatus === 'error' ? ' Meta nie potwierdziła połączenia - sprawdź konfigurację.' : ''),
       icon: <MessageSquare className="h-8 w-8 text-green-600" />,
       status: waStatus,
       configUrl: '/settings/whatsapp',
@@ -118,7 +118,7 @@ export default function IntegrationsPage() {
     {
       id: 'ksef',
       name: 'KSeF',
-      description: 'Integracja z Krajowym Systemem e-Faktur. Umozliwia pobieranie faktur kosztowych i wysylanie faktur sprzedazowych.',
+      description: 'Integracja z Krajowym Systemem e-Faktur. Umożliwia pobieranie faktur kosztowych i wysyłanie faktur sprzedażowych.',
       icon: <FileText className="h-8 w-8 text-blue-600" />,
       status: ksefStatus,
       configUrl: '/integrations/ksef',
@@ -129,9 +129,9 @@ export default function IntegrationsPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center">
         <Settings className="h-12 w-12 text-muted-foreground mb-4" />
-        <h2 className="text-xl font-semibold mb-2">Wybierz firme</h2>
+        <h2 className="text-xl font-semibold mb-2">Wybierz firmę</h2>
         <p className="text-muted-foreground">
-          Aby zarzadzac integracjami, najpierw wybierz firme z listy.
+          Aby zarządzać integracjami, najpierw wybierz firmę z listy.
         </p>
       </div>
     )

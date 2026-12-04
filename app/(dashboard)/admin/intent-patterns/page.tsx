@@ -98,7 +98,7 @@ export default function IntentPatternsPage() {
     return (
       <div className="flex flex-col items-center justify-center h-[calc(100vh-200px)]">
         <ShieldAlert className="h-12 w-12 text-destructive mb-4" />
-        <h3 className="text-lg font-semibold">Brak dostepu</h3>
+        <h3 className="text-lg font-semibold">Brak dostępu</h3>
         <p className="text-muted-foreground text-center mt-2 max-w-md">
           Ta strona jest dostępna tylko dla administratorów systemu (NIMDA).
         </p>

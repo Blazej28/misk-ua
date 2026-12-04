@@ -85,7 +85,7 @@ export default function MyLinkPage() {
       }
     } catch (error) {
       console.error('[my-link] Error fetching data:', error)
-      toast.error('Nie udalo sie pobrac danych')
+      toast.error('Nie udało się pobrać danych')
     } finally {
       setIsLoading(false)
     }
@@ -103,7 +103,7 @@ export default function MyLinkPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           accountantUserId: currentUser.id,
-          name: newCodeName || 'Link glowny',
+          name: newCodeName || 'Link główny',
         }),
       })
 
@@ -112,13 +112,13 @@ export default function MyLinkPage() {
         setReferralCodes(prev => [...prev, data.code])
         setNewCodeName('')
         setIsCreateDialogOpen(false)
-        toast.success('Kod referral zostal utworzony')
+        toast.success('Kod referral został utworzony')
       } else {
-        toast.error('Nie udalo sie utworzyc kodu')
+        toast.error('Nie udało się utworzyć kodu')
       }
     } catch (error) {
       console.error('[my-link] Error creating code:', error)
-      toast.error('Wystapil blad')
+      toast.error('Wystąpił błąd')
     }
   }
 
@@ -130,13 +130,13 @@ export default function MyLinkPage() {
 
       if (response.ok) {
         setReferralCodes(prev => prev.filter(c => c.id !== codeId))
-        toast.success('Kod zostal usuniety')
+        toast.success('Kod został usunięty')
       } else {
-        toast.error('Nie udalo sie usunac kodu')
+        toast.error('Nie udało się usunąć kodu')
       }
     } catch (error) {
       console.error('[my-link] Error deleting code:', error)
-      toast.error('Wystapil blad')
+      toast.error('Wystąpił błąd')
     }
   }
 
@@ -156,17 +156,17 @@ export default function MyLinkPage() {
       const data = await response.json()
 
       if (response.ok && data.success) {
-        toast.success(data.message || 'Firma zostala przypisana do Ciebie')
+        toast.success(data.message || 'Firma została przypisana do Ciebie')
         // Usuń firmę z listy lokalnie
         setUnassignedCompanies(prev => prev.filter(company => company.id !== companyId))
         // Odśwież pozostałe dane
         await fetchData()
       } else {
-        toast.error(data.error || 'Nie udalo sie przypisac firmy')
+        toast.error(data.error || 'Nie udało się przypisać firmy')
       }
     } catch (error) {
       console.error('[my-link] Error assigning company:', error)
-      toast.error('Wystapil blad podczas przypisywania firmy')
+      toast.error('Wystąpił błąd podczas przypisywania firmy')
     } finally {
       setAssigningCompanyId(null)
     }
@@ -211,7 +211,7 @@ export default function MyLinkPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Moj link <InfoTip icon="help" label="Co tu widać?">Udostepnij link klientom - po rejestracji zostana automatycznie przypisani do Ciebie jako glownej ksiegowej</InfoTip></h1>
+        <h1 className="text-2xl font-bold text-foreground">Mój link <InfoTip icon="help" label="Co tu widać?">Udostępnij link klientom - po rejestracji zostaną automatycznie przypisani do Ciebie jako głównej księgowej</InfoTip></h1>
       </div>
 
       {/* Referral Links Section */}
@@ -223,7 +223,7 @@ export default function MyLinkPage() {
               Moje linki referral
             </CardTitle>
             <CardDescription>
-              Klienci ktorzy zarejestruja sie przez te linki beda automatycznie przypisani do Ciebie
+              Klienci, którzy zarejestrują się przez te linki będą automatycznie przypisani do Ciebie
             </CardDescription>
           </div>
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -235,9 +235,9 @@ export default function MyLinkPage() {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Utworz nowy link referral</DialogTitle>
+                <DialogTitle>Utwórz nowy link referral</DialogTitle>
                 <DialogDescription>
-                  Nadaj nazwe linkowi zeby latwo go rozpoznac (np. &quot;Kampania Facebook&quot;, &quot;Strona WWW&quot;)
+                  Nadaj nazwę linkowi, żeby łatwo go rozpoznać (np. &quot;Kampania Facebook&quot;, &quot;Strona WWW&quot;)
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
@@ -245,7 +245,7 @@ export default function MyLinkPage() {
                   <Label htmlFor="name">Nazwa linku</Label>
                   <Input
                     id="name"
-                    placeholder="np. Link glowny, Kampania 2024..."
+                    placeholder="np. Link główny, Kampania 2024..."
                     value={newCodeName}
                     onChange={(e) => setNewCodeName(e.target.value)}
                   />
@@ -256,7 +256,7 @@ export default function MyLinkPage() {
                   Anuluj
                 </Button>
                 <Button onClick={handleCreateCode} type="button">
-                  Utworz link
+                  Utwórz link
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -264,10 +264,10 @@ export default function MyLinkPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">Ladowanie...</div>
+            <div className="text-center py-8 text-muted-foreground">Ładowanie...</div>
           ) : referralCodes.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              Nie masz jeszcze zadnych linkow referral. Kliknij &quot;Nowy link&quot; zeby utworzyc pierwszy.
+              Nie masz jeszcze żadnych linków referral. Kliknij &quot;Nowy link&quot;, żeby utworzyć pierwszy.
             </div>
           ) : (
             <Table>
@@ -283,12 +283,12 @@ export default function MyLinkPage() {
               <TableBody>
                 {referralCodes.map((code) => (
                   <TableRow key={code.id}>
-                    <TableCell className="font-medium">{code.name || 'Link glowny'}</TableCell>
+                    <TableCell className="font-medium">{code.name || 'Link główny'}</TableCell>
                     <TableCell>
                       <button
                         onClick={() => copyToClipboard(code.code)}
                         className="text-left cursor-pointer hover:bg-muted/50 rounded transition-colors"
-                        title="Kliknij aby skopiowac"
+                        title="Kliknij, aby skopiować"
                       >
                         <code className="text-xs bg-muted px-2 py-1 rounded block max-w-[300px] truncate">
                           {getRegisterLink(code.code)}
@@ -343,13 +343,13 @@ export default function MyLinkPage() {
             Moi klienci ({clients.length})
           </CardTitle>
           <CardDescription>
-            Klienci ktorzy zarejestrowali sie przez Twoje linki referral
+            Klienci, którzy zarejestrowali się przez Twoje linki referral
           </CardDescription>
         </CardHeader>
         <CardContent>
           {clients.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              Jeszcze nikt nie zarejestrowal sie przez Twoj link
+              Jeszcze nikt nie zarejestrował się przez Twój link
             </div>
           ) : (
             <Table>
@@ -396,10 +396,10 @@ export default function MyLinkPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-orange-700">
               <Building2 className="h-5 w-5" />
-              Firmy bez ksiegowej ({unassignedCompanies.length})
+              Firmy bez księgowej ({unassignedCompanies.length})
             </CardTitle>
             <CardDescription>
-              Firmy, ktore nie maja przypisanej ksiegowej w systemie. Mozesz przypisac je do swojego panelu.
+              Firmy, które nie mają przypisanej księgowej w systemie. Możesz przypisać je do swojego panelu.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -408,7 +408,7 @@ export default function MyLinkPage() {
                 <TableRow>
                   <TableHead>Firma</TableHead>
                   <TableHead>NIP</TableHead>
-                  <TableHead>Wlasciciel</TableHead>
+                  <TableHead>Właściciel</TableHead>
                   <TableHead>Data utworzenia</TableHead>
                   <TableHead className="text-right">Akcja</TableHead>
                 </TableRow>
