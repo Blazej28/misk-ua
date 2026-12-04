@@ -149,7 +149,6 @@ export async function POST(request: NextRequest) {
     if (__s.error) return __s.error
   }
   try {
-    const supabase = createServiceRoleClient()
     const body = await request.json()
     const { contact_phone, contact_name, company_id } = body
 
