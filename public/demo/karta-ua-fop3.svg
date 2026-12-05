@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff6ff"/><stop offset="1" stop-color="#bfdbfe"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#1e293b" flood-opacity=".16"/></filter>
+  </defs>
+  <rect width="480" height="300" fill="url(#bg)"/>
+  <g transform="translate(350 60)">
+    <rect width="100" height="130" rx="14" fill="#1e3a5f"/>
+    <text x="50" y="34" font-size="11" text-anchor="middle" fill="#cbd5e1">Склад</text>
+    <text x="50" y="66" font-size="22" font-weight="700" text-anchor="middle" fill="#fff">7 шт.</text>
+    <rect x="14" y="84" width="72" height="8" rx="4" fill="#334e75"/>
+    <rect x="14" y="84" width="50" height="8" rx="4" fill="#3b82f6"/>
+    <text x="50" y="114" font-size="10" text-anchor="middle" fill="#cbd5e1">кондиціонерів</text>
+  </g>
+  <g filter="url(#sh)"><rect x="30" y="34" width="300" height="232" rx="14" fill="#fff"/></g>
+  <text x="50" y="62" font-size="10" fill="#6b7280" letter-spacing="1">ФОП 3 ГРУПИ · ПЛАТНИК ПДВ</text>
+  <text x="50" y="82" font-size="14" fill="#122154" font-weight="700">Що сплатити</text>
+  <g font-size="11" fill="#1f2937">
+<rect x="50" y="94" width="260" height="30" rx="9" fill="#f8fafc"/><text x="62" y="113" font-weight="600">ПДВ за місяць</text><text x="298" y="113" text-anchor="end" font-size="9.5" font-weight="700" fill="#b45309">до 30 числа</text>
+<rect x="50" y="130" width="260" height="30" rx="9" fill="#f8fafc"/><text x="62" y="149" font-weight="600">Єдиний податок 3%</text><text x="298" y="149" text-anchor="end" font-size="9.5" font-weight="700" fill="#b45309">за квартал</text>
+<rect x="50" y="166" width="260" height="30" rx="9" fill="#f8fafc"/><text x="62" y="185" font-weight="600">Військовий збір 1%</text><text x="298" y="185" text-anchor="end" font-size="9.5" font-weight="700" fill="#b45309">за квартал</text>
+<rect x="50" y="202" width="260" height="30" rx="9" fill="#f8fafc"/><text x="62" y="221" font-weight="600">Рахунок з ПДВ 20%</text><text x="298" y="221" text-anchor="end" font-size="9.5" font-weight="700" fill="#0f766e">₴ 213 120</text>
+  </g>
+</svg>

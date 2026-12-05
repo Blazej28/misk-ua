@@ -18,7 +18,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { DEMO_DATA } from '@/lib/demo/data'
-import { DEMO_INFO, isDemoCompanyKind, isDemoKind } from '@/lib/demo/kinds'
+import { demoKindText, isDemoCompanyKind, isDemoKind } from '@/lib/demo/kinds'
+import { useLanguage } from '@/components/language-provider'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { PersonalizeDemoDialog, personalizedKey } from '@/components/demo/personalize-dialog'
 import { existingFeature, missingFeature } from '@/lib/demo/personalize'
@@ -66,8 +67,8 @@ function useDemoWarehouseSeed(companyId: string | null, kind: string | null | un
           type: 'product',
           unit: p.unit,
           net_price: p.price,
-          vat_rate: Number(p.vat),
-          currency: 'PLN',
+          vat_rate: Number(p.vat) || 0,
+          currency: DEMO_DATA[kind].ua ? 'UAH' : 'PLN',
           is_stock_tracked: true,
           stock_quantity: p.stock ?? 0,
           min_stock_quantity: p.minStock ?? 0,
@@ -84,7 +85,7 @@ function useDemoWarehouseSeed(companyId: string | null, kind: string | null | un
             quantity_change: p.stock,
             quantity_before: 0,
             quantity_after: p.stock,
-            note: 'Stan początkowy (demo)',
+            note: DEMO_DATA[kind].ua ? 'Початковий залишок (демо)' : 'Stan początkowy (demo)',
             created_by: 'demo',
           })
         }
@@ -170,8 +171,18 @@ function PersonalizedSummary({ companyId }: { companyId: string }) {
   )
 }
 
+/** Teksty paska demo MiSK Україна (uk, ru, en); pasek ma data-no-i18n. */
+const BT = {
+  uk: { client: 'клієнт', info: 'Дані вигадані, а e-mail, SMS і WhatsApp нічого не надсилають насправді. Клікайте сміливо.', reset: 'Почати спочатку', other: 'Інше демо', real: 'Створити справжній акаунт', q: 'Почати демо спочатку?', qd: 'Усе, що ви змінили в цій демо-компанії, зникне, і повернуться приклади даних. Інші демо у вашому акаунті залишаться без змін.', cancel: 'Скасувати', fail: 'Не вдалося оновити демо' },
+  ru: { client: 'клиент', info: 'Данные вымышленные, а e-mail, SMS и WhatsApp ничего не отправляют по-настоящему. Кликайте смело.', reset: 'Начать сначала', other: 'Другое демо', real: 'Создать настоящий аккаунт', q: 'Начать демо сначала?', qd: 'Всё, что вы изменили в этой демо-компании, исчезнет, и вернутся примеры данных. Другие демо в вашем аккаунте останутся без изменений.', cancel: 'Отмена', fail: 'Не удалось обновить демо' },
+  en: { client: 'client', info: 'The data is made up, and e-mails, SMS and WhatsApp messages are not really sent. Click around freely.', reset: 'Start over', other: 'Another demo', real: 'Create a real account', q: 'Start the demo over?', qd: 'Everything you changed in this demo company will disappear and the sample data will come back. Other demos on your account stay as they are.', cancel: 'Cancel', fail: 'Could not refresh the demo' },
+}
+
 /** Pasek nad treścią w firmie demo: co to jest, reset, inne demo, przejście na prawdziwe konto. */
 export function DemoBanner() {
+  const { lang: uiLang } = useLanguage()
+  const lang = uiLang === 'ru' || uiLang === 'en' ? uiLang : 'uk'
+  const t = BT[lang]
   const { activeCompany, currentUser, activeRole } = useApp()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -182,8 +193,8 @@ export function DemoBanner() {
   const kind = activeCompany.demo_kind
   // Firma-klient z demo biura rachunkowego (osoba jest tu księgową)
   const officeClient = activeRole === 'accountant'
-  const kindTitle = isDemoKind(kind) ? DEMO_INFO[kind].title : 'Demo'
-  const title = officeClient ? `${DEMO_INFO.biuro.title}, klient: ${activeCompany.name}` : kindTitle
+  const kindTitle = isDemoKind(kind) ? demoKindText(kind, lang).title : 'Demo'
+  const title = officeClient ? `${demoKindText('biuro', lang).title}, ${t.client}: ${activeCompany.name}` : kindTitle
 
   const reset = async () => {
     setBusy(true)
@@ -196,7 +207,7 @@ export function DemoBanner() {
     if (!r.ok) {
       setBusy(false)
       setConfirm(false)
-      toast.error(j.error ?? 'Nie udało się odświeżyć demo')
+      toast.error(j.error ?? t.fail)
       return
     }
     clearLocalWarehouse(activeCompany.id)
@@ -205,25 +216,22 @@ export function DemoBanner() {
   }
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm print:hidden">
+    <div data-no-i18n className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm print:hidden">
       <Sparkles className="h-4 w-4 shrink-0 text-primary" />
       <p className="min-w-0 flex-1">
-        <b>Demo: {title}.</b> Dane są fikcyjne, a e-maile, SMS-y i KSeF niczego nie wysyłają naprawdę. Klikaj śmiało.
+        <b>Demo: {title}.</b> {t.info}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => setConfirm(true)} disabled={busy}>
           {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
-          Zacznij od nowa
+          {t.reset}
         </Button>
         <Button size="sm" variant="outline" asChild>
-          <Link href="/demo">Inne demo</Link>
+          <Link href="/demo">{t.other}</Link>
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setPersonalize(true)} disabled={busy}>
-          <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-          Spersonalizuj demo
-        </Button>
+        {/* „Spersonalizuj demo” rozpoznaje potrzeby po polsku – w MiSK Україна schowane do czasu wersji ukraińskiej */}
         <Button size="sm" asChild>
-          <Link href="/register">Załóż prawdziwe konto</Link>
+          <Link href="/register">{t.real}</Link>
         </Button>
       </div>
       <PersonalizedSummary companyId={activeCompany.id} />
@@ -231,13 +239,13 @@ export function DemoBanner() {
       <AlertDialog open={confirm} onOpenChange={o => !busy && setConfirm(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Zacząć demo od nowa?</AlertDialogTitle>
+            <AlertDialogTitle>{t.q}</AlertDialogTitle>
             <AlertDialogDescription>
-              Wszystko, co zmieniłeś w tej firmie demo, zniknie i wrócą przykładowe dane. Pozostałe dema na Twoim koncie zostają bez zmian.
+              {t.qd}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Anuluj</AlertDialogCancel>
+            <AlertDialogCancel disabled={busy}>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction
               disabled={busy}
               onClick={e => {
@@ -246,7 +254,7 @@ export function DemoBanner() {
               }}
             >
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Zacznij od nowa
+              {t.reset}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

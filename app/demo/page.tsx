@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Loader2, ShieldCheck } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/lib/auth'
-import { DEMO_INFO, DEMO_TTL_DAYS, type DemoKind } from '@/lib/demo/kinds'
+import { DEMO_TTL_DAYS, demoKindText, type DemoKind } from '@/lib/demo/kinds'
+import { useLanguage } from '@/components/language-provider'
 import { DemoKindPicker, enterDemoCompany } from '@/components/demo/demo-kind-picker'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,56 @@ import s from '@/components/public-site/site.module.css'
 import { siteFonts } from '@/components/public-site/fonts'
 import d from '@/components/demo/demo.module.css'
 
+/** Teksty strony demo MiSK Україна (uk domyślny, ru, en). Strona ma data-no-i18n, więc nie przechodzi przez słownik z polskiego. */
+const T = {
+  uk: {
+    back: 'Назад', home: 'Головна', login: 'Увійти', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
+    h1a: 'Подивіться MiSK', h1b: 'у такій компанії, як ваша', h1c: '.',
+    lead: 'Оберіть демо, залиште контакт і за кілька секунд увійдете як власник: рахунки, банк, склад, податковий календар, працівники, авто і поліси. Ведете бухгалтерське бюро? Оберіть «Бухгалтерське бюро» і увійдіть як бухгалтер із трьома клієнтами.',
+    step1: 'Оберіть демо', step2: 'Залиште контакт і увійдіть', step2demo: 'Відкрити демо',
+    chosen: 'Обране демо', chooseFirst: 'Спочатку оберіть демо',
+    loggedAs: 'Ви увійшли в демо-акаунт як', loggedAs2: 'Обране демо додасться до вашого акаунта.',
+    enter: 'Увійти в демо', backToApp: 'Повернутися до програми',
+    name: 'Ім’я та прізвище', email: 'E-mail', phone: 'Телефон', phonePh: '50 123 45 67', company: 'Компанія (необов’язково)', pass: 'Пароль (мін. 8 символів)',
+    hint: 'З цим e-mail і паролем ви повернетеся в демо через звичайний вхід.',
+    consent1: 'Погоджуюся на зв’язок телефоном і e-mail щодо програми MiSK (', consentLink: 'політика конфіденційності', consent2: ').',
+    preparing: 'Готуємо демо-компанію…', noConn: 'Немає зв’язку. Спробуйте ще раз.', failed: 'Не вдалося запустити демо',
+    safe: (d: number) => `Нічого не надсилається насправді (e-mail, SMS і WhatsApp вимкнені). Демо-компанія зникає через ${d} днів без входу.`,
+  },
+  ru: {
+    back: 'Назад', home: 'Главная', login: 'Войти', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
+    h1a: 'Посмотрите MiSK', h1b: 'в такой компании, как ваша', h1c: '.',
+    lead: 'Выберите демо, оставьте контакт и через несколько секунд войдёте как владелец: счета, банк, склад, налоговый календарь, работники, авто и полисы. Ведёте бухгалтерское бюро? Выберите «Бухгалтерское бюро» и войдите как бухгалтер с тремя клиентами.',
+    step1: 'Выберите демо', step2: 'Оставьте контакт и войдите', step2demo: 'Открыть демо',
+    chosen: 'Выбранное демо', chooseFirst: 'Сначала выберите демо',
+    loggedAs: 'Вы вошли в демо-аккаунт как', loggedAs2: 'Выбранное демо добавится к вашему аккаунту.',
+    enter: 'Войти в демо', backToApp: 'Вернуться в программу',
+    name: 'Имя и фамилия', email: 'E-mail', phone: 'Телефон', phonePh: '50 123 45 67', company: 'Компания (необязательно)', pass: 'Пароль (мин. 8 символов)',
+    hint: 'С этим e-mail и паролем вы вернётесь в демо через обычный вход.',
+    consent1: 'Согласен(-на) на связь по телефону и e-mail по поводу программы MiSK (', consentLink: 'политика конфиденциальности', consent2: ').',
+    preparing: 'Готовим демо-компанию…', noConn: 'Нет связи. Попробуйте ещё раз.', failed: 'Не удалось запустить демо',
+    safe: (d: number) => `Ничего не отправляется по-настоящему (e-mail, SMS и WhatsApp отключены). Демо-компания исчезает через ${d} дней без входа.`,
+  },
+  en: {
+    back: 'Back', home: 'Home', login: 'Log in', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
+    h1a: 'See MiSK', h1b: 'in a business like yours', h1c: '.',
+    lead: 'Pick a demo, leave your contact details and in a few seconds you are in as the owner: invoices, bank, stock, tax calendar, employees, vehicles and policies. Running an accounting firm? Pick “Accounting firm” and log in as the accountant with three clients.',
+    step1: 'Choose a demo', step2: 'Leave your details and log in', step2demo: 'Open the demo',
+    chosen: 'Selected demo', chooseFirst: 'Choose a demo first',
+    loggedAs: 'You are logged in to a demo account as', loggedAs2: 'The selected demo will be added to your account.',
+    enter: 'Enter the demo', backToApp: 'Back to the app',
+    name: 'Full name', email: 'E-mail', phone: 'Phone', phonePh: '50 123 45 67', company: 'Company (optional)', pass: 'Password (min. 8 characters)',
+    hint: 'Use this e-mail and password to come back to the demo through the normal login.',
+    consent1: 'I agree to be contacted by phone and e-mail about MiSK (', consentLink: 'privacy policy', consent2: ').',
+    preparing: 'Preparing your demo company…', noConn: 'No connection. Please try again.', failed: 'Could not start the demo',
+    safe: (d: number) => `Nothing is really sent (e-mail, SMS and WhatsApp are off). The demo company disappears after ${d} days without logging in.`,
+  },
+}
+
 export default function DemoPage() {
+  const { lang: uiLang } = useLanguage()
+  const lang = uiLang === 'ru' || uiLang === 'en' ? uiLang : 'uk'
+  const t = T[lang]
   const router = useRouter()
   const { currentUser, login, isLoading } = useAuth()
   const [kind, setKind] = useState<DemoKind | null>(null)
@@ -28,7 +78,7 @@ export default function DemoPage() {
   const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }))
 
   const loggedDemo = !isLoading && !!currentUser?.is_demo
-  const title = kind ? DEMO_INFO[kind].title : null
+  const title = kind ? demoKindText(kind, lang).title : null
 
   const back = () => (window.history.length > 1 ? router.back() : router.push('/welcome'))
 
@@ -46,7 +96,7 @@ export default function DemoPage() {
     e?.preventDefault()
     setError(null)
     setEmailTaken(false)
-    if (!kind) return setError('Najpierw wybierz branżę.')
+    if (!kind) return setError(t.chooseFirst)
     setBusy(true)
     try {
       const r = await fetch('/api/demo/start', {
@@ -57,7 +107,7 @@ export default function DemoPage() {
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.success) {
         setEmailTaken(j.code === 'email_taken')
-        setError(j.error ?? 'Nie udało się uruchomić demo')
+        setError(j.error ?? t.failed)
         setBusy(false)
         return
       }
@@ -65,19 +115,19 @@ export default function DemoPage() {
       await login(form.email, form.password, '30d')
       enterDemoCompany(j.user.id, j.companyId, j.accountant === true)
     } catch {
-      setError('Brak połączenia. Spróbuj ponownie.')
+      setError(t.noConn)
       setBusy(false)
     }
   }
 
   const addDemo = async () => {
-    if (!kind || !currentUser) return setError('Najpierw wybierz branżę.')
+    if (!kind || !currentUser) return setError(t.chooseFirst)
     setBusy(true)
     setError(null)
     const r = await fetch('/api/demo/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok || !j.companyId) {
-      setError(j.error ?? 'Nie udało się przygotować demo')
+      setError(j.error ?? t.failed)
       setBusy(false)
       return
     }
@@ -85,29 +135,29 @@ export default function DemoPage() {
   }
 
   return (
-    <div className={cn(s.page, siteFonts, d.light)}>
+    <div className={cn(s.page, siteFonts, d.light, lang !== 'en' && s.cyr)} data-no-i18n lang={lang}>
       <header className={s.header}>
         <div className={s.wrap}>
           <div className={d.headLeft}>
-            <button type="button" onClick={back} className={d.back} aria-label="Wstecz">
-              <ArrowLeft /> <span>Wstecz</span>
+            <button type="button" onClick={back} className={d.back} aria-label={t.back}>
+              <ArrowLeft /> <span>{t.back}</span>
             </button>
-            <Link href="/welcome" className={s.brand} aria-label="MiSKA, strona główna">
+            <Link href="/welcome" className={s.brand} aria-label="MiSK">
               <span className={d.avatar}>
                 <Image src="/images/miska-avatar.webp" alt="" fill sizes="42px" style={{ objectFit: 'cover' }} priority />
               </span>
               <span className={s.brandText}>
-                <small>Moja Interaktywna</small>
-                <b>Super Księgowa</b>
+                <small>{t.small}</small>
+                <b>{t.big}</b>
               </span>
             </Link>
           </div>
-          <nav className={s.nav} aria-label="Nawigacja">
+          <nav className={s.nav} aria-label="Menu">
             <Link href="/welcome" className={s.navHide}>
-              Strona główna
+              {t.home}
             </Link>
             <Link href="/login" className={`${s.btn} ${s.btnSm} ${s.btnLine} ${d.nowrap}`}>
-              Zaloguj się
+              {t.login}
             </Link>
           </nav>
         </div>
@@ -116,18 +166,16 @@ export default function DemoPage() {
       <main className={s.wrap}>
         <section className={d.hero} aria-labelledby="demo-heading">
           <h1 id="demo-heading">
-            Zobacz MiSKA <em>w firmie</em> takiej jak Twoja.
+            {t.h1a} <em>{t.h1b}</em>{t.h1c}
           </h1>
-          <p className={d.lead}>
-            Wybierz branżę, zostaw kontakt i w kilka sekund wchodzisz jako właściciel firmy demo: faktury, bank, magazyn, oferty, pracownicy, auta i polisy. Prowadzisz biuro rachunkowe? Wybierz „Biuro rachunkowe” i wejdź jako księgowa z kilkoma klientami.
-          </p>
+          <p className={d.lead}>{t.lead}</p>
         </section>
 
         <div className={d.layout}>
           <section aria-labelledby="step-1">
             <div className={d.colTitle}>
               <b>01</b>
-              <h2 id="step-1">Wybierz branżę</h2>
+              <h2 id="step-1">{t.step1}</h2>
             </div>
             <DemoKindPicker
               value={kind}
@@ -142,59 +190,59 @@ export default function DemoPage() {
           <section ref={formRef} className={d.formCard} aria-labelledby="step-2">
             <div className={d.colTitle}>
               <b>02</b>
-              <h2 id="step-2">{loggedDemo ? 'Otwórz demo' : 'Zostaw kontakt i wejdź'}</h2>
+              <h2 id="step-2">{loggedDemo ? t.step2demo : t.step2}</h2>
             </div>
             {loggedDemo ? (
               <div className={d.stack}>
-                <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>Wybrane demo: <b>{title}</b></span> : <span>Najpierw wybierz branżę</span>}</div>
+                <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>{t.chosen}: <b>{title}</b></span> : <span>{t.chooseFirst}</span>}</div>
                 <p className={d.hint}>
-                  Jesteś zalogowany na koncie demo jako <b>{currentUser!.name}</b>. Wybrane demo doda się do Twojego konta.
+                  {t.loggedAs} <b>{currentUser!.name}</b>. {t.loggedAs2}
                 </p>
                 {error && <p className={d.error}>{error}</p>}
                 <button type="button" className={d.submit} onClick={addDemo} disabled={busy || !kind}>
                   {busy ? <Loader2 className="animate-spin" /> : null}
-                  {title ? `Wejdź do dema: ${title}` : 'Wejdź do dema'} {!busy && <ArrowRight />}
+                  {title ? `${t.enter}: ${title}` : t.enter} {!busy && <ArrowRight />}
                 </button>
                 <Link href="/client" className={d.secondary}>
-                  Wróć do programu
+                  {t.backToApp}
                 </Link>
               </div>
             ) : (
               <form onSubmit={start}>
-                <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>Wybrane demo: <b>{title}</b></span> : <span>Najpierw wybierz branżę</span>}</div>
+                <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>{t.chosen}: <b>{title}</b></span> : <span>{t.chooseFirst}</span>}</div>
                 <div className={d.field}>
-                  <label htmlFor="d-name">Imię i nazwisko</label>
+                  <label htmlFor="d-name">{t.name}</label>
                   <Input id="d-name" className={d.input} value={form.name} onChange={e => set('name', e.target.value)} autoComplete="name" required />
                 </div>
                 <div className={d.row2}>
                   <div className={d.field}>
-                    <label htmlFor="d-email">E-mail</label>
+                    <label htmlFor="d-email">{t.email}</label>
                     <Input id="d-email" className={d.input} type="email" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="email" required />
                   </div>
                   <div className={d.field}>
-                    <label htmlFor="d-phone">Telefon</label>
-                    <Input id="d-phone" className={d.input} type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" placeholder="600 100 200" required />
+                    <label htmlFor="d-phone">{t.phone}</label>
+                    <Input id="d-phone" className={d.input} type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" placeholder={t.phonePh} required />
                   </div>
                 </div>
                 <div className={d.row2}>
                   <div className={d.field}>
-                    <label htmlFor="d-company">Firma (opcjonalnie)</label>
+                    <label htmlFor="d-company">{t.company}</label>
                     <Input id="d-company" className={d.input} value={form.companyName} onChange={e => set('companyName', e.target.value)} autoComplete="organization" />
                   </div>
                   <div className={d.field}>
-                    <label htmlFor="d-pass">Hasło (min. 8)</label>
+                    <label htmlFor="d-pass">{t.pass}</label>
                     <Input id="d-pass" className={d.input} type="password" value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" minLength={8} required />
                   </div>
                 </div>
-                <p className={d.hint}>Tym e-mailem i hasłem wrócisz do demo przez zwykłe logowanie.</p>
+                <p className={d.hint}>{t.hint}</p>
                 <label className={d.consent}>
                   <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} required />
                   <span>
-                    Zgadzam się na kontakt telefoniczny i mailowy w sprawie programu MiSKA (
+                    {t.consent1}
                     <Link href="/polityka-prywatnosci" className="underline" style={{ color: 'var(--site-accent)' }} target="_blank">
-                      polityka prywatności
+                      {t.consentLink}
                     </Link>
-                    ).
+                    {t.consent2}
                   </span>
                 </label>
                 {error && (
@@ -202,14 +250,14 @@ export default function DemoPage() {
                     {error}{' '}
                     {emailTaken && (
                       <Link href="/login?next=/demo" className="font-semibold underline">
-                        Zaloguj się
+                        {t.login}
                       </Link>
                     )}
                   </p>
                 )}
                 <button type="submit" className={d.submit} disabled={busy}>
                   {busy ? <Loader2 className="animate-spin" /> : null}
-                  {busy ? 'Przygotowujemy firmę demo…' : title ? `Wejdź do dema: ${title}` : 'Wejdź do dema'}
+                  {busy ? t.preparing : title ? `${t.enter}: ${title}` : t.enter}
                   {!busy && <ArrowRight />}
                 </button>
               </form>
@@ -217,7 +265,7 @@ export default function DemoPage() {
             <p className={d.safe}>
               <ShieldCheck />
               <span>
-                Nic nie jest wysyłane naprawdę (e-mail, SMS, WhatsApp, KSeF wyłączone). Firma demo znika po {DEMO_TTL_DAYS} dniach bez logowania.
+                {t.safe(DEMO_TTL_DAYS)}
               </span>
             </p>
           </section>
