@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/components/invoicing/api";
 import { PrintPdfButtons } from "@/components/invoicing/print-pdf-buttons";
-import { invoiceFileName } from "@/lib/invoicing/print-name";
+import { invoiceFileName, printWithFileName, safeFilePart } from "@/lib/invoicing/print-name";
 import { amountInWords, calcInvoice, formatMoney } from "@/lib/invoicing/calc";
 import { getVatRate } from "@/lib/invoicing/vat";
 import {
@@ -76,6 +76,21 @@ export default function OfferPrintPage() {
       .then(setData)
       .catch((e) => toast.error((e as Error).message));
   }, [id]);
+
+  // „Zapisz i drukuj” z edytora: ?akcja=druk otwiera systemowe okno drukowania po wczytaniu dokumentu
+  const printDone = useRef(false);
+  useEffect(() => {
+    if (!data || printDone.current) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("akcja") !== "druk") return;
+    printDone.current = true;
+    url.searchParams.delete("akcja");
+    window.history.replaceState(null, "", url.toString());
+    const o = data.offer;
+    const one = DOC_KIND_LABEL[o.doc_kind ?? "offer"].one;
+    const name = safeFilePart(`${internal ? "Kalkulacja" : one}_${invoiceFileName(o.number, o.buyer_name)}`);
+    setTimeout(() => printWithFileName(name || "Dokument"), 300);
+  }, [data, internal]);
 
   if (!data)
     return (
