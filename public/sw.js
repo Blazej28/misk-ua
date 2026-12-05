@@ -15,7 +15,7 @@ self.addEventListener('push', event => {
   try {
     data = event.data ? event.data.json() : {}
   } catch (e) {
-    data = { title: 'Nowa wiadomość', body: event.data ? event.data.text() : '' }
+    data = { title: 'Нове повідомлення', body: event.data ? event.data.text() : '' }
   }
   const hasBadge = typeof data.badge === 'number'
   const badge = hasBadge ? data.badge : 0
@@ -26,10 +26,10 @@ self.addEventListener('push', event => {
       // okno aplikacji jest na wierzchu – odśwież licznik w aplikacji zamiast dymka
       wins.forEach(c => c.postMessage({ type: 'miska-push', badge }))
       if (data.tag !== 'miska-test' && wins.some(c => c.focused && c.visibilityState === 'visible')) return
-      await self.registration.showNotification(data.title || 'Nowa wiadomość', {
+      await self.registration.showNotification(data.title || 'Нове повідомлення', {
         body: data.body || '',
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        icon: '/icons/misk-192.png',
+        badge: '/icons/misk-192.png',
         tag: data.tag || 'miska-message',
         renotify: true,
         data: { url: data.url || '/messages' },

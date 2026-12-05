@@ -18,19 +18,22 @@ const inter = Inter({
 });
 
 /** Klawiatura na telefonie zmniejsza widok (100dvh), więc okna formularzy nie chowają się pod nią. */
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' }
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content', themeColor: '#0f766e' }
 
 export const metadata: Metadata = {
   title: 'MiSKA – Моя Інтерактивна Супер Бухгалтерка AI',
   description: 'Менше ганятися за клієнтами. Бухгалтерська програма з AI для бухгалтерських бюро та ФОП: рахунки, документи, податковий календар, ЄСВ і єдиний податок.',
   generator: 'v0.app',
   applicationName: 'MiSKA',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://ua.misk.work'),
+  // iPhone/iPad: „Do ekranu początkowego” otwiera MiSKA bez paska Safari
+  appleWebApp: { capable: true, title: 'MiSKA', statusBarStyle: 'default' },
   icons: {
     icon: [
-      { url: '/icon-32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/misk-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/misk-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: '/apple-icon.png',
+    apple: { url: '/icons/misk-apple-180.png', sizes: '180x180', type: 'image/png' },
   },
 }
 
