@@ -51,6 +51,9 @@ export interface ImportResult {
   incoming: number
   outgoing?: number
   matched_purchases?: number
+  /** wydatki rozpoznane jako zasilenia kont przedpłatowych i faktury rozliczone z salda */
+  prepaid_top_ups?: number
+  prepaid_settled?: number
   uncovered?: { count: number; outgoing: number; incoming: number }
   import_id?: string
   warnings?: string[]
@@ -68,6 +71,7 @@ export interface ImportResult {
 export function importMessage(name: string, j: ImportResult) {
   const parts = [`${name}: ${j.new} nowych operacji${j.duplicates ? `, ${j.duplicates} już było` : ''}.`]
   parts.push(`Dopasowano ${j.matched} z ${j.incoming} wpływów${j.outgoing ? ` i ${j.matched_purchases ?? 0} z ${j.outgoing} wydatków do faktur zakupowych` : ''}.`)
+  if (j.prepaid_top_ups) parts.push(`Поповнення передоплат постачальникам: ${j.prepaid_top_ups}${j.prepaid_settled ? `, з балансу зараховано рахунків: ${j.prepaid_settled}` : ''}.`)
   if (j.transfers) parts.push(`Przelewy między rachunkami firmy: ${j.transfers} (nie są przychodem ani kosztem).`)
   if (j.uncovered?.count) parts.push(`Bez pokrycia w fakturach: ${j.uncovered.count} (szczegóły w powiadomieniach).`)
   return parts.join(' ')

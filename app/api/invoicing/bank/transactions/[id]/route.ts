@@ -7,6 +7,7 @@ import { applyMatch, undoMatch, type BankTx } from '@/lib/bank/matching'
 import { applyPurchaseMatch, loadPurchase } from '@/lib/bank/purchase'
 import { parseSplitPayment, purchaseMatchWarnings } from '@/lib/bank/purchase-rank'
 import { syncCompanyAccounts } from '@/lib/bank/own-accounts'
+import { markTopUp, prepaidAccount, unmarkTopUp } from '@/lib/bank/prepaid'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +21,12 @@ async function load(id: string) {
   return { ...data, amount: Number(data.amount), matched_amount: Number(data.matched_amount) } as BankTx
 }
 
+/** Konto przedpłatowe, którego zasileniem jest operacja (null także bez migracji 161). */
+async function prepaidOf(id: string): Promise<string | null> {
+  const { data, error } = await createServiceRoleClient().from('bank_transactions').select('prepaid_account_id').eq('id', id).maybeSingle()
+  return error ? null : ((data?.prepaid_account_id as string | null) ?? null)
+}
+
 /**
  * POST /api/invoicing/bank/transactions/[id]
  *   { action: 'match', parts: [{ source, id, amount }] } — rozlicz wpłatę na faktury sprzedaży (source 'app' | 'ksef')
@@ -28,6 +35,8 @@ async function load(id: string) {
  *   { action: 'transfer', counter_account_id? } — to przelew między rachunkami firmy (nie przychód ani koszt)
  *   { action: 'not_transfer' } — to nie jest przelew własny (automat nie oznaczy go ponownie)
  *   { action: 'auto_transfer' } — przywróć rozpoznawanie automatyczne
+ *   { action: 'prepaid', account_id } — wydatek to zasilenie konta przedpłatowego u dostawcy (faktury zejdą z salda)
+ *   { action: 'not_prepaid' } — to nie zasilenie: cofa rozliczenia faktur z tej przedpłaty
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const tx = await load((await params).id)
@@ -63,6 +72,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (error) return dbError(error.message)
     await syncCompanyAccounts(tx.company_id).catch(() => null)
     return NextResponse.json({ ok: true })
+  }
+  if (body.action === 'prepaid') {
+    const accountId = (body as { account_id?: unknown }).account_id
+    const account = typeof accountId === 'string' && accountId ? await prepaidAccount(tx.company_id, accountId) : null
+    if (!account) return NextResponse.json({ error: 'Передоплату у постачальника не знайдено' }, { status: 404 })
+    try {
+      const r = await markTopUp(tx, account, g.user.id, account.auto_settle)
+      return NextResponse.json({ ok: true, ...r })
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 400 })
+    }
+  }
+  if (body.action === 'not_prepaid') {
+    const pre = await prepaidOf(tx.id)
+    if (!pre) return NextResponse.json({ error: 'Ця операція не є поповненням передоплати' }, { status: 400 })
+    await unmarkTopUp({ ...tx, prepaid_account_id: pre })
+    return NextResponse.json({ ok: true })
+  }
+  if (tx.status !== 'new' || tx.matched_amount > 0.005) {
+    // Zasilenie konta przedpłatowego nie trafia na zwykłą fakturę
+    if (body.action === 'match' && (await prepaidOf(tx.id))) return NextResponse.json({ error: 'Це поповнення передоплати. Рахунки цього постачальника списуються з балансу автоматично.' }, { status: 400 })
   }
   if (body.action !== 'match') return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
   if (tx.amount < 0) return matchPurchase(tx, body.parts ?? [], g.user.id, body.confirm === true)
@@ -101,7 +131,9 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     // Przelew do US/ZUS przypisany do zobowiązania od księgowej
     const un = await unlinkPayment(tx.company_id, tx.id)
     if (un.ok) return NextResponse.json({ ok: true })
-    await undoMatch(tx)
+    const pre = tx.amount < 0 ? await prepaidOf(tx.id) : null
+    if (pre) await unmarkTopUp({ ...tx, prepaid_account_id: pre })
+    else await undoMatch(tx)
     return NextResponse.json({ ok: true })
   } catch (e) {
     return dbError((e as Error).message)

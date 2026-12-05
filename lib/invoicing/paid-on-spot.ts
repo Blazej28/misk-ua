@@ -74,6 +74,10 @@ export async function applyPaidOnSpotToInvoice(invoiceId: string): Promise<SpotP
   if (Number(inv.paid_amount ?? 0) > 0 || ['rejected', 'hidden'].includes(inv.review_status)) return null
   const gross = Number(inv.gross_amount ?? 0)
   if (gross <= 0) return null
+  // Dostawca z kontem przedpłatowym (np. karta paliwowa Orlen): faktura schodzi z salda przedpłaty,
+  // a nie jest „zapłacona kartą” do szukania na wyciągu
+  const { settleInvoiceFromPrepaid } = await import('@/lib/bank/prepaid')
+  if (await settleInvoiceFromPrepaid(inv.id).catch(() => false)) return null
   const sp = spotPaymentFromXml(inv.xml_content, inv.issue_date)
   if (!sp) return null
   const date = sp.date ?? inv.issue_date ?? new Date().toISOString().slice(0, 10)

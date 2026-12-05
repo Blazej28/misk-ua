@@ -56,7 +56,7 @@ export async function loadPurchase(companyId: string, id: string): Promise<Purch
   return data ? toPurchase(data) : null
 }
 
-async function addPaid(invoiceId: string, delta: number, date: string | null) {
+export async function addPaid(invoiceId: string, delta: number, date: string | null) {
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('ksef_imported_invoices').select('gross_amount, paid_amount, paid_at').eq('id', invoiceId).maybeSingle()
   if (!inv) return

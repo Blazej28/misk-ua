@@ -29,6 +29,7 @@ vi.mock('@/lib/bank/purchase', () => ({
 }))
 vi.mock('@/lib/bank/purchase-rank', () => ({ autoPickPurchase: () => [{ id: 'p', amount: 1 }] }))
 vi.mock('@/lib/bank/coverage', () => ({ notifyUncovered: async () => {} }))
+vi.mock('@/lib/bank/prepaid', () => ({ detectTopUps: async () => new Set<string>(), settleCompanyPrepaid: async () => ({ settled: 0, amount: 0 }) }))
 
 const guard = vi.fn()
 vi.mock('@/lib/invoicing/api-guard', () => ({ guardCompany: (...a: unknown[]) => guard(...a) }))
