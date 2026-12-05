@@ -470,6 +470,7 @@ function readingFromRow(inv: PhotoRow): PurchaseReading {
     isPurchase: true,
     kind: inv.kpir_category === 'no_vat_deduction' ? 'receipt' : inv.invoice_type === 'VAT' ? 'invoice' : 'simplified',
     number: inv.invoice_number,
+    wz: fa?.wz ?? [],
     issueDate: inv.issue_date,
     saleDate: fa?.saleDate ?? null,
     dueDate: fa?.payment?.dueDates[0] ?? null,
