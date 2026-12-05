@@ -2,10 +2,10 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'MiSKA – Моя Інтерактивна Супер Бухгалтерка AI',
+    name: 'MiSK – Моя Інтерактивна Супер Бухгалтерка',
     // Aplikacja instaluje się z adresu wersji (https://ua.misk.work); id i zakres są względne, więc obejmują całą domenę.
     id: '/',
-    short_name: 'MiSKA',
+    short_name: 'MiSK',
     description: 'Менше ганятися за клієнтами. Особиста AI-бухгалтерка для бюро та ФОП.',
     start_url: '/',
     scope: '/',
