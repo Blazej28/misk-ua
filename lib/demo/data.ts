@@ -1,4 +1,9 @@
 import type { DemoCompanyKind } from './kinds'
+import type { UaTaxProfile } from '@/lib/country/ua/calendar'
+import { UA_DEMO_DATA } from '@/lib/country/ua/demo-data'
+
+/** Stawki w danych demo: polskie i ukraińskie (20/14/7/0, „bez” = без ПДВ). */
+export type DemoVat = '23' | '8' | '5' | 'zw' | '20' | '14' | '7' | '0' | 'bez'
 
 /**
  * Fikcyjne dane dem. Wszystko jest wymyślone: nazwy firm i osób, adresy, kwoty.
@@ -21,7 +26,7 @@ export interface DemoLine {
   unit: string
   qty: number
   price: number // netto
-  vat: '23' | '8' | '5' | 'zw'
+  vat: DemoVat
 }
 
 export interface DemoSale {
@@ -42,7 +47,7 @@ export interface DemoPurchase {
   seller: DemoParty
   title: string
   net: number
-  vat: '23' | '8' | '5' | 'zw'
+  vat: DemoVat
   category: string
   project?: number
   paid: boolean
@@ -65,7 +70,7 @@ export interface DemoProduct {
   kind: 'product' | 'service'
   unit: string
   price: number
-  vat: '23' | '8' | '5'
+  vat: DemoVat
   category: string
   description?: string
   /** stan w magazynie (dla towarów) */
@@ -160,7 +165,13 @@ export interface DemoDataset {
     email: string
     phone: string
     bank: string
+    /** Właściciel ФОП – kobieta (płeć w РНОКПП) */
+    ownerFemale?: boolean
+    /** Stawka ryczałtu (MiSK Україна: ФОП 3 групи – 3% / 5%) */
+    ryczalt_rate?: number | null
   }
+  /** MiSK Україна: profil podatkowy (ФОП grupa / ТОВ, ПДВ, pracownicy). Bez niego dane są polskie. */
+  ua?: UaTaxProfile
   /** Kategorie kosztów. Puste przy categoriesFromPkd (wtedy zestaw branżowy wg PKD, jak w prawdziwej nowej firmie). */
   categories: string[]
   /** Kategorie dobierane automatycznie z kodu PKD firmy (lib/invoicing/industry-categories.ts) */
@@ -1015,4 +1026,4 @@ const turystyka: DemoDataset = {
   ],
 }
 
-export const DEMO_DATA: Record<DemoCompanyKind, DemoDataset> = { budowlana, auto, kwiaciarnia, salon, transport, turystyka }
+export const DEMO_DATA: Record<DemoCompanyKind, DemoDataset> = { budowlana, auto, kwiaciarnia, salon, transport, turystyka, ...UA_DEMO_DATA }

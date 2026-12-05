@@ -96,3 +96,12 @@ describe('języki interfejsu', () => {
     expect(translationPrompt('de', ['Zapisz'])).toContain('German')
   })
 })
+
+import { looksTranslatable } from '@/lib/i18n/core'
+
+describe('MiSK Україна: napisy po ukraińsku', () => {
+  it('nie wysyła cyrylicy do tłumaczenia z polskiego', () => {
+    expect(looksTranslatable('Менше ганятися за клієнтами')).toBe(false)
+    expect(looksTranslatable('Zapisz zmiany')).toBe(true)
+  })
+})

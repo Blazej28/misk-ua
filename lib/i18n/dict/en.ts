@@ -298,6 +298,8 @@ const dict: Record<string, string> = {
   "Видаткові накладні": "Delivery notes",
   "Видаткові накладні на відвантаження товару або виконані роботи. Друк з цінами або без цін, покупець підписує при отриманні. Позначте кілька накладних одного покупця і виставте за ними один рахунок": "Delivery notes for shipped goods or completed work. Print with or without prices; the buyer signs on receipt. Select several notes of one buyer and issue one invoice for them",
   "Виставити рахунок за позначеними накладними": "Invoice selected delivery notes",
+  "Виставити і друкувати": "Issue and print",
+  "Виставляє документ і одразу відкриває вікно друку": "Issues the document and opens the print dialog right away",
   "Відвантажено": "Shipped",
   "Відвантажив(ла": "Shipped by",
   "Дата відвантаження": "Shipping date",

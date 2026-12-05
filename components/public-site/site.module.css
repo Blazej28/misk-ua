@@ -214,3 +214,6 @@
 .whoCard .btnLine { margin-top: auto; align-self: flex-start; color: var(--band-ink) !important; border-color: color-mix(in srgb, var(--band-ink) 30%, transparent); }
 .pricing { scroll-margin-top: 80px; }
 @media (max-width: 980px) { .who { grid-template-columns: minmax(0, 1fr); } }
+
+/* MiSK Україна: Bricolage nie ma cyrylicy – dla uk/ru nagłówki w IBM Plex Sans */
+.cyr h1, .cyr h2, .cyr h3, .cyr .fact strong, .cyr .logo { font-family: var(--font-plex), 'Segoe UI', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }

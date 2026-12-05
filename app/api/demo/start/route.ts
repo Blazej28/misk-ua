@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { normalizePhone } from '@/lib/phone'
+import { normalizeUaPhone } from '@/lib/country/ua/phone'
 import { SESSION_COOKIE, signSession } from '@/lib/auth/session-token'
 import { rememberToMs } from '@/lib/session'
 import { clientIp, escapeHtml, hashIp } from '@/lib/visitor-chat/core'
@@ -27,20 +27,20 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
-  if (!body) return err(400, 'Brak danych')
+  if (!body) return err(400, 'Немає даних')
   const name = str(body.name, 120)
   const email = str(body.email, 200).toLowerCase()
   const phoneRaw = str(body.phone, 40)
   const password = typeof body.password === 'string' ? body.password : ''
   const companyName = str(body.companyName, 200) || null
   const kind = body.kind
-  if (!name) return err(400, 'Podaj imię i nazwisko')
-  if (!EMAIL_RE.test(email)) return err(400, 'Podaj poprawny adres e-mail')
-  const phone = normalizePhone(phoneRaw)
-  if (!phone) return err(400, 'Podaj numer telefonu (np. 600 100 200)')
-  if (password.length < 8) return err(400, 'Hasło musi mieć co najmniej 8 znaków')
-  if (!isDemoKind(kind)) return err(400, 'Wybierz demo')
-  if (body.consent !== true) return err(400, 'Zaznacz zgodę na kontakt w sprawie programu')
+  if (!name) return err(400, 'Вкажіть ім’я та прізвище')
+  if (!EMAIL_RE.test(email)) return err(400, 'Вкажіть правильну адресу e-mail')
+  const phone = normalizeUaPhone(phoneRaw)
+  if (!phone) return err(400, 'Вкажіть номер телефону (наприклад, 050 123 45 67)')
+  if (password.length < 8) return err(400, 'Пароль має містити щонайменше 8 символів')
+  if (!isDemoKind(kind)) return err(400, 'Оберіть демо')
+  if (body.consent !== true) return err(400, 'Позначте згоду на зв’язок щодо програми')
 
   const supabase = createServiceRoleClient()
   const ipHash = hashIp(clientIp(request.headers))
@@ -48,13 +48,13 @@ export async function POST(request: NextRequest) {
   // Limit: najwyżej 5 nowych kont demo z jednego adresu IP na godzinę
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
   const recent = await supabase.from('demo_leads').select('id', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', hourAgo)
-  if (recent.error) return err(503, 'Demo nie jest jeszcze włączone')
-  if ((recent.count ?? 0) >= 5) return err(429, 'Za dużo prób z tego adresu. Spróbuj za godzinę.')
+  if (recent.error) return err(503, 'Демо ще не ввімкнене')
+  if ((recent.count ?? 0) >= 5) return err(429, 'Забагато спроб з цієї адреси. Спробуйте через годину.')
 
   const pattern = email.replace(/[\\%_]/g, m => '\\' + m)
   const { data: existing } = await supabase.from('users').select('id, is_demo').ilike('email', pattern).limit(1)
   if (existing && existing.length) {
-    return err(409, 'Konto z tym adresem już istnieje. Zaloguj się, a jeśli to konto demo, wybierzesz tam inne demo.', { code: 'email_taken' })
+    return err(409, 'Акаунт з цією адресою вже існує. Увійдіть, а якщо це демо-акаунт, там можна обрати інше демо.', { code: 'email_taken' })
   }
 
   const userId = `user-demo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
   })
   if (userError) {
     console.error('[demo/start] user:', userError.message)
-    return err(500, 'Nie udało się założyć konta demo')
+    return err(500, 'Не вдалося створити демо-акаунт')
   }
 
   const { data: lead } = await supabase
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     console.error('[demo/start] seed:', (e as Error).message)
     await supabase.from('users').delete().eq('id', userId)
-    return err(500, 'Nie udało się przygotować danych demo. Spróbuj ponownie za chwilę.')
+    return err(500, 'Не вдалося підготувати демо-дані. Спробуйте ще раз за хвилину.')
   }
 
   after(() => notifyAdmin({ name, email, phone, companyName, kind }).catch(e => console.error('[demo/start] notify:', (e as Error).message)))

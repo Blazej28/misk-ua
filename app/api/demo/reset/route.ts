@@ -18,6 +18,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, ...r })
   } catch (e) {
     console.error('[demo/reset]', (e as Error).message)
-    return NextResponse.json({ error: 'Nie udało się odświeżyć demo. Spróbuj ponownie.' }, { status: 500 })
+    return NextResponse.json({ error: 'Не вдалося оновити демо. Спробуйте ще раз.' }, { status: 500 })
   }
 }

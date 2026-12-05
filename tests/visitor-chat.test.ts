@@ -28,7 +28,7 @@ describe('czat dla gości: wiedza i prompt', () => {
     expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-prywatne')).toBeUndefined()
     expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-firmy')).toBeUndefined()
     const ceny = VISITOR_KNOWLEDGE.find(s => s.id === 'ceny')!.text
-    expect(ceny).toContain('indywidualnie')
+    expect(ceny).toContain('індивідуально')
     const all = VISITOR_KNOWLEDGE.map(s => s.text).join('\n')
     for (const p of Object.values(PLAN_INFO)) if (p.price) expect(all).not.toContain(`${p.price} zł`)
     const prompt = buildVisitorPrompt('26 listopada 2026', false)
@@ -46,10 +46,10 @@ describe('czat dla gości: wiedza i prompt', () => {
 
 describe('czat dla gości: odpowiedź modelu', () => {
   it('wydziela źródła i odrzuca nieznane identyfikatory', () => {
-    const r = parseVisitorAnswer('Cenę ustalamy indywidualnie.\nŹRÓDŁA: ceny, wymyslone, konto-prywatne')
+    const r = parseVisitorAnswer('Cenę ustalamy indywidualnie.\nŹRÓDŁA: ceny, wymyslone, kontakt')
     expect(r.answered).toBe(true)
     expect(r.text).toBe('Cenę ustalamy indywidualnie.')
-    expect(r.sources.map(s => s.id)).toEqual(['ceny', 'konto-prywatne'])
+    expect(r.sources.map(s => s.id)).toEqual(['ceny', 'kontakt'])
   })
 
   it('znacznik „nie wiem” oznacza pytanie bez odpowiedzi i usuwa źródła', () => {
@@ -66,8 +66,8 @@ describe('czat dla gości: odpowiedź modelu', () => {
   })
 
   it('źródła pogrubione w Markdown też są rozpoznane', () => {
-    const r = parseVisitorAnswer('Tak.\n**Źródła:** faktury-ksef')
-    expect(r.sources.map(s => s.id)).toEqual(['faktury-ksef'])
+    const r = parseVisitorAnswer('Tak.\n**Źródła:** fop')
+    expect(r.sources.map(s => s.id)).toEqual(['fop'])
     expect(r.text).toBe('Tak.')
   })
 })

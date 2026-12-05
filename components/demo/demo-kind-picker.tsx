@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Calculator, Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Palmtree, Scissors, Truck } from 'lucide-react'
+import { AirVent, Building2, Cake, Calculator, Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Palmtree, Scissors, Truck } from 'lucide-react'
 import { writeActiveCompanyId } from '@/lib/active-company'
-import { DEMO_INFO, DEMO_KINDS, type DemoKind } from '@/lib/demo/kinds'
+import { DEMO_KINDS, demoKindText, type DemoKind } from '@/lib/demo/kinds'
+import { useLanguage } from '@/components/language-provider'
 import { cn } from '@/lib/utils'
 import d from './demo.module.css'
 
-const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2, salon: Scissors, transport: Truck, turystyka: Palmtree, biuro: Calculator }
+const ICON: Record<DemoKind, typeof HardHat> = { budowlana: HardHat, auto: Car, kwiaciarnia: Flower2, salon: Scissors, transport: Truck, turystyka: Palmtree, biuro: Calculator, fop2: Cake, fop3: AirVent, tov: Building2 }
 const SHOT: Record<DemoKind, { src: string; alt: string }> = {
   budowlana: { src: '/demo/karta-budowlana.svg', alt: 'Podgląd dema firmy budowlanej: projekt z budżetem, faktury i magazyn' },
   auto: { src: '/demo/karta-auto.svg', alt: 'Podgląd dema myjni: oferta z autem klienta i protokół odbioru ze zdjęciami' },
@@ -15,7 +16,10 @@ const SHOT: Record<DemoKind, { src: string; alt: string }> = {
   salon: { src: '/demo/karta-salon.svg', alt: 'Podgląd dema salonu beauty: karnety i bony oraz utarg z kasy fiskalnej' },
   transport: { src: '/demo/karta-transport.svg', alt: 'Podgląd dema firmy transportowej: terminy polis i przeglądów floty oraz zlecenie przewozu' },
   turystyka: { src: '/demo/karta-turystyka.svg', alt: 'Podgląd dema biura podróży: kategorie kosztów z PKD 79.11.A i prowizje od organizatorów' },
-  biuro: { src: '/demo/karta-biuro.svg', alt: 'Podgląd dema biura rachunkowego: Panel księgowej z listą firm-klientów i sprawami do zrobienia' },
+  biuro: { src: '/demo/karta-ua-biuro.svg', alt: 'Демо бухгалтерського бюро: Панель бюро зі списком клієнтів і справами' },
+  fop2: { src: '/demo/karta-ua-fop2.svg', alt: 'Демо ФОП 2 групи: календар податків і ліміт доходу' },
+  fop3: { src: '/demo/karta-ua-fop3.svg', alt: 'Демо ФОП 3 групи з ПДВ: податки до сплати і склад' },
+  tov: { src: '/demo/karta-ua-tov.svg', alt: 'Демо ТОВ на загальній системі: об’єкти, зарплата і податки' },
 }
 /** Ile punktów pokazać na wybranej karcie; reszta pod „więcej”. */
 const TOP = 3
@@ -25,10 +29,12 @@ const TOP = 3
  */
 export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind | null; onChange: (k: DemoKind) => void; disabled?: boolean }) {
   const [open, setOpen] = useState<Partial<Record<DemoKind, boolean>>>({})
+  const { lang } = useLanguage()
+  const L = lang === 'ru' ? { aria: 'Выберите демо', on: 'Выбрано', less: 'Меньше', more: 'Больше', what: 'Что есть в демо' } : lang === 'en' ? { aria: 'Choose a demo', on: 'Selected', less: 'Less', more: 'More', what: 'What’s in the demo' } : { aria: 'Оберіть демо', on: 'Обрано', less: 'Менше', more: 'Більше', what: 'Що є в демо' }
   return (
-    <div className={d.list} role="radiogroup" aria-label="Wybierz branżę">
+    <div className={d.list} role="radiogroup" aria-label={L.aria} data-no-i18n>
       {DEMO_KINDS.map(k => {
-        const info = DEMO_INFO[k]
+        const info = demoKindText(k, lang)
         const Icon = ICON[k]
         const on = value === k
         const isOpen = !!open[k]
@@ -64,7 +70,7 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
                 <h3>{info.title}</h3>
                 {on && (
                   <span className={d.badge}>
-                    <Check /> Wybrane
+                    <Check /> {L.on}
                   </span>
                 )}
               </div>
@@ -87,7 +93,7 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
                         setOpen(o => ({ ...o, [k]: !o[k] }))
                       }}
                     >
-                      {isOpen ? 'Mniej' : on ? `Więcej (${hidden})` : `Co jest w demo (${hidden})`} <ChevronDown />
+                      {isOpen ? L.less : on ? `${L.more} (${hidden})` : `${L.what} (${hidden})`} <ChevronDown />
                     </button>
                   </li>
                 )}
