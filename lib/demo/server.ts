@@ -6,6 +6,7 @@ import { DEMO_INFO, DEMO_TTL_DAYS, OFFICE_CLIENTS, isDemoCompanyKind, type DemoC
 import { categoriesForIndustry, industryForPkd } from '@/lib/invoicing/industry-categories'
 import { DEMO_LOGOS } from './logos'
 import { prepareCashReport, type CashRate } from '@/lib/cash-register/core'
+import { fakeUaIban, randomEdrpou, randomRnokpp, uaDemoObligations, uaPayroll, uaTranslit } from '@/lib/country/ua/demo'
 
 /**
  * Tworzenie, reset i usuwanie firm demo. Każda osoba dostaje własną kopię firmy demo,
@@ -123,8 +124,10 @@ export async function createDemoCompany(
   const now = new Date().toISOString()
   const role: DemoRole = opts.role ?? 'company_owner'
 
-  // Firma (NIP losowy fikcyjny: w bazie NIP aktywnej firmy musi być unikalny)
-  let nip = randomFakeNip()
+  // Firma (NIP losowy fikcyjny: w bazie NIP aktywnej firmy musi być unikalny).
+  // MiSK Україна: ФОП – РНОКПП (10 cyfr), ТОВ – ЄДРПОУ (8 cyfr)
+  const newTaxId = () => (ds.ua ? (ds.ua.kind === 'tov' ? randomEdrpou() : randomRnokpp(!!ds.company.ownerFemale)) : randomFakeNip())
+  let nip = newTaxId()
   for (let i = 0; i < 6; i++) {
     const { error } = await supabase.from('companies').insert({
       id: companyId,
@@ -139,9 +142,9 @@ export async function createDemoCompany(
       legal_form: ds.company.legal_form,
       tax_form: opts.override?.tax_form ?? ds.company.tax_form,
       accounting_records: opts.override?.accounting_records ?? ds.company.accounting_records,
-      ryczalt_rate: opts.override?.ryczalt_rate ?? null,
+      ryczalt_rate: opts.override?.ryczalt_rate ?? ds.company.ryczalt_rate ?? null,
       pkd_main: ds.company.pkd_main,
-      vat_payer: true,
+      vat_payer: ds.ua ? ds.ua.vatPayer : true,
       status: 'active',
       invoice_categories_seeded: true,
       // Kasa fiskalna tylko w rodzajach demo, które mają raporty z kasy
@@ -154,7 +157,7 @@ export async function createDemoCompany(
     })
     if (!error) break
     if (!/nip|duplicate|unique/i.test(error.message) || i === 5) throw new Error(`[demo] companies: ${error.message}`)
-    nip = randomFakeNip()
+    nip = newTaxId()
   }
 
   try {
@@ -201,6 +204,10 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
   const base = new Date()
   const today = day(0, base)
   const co = ds.company
+  // MiSK Україна: waluta, kraj i teksty dokumentów
+  const ua = !!ds.ua
+  const currency = ua ? 'UAH' : 'PLN'
+  const country = ua ? 'UA' : 'PL'
 
   await insert(supabase, 'company_users', {
     id: `cu-demo-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -220,7 +227,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     default_calc_from: 'net',
     seller_email: co.email,
     seller_phone: co.phone,
-    seller_country: 'PL',
+    seller_country: country,
     reminders_enabled: false,
     email_copy_to_self: false,
     // Fikcyjne logo: widoczne na fakturach, ofertach i protokołach demo
@@ -228,14 +235,14 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
   })
 
   const accountId = uuid()
-  const accountNumber = fakeAccount()
+  const accountNumber = ua ? fakeUaIban() : fakeAccount()
   await insert(supabase, 'company_bank_accounts', {
     id: accountId,
     company_id: companyId,
-    name: 'Rachunek firmowy',
+    name: ua ? 'Поточний рахунок' : 'Rachunek firmowy',
     account_number: accountNumber,
     bank_name: co.bank,
-    currency: 'PLN',
+    currency,
     is_default: true,
     kind: 'main',
     source: 'manual',
@@ -299,7 +306,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       address: b!.street ?? null,
       postal_code: b!.postal ?? null,
       city: b!.city ?? null,
-      country: 'PL',
+      country,
       email: b!.email ?? null,
       phone: b!.phone ?? null,
       source: 'manual',
@@ -318,7 +325,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       unit: p.unit,
       net_price: p.price,
       vat_rate: p.vat,
-      currency: 'PLN',
+      currency,
       active: true,
       category: p.category,
       description: p.description ?? null,
@@ -331,7 +338,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     address: co.street,
     postal_code: co.postal,
     city: co.city,
-    country: 'PL',
+    country,
     email: co.email,
     phone: co.phone,
     regon: co.regon,
@@ -353,7 +360,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       bank_account_id: accountId,
       booking_date: date,
       amount,
-      currency: 'PLN',
+      currency,
       counterparty_name: name,
       title,
       dedupe_key: `demo-${id}`,
@@ -404,16 +411,16 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       paid_at: s.paid === 'paid' ? paidAt : null,
       bank_account_id: accountId,
       bank_account: accountNumber,
-      currency: 'PLN',
+      currency,
       calc_from: 'net',
       seller,
       buyer_id_type: s.buyer?.nip ? 'NIP' : 'NONE',
       buyer_nip: s.buyer?.nip ?? null,
-      buyer_name: s.buyer?.name ?? s.buyerPerson ?? 'Klient detaliczny',
+      buyer_name: s.buyer?.name ?? s.buyerPerson ?? (ua ? 'Роздрібний покупець' : 'Klient detaliczny'),
       buyer_address: s.buyer?.street ?? null,
       buyer_postal_code: s.buyer?.postal ?? null,
       buyer_city: s.buyer?.city ?? null,
-      buyer_country: 'PL',
+      buyer_country: country,
       buyer_email: s.buyer?.email ?? null,
       net_total: t.net,
       vat_total: t.vat,
@@ -423,9 +430,10 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       split_payment: false,
       reverse_charge: false,
       cash_method: false,
-      ksef_status: s.draft ? 'not_sent' : 'accepted',
-      ksef_number: s.draft ? null : `DEMO-${issue.replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
-      ksef_accepted_at: s.draft ? null : `${issue}T10:00:00Z`,
+      // MiSK Україна: bez KSeF (податкові накладні w ЄРПН to osobny etap)
+      ksef_status: s.draft || ua ? 'not_sent' : 'accepted',
+      ksef_number: s.draft || ua ? null : `DEMO-${issue.replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      ksef_accepted_at: s.draft || ua ? null : `${issue}T10:00:00Z`,
       project_id: s.project !== undefined ? projectIds[s.project] : null,
       reminders_disabled: true,
       created_by: userId,
@@ -451,7 +459,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       }),
     )
     if (paidAmount > 0 && paidAt) {
-      const txId = method === 'transfer' ? addTx(paidAt, paidAmount, s.buyer?.name ?? s.buyerPerson ?? 'Wpłata', `Zapłata za fakturę ${number}`, true, paidAmount) : null
+      const txId = method === 'transfer' ? addTx(paidAt, paidAmount, s.buyer?.name ?? s.buyerPerson ?? (ua ? 'Надходження' : 'Wpłata'), ua ? `Оплата згідно з рахунком № ${number}` : `Zapłata za fakturę ${number}`, true, paidAmount) : null
       salePayments.push({
         id: uuid(),
         company_id: companyId,
@@ -465,7 +473,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
         created_by: userId,
       })
     }
-    if (s.recurringTemplate) recurringTemplate = { id, buyerEmail: s.buyer?.email ?? null, name: `Abonament – ${s.buyer?.name ?? 'klient'}` }
+    if (s.recurringTemplate) recurringTemplate = { id, buyerEmail: s.buyer?.email ?? null, name: ua ? `Абонемент – ${s.buyer?.name ?? 'клієнт'}` : `Abonament – ${s.buyer?.name ?? 'klient'}` }
   }
   await insert(supabase, 'sales_invoices', invoiceRows)
   await insert(supabase, 'sales_invoice_items', itemRows)
@@ -507,11 +515,12 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     const gross = round2(p.net + vat)
     const due = addDays(issue, p.dueDays ?? 14)
     const paidAt = p.paid ? addDays(issue, Math.min(7, Math.max(p.daysAgo - 1, 0))) : null
+    const docNumber = ua ? `РН-${String(100 + i).padStart(4, '0')}/${issue.slice(5, 7)}` : `FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`
     purchaseRows.push({
       id,
       company_id: companyId,
       ksef_number: `DEMO-Z-${issue.replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-      invoice_number: `FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`,
+      invoice_number: docNumber,
       issue_date: issue,
       invoicing_date: `${issue}T08:00:00Z`,
       acquisition_date: `${issue}T08:00:00Z`,
@@ -524,7 +533,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       net_amount: p.net,
       vat_amount: vat,
       gross_amount: gross,
-      currency: 'PLN',
+      currency,
       invoicing_mode: 'Online',
       invoice_type: 'Vat',
       form_code: 'FA',
@@ -543,7 +552,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       imported_at: `${issue}T08:00:00Z`,
     })
     if (p.paid && paidAt) {
-      const txId = addTx(paidAt, -gross, p.seller.name, `Zapłata za FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`, true, gross)
+      const txId = addTx(paidAt, -gross, p.seller.name, ua ? `Оплата за ${docNumber}, ${p.title}` : `Zapłata za ${docNumber}`, true, gross)
       purchasePayments.push({
         id: uuid(),
         company_id: companyId,
@@ -565,7 +574,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     id: importId,
     company_id: companyId,
     bank_account_id: accountId,
-    file_name: 'wyciag-demo.mt940',
+    file_name: ua ? 'vypyska-demo.mt940' : 'wyciag-demo.mt940',
     format: 'mt940',
     date_from: dates[0] ?? today,
     date_to: dates[dates.length - 1] ?? today,
@@ -610,7 +619,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       buyer_email: o.buyer.email ?? null,
       buyer_phone: o.buyer.phone ?? null,
       project_id: o.project !== undefined ? projectIds[o.project] : null,
-      currency: 'PLN',
+      currency,
       items: o.lines.map(l => ({
         product_id: null,
         name: l.name,
@@ -675,7 +684,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       company_id: companyId,
       first_name: w.first,
       last_name: w.last,
-      email: `${w.first}.${w.last}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l') + '@example.com',
+      email: ua ? `${uaTranslit(w.first)}.${uaTranslit(w.last)}@example.com` : `${w.first}.${w.last}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l') + '@example.com',
       position: w.position,
       hire_date: day(w.startDaysAgo, base),
       city: co.city,
@@ -696,12 +705,12 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
         last_name: w.last,
         position: w.position,
         address: `${co.street}, ${co.postal} ${co.city}`,
-        contract_number: `UZ/${i + 1}/${today.slice(0, 4)}`,
+        contract_number: ua ? `ЦПД/${i + 1}/${today.slice(0, 4)}` : `UZ/${i + 1}/${today.slice(0, 4)}`,
         contract_date: day(w.startDaysAgo, base),
         contract_start: day(w.startDaysAgo, base),
         contract_end: w.endInDays !== undefined ? day(-w.endInDays, base) : null,
         hourly_rate: w.hourly ?? 35,
-        pit2: true,
+        pit2: !ua,
         sickness_insurance: false,
         student: false,
         default_hours: 8,
@@ -721,6 +730,31 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     const listId = uuid()
     const entries = employees.map((w, i) => {
       const gross = w.gross ?? 5000
+      if (ua) {
+        // MiSK Україна: ПДФО 18% i військовий збір 5% z pensji, ЄСВ 22% płaci pracodawca (kolumny jak w PL)
+        const r = uaPayroll(gross)
+        return {
+          id: uuid(),
+          company_id: companyId,
+          payroll_list_id: listId,
+          employee_id: employeeIds[i],
+          contract_type: 'employment_contract',
+          gross_salary: gross,
+          bonuses: 0,
+          other_earnings: 0,
+          zus_employee: 0,
+          zus_employer: r.esv,
+          social_security: 0,
+          health_insurance: 0,
+          pit_tax: r.pdfo,
+          pit_tax_advanced: r.pdfo,
+          other_deductions: r.military,
+          net_salary: r.net,
+          costs_amount: 0,
+          status: 'approved',
+          created_by: userId,
+        }
+      }
       const social = round2(gross * 0.1371)
       const health = round2((gross - social) * 0.09)
       const pit = Math.max(0, Math.round((gross - social - 250) * 0.12 - 300))
@@ -751,7 +785,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     await insert(supabase, 'payroll_lists', {
       id: listId,
       company_id: companyId,
-      name: `Lista płac ${m}/${y}`,
+      name: ua ? `Відомість заробітної плати ${m}/${y}` : `Lista płac ${m}/${y}`,
       pay_period_start: `${y}-${m}-01`,
       pay_period_end: `${y}-${m}-${String(last).padStart(2, '0')}`,
       payment_date: `${y}-${m}-${String(last).padStart(2, '0')}`,
@@ -811,7 +845,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
         next_payment_date: perYear > 1 ? day(-30, base) : null,
         next_payment_amount: perYear > 1 ? round2(p.premium / perYear) : null,
         agent_name: p.agent ?? null,
-        agent_phone: p.agent ? '+48 000 700 800' : null,
+        agent_phone: p.agent ? (ua ? '+380 00 000 70 80' : '+48 000 700 800') : null,
         agent_email: p.agent ? 'agent@ubezpieczenia-demo.example.com' : null,
         notes: p.notes ?? null,
         source: 'manual',
@@ -851,6 +885,64 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     cashRows.push({ id: uuid(), company_id: companyId, ...p.report, source: 'demo', created_by: userId })
   }
   await insert(supabase, 'cash_register_reports', cashRows).catch(e => console.error((e as Error).message))
+
+  // MiSK Україна: zobowiązania wg kalendarza podatkowego UA (ЄП, ВЗ, ЄСВ, ПДВ, ПДФО), zapłacone z wyciągu
+  if (ds.ua) {
+    const income = new Map<string, number>()
+    const vatByMonth = new Map<string, number>()
+    for (const r of invoiceRows) {
+      if (r.status !== 'issued') continue
+      const m = String(r.issue_date).slice(0, 7)
+      income.set(m, (income.get(m) ?? 0) + Number(r.net_total))
+      vatByMonth.set(m, (vatByMonth.get(m) ?? 0) + Number(r.vat_total))
+    }
+    if (ds.ua.vatPayer) {
+      for (const r of purchaseRows) {
+        const m = String(r.issue_date).slice(0, 7)
+        vatByMonth.set(m, (vatByMonth.get(m) ?? 0) - Number(r.vat_amount))
+      }
+    }
+    const payrollGross = employees.reduce((sum, w) => sum + (w.gross ?? 5000), 0)
+    const list = uaDemoObligations(ds.ua, today, { income, vat: vatByMonth, payrollGross })
+    const taxTx: Record<string, unknown>[] = []
+    const rows = list.map(o => {
+      const id = uuid()
+      if (o.paid) {
+        const txId = uuid()
+        taxTx.push({
+          id: txId,
+          company_id: companyId,
+          import_id: importId,
+          bank_account_id: accountId,
+          booking_date: o.due_date,
+          amount: -o.amount,
+          currency,
+          counterparty_name: o.tax_type === 'ZUS' ? 'ГУ ДПС (ЄСВ)' : 'ГУК (бюджетний рахунок)',
+          title: `*;101;${nip};${o.notes}`,
+          dedupe_key: `demo-${txId}`,
+          status: 'new',
+          matched_amount: 0,
+        })
+      }
+      return {
+        id,
+        company_id: companyId,
+        month: o.month,
+        tax_type: o.tax_type,
+        amount: o.amount,
+        due_date: o.due_date,
+        notes: o.notes,
+        status: o.paid ? 'paid' : 'pending',
+        paid_amount: o.paid ? o.amount : 0,
+        approved: true,
+        approved_at: `${today}T08:00:00Z`,
+        sent_at: `${today}T08:00:00Z`,
+      }
+    })
+    await insert(supabase, 'bank_transactions', taxTx).catch(e => console.error((e as Error).message))
+    await insert(supabase, 'tax_obligations', rows).catch(e => console.error((e as Error).message))
+    return
+  }
 
   // Zobowiązania podatkowe: VAT i ZUS za dwa poprzednie miesiące
   const obligations: Record<string, unknown>[] = []

@@ -66,8 +66,8 @@ function useDemoWarehouseSeed(companyId: string | null, kind: string | null | un
           type: 'product',
           unit: p.unit,
           net_price: p.price,
-          vat_rate: Number(p.vat),
-          currency: 'PLN',
+          vat_rate: Number(p.vat) || 0,
+          currency: DEMO_DATA[kind].ua ? 'UAH' : 'PLN',
           is_stock_tracked: true,
           stock_quantity: p.stock ?? 0,
           min_stock_quantity: p.minStock ?? 0,
@@ -84,7 +84,7 @@ function useDemoWarehouseSeed(companyId: string | null, kind: string | null | un
             quantity_change: p.stock,
             quantity_before: 0,
             quantity_after: p.stock,
-            note: 'Stan początkowy (demo)',
+            note: DEMO_DATA[kind].ua ? 'Початковий залишок (демо)' : 'Stan początkowy (demo)',
             created_by: 'demo',
           })
         }

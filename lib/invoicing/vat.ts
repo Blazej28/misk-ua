@@ -4,6 +4,11 @@
  */
 
 export type VatRateCode =
+  /** MiSK Україна: ПДВ 20/14/7/0 i „без ПДВ” (неплатник ПДВ, np. ФОП 1–2 групи) */
+  | '20'
+  | '14'
+  | '0'
+  | 'bez'
   | '23'
   | '22'
   | '8'
@@ -37,6 +42,11 @@ export interface VatRateDef {
 }
 
 export const VAT_RATES: VatRateDef[] = [
+  // MiSK Україна: stawki ukraińskie na początku listy (grupy FA(3) nie mają tu znaczenia)
+  { code: '20', label: '20%', percent: 20, group: '1', taxed: true },
+  { code: '14', label: '14%', percent: 14, group: '2', taxed: true },
+  { code: '0', label: '0%', percent: 0, group: '6_1', taxed: false },
+  { code: 'bez', label: 'без ПДВ', percent: 0, group: '7', taxed: false, hint: 'Продавець не є платником ПДВ' },
   { code: '23', label: '23%', percent: 23, group: '1', taxed: true },
   { code: '8', label: '8%', percent: 8, group: '2', taxed: true },
   { code: '5', label: '5%', percent: 5, group: '3', taxed: true },
@@ -56,13 +66,13 @@ export const VAT_RATES: VatRateDef[] = [
   { code: 'marza', label: 'marża (procedura marży)', percent: 0, group: '11', taxed: false, hint: 'Sprzedaż w procedurze marży: bez wykazywania VAT na fakturze' },
   { code: 'oo', label: 'oo (odwrotne obciążenie)', percent: 0, group: '10', taxed: false, hint: 'Podatek rozlicza nabywca' },
   { code: '22', label: '22% (dawna)', percent: 22, group: '1', taxed: true },
-  { code: '7', label: '7% (dawna)', percent: 7, group: '2', taxed: true },
+  { code: '7', label: '7%', percent: 7, group: '2', taxed: true },
   { code: '4', label: '4% (ryczałt taxi)', percent: 4, group: '4', taxed: true },
   { code: '3', label: '3% (ryczałt taxi)', percent: 3, group: '4', taxed: true },
 ]
 
 /** Stawki pokazywane domyślnie w formularzu (bez dawnych i taxi). */
-export const COMMON_VAT_RATES = VAT_RATES.filter(r => !['22', '7', '4', '3'].includes(r.code))
+export const COMMON_VAT_RATES = VAT_RATES.filter(r => !['22', '4', '3'].includes(r.code))
 
 const BY_CODE = new Map(VAT_RATES.map(r => [r.code, r]))
 
