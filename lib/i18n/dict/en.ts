@@ -288,6 +288,8 @@ const dict: Record<string, string> = {
   "Автоматично зараховувати рахунки цього постачальника з балансу": "Automatically settle this supplier's invoices from the balance",
   "Баланс": "Balance",
   "Виберіть або введіть нижче": "Choose or type below",
+  "Виставити і друкувати": "Issue and print",
+  "Виставляє документ і одразу відкриває вікно друку": "Issues the document and opens the print dialog right away",
   "Зараховані рахунки": "Settled invoices",
   "Зараховувати рахунки автоматично": "Settle invoices automatically",
   "Зарахувати з передоплати": "Settle from prepayment",

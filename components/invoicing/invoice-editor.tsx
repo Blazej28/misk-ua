@@ -4,7 +4,7 @@ import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, CloudUpload, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Trash2, Undo2 } from 'lucide-react'
+import { ArrowLeft, CloudUpload, Loader2, Plus, Printer, RefreshCw, RotateCcw, Save, Search, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -190,7 +190,7 @@ type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdo
 export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | null>(null)
+  const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | 'print' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -721,9 +721,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     }
   }
 
-  const submit = async (issue: boolean, sendKsef = false) => {
+  const submit = async (issue: boolean, sendKsef = false, print = false) => {
     if (sendKsef && !window.confirm('Wystawić korektę i od razu wysłać ją do KSeF? Po przyjęciu ma moc prawną.')) return
-    setSaving(sendKsef ? 'ksef' : issue ? 'issue' : 'draft')
+    setSaving(sendKsef ? 'ksef' : print ? 'print' : issue ? 'issue' : 'draft')
     setErrors([])
     const body = {
       ...f,
@@ -766,7 +766,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           toast.error(`Korekta wystawiona, ale wysyłka do KSeF nie powiodła się: ${(e as Error).message}`)
         }
       }
-      router.push(`/invoices/sales/${r.id}`)
+      // „Wystaw i drukuj”: podgląd faktury sam otwiera systemowe okno drukowania (wybór drukarki, też sieciowej)
+      router.push(`/invoices/sales/${r.id}${print && r.number ? '?akcja=druk' : ''}`)
     } catch (e) {
       const err = e as Error & { data?: { errors?: string[]; id?: string } }
       setErrors(err.data?.errors ?? [err.message])
@@ -825,6 +826,12 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             {saving === 'issue' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             {issued ? 'Zapisz zmiany' : isCorrection ? 'Wystaw korektę' : 'Wystaw fakturę'}
           </Button>
+          {!issued && (
+            <Button variant="outline" onClick={() => submit(true, false, true)} disabled={!!saving} title="Виставляє документ і одразу відкриває вікно друку">
+              {saving === 'print' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+              Виставити і друкувати
+            </Button>
+          )}
           {isCorrection && !issued && (
             <Button onClick={() => submit(true, true)} disabled={!!saving}>
               {saving === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
