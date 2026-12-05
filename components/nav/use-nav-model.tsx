@@ -38,6 +38,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Wallet,
   FileSpreadsheet,
   Package,
+  PackageCheck,
   Warehouse,
   ListChecks,
   ChevronRight,
@@ -296,6 +297,8 @@ export function useNavModel() {
       icon: FolderOpen,
       items: [
         { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
+        // WZ od dostawców: każdy członek firmy (pracownik widzi tylko swoje); moduł Projekty
+        { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         // Wszystkie umowy firmy: najem, klienci (też z projektów), dostawcy i media, pracownicy (z Kadr), dokumenty własne
         { title: 'Umowy', icon: FileSignature, href: '/client/contracts', area: 'documents' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'bank' },
@@ -334,8 +337,8 @@ export function useNavModel() {
   // Pokazujemy tylko to, do czego osoba ma dostęp w wybranej firmie; puste grupy znikają.
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
-  // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty”
-  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents'
+  // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty” i „WZ od dostawców”
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,

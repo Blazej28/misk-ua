@@ -31,6 +31,8 @@ export const PurchaseAi = z.object({
   is_purchase: z.boolean().catch(true),
   doc_kind: z.enum(['invoice', 'simplified', 'receipt']).catch('invoice'),
   number: z.string().nullish().catch(null),
+  /** Numery dokumentów wydania WZ, na podstawie których wystawiono fakturę */
+  wz: z.array(z.string()).nullish().catch(null),
   issue_date: z.string().nullish().catch(null),
   sale_date: z.string().nullish().catch(null),
   due_date: z.string().nullish().catch(null),
@@ -98,6 +100,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "is_purchase": czy to dokument zakupu przez naszą firmę (true/false),
  "doc_kind": "invoice" (faktura VAT), "simplified" (paragon z NIP nabywcy / faktura uproszczona do 450 zł), "receipt" (paragon bez NIP nabywcy),
  "number": numer faktury / paragonu dokładnie jak na dokumencie albo null,
+ "wz": lista numerów dokumentów wydania (видаткова накладна, ТТН, WZ, dokument dostawy, Lieferschein, dodací list, delivery note), na podstawie których wystawiono fakturę – dokładnie jak na dokumencie; brak = [],
  "issue_date": data wystawienia "YYYY-MM-DD",
  "sale_date": data sprzedaży "YYYY-MM-DD" albo null,
  "due_date": termin płatności "YYYY-MM-DD" albo null,
@@ -145,6 +148,8 @@ export interface PurchaseReading {
   isPurchase: boolean
   kind: 'invoice' | 'simplified' | 'receipt'
   number: string | null
+  /** Numery WZ (dokumentów wydania) z faktury */
+  wz?: string[]
   issueDate: string | null
   saleDate: string | null
   dueDate: string | null
@@ -296,6 +301,7 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
     isPurchase: ai.is_purchase !== false,
     kind,
     number: str(ai.number, 60),
+    wz: (ai.wz ?? []).map(w => str(w, 60)).filter((w): w is string => !!w).slice(0, 50),
     issueDate: isoDate(ai.issue_date),
     saleDate: isoDate(ai.sale_date),
     dueDate: isoDate(ai.due_date),
@@ -397,7 +403,7 @@ export function buildPurchaseXml(r: PurchaseReading, buyer: { name: string; nip:
     `<Podmiot2><DaneIdentyfikacyjne>${el('NIP', r.buyerNip ?? buyer.nip)}${el('Nazwa', r.buyerName ?? buyer.name)}</DaneIdentyfikacyjne></Podmiot2>` +
     `<Fa>${el('KodWaluty', r.currency)}${el('P_1', r.issueDate)}${el('P_2', r.number ?? 'bez numeru')}${el('P_6', r.saleDate)}${p13}${el('P_15', amt(r.gross))}${el('RodzajFaktury', kind)}${lines}${pay}${
       r.summary ? `<DodatkowyOpis>${el('Klucz', 'Opis')}${el('Wartosc', r.summary)}</DodatkowyOpis>` : ''
-    }</Fa></Faktura>`
+    }${(r.wz ?? []).map(w => el('WZ', w)).join('')}</Fa></Faktura>`
   )
 }
 

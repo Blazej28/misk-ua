@@ -98,6 +98,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/recurring(\/|$)/, 'recurring'],
   [/^\/invoices\/projects\/pracownicy(\/|$)/, 'site_workers'],
   [/^\/invoices\/projects(\/|$)/, 'projects'],
+  [/^\/invoices\/wz-od-dostawcow(\/|$)/, 'projects'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],

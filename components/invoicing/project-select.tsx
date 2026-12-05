@@ -44,7 +44,8 @@ export function ProjectSelect({
   projects: ProjectChoice[]
   value: string | null
   onChange: (projectId: string | null) => void | Promise<unknown>
-  onCreate: (name: string) => Promise<unknown>
+  /** Brak = bez przycisku „Dodaj nowy projekt” (np. osoba bez uprawnienia „Faktury”) */
+  onCreate?: (name: string) => Promise<unknown>
   emptyLabel?: string
   compact?: boolean
   disabled?: boolean
@@ -68,7 +69,7 @@ export function ProjectSelect({
       if (!n) return
       setSaving(true)
       try {
-        await onCreate(n)
+        await onCreate?.(n)
         setName(null)
       } catch {
         // komunikat pokazuje onCreate
@@ -127,7 +128,7 @@ export function ProjectSelect({
       className={`${h} ${className ?? ''} ${split ? 'border-violet-400 bg-violet-50 font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300' : value ? '' : 'text-muted-foreground'}`}
       createLabel="Dodaj nowy projekt"
       // Stały przycisk na dole listy: wpisany w wyszukiwarkę tekst od razu jako nazwa
-      onCreate={query => setName(query)}
+      onCreate={onCreate ? query => setName(query) : undefined}
       onChange={v => {
         if (v === SPLIT) onSplit?.()
         else onChange(v || null)

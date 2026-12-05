@@ -64,6 +64,8 @@ export interface FaInvoice {
     accounts: { number?: string; bank?: string }[]
   }
   notes: string[]
+  /** Numery dokumentów magazynowych WZ, na podstawie których wystawiono fakturę (Fa/WZ) */
+  wz: string[]
   footer?: string
   registries?: { krs?: string; regon?: string; bdo?: string }
   correction?: { reason?: string; originalNumbers: string[] }
@@ -215,6 +217,9 @@ export function parseFaXml(xml: string): FaInvoice {
       : undefined,
     notes: arr(fa.DodatkowyOpis)
       .map((d: Any) => (d?.Klucz ? `${d.Klucz}: ${d.Wartosc ?? ''}` : str(d)))
+      .filter(Boolean) as string[],
+    wz: arr(fa.WZ)
+      .map((w: Any) => str(w))
       .filter(Boolean) as string[],
     footer: str(arr(f.Stopka?.Informacje)[0]?.StopkaFaktury),
     registries: f.Stopka?.Rejestry

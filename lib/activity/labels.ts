@@ -59,6 +59,7 @@ const LABELS: Record<string, string> = {
   '/invoices/price-list': 'Cennik usług i produktów',
   '/invoices/offers': 'Oferty',
   '/invoices/noty': 'Noty obciążeniowe i uznaniowe',
+  '/invoices/wz-od-dostawcow': 'Накладні від постачальників',
   '/hr/delegacje': 'Delegacje',
   '/hr/zaswiadczenia': 'Zaświadczenia o zatrudnieniu',
   '/hr/stanowiska': 'Stanowiska i jawność płac',
