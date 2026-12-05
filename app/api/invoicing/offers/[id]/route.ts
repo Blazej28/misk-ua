@@ -45,7 +45,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { data: inv } = await supabase.from('sales_invoices').select('company_id').eq('id', body.invoice_id).maybeSingle()
     if (!inv || inv.company_id !== offer.company_id) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 400 })
     fields.invoice_id = body.invoice_id
-    fields.status = 'accepted'
+    // Видаткова накладна zachowuje swój status, oferta staje się zaakceptowana
+    if ((offer as { doc_kind?: string }).doc_kind !== 'delivery') fields.status = 'accepted'
   }
   // Zmiana daty na inny rok nie zmienia numeru (numer nadany przy utworzeniu zostaje)
   const { data, error } = await supabase

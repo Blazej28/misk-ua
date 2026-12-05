@@ -78,6 +78,9 @@ export function vehicleLabel(v: OfferVehicle | null | undefined): string {
 export interface Offer {
   id: string
   company_id: string
+  /** po scripts/163: offer | delivery */
+  doc_kind?: DocKind
+  source_id?: string | null
   number: string
   title: string | null
   status: OfferStatus
@@ -180,9 +183,30 @@ export function offerTotals(items: OfferItem[]) {
   return { net_total: c.net_total, vat_total: c.vat_total, gross_total: c.gross_total }
 }
 
-/** Numer oferty: OF/7/2026 */
-export function offerNumber(seq: number, year: number) {
-  return `OF/${seq}/${year}`
+/** Rodzaj dokumentu w tabeli ofert: oferta, zamówienie (tylko SK), видаткова накладна (sql: scripts/163). */
+export type DocKind = 'offer' | 'order' | 'delivery'
+/** Zakładki w wersji UA: oferty i видаткові накладні (zamówienia ma na razie tylko wersja SK). */
+export const DOC_KINDS: readonly DocKind[] = ['offer', 'delivery']
+export const DOC_KIND_PREFIX: Record<DocKind, string> = { offer: 'OF', order: 'ZAM', delivery: 'ВН' }
+export const DOC_KIND_LABEL: Record<DocKind, { one: string; many: string; new: string }> = {
+  offer: { one: 'Oferta', many: 'Oferty', new: 'Nowa oferta' },
+  order: { one: 'Zamówienie', many: 'Zamówienia', new: 'Nowe zamówienie' },
+  delivery: { one: 'Видаткова накладна', many: 'Видаткові накладні', new: 'Нова видаткова накладна' },
+}
+/** Statusy w zależności od rodzaju (wartości w bazie te same co w ofercie). */
+export const DOC_STATUS_LABEL: Record<DocKind, Record<OfferStatus, string>> = {
+  offer: OFFER_STATUS_LABEL,
+  order: { draft: 'Przyjęte', sent: 'Potwierdzone', accepted: 'Zrealizowane', rejected: 'Anulowane' },
+  delivery: { draft: 'Чернетка', sent: 'Відвантажено', accepted: 'Отримано покупцем', rejected: 'Анульовано' },
+}
+
+export function docKindOf(v: unknown): DocKind {
+  return v === 'order' || v === 'delivery' ? v : 'offer'
+}
+
+/** Numer dokumentu: OF/7/2026, ВН/12/2026 */
+export function offerNumber(seq: number, year: number, kind: DocKind = 'offer') {
+  return `${DOC_KIND_PREFIX[kind]}/${seq}/${year}`
 }
 
 /** Pola nagłówka oferty z body żądania (tylko podane pola). */
@@ -271,4 +295,50 @@ export function inquiryDraftSummary(d: InquiryDraft): string {
 /** Czy tekst prosi o ofertę / wycenę (WhatsApp, MiSKA). Tekst znormalizowany: małe litery, bez polskich znaków. */
 export function looksLikeOfferRequest(normalized: string): boolean {
   return /\b(przygotuj|zrob|stworz|przygotowac|zrobic|wystaw|utworz)\w* (\w+ )?(oferte|wycene|kosztorys)|\bzapytani\w* ofertow|\bzapytanie o (oferte|wycene)|^\s*(oferta|wycena)\b/.test(normalized)
+}
+
+/** Klucz odbiorcy dokumentu: NIP (same cyfry) albo nazwa. Faktura z kilku WZ musi mieć jednego odbiorcę. */
+export function docBuyerKey(d: Pick<Offer, 'buyer_nip' | 'buyer_name'>): string {
+  const nip = (d.buyer_nip ?? '').replace(/\D/g, '')
+  return nip || (d.buyer_name ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Tekst uwag faktury o dokumentach źródłowych (drukuje się na fakturze, dlatego w języku faktury). */
+export function sourceDocsNote(docs: Pick<Offer, 'number' | 'title' | 'doc_kind'>[]): string {
+  if (!docs.length) return ''
+  const vn = docs.filter(d => d.doc_kind === 'delivery')
+  if (vn.length === docs.length) return `${vn.length > 1 ? 'Згідно з видатковими накладними №' : 'Згідно з видатковою накладною №'} ${vn.map(d => d.number).join(', ')}`
+  const of = docs[0]
+  return `Згідно з комерційною пропозицією № ${of.number}${of.title ? ` (${of.title})` : ''}`
+}
+
+/**
+ * Faktura z jednej lub kilku WZ (albo z oferty): wspólne pozycje. Te same pozycje (nazwa, j.m., cena,
+ * rabat, VAT) z różnych dokumentów łączą się w jedną linię z sumą ilości.
+ */
+export function mergeSourceDocs(docs: Pick<Offer, 'number' | 'buyer_nip' | 'buyer_name' | 'currency' | 'items' | 'invoice_id'>[]): {
+  items: OfferItem[]
+  error: string | null
+  alreadyInvoiced: string[]
+} {
+  if (!docs.length) return { items: [], error: 'Не вибрано жодного документа', alreadyInvoiced: [] }
+  if (new Set(docs.map(docBuyerKey)).size > 1) return { items: [], error: 'Вибрані накладні мають різних покупців. Рахунок виставляється за накладними одного покупця.', alreadyInvoiced: [] }
+  if (new Set(docs.map(d => d.currency || 'PLN')).size > 1) return { items: [], error: 'Вибрані накладні в різних валютах.', alreadyInvoiced: [] }
+  const out: OfferItem[] = []
+  const byKey = new Map<string, OfferItem>()
+  for (const d of docs) {
+    for (const it of d.items ?? []) {
+      if (!it.name?.trim()) continue
+      const key = [it.product_id ?? '', it.name.trim().toLowerCase(), it.unit, num(it.unit_price), num(it.discount_pct), it.vat_rate].join('|')
+      const prev = byKey.get(key)
+      if (prev) {
+        prev.quantity = String(Math.round((num(prev.quantity) + num(it.quantity)) * 1000) / 1000)
+      } else {
+        const copy = { ...it }
+        byKey.set(key, copy)
+        out.push(copy)
+      }
+    }
+  }
+  return { items: out, error: null, alreadyInvoiced: docs.filter(d => d.invoice_id).map(d => d.number) }
 }

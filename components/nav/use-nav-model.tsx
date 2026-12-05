@@ -47,6 +47,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   ClipboardCheck,
   FileMinus2,
   Plane,
+  Truck,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -277,6 +278,8 @@ export function useNavModel() {
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers', area: 'invoices' },
+        // WZ – wydanie zewnętrzne (zakładka listy ofert); z kilku WZ jedna faktura
+        { title: 'Видаткові накладні', icon: Truck, href: '/invoices/offers?kind=delivery', area: 'invoices' },
         { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty', area: 'invoices' },
         // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
         { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },
