@@ -17,12 +17,12 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#ffffff',
     theme_color: '#0f766e',
     categories: ['business', 'finance', 'productivity'],
-    // Logo MiSK (postać + napis MiSK). Nowe nazwy plików, żeby zainstalowane aplikacje pobrały nowe ikony.
+    // Twarz MiSKI na zielonym tle (wyraźna na pasku zadań). Nowe nazwy plików, żeby zainstalowane aplikacje pobrały nowe ikony.
     icons: [
-      { src: '/icons/misk-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/misk-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/misk-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-      { src: '/icons/misk-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/misk-a-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/misk-a-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/misk-a-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/misk-a-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   }
 }

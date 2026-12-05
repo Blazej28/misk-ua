@@ -28,8 +28,8 @@ self.addEventListener('push', event => {
       if (data.tag !== 'miska-test' && wins.some(c => c.focused && c.visibilityState === 'visible')) return
       await self.registration.showNotification(data.title || 'Нове повідомлення', {
         body: data.body || '',
-        icon: '/icons/misk-192.png',
-        badge: '/icons/misk-192.png',
+        icon: '/icons/misk-a-192.png',
+        badge: '/icons/misk-a-192.png',
         tag: data.tag || 'miska-message',
         renotify: true,
         data: { url: data.url || '/messages' },

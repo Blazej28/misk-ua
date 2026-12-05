@@ -30,10 +30,10 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'MiSK', statusBarStyle: 'default' },
   icons: {
     icon: [
-      { url: '/icons/misk-32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/icons/misk-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/misk-a-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/misk-a-192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: { url: '/icons/misk-apple-180.png', sizes: '180x180', type: 'image/png' },
+    apple: { url: '/icons/misk-a-apple-180.png', sizes: '180x180', type: 'image/png' },
   },
 }
 
