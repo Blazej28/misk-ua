@@ -450,6 +450,10 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
               <Trash2 className="mr-1.5 h-4 w-4" /> Usuń
             </Button>
           )}
+          {/* Zapis i od razu systemowe okno drukowania (wybór drukarki, też sieciowej) */}
+          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk?akcja=druk`)} title="Зберігає документ і одразу відкриває вікно друку">
+            <Printer className="mr-1.5 h-4 w-4" /> Зберегти і друкувати
+          </Button>
           <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk`)}>
             <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
           </Button>
