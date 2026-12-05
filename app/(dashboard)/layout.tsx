@@ -27,6 +27,7 @@ const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floati
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
 
 // Lazy load heavy components
+const NewAddressNotice = dynamic(() => import('@/components/pwa/new-address-notice').then(mod => ({ default: mod.NewAddressNotice })), { ssr: false })
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
   loading: () => <div className="w-64 bg-sidebar" />
 })
@@ -85,6 +86,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       <ActivityTracker />
       <FileDropGuard />
       <PrivacyConsentGate />
+      <NewAddressNotice />
       <PersonalIntroDialog />
       <SidebarProvider>
         <SidebarAutoCollapse />
