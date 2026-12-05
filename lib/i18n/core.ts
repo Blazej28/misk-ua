@@ -100,6 +100,8 @@ export function translateText(s: string, dict: Dict, onMissing?: (key: string) =
 /** Czy napis wygląda na tekst do tłumaczenia (ma polskie litery albo zwykłe słowa). */
 export function looksTranslatable(key: string): boolean {
   if (!/\p{L}{2}/u.test(key)) return false
+  // MiSK Україна: napisy już po ukraińsku/rosyjsku (cyrylica bez liter łacińskich) nie są tłumaczone z polskiego
+  if (/\p{Script=Cyrillic}/u.test(key) && !/[a-z]/i.test(key)) return false
   if (/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(key)) return false // e-mail
   if (/^https?:\/\//.test(key)) return false
   return true
