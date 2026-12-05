@@ -13,6 +13,7 @@ import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-p
 import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spread-picker'
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
+import { PurchaseWzPanel } from '@/components/purchases/purchase-wz-panel'
 import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo-purchase-panel'
 import { DescribeBanner, type DescribeInfo } from '@/components/invoicing/purchase-describe'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -432,6 +433,7 @@ export default function KsefInvoicePreviewPage({
               onProjectChange={() => meta.description_status === 'to_describe' && setReload(n => n + 1)}
             />
           )}
+          {projectsOn && <PurchaseWzPanel key={`wz-${reload}`} invoiceId={id} onApplied={() => setReload(n => n + 1)} />}
           <PurchaseBankPanel id={id} />
           <RecordComments type="ksef" id={id} />
         </div>

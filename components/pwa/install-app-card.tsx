@@ -24,7 +24,7 @@ export function InstallAppCard() {
   const onInstall = async () => {
     if (canPrompt) {
       const r = await install()
-      if (r === 'accepted') toast.success('Встановлення розпочато. Значок MiSKA з’явиться на екрані.')
+      if (r === 'accepted') toast.success('Встановлення розпочато. Значок MiSK з’явиться на екрані.')
       return
     }
     setShowSteps(true)
@@ -51,7 +51,7 @@ export function InstallAppCard() {
       <CardContent className="flex-1 space-y-3">
         <CardDescription className="text-sm leading-relaxed">
           {installed
-            ? 'Застосунок встановлено. Відкривайте його значком MiSKA на екрані телефона або комп’ютера.'
+            ? 'Застосунок встановлено. Відкривайте його значком MiSK на екрані телефона або комп’ютера.'
             : 'Встановіть MiSKA на телефон або комп’ютер. Відкривається одним дотиком в окремому вікні, без панелі браузера, і може показувати сповіщення про нові повідомлення.'}
         </CardDescription>
 
@@ -104,7 +104,7 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
         <li>
           Виберіть <SquarePlus className="inline h-4 w-4 align-text-bottom" /> <b>На початковий екран</b>.
         </li>
-        <li>Торкніться <b>Додати</b>. Значок MiSKA з’явиться на екрані.</li>
+        <li>Торкніться <b>Додати</b>. Значок MiSK з’явиться на екрані.</li>
       </ol>
     )
   }
@@ -128,7 +128,7 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
     <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
       <li>
         У Chrome або Edge натисніть значок встановлення <Download className="inline h-4 w-4 align-text-bottom" /> в кінці адресного рядка,
-        або відкрийте меню й виберіть <b>Установити MiSKA</b> (в Edge: <b>Програми → Установити цей сайт як програму</b>).
+        або відкрийте меню й виберіть <b>Установити MiSK</b> (в Edge: <b>Програми → Установити цей сайт як програму</b>).
       </li>
       <li>Підтвердьте <b>Установити</b>.</li>
       <li className="text-muted-foreground">Firefox і Safari на комп’ютері: додайте сторінку в закладки або в Dock.</li>

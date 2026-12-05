@@ -5,7 +5,7 @@ import {
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
   CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
-  Mail, MessageSquare, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
+  Mail, MessageSquare, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import type { AccountingScope } from '@/lib/tax-forms'
@@ -62,6 +62,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Zdjęcia i dokumenty', icon: FolderOpen, href: '/client/documents' },
         { title: 'Do zatwierdzenia', icon: CheckSquare, href: '/approvals' },
         { title: 'Dodaj koszt ręcznie', icon: PenLine, href: '/invoices/cost' },
+        { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
       ],
     },
