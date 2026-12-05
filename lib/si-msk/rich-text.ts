@@ -5,7 +5,7 @@
  */
 export type RichPart = { kind: 'text'; text: string } | { kind: 'bold'; text: string } | { kind: 'link'; text: string; href: string; internal: boolean }
 
-const APP_HOSTS = ['mojasuperksiegowa.pl', 'www.mojasuperksiegowa.pl']
+const APP_HOSTS = ['ua.misk.work', 'mojasuperksiegowa.pl', 'www.mojasuperksiegowa.pl']
 /** Pierwsze człony ścieżek ekranów aplikacji – gołą ścieżkę („/integrations/ksef”) też robimy linkiem. */
 const APP_SECTIONS = [
   'activity', 'admin', 'ai-center', 'all-documents', 'approvals', 'archive', 'checklists', 'client', 'companies', 'dla-ciebie',

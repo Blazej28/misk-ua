@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { detectPlatform, isIosSafari, useInstallPrompt, type Platform } from '@/lib/pwa-install'
 
-/** Karta „Aplikacja na telefon i komputer” w Integracjach. */
+/** Karta „Застосунок MiSKA” w Integracjach (teksty po ukraińsku). */
 export function InstallAppCard() {
   const { canPrompt, installed, install } = useInstallPrompt()
   const [platform, setPlatform] = useState<Platform>('desktop')
@@ -24,7 +24,7 @@ export function InstallAppCard() {
   const onInstall = async () => {
     if (canPrompt) {
       const r = await install()
-      if (r === 'accepted') toast.success('Instalacja rozpoczęta. Ikona MiSKA pojawi się na ekranie.')
+      if (r === 'accepted') toast.success('Встановлення розпочато. Значок MiSKA з’явиться на екрані.')
       return
     }
     setShowSteps(true)
@@ -36,24 +36,30 @@ export function InstallAppCard() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <Smartphone className="h-8 w-8 text-teal-700" />
-            <CardTitle className="text-lg">Aplikacja MiSKA</CardTitle>
+            <CardTitle className="text-lg">Застосунок MiSKA</CardTitle>
           </div>
           {installed ? (
             <Badge className="flex items-center gap-1 bg-green-100 text-green-700">
               <CheckCircle2 className="h-3 w-3 text-green-700" />
-              Zainstalowana
+              Встановлено
             </Badge>
           ) : (
-            <Badge className="bg-teal-100 text-teal-800">Za darmo</Badge>
+            <Badge className="bg-teal-100 text-teal-800">Безкоштовно</Badge>
           )}
         </div>
       </CardHeader>
       <CardContent className="flex-1 space-y-3">
         <CardDescription className="text-sm leading-relaxed">
           {installed
-            ? 'Aplikacja zainstalowana. Otwierasz ją ikoną MiSKA na ekranie telefonu lub komputera.'
-            : 'Zainstaluj MiSKA na telefonie lub komputerze. Otwiera się jednym dotknięciem, w osobnym oknie, bez paska przeglądarki, i może pokazywać powiadomienia o nowych wiadomościach.'}
+            ? 'Застосунок встановлено. Відкривайте його значком MiSKA на екрані телефона або комп’ютера.'
+            : 'Встановіть MiSKA на телефон або комп’ютер. Відкривається одним дотиком в окремому вікні, без панелі браузера, і може показувати сповіщення про нові повідомлення.'}
         </CardDescription>
+
+        {!installed && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+            Маєте застосунок, встановлений зі старої адреси, і бачите в ньому адресний рядок? Видаліть його та встановіть знову тут, з адреси <b>ua.misk.work</b>.
+          </p>
+        )}
 
         {!installed && (showSteps || (platform === 'ios' && !canPrompt)) && (
           <InstallSteps platform={platform} iosSafari={iosSafari} />
@@ -62,11 +68,11 @@ export function InstallAppCard() {
         <p className="flex items-start gap-2 text-xs text-muted-foreground">
           <Bell className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            Powiadomienia push o nowych wiadomościach włączysz w{' '}
+            Push-сповіщення про нові повідомлення можна увімкнути в{' '}
             <Link href="/settings/notifications" className="underline underline-offset-2">
-              Ustawieniach powiadomień
+              налаштуваннях сповіщень
             </Link>
-            {platform === 'ios' ? ' (na iPhonie działają tylko w zainstalowanej aplikacji).' : '.'}
+            {platform === 'ios' ? ' (на iPhone вони працюють лише у встановленому застосунку).' : '.'}
           </span>
         </p>
       </CardContent>
@@ -74,12 +80,12 @@ export function InstallAppCard() {
         {installed ? (
           <Button className="flex-1" variant="outline" disabled>
             <CheckCircle2 className="mr-2 h-4 w-4" />
-            Aplikacja zainstalowana
+            Застосунок встановлено
           </Button>
         ) : (
           <Button className="flex-1" onClick={onInstall}>
             <Download className="mr-2 h-4 w-4" />
-            Pobierz i zainstaluj aplikację
+            Завантажити й встановити застосунок
           </Button>
         )}
       </CardFooter>
@@ -91,14 +97,14 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
   if (platform === 'ios') {
     return (
       <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
-        {!iosSafari && <li>Otwórz tę stronę w przeglądarce <b>Safari</b>.</li>}
+        {!iosSafari && <li>Відкрийте цю сторінку в браузері <b>Safari</b>.</li>}
         <li>
-          Dotknij <Share className="inline h-4 w-4 align-text-bottom" /> <b>Udostępnij</b> na dolnym pasku.
+          Торкніться <Share className="inline h-4 w-4 align-text-bottom" /> <b>Поділитися</b> на нижній панелі.
         </li>
         <li>
-          Wybierz <SquarePlus className="inline h-4 w-4 align-text-bottom" /> <b>Do ekranu początkowego</b>.
+          Виберіть <SquarePlus className="inline h-4 w-4 align-text-bottom" /> <b>На початковий екран</b>.
         </li>
-        <li>Dotknij <b>Dodaj</b>. Ikona MiSKA pojawi się na ekranie.</li>
+        <li>Торкніться <b>Додати</b>. Значок MiSKA з’явиться на екрані.</li>
       </ol>
     )
   }
@@ -106,14 +112,14 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
     return (
       <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
         <li>
-          Otwórz menu przeglądarki <MoreVertical className="inline h-4 w-4 align-text-bottom" /> (trzy kropki w rogu).
+          Відкрийте меню браузера <MoreVertical className="inline h-4 w-4 align-text-bottom" /> (три крапки в кутку).
         </li>
         <li>
-          Wybierz <b>Zainstaluj aplikację</b> lub <b>Dodaj do ekranu głównego</b>.
+          Виберіть <b>Установити додаток</b> або <b>Додати на головний екран</b>.
         </li>
-        <li>Potwierdź <b>Zainstaluj</b>.</li>
+        <li>Підтвердьте <b>Установити</b>.</li>
         <li className="text-muted-foreground">
-          Najlepiej działa w Chrome. Jeśli strona wygląda jak na komputerze, wyłącz w menu opcję „Wersja na komputer”.
+          Найкраще працює в Chrome. Якщо сторінка виглядає як на комп’ютері, вимкніть у меню «Версія для ПК».
         </li>
       </ol>
     )
@@ -121,11 +127,11 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
   return (
     <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
       <li>
-        W Chrome lub Edge kliknij ikonę instalacji <Download className="inline h-4 w-4 align-text-bottom" /> na końcu paska adresu,
-        albo otwórz menu i wybierz <b>Zainstaluj MiSKA</b> (w Edge: <b>Aplikacje → Zainstaluj tę witrynę</b>).
+        У Chrome або Edge натисніть значок встановлення <Download className="inline h-4 w-4 align-text-bottom" /> в кінці адресного рядка,
+        або відкрийте меню й виберіть <b>Установити MiSKA</b> (в Edge: <b>Програми → Установити цей сайт як програму</b>).
       </li>
-      <li>Potwierdź <b>Zainstaluj</b>.</li>
-      <li className="text-muted-foreground">Firefox i Safari na komputerze: dodaj stronę do zakładek lub Docka.</li>
+      <li>Підтвердьте <b>Установити</b>.</li>
+      <li className="text-muted-foreground">Firefox і Safari на комп’ютері: додайте сторінку в закладки або в Dock.</li>
     </ol>
   )
 }
