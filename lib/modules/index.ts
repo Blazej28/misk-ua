@@ -41,6 +41,11 @@ export const MODULES = [
   },
   { key: 'offers', label: 'Oferty', hint: 'Oferty dla klientów z pozycjami z cennika usług, wydruk i faktura z oferty.' },
   {
+    key: 'wz',
+    label: 'Видаткові накладні',
+    hint: 'Видаткові накладні для покупців: друк з цінами або без, рахунок за однією чи кількома накладними. Працює незалежно від комерційних пропозицій.',
+  },
+  {
     key: 'hr',
     label: 'Kadry i płace',
     hint: 'Pracownicy, umowy, listy obecności i rachunki, nieobecności, listy płac.',
@@ -101,6 +106,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/wz-od-dostawcow(\/|$)/, 'projects'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
+  [/^\/invoices\/wz(\/|$)/, 'wz'],
   [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
   [/^\/hr\/legalizacja(\/|$)/, 'legalization'],
   [/^\/hr(\/|$)/, 'hr'],

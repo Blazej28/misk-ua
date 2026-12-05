@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { offerFieldsFromBody } from '@/lib/invoicing/offers'
 import { hasDocKind, insertOffer } from '@/lib/invoicing/offer-store'
-import { docKindOf } from '@/lib/invoicing/offers'
+import { docKindOf, docModule } from '@/lib/invoicing/offers'
 import { checkOfferProject, offerDbError } from './shared'
 
 export const dynamic = 'force-dynamic'
@@ -15,10 +15,11 @@ const KIND_COLUMNS = ', doc_kind, source_id'
 /** GET /api/invoicing/offers?company_id=…&kind=offer|order|delivery — lista dokumentów firmy (najnowsze na górze). */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, undefined, 'invoices', 'offers')
+  const kind = docKindOf(request.nextUrl.searchParams.get('kind'))
+  // Dokumenty wydania to osobny moduł („wz”), oferty – „offers”
+  const g = await guardCompany(companyId, undefined, 'invoices', docModule(kind))
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const kind = docKindOf(request.nextUrl.searchParams.get('kind'))
   const withKind = await hasDocKind()
   if (!withKind && kind !== 'offer') return NextResponse.json({ offers: [], needsMigration: true })
   let q = supabase.from('sales_offers').select(LIST_COLUMNS + (withKind ? KIND_COLUMNS : '')).eq('company_id', companyId!)
@@ -35,14 +36,14 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'offers')
+  const kind = docKindOf(body.kind)
+  const g = await guardCompany(companyId, 'invoices', undefined, docModule(kind))
   if (g.error) return g.error
   const fields = offerFieldsFromBody({ issue_date: new Date().toISOString().slice(0, 10), ...body })
   if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
   const projectErr = await checkOfferProject(companyId!, fields.project_id)
   if (projectErr) return NextResponse.json({ error: projectErr }, { status: 400 })
 
-  const kind = docKindOf(body.kind)
   if (kind !== 'offer') {
     if (!(await hasDocKind())) return NextResponse.json({ error: 'Видаткові накладні потребують оновлення бази даних (scripts/163-wz-dokumenty-wydania.sql).' }, { status: 503 })
     fields.doc_kind = kind

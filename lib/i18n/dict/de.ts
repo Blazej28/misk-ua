@@ -301,6 +301,7 @@ const dict: Record<string, string> = {
   "Видаткова накладна": "Lieferschein",
   "Видаткових накладних ще немає": "Noch keine Lieferscheine",
   "Видаткові накладні": "Lieferscheine",
+  "Видаткові накладні для покупців: друк з цінами або без, рахунок за однією чи кількома накладними. Працює незалежно від комерційних пропозицій": "Lieferscheine für Kunden: Druck mit oder ohne Preise, Rechnung aus einem oder mehreren Lieferscheinen. Funktioniert unabhängig von Angeboten",
   "Видаткові накладні на відвантаження товару або виконані роботи. Друк з цінами або без цін, покупець підписує при отриманні. Позначте кілька накладних одного покупця і виставте за ними один рахунок": "Lieferscheine für versandte Waren oder erbrachte Arbeiten. Druck mit oder ohne Preise, der Käufer unterschreibt bei Empfang. Wählen Sie mehrere Lieferscheine eines Käufers und stellen Sie eine Rechnung aus",
   "Виставити рахунок за позначеними накладними": "Rechnung aus ausgewählten Lieferscheinen",
   "Виставити і друкувати": "Ausstellen und drucken",
