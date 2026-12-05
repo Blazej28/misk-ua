@@ -16,7 +16,8 @@ function NewInvoice() {
   const kind = sp.get('rodzaj') ?? undefined
   const fromAdvanceId = sp.get('zaliczka') ?? undefined
   const buyerNip = sp.get('nabywca') ?? undefined
-  const offerId = sp.get('oferta') ?? undefined
+  // ?oferta=<id> albo ?wz=<id>,<id>… (faktura z jednej lub kilku WZ)
+  const offerId = sp.get('oferta') ?? sp.get('wz') ?? undefined
   const copyId = sp.get('kopia') ?? undefined
   const copyFromKsef = sp.get('zrodlo') === 'ksef'
   const nipFix = sp.get('blad') === 'nip'

@@ -16,7 +16,7 @@ import { ProjectSelect } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
-import { OFFER_STATUS_LABEL, PRICE_UNITS, isStandardVin, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
+import { DOC_KINDS, DOC_KIND_LABEL, DOC_STATUS_LABEL, PRICE_UNITS, type DocKind, isStandardVin, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useApp } from '@/lib/context'
 import { api } from './api'
@@ -82,7 +82,7 @@ type Head = {
   notes: string
 }
 
-export function OfferEditor({ companyId, offerId }: { companyId: string; offerId?: string }) {
+export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourceId }: { companyId: string; offerId?: string; kind?: DocKind; sourceId?: string }) {
   const router = useRouter()
   const projectsOn = useModuleEnabled(companyId, 'projects')
   const { departments } = useProductDepartments(companyId)
@@ -92,6 +92,9 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
   const [products, setProducts] = useState<CatalogProduct[]>([])
   const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [items, setItems] = useState<OfferItem[]>([])
+  const kind: DocKind = offer?.doc_kind ?? newKind
+  const L = DOC_KIND_LABEL[kind]
+  const listHref = kind === 'offer' ? '/invoices/offers' : `/invoices/offers?kind=${kind}`
   const { activeCompany } = useApp()
   const costingSettings = useCostingSettings(companyId)
   // Kalkulacja ceny z kosztów (cennik robocizny, tylko firmy z włączoną kalkulacją); null = zwykłe ceny
@@ -364,14 +367,14 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
       if (offerId) {
         const r = await api<{ offer: Offer }>(`/api/invoicing/offers/${offerId}`, { method: 'PATCH', body: JSON.stringify(body) })
         setOffer(r.offer)
-        toast.success('Zapisano ofertę')
+        toast.success('Збережено')
         return offerId
       }
       const r = await api<{ id: string; number: string }>('/api/invoicing/offers', {
         method: 'POST',
-        body: JSON.stringify({ ...body, company_id: companyId }),
+        body: JSON.stringify({ ...body, company_id: companyId, kind, ...(sourceId ? { source_id: sourceId } : {}) }),
       })
-      toast.success(`Utworzono ofertę ${r.number}`)
+      toast.success(`Створено: ${r.number}`)
       router.replace(`/invoices/offers/${r.id}`)
       return r.id
     } catch (e) {
@@ -387,12 +390,29 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
     if (id) router.push(go(id))
   }
 
+  // Kolejny dokument z tego: oferta → видаткова накладна (te same pozycje i odbiorca)
+  const convert = async (to: DocKind) => {
+    const id = await save()
+    if (!id) return
+    try {
+      const body = { ...h, status: 'draft', project_id: h.project_id || null, items: priced.filter(i => i.name.trim()), vehicle, ...(costingSettings.settings || costing ? { costing } : {}) }
+      const r = await api<{ id: string; number: string }>('/api/invoicing/offers', {
+        method: 'POST',
+        body: JSON.stringify({ ...body, company_id: companyId, kind: to, source_id: id, issue_date: new Date().toISOString().slice(0, 10) }),
+      })
+      toast.success(`Створено: ${r.number}`)
+      router.push(`/invoices/offers/${r.id}`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   const remove = async () => {
-    if (!offerId || !window.confirm('Usunąć tę ofertę? Faktury wystawione z oferty zostają.')) return
+    if (!offerId || !window.confirm('Видалити цей документ? Рахунки, виставлені з нього, залишаться.')) return
     try {
       await api(`/api/invoicing/offers/${offerId}`, { method: 'DELETE' })
-      toast.success('Usunięto ofertę')
-      router.push('/invoices/offers')
+      toast.success('Видалено')
+      router.push(listHref)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -411,15 +431,15 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/invoices/offers" aria-label="Wróć do ofert">
+            <Link href={listHref} aria-label="Назад до списку">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">{offer ? `Oferta ${offer.number}` : 'Nowa oferta'}</h1>
+            <h1 className="text-2xl font-bold">{offer ? `${L.one} ${offer.number}` : L.new}</h1>
             {offer?.invoice_id && (
               <Link href={`/invoices/sales/${offer.invoice_id}`} className="text-sm text-primary hover:underline">
-                Wystawiono fakturę z tej oferty
+                За цим документом виставлено рахунок
               </Link>
             )}
           </div>
@@ -443,6 +463,16 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
               <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokół odbioru
             </Button>
           )}
+          {kind === 'offer' && DOC_KINDS.includes('order') && (
+            <Button variant="outline" disabled={saving} onClick={() => convert('order')}>
+              <ClipboardCheck className="mr-1.5 h-4 w-4" /> Utwórz zamówienie
+            </Button>
+          )}
+          {kind !== 'delivery' && (
+            <Button variant="outline" disabled={saving} onClick={() => convert('delivery')}>
+              <ClipboardCheck className="mr-1.5 h-4 w-4" /> Створити видаткову накладну
+            </Button>
+          )}
           <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/new?oferta=${id}`)}>
             <FileText className="mr-1.5 h-4 w-4" /> Wystaw fakturę
           </Button>
@@ -456,7 +486,7 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Oferta</CardTitle>
+          <CardTitle className="text-base">{L.one}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-2">
@@ -464,11 +494,11 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
             <Input value={h.title} placeholder="np. Remont łazienki, ul. Lipowa 5" onChange={e => set('title', e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>Data oferty</Label>
+            <Label>{kind === 'offer' ? 'Data oferty' : kind === 'order' ? 'Data zamówienia' : 'Дата відвантаження'}</Label>
             <Input type="date" value={h.issue_date} onChange={e => set('issue_date', e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>Ważna do</Label>
+            <Label>{kind === 'offer' ? 'Ważna do' : kind === 'order' ? 'Termin realizacji' : 'Термін поставки'}</Label>
             <Input type="date" value={h.valid_until} onChange={e => set('valid_until', e.target.value)} />
           </div>
           <div className="space-y-1.5">
@@ -478,9 +508,9 @@ export function OfferEditor({ companyId, offerId }: { companyId: string; offerId
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(OFFER_STATUS_LABEL) as OfferStatus[]).map(k => (
+                {(Object.keys(DOC_STATUS_LABEL[kind]) as OfferStatus[]).map(k => (
                   <SelectItem key={k} value={k}>
-                    {OFFER_STATUS_LABEL[k]}
+                    {DOC_STATUS_LABEL[kind][k]}
                   </SelectItem>
                 ))}
               </SelectContent>

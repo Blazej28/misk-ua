@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { linkSourceDocs, sourceDocIds } from '@/lib/invoicing/offer-store'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
@@ -232,6 +233,8 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     return dbError((e as Error).message)
   }
+  // Rachunek z oferty albo z jednej lub kilku видаткових накладних: powiązanie przy pierwszym zapisie
+  await linkSourceDocs(body.company_id, data.id, sourceDocIds((body as { source_doc_ids?: unknown }).source_doc_ids)).catch(() => {})
   if (body.issue) {
     const r = await issueInvoice(data.id, g.user.id)
     if ('error' in r) return NextResponse.json({ id: data.id, error: `Zapisano szkic, ale nie wystawiono: ${r.error}` }, { status: 409 })

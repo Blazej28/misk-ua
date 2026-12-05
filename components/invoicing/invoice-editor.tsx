@@ -29,7 +29,7 @@ import { ThirdPartiesEditor } from './third-parties-editor'
 import type { ThirdParty } from '@/lib/invoicing/third-parties'
 import { CatalogPicker } from './catalog-picker'
 import { useProductDepartments } from './product-departments'
-import type { Offer } from '@/lib/invoicing/offers'
+import { mergeSourceDocs, sourceDocsNote, type Offer } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
@@ -173,7 +173,7 @@ export interface InvoiceEditorProps {
   fromAdvanceId?: string
   /** Nowa faktura dla nabywcy o tym NIP (np. abonament z „Rozliczeń aplikacji”) */
   initialBuyerNip?: string
-  /** Nowa faktura z oferty: kopiuje nabywcę, pozycje i projekt */
+  /** Nowa faktura z oferty albo z jednej lub kilku видаткових накладних (identyfikatory po przecinku): kopiuje nabywcę, pozycje i projekt */
   fromOfferId?: string
   /** „Wystaw ponownie”: nowy szkic z nabywcą, pozycjami i ustawieniami tej faktury (daty dzisiejsze) */
   copyFromId?: string
@@ -192,6 +192,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | 'print' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
+  /** Oferta albo WZ, z których powstaje ta faktura (wiązane z fakturą przy pierwszym zapisie) */
+  const [sourceDocIds, setSourceDocIds] = useState<string[]>([])
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [projects, setProjects] = useState<ProjectOption[]>([])
@@ -509,12 +511,16 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           }
           let offerNote = ''
           if (fromOfferId && !fromAdvanceId && !copied) {
-            // Faktura z oferty: nabywca, pozycje (ceny netto) i projekt z oferty
-            const o = await api<{ offer: Offer }>(`/api/invoicing/offers/${fromOfferId}`)
+            // Faktura z oferty albo z видаткових накладних (jednej lub kilku): nabywca, pozycje (ceny netto) i projekt
+            const ids = fromOfferId.split(',').filter(Boolean)
+            const docs = (await Promise.all(ids.map(id => api<{ offer: Offer }>(`/api/invoicing/offers/${id}`)))).map(r => r.offer)
             if (off) return
-            const of = o.offer
+            const merged = mergeSourceDocs(docs)
+            if (merged.error) toast.error(merged.error)
+            if (merged.alreadyInvoiced.length) toast.warning(`За цими документами вже виставлено рахунок: ${merged.alreadyInvoiced.join(', ')}`)
+            const of = docs[0]
             const nip = (of.buyer_nip ?? '').replace(/\D/g, '')
-            setProjectId(of.project_id ?? '')
+            setProjectId(docs.find(d => d.project_id)?.project_id ?? '')
             setF(p => ({
               ...p,
               calc_from: 'net',
@@ -527,9 +533,10 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               buyer_city: s(of.buyer_city),
               buyer_email: s(of.buyer_email),
             }))
-            if (of.items.length)
+            const its = merged.error ? of.items : merged.items
+            if (its.length)
               setItems(
-                of.items.map(i => ({
+                its.map(i => ({
                   ...emptyItem(),
                   product_id: i.product_id ?? null,
                   name: i.name,
@@ -540,7 +547,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   vat_rate: i.vat_rate,
                 })),
               )
-            offerNote = `Na podstawie oferty ${of.number}${of.title ? ` (${of.title})` : ''}`
+            offerNote = sourceDocsNote(merged.error ? [of] : docs)
+            setSourceDocIds(merged.error ? [of.id] : docs.map(d => d.id))
           }
           const days = copyDays ?? st.settings.default_payment_days
           setPaymentDays(days)
@@ -735,6 +743,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       exchange_rate: rateNum,
       project_id: projectId || null,
       items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
+      // Oferta / WZ, z których powstaje faktura: serwer wiąże je z fakturą przed wystawieniem
+      ...(!invoiceId && sourceDocIds.length ? { source_doc_ids: sourceDocIds } : {}),
       issue,
     }
     try {
@@ -747,10 +757,6 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             method: 'POST',
             body: JSON.stringify(body),
           })
-      if (fromOfferId && !invoiceId) {
-        // Oferta dostaje powiązanie z fakturą (status „Zaakceptowana”); błąd nie blokuje faktury
-        await api(`/api/invoicing/offers/${fromOfferId}`, { method: 'PATCH', body: JSON.stringify({ invoice_id: r.id }) }).catch(() => {})
-      }
       toast.success(r.number ? `Wystawiono ${isCorrection ? 'korektę' : 'fakturę'} ${r.number}` : 'Zapisano szkic')
       if (sendKsef && r.number) {
         try {
