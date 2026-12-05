@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { docBase, docModule } from '@/lib/invoicing/offers'
+import { moduleForPath, MODULE_KEYS } from '@/lib/modules'
 import { DOC_KINDS, DOC_KIND_LABEL, DOC_STATUS_LABEL, OFFER_STATUS_LABEL, docBuyerKey, docKindOf, mergeSourceDocs, offerNumber, sourceDocsNote, type Offer } from '@/lib/invoicing/offers'
 import { sourceDocIds } from '@/lib/invoicing/offer-store'
 
@@ -15,6 +17,18 @@ describe('видаткова накладна', () => {
     expect(docKindOf('x')).toBe('offer')
     expect(DOC_KIND_LABEL.delivery.one).toBe('Видаткова накладна')
     for (const k of DOC_KINDS) expect(Object.keys(DOC_STATUS_LABEL[k]).sort()).toEqual(Object.keys(OFFER_STATUS_LABEL).sort())
+  })
+
+  it('видаткові накладні – окремий модуль з власною адресою', () => {
+    expect(docBase('delivery')).toBe('/invoices/wz')
+    expect(docBase('offer')).toBe('/invoices/offers')
+    expect(docModule('delivery')).toBe('wz')
+    expect(docModule('offer')).toBe('offers')
+    expect(MODULE_KEYS).toContain('wz')
+    expect(moduleForPath('/invoices/wz')).toBe('wz')
+    expect(moduleForPath('/invoices/wz/abc/druk')).toBe('wz')
+    expect(moduleForPath('/invoices/offers/abc')).toBe('offers')
+    expect(moduleForPath('/invoices/wz-od-dostawcow')).not.toBe('wz')
   })
 
   it('faktura z kilku WZ: te same pozycje łączą się, inne zostają osobno', () => {

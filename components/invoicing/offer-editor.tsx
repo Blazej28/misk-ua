@@ -16,7 +16,7 @@ import { ProjectSelect } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { calcInvoice, formatMoney } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
-import { DOC_KINDS, DOC_KIND_LABEL, DOC_STATUS_LABEL, PRICE_UNITS, type DocKind, isStandardVin, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
+import { DOC_KINDS, DOC_KIND_LABEL, docBase, DOC_STATUS_LABEL, PRICE_UNITS, type DocKind, isStandardVin, type CatalogProduct, type Offer, type OfferItem, type OfferStatus } from '@/lib/invoicing/offers'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useApp } from '@/lib/context'
 import { api } from './api'
@@ -94,7 +94,9 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
   const [items, setItems] = useState<OfferItem[]>([])
   const kind: DocKind = offer?.doc_kind ?? newKind
   const L = DOC_KIND_LABEL[kind]
-  const listHref = kind === 'offer' ? '/invoices/offers' : `/invoices/offers?kind=${kind}`
+  const base = docBase(kind)
+  const listHref = kind === 'order' ? `${base}?kind=order` : base
+  const wzOn = useModuleEnabled(companyId, 'wz')
   const { activeCompany } = useApp()
   const costingSettings = useCostingSettings(companyId)
   // Kalkulacja ceny z kosztów (cennik robocizny, tylko firmy z włączoną kalkulacją); null = zwykłe ceny
@@ -375,7 +377,7 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
         body: JSON.stringify({ ...body, company_id: companyId, kind, ...(sourceId ? { source_id: sourceId } : {}) }),
       })
       toast.success(`Створено: ${r.number}`)
-      router.replace(`/invoices/offers/${r.id}`)
+      router.replace(`${base}/${r.id}`)
       return r.id
     } catch (e) {
       toast.error((e as Error).message)
@@ -401,7 +403,7 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
         body: JSON.stringify({ ...body, company_id: companyId, kind: to, source_id: id, issue_date: new Date().toISOString().slice(0, 10) }),
       })
       toast.success(`Створено: ${r.number}`)
-      router.push(`/invoices/offers/${r.id}`)
+      router.push(`${docBase(to)}/${r.id}`)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -451,14 +453,14 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
             </Button>
           )}
           {/* Zapis i od razu systemowe okno drukowania (wybór drukarki, też sieciowej) */}
-          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk?akcja=druk`)} title="Зберігає документ і одразу відкриває вікно друку">
+          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `${base}/${id}/druk?akcja=druk`)} title="Зберігає документ і одразу відкриває вікно друку">
             <Printer className="mr-1.5 h-4 w-4" /> Зберегти і друкувати
           </Button>
-          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk`)}>
+          <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `${base}/${id}/druk`)}>
             <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
           </Button>
           {costing && priced.some(it => it.costing) && (
-            <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `/invoices/offers/${id}/druk?kalkulacja=1`)} title="Wydruk wewnętrzny ze wszystkimi składnikami ceny – nie dla klienta">
+            <Button variant="outline" disabled={saving} onClick={() => saveAnd(id => `${base}/${id}/druk?kalkulacja=1`)} title="Wydruk wewnętrzny ze wszystkimi składnikami ceny – nie dla klienta">
               <Calculator className="mr-1.5 h-4 w-4" /> Drukuj kalkulację
             </Button>
           )}
@@ -472,7 +474,7 @@ export function OfferEditor({ companyId, offerId, kind: newKind = 'offer', sourc
               <ClipboardCheck className="mr-1.5 h-4 w-4" /> Utwórz zamówienie
             </Button>
           )}
-          {kind !== 'delivery' && (
+          {kind !== 'delivery' && wzOn && (
             <Button variant="outline" disabled={saving} onClick={() => convert('delivery')}>
               <ClipboardCheck className="mr-1.5 h-4 w-4" /> Створити видаткову накладну
             </Button>

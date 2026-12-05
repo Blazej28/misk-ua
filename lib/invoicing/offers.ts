@@ -200,6 +200,16 @@ export const DOC_STATUS_LABEL: Record<DocKind, Record<OfferStatus, string>> = {
   delivery: { draft: 'Чернетка', sent: 'Відвантажено', accepted: 'Отримано покупцем', rejected: 'Анульовано' },
 }
 
+/** Adres listy dokumentów danego rodzaju: WZ / dodacie listy / видаткові накладні mają własny ekran i moduł (/invoices/wz). */
+export function docBase(kind: DocKind | null | undefined): string {
+  return kind === 'delivery' ? '/invoices/wz' : '/invoices/offers'
+}
+
+/** Moduł programu, do którego należy dokument (dokumenty wydania można włączać i wyłączać osobno od Ofert). */
+export function docModule(kind: DocKind | null | undefined): 'wz' | 'offers' {
+  return kind === 'delivery' ? 'wz' : 'offers'
+}
+
 export function docKindOf(v: unknown): DocKind {
   return v === 'order' || v === 'delivery' ? v : 'offer'
 }

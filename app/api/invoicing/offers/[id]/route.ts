@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
+import { docModule, type DocKind } from '@/lib/invoicing/offers'
 import { sellerSnapshot } from '@/lib/invoicing/invoice-service'
 import { offerFieldsFromBody } from '@/lib/invoicing/offers'
 import { checkOfferProject, offerDbError } from '../shared'
@@ -18,7 +19,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const offer = await load(id)
   if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
-  const g = await guardCompany(offer.company_id, undefined, 'invoices', 'offers')
+  const g = await guardCompany(offer.company_id, undefined, 'invoices', docModule(offer.doc_kind as DocKind))
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const [seller, logo] = await Promise.all([
@@ -33,7 +34,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   const offer = await load(id)
   if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
-  const g = await guardCompany(offer.company_id, 'invoices', undefined, 'offers')
+  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind))
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = offerFieldsFromBody(body)
@@ -64,7 +65,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   const offer = await load(id)
   if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
-  const g = await guardCompany(offer.company_id, 'invoices', undefined, 'offers')
+  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind))
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('sales_offers').delete().eq('id', id)
