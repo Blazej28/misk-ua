@@ -21,13 +21,13 @@ const inter = Inter({
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content', themeColor: '#0f766e' }
 
 export const metadata: Metadata = {
-  title: 'MiSKA – Моя Інтерактивна Супер Бухгалтерка AI',
+  title: 'MiSK – Моя Інтерактивна Супер Бухгалтерка',
   description: 'Менше ганятися за клієнтами. Бухгалтерська програма з AI для бухгалтерських бюро та ФОП: рахунки, документи, податковий календар, ЄСВ і єдиний податок.',
   generator: 'v0.app',
-  applicationName: 'MiSKA',
+  applicationName: 'MiSK',
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://ua.misk.work'),
   // iPhone/iPad: „Do ekranu początkowego” otwiera MiSKA bez paska Safari
-  appleWebApp: { capable: true, title: 'MiSKA', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'MiSK', statusBarStyle: 'default' },
   icons: {
     icon: [
       { url: '/icons/misk-32.png', sizes: '32x32', type: 'image/png' },

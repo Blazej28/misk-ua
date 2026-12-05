@@ -42,6 +42,7 @@ import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
 import { NipAttemptsPanel } from '@/components/nimda/nip-attempts-panel'
 import { KsefXmlPanel } from '@/components/nimda/ksef-xml-panel'
+import { NewAddressPushPanel } from '@/components/nimda/new-address-push-panel'
 import { TeamManager } from '@/components/team/team-manager'
 import { ConfirmationDialog, type ConfirmationState, initialConfirmationState, type ConfirmationVariant } from '@/components/nimda/confirmation-dialog'
 
@@ -1423,6 +1424,7 @@ export default function NimdaPage() {
         
         {/* Companies Tab */}
         <TabsContent value="companies" className="space-y-4">
+          <NewAddressPushPanel />
           <KsefXmlPanel />
           {/* Filter Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

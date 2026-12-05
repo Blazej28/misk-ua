@@ -291,6 +291,8 @@ const dict: Record<string, string> = {
   "Ввести накладну вручну": "Enter delivery note manually",
   "Виберіть або введіть нижче": "Choose or type below",
   "Видалити накладну": "Delete delivery note",
+  "Виставити і друкувати": "Issue and print",
+  "Виставляє документ і одразу відкриває вікно друку": "Issues the document and opens the print dialog right away",
   "Вхідні рахунки та позиції без проєкту": "Purchase invoices and items without project",
   "Від’єднати": "Unlink",
   "Дата накладної": "Delivery note date",

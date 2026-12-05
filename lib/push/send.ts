@@ -59,6 +59,39 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
   return sent
 }
 
+/**
+ * Wysyła jedno powiadomienie na wszystkie zapisane urządzenia (np. komunikat o nowym adresie aplikacji).
+ * Wygasłe subskrypcje usuwa. Zwraca liczbę urządzeń, na które poszło, i liczbę osób.
+ */
+export async function sendPushToAll(payload: PushPayload): Promise<{ devices: number; users: number; configured: boolean }> {
+  if (!configure()) return { devices: 0, users: 0, configured: false }
+  const supabase = createServiceRoleClient()
+  const { data: subs } = await supabase.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth')
+  const users = new Set<string>()
+  let devices = 0
+  const list = subs ?? []
+  for (let i = 0; i < list.length; i += 20) {
+    await Promise.all(
+      list.slice(i, i + 20).map(async s => {
+        try {
+          await webpush.sendNotification(
+            { endpoint: s.endpoint as string, keys: { p256dh: s.p256dh as string, auth: s.auth as string } },
+            JSON.stringify(payload),
+            { TTL: 60 * 60 * 24 * 3, urgency: 'normal' },
+          )
+          devices++
+          users.add(s.user_id as string)
+        } catch (e) {
+          const code = (e as { statusCode?: number }).statusCode
+          if (code === 404 || code === 410) await supabase.from('push_subscriptions').delete().eq('id', s.id)
+          else console.error('[push] broadcast error:', code, (e as Error).message)
+        }
+      }),
+    )
+  }
+  return { devices, users: users.size, configured: true }
+}
+
 /** Skrót treści do dymka: jedna linia, max 140 znaków. */
 export function previewText(body: string, attachments: number): string {
   const one = body.replace(/\s+/g, ' ').trim()

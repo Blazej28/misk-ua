@@ -291,6 +291,8 @@ const dict: Record<string, string> = {
   "Ввести накладну вручну": "Lieferschein manuell erfassen",
   "Виберіть або введіть нижче": "Auswählen oder unten eingeben",
   "Видалити накладну": "Lieferschein löschen",
+  "Виставити і друкувати": "Ausstellen und drucken",
+  "Виставляє документ і одразу відкриває вікно друку": "Stellt das Dokument aus und öffnet sofort den Druckdialog",
   "Вхідні рахунки та позиції без проєкту": "Eingangsrechnungen und Positionen ohne Projekt",
   "Від’єднати": "Trennen",
   "Дата накладної": "Lieferscheindatum",
