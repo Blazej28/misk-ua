@@ -14,7 +14,7 @@ export const maxDuration = 60
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  if (!isDemoKind(body.kind)) return NextResponse.json({ error: 'Wybierz demo' }, { status: 400 })
+  if (!isDemoKind(body.kind)) return NextResponse.json({ error: 'Оберіть демо' }, { status: 400 })
   const u = await requireUser()
   if (u.error) return u.error
   const g = await requireDemoOwner(u.user.id)
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, companyId: r.companyId, accountant: true })
     } catch (e) {
       console.error('[demo/add biuro]', (e as Error).message)
-      return NextResponse.json({ error: 'Nie udało się przygotować demo. Spróbuj ponownie.' }, { status: 500 })
+      return NextResponse.json({ error: 'Не вдалося підготувати демо. Спробуйте ще раз.' }, { status: 500 })
     }
   }
   const kind = body.kind
@@ -49,6 +49,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, companyId: r.companyId })
   } catch (e) {
     console.error('[demo/add]', (e as Error).message)
-    return NextResponse.json({ error: 'Nie udało się przygotować demo. Spróbuj ponownie.' }, { status: 500 })
+    return NextResponse.json({ error: 'Не вдалося підготувати демо. Спробуйте ще раз.' }, { status: 500 })
   }
 }

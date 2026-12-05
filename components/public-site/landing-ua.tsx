@@ -17,7 +17,7 @@ const T = {
   uk: {
     small: 'Моя Інтерактивна',
     big: 'Супер Бухгалтерка',
-    nav: { features: 'Можливості', who: 'Для кого', contact: 'Контакти', login: 'Увійти', register: 'Зареєструвати компанію' },
+    nav: { features: 'Можливості', who: 'Для кого', contact: 'Контакти', login: 'Увійти', demo: 'Спробувати демо', register: 'Зареєструвати компанію' },
     label: 'Бухгалтерська програма онлайн · AI-асистентка · ФОП і ТОВ',
     h1a: 'Менше ганятися',
     h1b: 'за клієнтами',
@@ -70,7 +70,7 @@ const T = {
   ru: {
     small: 'Моя Інтерактивна',
     big: 'Супер Бухгалтерка',
-    nav: { features: 'Возможности', who: 'Для кого', contact: 'Контакты', login: 'Войти', register: 'Зарегистрировать компанию' },
+    nav: { features: 'Возможности', who: 'Для кого', contact: 'Контакты', login: 'Войти', demo: 'Попробовать демо', register: 'Зарегистрировать компанию' },
     label: 'Бухгалтерская программа онлайн · AI-ассистентка · ФЛП и ООО',
     h1a: 'Меньше гоняться',
     h1b: 'за клиентами',
@@ -123,7 +123,7 @@ const T = {
   en: {
     small: 'My Interactive',
     big: 'Super Accountant',
-    nav: { features: 'Features', who: 'Who it’s for', contact: 'Contact', login: 'Log in', register: 'Register your company' },
+    nav: { features: 'Features', who: 'Who it’s for', contact: 'Contact', login: 'Log in', demo: 'Try the demo', register: 'Register your company' },
     label: 'Online accounting software · AI assistant · Ukrainian sole traders (FOP) and LLCs',
     h1a: 'Less chasing',
     h1b: 'your clients',
@@ -217,6 +217,7 @@ export function LandingUa() {
               ))}
             </span>
             <Link href="/login" className={s.navHide}>{t.nav.login}</Link>
+            <Link href="/demo" className={`${s.btn} ${s.btnSm} ${s.btnLine} ${s.navHide}`}>{t.nav.demo}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{t.nav.register}</Link>
           </nav>
         </div>
@@ -233,6 +234,7 @@ export function LandingUa() {
               <p className={s.lead}>{t.lead}</p>
               <div className={s.actions}>
                 <Link href="/register" className={s.btn}>{t.start}</Link>
+                <Link href="/demo" className={`${s.btn} ${s.btnLine}`}>{t.nav.demo}</Link>
                 <Link href="/login" className={`${s.btn} ${s.btnLine}`}>{t.nav.login}</Link>
               </div>
             </div>
@@ -334,6 +336,7 @@ export function LandingUa() {
               <p className={s.label}>{t.links}</p>
               <ul>
                 <li><Link href="/login">{t.nav.login}</Link></li>
+                <li><Link href="/demo">{t.nav.demo}</Link></li>
                 <li><Link href="/register">{t.nav.register}</Link></li>
                 <li><Link href="/regulamin">{t.terms}</Link></li>
                 <li><Link href="/polityka-prywatnosci">{t.privacy}</Link></li>

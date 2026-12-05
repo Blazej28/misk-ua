@@ -108,7 +108,7 @@ function amountFor(p: UaTaxProfile, d: UaDeadline, f: UaDemoFigures): number {
  * Zobowiązania do Panelu klienta / biura: terminy z ostatnich `backDays` dni (zapłacone)
  * i najbliższych `aheadDays` dni (do zapłaty).
  */
-export function uaDemoObligations(p: UaTaxProfile, today: string, f: UaDemoFigures, backDays = 60, aheadDays = 45): UaDemoObligation[] {
+export function uaDemoObligations(p: UaTaxProfile, today: string, f: UaDemoFigures, backDays = 60, aheadDays = 50): UaDemoObligation[] {
   const shift = (n: number) => new Date(new Date(today + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
   return uaPaymentsBetween(p, shift(-backDays), shift(aheadDays))
     .map(d => {

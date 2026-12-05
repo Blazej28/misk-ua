@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { AirVent, Building2, Cake, Calculator, Car, Check, CheckCircle2, ChevronDown, Flower2, HardHat, Palmtree, Scissors, Truck } from 'lucide-react'
 import { writeActiveCompanyId } from '@/lib/active-company'
-import { DEMO_INFO, DEMO_KINDS, type DemoKind } from '@/lib/demo/kinds'
+import { DEMO_KINDS, demoKindText, type DemoKind } from '@/lib/demo/kinds'
+import { useLanguage } from '@/components/language-provider'
 import { cn } from '@/lib/utils'
 import d from './demo.module.css'
 
@@ -28,10 +29,12 @@ const TOP = 3
  */
 export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind | null; onChange: (k: DemoKind) => void; disabled?: boolean }) {
   const [open, setOpen] = useState<Partial<Record<DemoKind, boolean>>>({})
+  const { lang } = useLanguage()
+  const L = lang === 'ru' ? { aria: 'Выберите демо', on: 'Выбрано', less: 'Меньше', more: 'Больше', what: 'Что есть в демо' } : lang === 'en' ? { aria: 'Choose a demo', on: 'Selected', less: 'Less', more: 'More', what: 'What’s in the demo' } : { aria: 'Оберіть демо', on: 'Обрано', less: 'Менше', more: 'Більше', what: 'Що є в демо' }
   return (
-    <div className={d.list} role="radiogroup" aria-label="Оберіть демо">
+    <div className={d.list} role="radiogroup" aria-label={L.aria} data-no-i18n>
       {DEMO_KINDS.map(k => {
-        const info = DEMO_INFO[k]
+        const info = demoKindText(k, lang)
         const Icon = ICON[k]
         const on = value === k
         const isOpen = !!open[k]
@@ -67,7 +70,7 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
                 <h3>{info.title}</h3>
                 {on && (
                   <span className={d.badge}>
-                    <Check /> Обрано
+                    <Check /> {L.on}
                   </span>
                 )}
               </div>
@@ -90,7 +93,7 @@ export function DemoKindPicker({ value, onChange, disabled }: { value: DemoKind 
                         setOpen(o => ({ ...o, [k]: !o[k] }))
                       }}
                     >
-                      {isOpen ? 'Менше' : on ? `Більше (${hidden})` : `Що є в демо (${hidden})`} <ChevronDown />
+                      {isOpen ? L.less : on ? `${L.more} (${hidden})` : `${L.what} (${hidden})`} <ChevronDown />
                     </button>
                   </li>
                 )}

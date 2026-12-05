@@ -58,8 +58,9 @@ const METHODS: Record<string, string> = {
 export function ksefRateToCode(rate: string | undefined, margin: boolean): string {
   const r = (rate ?? '').trim()
   if (!r) return margin ? 'marza' : '23'
-  if (isVatRateCode(r)) return r
+  // FA(2) „0” = 0% kraj (przed sprawdzeniem kodów, bo „0” to też ukraińska stawka 0%)
   if (r === '0') return '0 KR'
+  if (isVatRateCode(r)) return r
   if (r === 'np') return 'np I'
   if (/^\d+$/.test(r) && isVatRateCode(String(Number(r)))) return String(Number(r))
   return '23'
