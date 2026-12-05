@@ -8,6 +8,7 @@ import { notifyUncovered } from './coverage'
 import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
 import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
+import { detectTopUps, settleCompanyPrepaid } from './prepaid'
 
 /**
  * Zapisuje operacje z wyciągu (bez duplikatów), opcjonalnie dopasowuje wpłaty do faktur sprzedaży
@@ -113,15 +114,21 @@ export async function saveStatement(opts: {
   const toMatch = txs.filter(t => !transferIds.has(t.id))
   let matched = 0
   let matchedPurchases = 0
+  let prepaid = 0
+  let prepaidSettled = 0
+  let prepaidIds = new Set<string>()
   if (opts.auto) {
     const r = await autoMatchTransactions(companyId, toMatch, opts.userId)
     matched = r.matched
     matchedPurchases = r.matchedPurchases
+    prepaid = r.prepaid
+    prepaidIds = r.prepaidIds
+    prepaidSettled = r.prepaidSettled
     errors.push(...r.errors)
   }
   const newCount = txs.length
   const uncovered = newCount
-    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs: toMatch, currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
+    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs: toMatch.filter(t => !prepaidIds.has(t.id)), currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
     : null
   // Przelewy do US/ZUS: przypisanie do zobowiązań od księgowej, a bez zobowiązania – powiadomienie
   // Karty / BLIK z faktur i paragonów „do zwrotu” albo „brak wyciągu”: sprawdź ponownie na nowym wyciągu
@@ -142,6 +149,8 @@ export async function saveStatement(opts: {
       outgoing: txs.filter(t => t.amount < 0).length,
       matched,
       matched_purchases: matchedPurchases,
+      prepaid_top_ups: prepaid,
+      prepaid_settled: prepaidSettled,
       tax_matched: tax?.linked.length ?? 0,
       tax_missing_info: tax?.missing.length ?? 0,
       uncovered: uncovered ?? { count: 0, outgoing: 0, outgoingSum: 0, incoming: 0, incomingSum: 0 },
@@ -165,9 +174,11 @@ export async function autoMatchTransactions(
   companyId: string,
   txs: BankTx[],
   userId: string | null,
-): Promise<{ matched: number; matchedPurchases: number; errors: string[] }> {
+): Promise<{ matched: number; matchedPurchases: number; prepaid: number; prepaidIds: Set<string>; prepaidSettled: number; errors: string[] }> {
   let matched = 0
   let matchedPurchases = 0
+  let prepaidIds = new Set<string>()
+  let prepaidSettled = 0
   const errors: string[] = []
 
   let invoices = txs.some(t => t.amount > 0) ? await openInvoices(companyId) : []
@@ -213,7 +224,16 @@ export async function autoMatchTransactions(
       } else errors.push(msg)
     }
   }
-  return { matched, matchedPurchases, errors }
+
+  // Wydatki bez faktury na konto przedpłatowe dostawcy (np. поповнення паливної картки ОККО) → zasilenia,
+  // a potem czekające faktury tych dostawców schodzą z salda przedpłaty
+  try {
+    prepaidIds = await detectTopUps(companyId, txs, userId)
+    prepaidSettled = (await settleCompanyPrepaid(companyId, userId)).settled
+  } catch (e) {
+    errors.push(`Передоплати постачальникам: ${(e as Error).message}`)
+  }
+  return { matched, matchedPurchases, prepaid: prepaidIds.size, prepaidIds, prepaidSettled, errors }
 }
 
 const TX_COLS = 'id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount'
@@ -259,6 +279,8 @@ export async function rematchUnmatched(companyId: string, userId: string | null)
     outgoing: txs.filter(t => t.amount < 0).length,
     matched: r.matched,
     matched_purchases: r.matchedPurchases,
+    prepaid_top_ups: r.prepaid,
+    prepaid_settled: r.prepaidSettled,
     warnings: r.errors,
   }
 }

@@ -1,3 +1,4 @@
+import { sameUaSupplier, uaSupplierCode } from '@/lib/country/ua'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
@@ -31,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const { data: pays, error: payErr } = await supabase
     .from('purchase_invoice_payments')
-    .select('id, amount, payment_date, split_payment, vat_amount, bank_transaction_id, bank_transactions(booking_date, amount, currency, counterparty_name, title)')
+    .select('id, amount, payment_date, split_payment, vat_amount, source, bank_transaction_id, bank_transactions(booking_date, amount, currency, counterparty_name, title)')
     .eq('ksef_invoice_id', id)
     .eq('company_id', row.company_id)
     .order('payment_date', { ascending: true })
@@ -62,8 +63,23 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .slice(0, 5)
   }
 
+  // Konto przedpłatowe dostawcy (migracja 161): saldo, z którego można rozliczyć tę fakturę (dostawca po ЄДРПОУ / РНОКПП / ІПН)
+  let prepaid: { account_id: string; seller_name: string; balance: number } | null = null
+  const sellerCode = uaSupplierCode(row.seller_nip)
+  if (canBank && sellerCode) {
+    const { data: accs } = await supabase.from('supplier_prepaid_accounts').select('id, seller_name, seller_nip, active').eq('company_id', row.company_id).eq('active', true).not('seller_nip', 'is', null)
+    const acc = (accs ?? []).find(a => sameUaSupplier(a.seller_nip as string, sellerCode))
+    if (acc) {
+      const { data: tops } = await supabase.from('bank_transactions').select('amount, matched_amount').eq('prepaid_account_id', acc.id).lt('amount', 0).neq('status', 'ignored')
+      const balance = Math.round((tops ?? []).reduce((s, t) => s + Math.abs(Number(t.amount)) - Number(t.matched_amount ?? 0), 0) * 100) / 100
+      prepaid = { account_id: acc.id as string, seller_name: acc.seller_name as string, balance }
+    }
+  }
+
   return NextResponse.json({
     migrated,
+    company_id: row.company_id,
+    prepaid,
     invoice: { id: inv.id, number: inv.number, currency: inv.currency, gross: inv.gross, vat: inv.vat, paid_amount: inv.paid_amount, payment_status: inv.payment_status, remaining },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     payments: ((pays ?? []) as any[]).map(p => ({
@@ -71,6 +87,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       amount: Number(p.amount),
       payment_date: p.payment_date,
       split_payment: !!p.split_payment,
+      prepaid: p.source === 'prepaid',
       vat_amount: p.vat_amount === null ? null : Number(p.vat_amount),
       bank_transaction_id: p.bank_transaction_id,
       tx: canBank ? p.bank_transactions ?? null : null,

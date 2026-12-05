@@ -169,14 +169,18 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   }
 
   // ---------- Wyciągi bankowe ----------
-  const { data: txs } = await supabase
-    .from('bank_transactions')
-    .select('id, booking_date, amount, counterparty_name, title, status, transfer_kind')
-    .eq('company_id', companyId)
-    .gte('booking_date', from)
-    .lte('booking_date', to)
-    .neq('status', 'ignored')
-  const txIds = (txs ?? []).map(t => t.id)
+  const txQuery = (cols: string) =>
+    supabase.from('bank_transactions').select(cols).eq('company_id', companyId).gte('booking_date', from).lte('booking_date', to).neq('status', 'ignored')
+  // prepaid_account_id z migracji 161 (konta przedpłatowe); bez niej księgujemy jak dotąd
+  let txRes = await txQuery('id, booking_date, amount, counterparty_name, title, status, transfer_kind, prepaid_account_id')
+  if (txRes.error) txRes = await txQuery('id, booking_date, amount, counterparty_name, title, status, transfer_kind')
+  const txs = (txRes.data ?? []) as unknown as { id: string; booking_date: string; amount: unknown; counterparty_name: string | null; title: string | null; status: string; transfer_kind: string | null; prepaid_account_id?: string | null }[]
+  const prepaidIds = [...new Set(txs.map(t => t.prepaid_account_id).filter(Boolean))] as string[]
+  const { data: prepaidRows } = prepaidIds.length
+    ? await supabase.from('supplier_prepaid_accounts').select('id, seller_nip, seller_name').in('id', prepaidIds)
+    : { data: [] as Record<string, unknown>[] }
+  const prepaidBy = new Map((prepaidRows ?? []).map(a => [String(a.id), a]))
+  const txIds = txs.map(t => t.id)
   const [{ data: sp }, { data: pp }] = txIds.length
     ? await Promise.all([
         supabase.from('sales_invoice_payments').select('bank_transaction_id, amount, invoice_id, ksef_invoice_id').in('bank_transaction_id', txIds),
@@ -191,7 +195,7 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   ])
   const saleBy = new Map((saleDocs ?? []).map(d => [String(d.id), d]))
   const ksefBy = new Map((ksefDocs ?? []).map(d => [String(d.id), d]))
-  for (const t of txs ?? []) {
+  for (const t of txs) {
     const amount = num(t.amount)
     if (!amount) continue
     const lines: GlLineInput[] = []
@@ -214,6 +218,20 @@ export async function proposeEntries(companyId: string, month: string): Promise<
       })
     }
     const internal = t.transfer_kind === 'own' || t.transfer_kind === 'vat'
+    const prepaid = t.prepaid_account_id ? prepaidBy.get(String(t.prepaid_account_id)) : undefined
+    if (rest > 0 && prepaid && !incoming) {
+      // Niewykorzystana część zasilenia konta przedpłatowego: przedpłata u dostawcy (saldo Wn na jego rozrachunku)
+      lines.push({
+        account_number: '202',
+        side: 'Wn',
+        amount: rest,
+        counterparty_nip: cleanNip(String(prepaid.seller_nip ?? '')) || null,
+        counterparty_name: String(prepaid.seller_name ?? t.counterparty_name ?? ''),
+        settlement_doc: 'Przedpłata',
+        description: 'Przedpłata u dostawcy (zasilenie konta)',
+      })
+      rest = 0
+    }
     if (rest > 0) {
       lines.push({
         account_number: internal ? '139' : '249',

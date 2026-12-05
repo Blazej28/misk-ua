@@ -1,0 +1,33 @@
+# Tekst w kodzie (MiSK Україна: ukraiński)	English	Deutsch	Русский	Українська
+Передоплати	Prepayments	Vorauszahlungen	Предоплаты	Передоплати
+Передоплата постачальнику…	Supplier prepayment…	Vorauszahlung an Lieferanten…	Предоплата поставщику…	Передоплата постачальнику…
+Передоплата постачальнику	Supplier prepayment	Vorauszahlung an Lieferanten	Предоплата поставщику	Передоплата постачальнику
+Це не передоплата	Not a prepayment	Keine Vorauszahlung	Это не предоплата	Це не передоплата
+Зарахувати з передоплати	Settle from prepayment	Aus Vorauszahlung verrechnen	Зачесть из предоплаты	Зарахувати з передоплати
+з передоплати	from prepayment	aus Vorauszahlung	из предоплаты	з передоплати
+використано	used up	verbraucht	использовано	використано
+схоже на передоплату постачальнику	looks like a supplier prepayment	sieht nach Vorauszahlung an Lieferanten aus	похоже на предоплату поставщику	схоже на передоплату постачальнику
+Поповнень передоплат постачальникам немає.	No supplier prepayment top-ups.	Keine Aufladungen von Vorauszahlungen.	Пополнений предоплат поставщикам нет.	Поповнень передоплат постачальникам немає.
+Операція повертається до звірки з рахунками	The transaction goes back to matching with invoices	Die Buchung wird wieder mit Rechnungen abgeglichen	Операция возвращается к сверке со счетами	Операція повертається до звірки з рахунками
+У вас ще немає передоплат у постачальників.	You have no supplier prepayments yet.	Sie haben noch keine Vorauszahlungen an Lieferanten.	У вас ещё нет предоплат поставщикам.	У вас ще немає передоплат у постачальників.
+вимкнено	off	deaktiviert	отключено	вимкнено
+Баланс	Balance	Saldo	Баланс	Баланс
+Поповнення	Top-ups	Aufladungen	Пополнения	Поповнення
+Зараховані рахунки	Settled invoices	Verrechnete Rechnungen	Зачтённые счета	Зараховані рахунки
+Очікує на зарахування	Awaiting settlement	Wartet auf Verrechnung	Ожидает зачёта	Очікує на зарахування
+Зараховувати рахунки автоматично	Settle invoices automatically	Rechnungen automatisch verrechnen	Зачитывать счета автоматически	Зараховувати рахунки автоматично
+Передоплата активна	Prepayment active	Vorauszahlung aktiv	Предоплата активна	Передоплата активна
+Зарахувати рахунки з балансу	Settle invoices from balance	Rechnungen aus dem Saldo verrechnen	Зачесть счета из баланса	Зарахувати рахунки з балансу
+Передоплата	Prepayment	Vorauszahlung	Предоплата	Передоплата
+Нова передоплата…	New prepayment…	Neue Vorauszahlung…	Новая предоплата…	Нова передоплата…
+Постачальник із вхідних рахунків	Supplier from purchase invoices	Lieferant aus Eingangsrechnungen	Поставщик из входящих счетов	Постачальник із вхідних рахунків
+Виберіть або введіть нижче…	Choose or type below…	Auswählen oder unten eingeben…	Выберите или введите ниже…	Виберіть або введіть нижче…
+Назва постачальника	Supplier name	Name des Lieferanten	Название поставщика	Назва постачальника
+ЄДРПОУ / РНОКПП постачальника	Supplier EDRPOU / RNOKPP	EDRPOU / RNOKPP des Lieferanten	ЕГРПОУ / РНУКПН поставщика	ЄДРПОУ / РНОКПП постачальника
+Слова в призначенні платежу (необов’язково)	Words in the payment reference (optional)	Wörter im Verwendungszweck (optional)	Слова в назначении платежа (необязательно)	Слова в призначенні платежу (необов’язково)
+Автоматично зараховувати рахунки цього постачальника з балансу	Automatically settle this supplier's invoices from the balance	Rechnungen dieses Lieferanten automatisch aus dem Saldo verrechnen	Автоматически зачитывать счета этого поставщика из баланса	Автоматично зараховувати рахунки цього постачальника з балансу
+Наступні платежі на той самий рахунок або цьому постачальнику розпізнаємо як поповнення автоматично.	Further payments to the same account or this supplier will be recognised as top-ups automatically.	Weitere Zahlungen auf dasselbe Konto oder an diesen Lieferanten werden automatisch als Aufladungen erkannt.	Следующие платежи на тот же счёт или этому поставщику распознаем как пополнения автоматически.	Наступні платежі на той самий рахунок або цьому постачальнику розпізнаємо як поповнення автоматично.
+Зберегти поповнення	Save top-up	Aufladung speichern	Сохранить пополнение	Зберегти поповнення
+Скасувати	Cancel	Abbrechen	Отмена	Скасувати
+Рахунки перевірено.	Invoices checked.	Rechnungen geprüft.	Счета проверены.	Рахунки перевірено.
+Поповнення передоплати збережено.	Prepayment top-up saved.	Aufladung der Vorauszahlung gespeichert.	Пополнение предоплаты сохранено.	Поповнення передоплати збережено.

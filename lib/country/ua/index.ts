@@ -7,3 +7,4 @@ export const UA_COUNTRY = 'UA' as const
 export const UA_CURRENCY = 'UAH' as const
 export const UA_CURRENCY_SYMBOL = '₴'
 export * from './pl-only'
+export * from './prepaid'

@@ -7,11 +7,13 @@ import { noInvoiceReason, rankPurchaseCandidates } from '@/lib/bank/purchase-ran
 import { isUncovered } from '@/lib/bank/coverage'
 import { paymentState, taxTxKind } from '@/lib/tax/match'
 import { settledPeriods } from '@/lib/tax/payments'
+import { accountForTx, looksLikeTopUp, prepaidAccounts } from '@/lib/bank/prepaid'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * GET /api/invoicing/bank/transactions?company_id&status=todo|uncovered|matched|ignored|outgoing|transfers|all[&import_id][&bank_account_id]
+ * GET /api/invoicing/bank/transactions?company_id&status=todo|uncovered|matched|ignored|outgoing|transfers|prepaid|all[&import_id][&bank_account_id]
+ *  - prepaid: zasilenia kont przedpłatowych u dostawców (migracja 161),
  *  - todo: nierozliczone wpływy i wydatki (bez przelewów między rachunkami firmy),
  *  - transfers: przelewy własne i przeksięgowania VAT między rachunkami firmy,
  *  - uncovered: operacje bez pokrycia w fakturach (bez ZUS, podatków, wynagrodzeń, opłat bankowych…),
@@ -37,12 +39,14 @@ export async function GET(request: NextRequest) {
       if (status === 'transfers') q = q.in('transfer_kind', ['own', 'vat'])
       else if (status === 'todo' || status === 'uncovered' || status === 'outgoing' || status === 'tax') q = q.or('transfer_kind.is.null,transfer_kind.eq.none')
     }
+    if (status === 'prepaid') q = q.not('prepaid_account_id', 'is', null)
     if (account) q = q.eq('bank_account_id', account)
     if (importId) q = q.eq('import_id', importId)
     return q
   }
   let hasTransfers = true
   let res = await query(`${BASE}, transfer_kind, transfer_manual, counter_account_id, paired_tx_id`, true)
+  if (res.error && status === 'prepaid') return NextResponse.json({ transactions: [], todo: 0, uncovered: 0, transfers: 0 })
   if (res.error && /transfer_kind|transfer_manual|counter_account_id|paired_tx_id/.test(res.error.message)) {
     hasTransfers = false
     if (status === 'transfers') return NextResponse.json({ transactions: [], todo: 0, uncovered: 0, transfers: 0 })
@@ -53,6 +57,26 @@ export async function GET(request: NextRequest) {
   let rows = ((data ?? []) as unknown as (BankTx & { transfer_kind?: string | null })[]).map(r => ({ ...r, amount: Number(r.amount), matched_amount: Number(r.matched_amount) }))
   if (status === 'uncovered') rows = rows.filter(isUncovered)
   if (status === 'tax') rows = rows.filter(r => taxTxKind(r) && r.status !== 'ignored')
+
+  // Konta przedpłatowe u dostawców (migracja 161): zasilenia i podpowiedzi „to wygląda na zasilenie”
+  const prepaidOf = new Map<string, string>()
+  const accounts = await prepaidAccounts(companyId!).catch(() => [])
+  if (accounts.length && rows.some(r => r.amount < 0)) {
+    const outIds = rows.filter(r => r.amount < 0).map(r => r.id)
+    for (let i = 0; i < outIds.length; i += 300) {
+      const { data: pre } = await supabase.from('bank_transactions').select('id, prepaid_account_id').in('id', outIds.slice(i, i + 300)).not('prepaid_account_id', 'is', null)
+      for (const r of pre ?? []) prepaidOf.set(r.id as string, r.prepaid_account_id as string)
+    }
+  }
+  const accName = new Map(accounts.map(a => [a.id, a.seller_name]))
+  const prepaidFields = (r: (typeof rows)[number]) => {
+    const pre = prepaidOf.get(r.id)
+    if (pre) return { prepaid: { account_id: pre, seller_name: accName.get(pre) ?? null } }
+    if (r.amount >= 0 || r.status !== 'new' || r.matched_amount > 0.005) return {}
+    const hit = accountForTx(r, accounts)
+    if (hit) return { prepaid_suggest: { account_id: hit.account.id, seller_name: hit.account.seller_name, reason: hit.reason } }
+    return looksLikeTopUp(r) ? { prepaid_suggest: { account_id: null, seller_name: null, reason: 'призначення платежу як при поповненні або передоплаті' } } : {}
+  }
 
   // Liczniki zakładek: nierozliczone, bez pokrycia i przelewy własne.
   // Supabase zwraca najwyżej 1000 wierszy na zapytanie, więc pobieramy stronami (stała kolejność po id),
@@ -86,11 +110,12 @@ export async function GET(request: NextRequest) {
   // Propozycje dla nierozliczonych wpływów
   const needs = rows.filter(r => r.amount > 0 && r.amount - r.matched_amount > 0.005 && r.status !== 'ignored' && !isTr(r.transfer_kind))
   const invoices = needs.length ? await openInvoices(companyId!) : []
-  const needsOut = rows.filter(r => r.amount < 0 && Math.abs(r.amount) - r.matched_amount > 0.005 && r.status !== 'ignored' && !isTr(r.transfer_kind))
+  const needsOut = rows.filter(r => r.amount < 0 && Math.abs(r.amount) - r.matched_amount > 0.005 && r.status !== 'ignored' && !isTr(r.transfer_kind) && !prepaidOf.has(r.id))
   const purchases = needsOut.length ? await openPurchaseInvoices(companyId!) : []
   const withCandidates = rows.map(r => ({
     ...r,
     no_invoice_reason: noInvoiceReason(r),
+    ...prepaidFields(r),
     ...(needs.includes(r) ? { candidates: rankCandidates(r, invoices) } : {}),
     ...(needsOut.includes(r) ? { candidates: rankPurchaseCandidates(r, purchases) } : {}),
   }))

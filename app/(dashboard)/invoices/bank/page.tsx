@@ -20,6 +20,7 @@ import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
 import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPreview } from '@/components/bank/statement-import'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
+import { PrepaidDialog, PrepaidPanel, settledToast } from '@/components/bank/prepaid'
 
 type AnyCandidate = Candidate | PurchaseCandidate
 const partyOf = (c: AnyCandidate) => (c.source === 'purchase' ? c.seller_name : c.buyer_name)
@@ -59,11 +60,15 @@ interface Tx {
   /** Przelew do US/ZUS: zobowiązanie od księgowej (null = księgowa nie podała zobowiązania) */
   tax?: { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: 'unpaid' | 'partial' | 'paid' | 'overpaid'; paid_here: number; settled?: boolean } | null
   payments: { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; purchase?: boolean; split_payment?: boolean }[]
+  /** Zasilenie konta przedpłatowego u dostawcy */
+  prepaid?: { account_id: string; seller_name: string | null }
+  /** Wydatek wygląda na zasilenie (znane konto przedpłatowe albo tytuł typu „zasilenie konta”) */
+  prepaid_suggest?: { account_id: string | null; seller_name: string | null; reason: string }
 }
 
 
-type Filter = 'todo' | 'uncovered' | 'tax' | 'matched' | 'ignored' | 'outgoing' | 'transfers' | 'all'
-const FILTERS: Filter[] = ['todo', 'uncovered', 'tax', 'matched', 'ignored', 'outgoing', 'transfers', 'all']
+type Filter = 'todo' | 'uncovered' | 'tax' | 'matched' | 'ignored' | 'outgoing' | 'transfers' | 'prepaid' | 'all'
+const FILTERS: Filter[] = ['todo', 'uncovered', 'tax', 'matched', 'ignored', 'outgoing', 'transfers', 'prepaid', 'all']
 
 const TAX_LABEL: Record<string, string> = { PIT4: 'PIT-4', ZUS_SPOLKA: 'ZUS wspólnicy' }
 const TAX_STATE: Record<string, { text: string; cls: string }> = {
@@ -81,7 +86,7 @@ function hasSuggestion(tx: Tx) {
   const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
   const isTransfer = tx.transfer_kind === 'own' || tx.transfer_kind === 'vat'
   const top = tx.candidates?.[0]
-  return !isTransfer && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && !!top && top.score >= 30
+  return !isTransfer && !tx.prepaid && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && !!top && top.score >= 30
 }
 
 /** Operacje z propozycją faktury na początku; poza tym kolejność bez zmian (data). */
@@ -117,6 +122,7 @@ function BankStatements() {
   const [bankChoice, setBankChoice] = useState('')
   const [customUrl, setCustomUrl] = useState('')
   const [matchTx, setMatchTx] = useState<Tx | null>(null)
+  const [prepaidTx, setPrepaidTx] = useState<Tx | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
@@ -257,13 +263,17 @@ function BankStatements() {
     }
   }
 
-  const act = async (tx: Tx, action: 'ignore' | 'restore' | 'undo' | 'transfer' | 'not_transfer' | 'auto_transfer') => {
+  const act = async (tx: Tx, action: 'ignore' | 'restore' | 'undo' | 'transfer' | 'not_transfer' | 'auto_transfer' | 'prepaid' | 'not_prepaid', extra?: Record<string, unknown>) => {
     setBusy(tx.id)
     try {
       if (action === 'undo') await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'DELETE' })
-      else await api(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action }) })
+      else {
+        const r = await api<{ settled?: number; amount?: number }>(`/api/invoicing/bank/transactions/${tx.id}`, { method: 'POST', body: JSON.stringify({ action, ...extra }) })
+        if (action === 'prepaid') settledToast(r)
+      }
       if (action === 'transfer') toast.success('Oznaczono jako przelew między rachunkami firmy')
       if (action === 'not_transfer') toast.success('Operacja wraca do rozliczenia z fakturami')
+      if (action === 'not_prepaid') toast.success('Операція повертається до звірки з рахунками')
       load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -291,13 +301,14 @@ function BankStatements() {
     if (!cid) return
     setRematching(true)
     try {
-      const r = await api<{ checked: number; matched: number; matched_purchases: number; warnings: string[] }>(
+      const r = await api<{ checked: number; matched: number; matched_purchases: number; prepaid_top_ups?: number; prepaid_settled?: number; warnings: string[] }>(
         '/api/invoicing/bank/rematch',
         { method: 'POST', body: JSON.stringify({ company_id: cid }) },
       )
       if (!r.checked) toast.info('Brak nierozliczonych operacji do sprawdzenia.')
-      else if (!r.matched && !r.matched_purchases) toast.info(`Sprawdzono ${r.checked} nierozliczonych operacji. Nie znaleziono pewnych dopasowań — zobacz podpowiedzi przy operacjach.`)
+      else if (!r.matched && !r.matched_purchases && !r.prepaid_top_ups) toast.info(`Sprawdzono ${r.checked} nierozliczonych operacji. Nie znaleziono pewnych dopasowań — zobacz podpowiedzi przy operacjach.`)
       else toast.success(`Sprawdzono ${r.checked} nierozliczonych operacji. Dopasowano ${r.matched} wpływów i ${r.matched_purchases} wydatków.`)
+      if (r.prepaid_top_ups || r.prepaid_settled) toast.success(`Передоплати постачальникам: нових поповнень ${r.prepaid_top_ups ?? 0}, з балансу зараховано рахунків ${r.prepaid_settled ?? 0}.`)
       for (const w of r.warnings ?? []) toast.warning(w)
       load()
     } catch (e) {
@@ -392,6 +403,7 @@ function BankStatements() {
           <TabsTrigger value="ignored">Pominięte</TabsTrigger>
           <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
           <TabsTrigger value="transfers">Przelewy własne {transfers ? `(${transfers})` : ''}</TabsTrigger>
+          <TabsTrigger value="prepaid">Передоплати</TabsTrigger>
           <TabsTrigger value="all">Wszystkie</TabsTrigger>
         </TabsList>
       </Tabs>
@@ -418,6 +430,7 @@ function BankStatements() {
           Przelewy między rachunkami tej firmy (zasilenia, przelewy własne, przeksięgowania VAT z płatności podzielonej), także między różnymi bankami. Nie są przychodem ani kosztem i nie wymagają faktury.
         </p>
       )}
+      {filter === 'prepaid' && cid && <PrepaidPanel companyId={cid} onChanged={load} />}
       {filter === 'uncovered' && (
         <p className="text-sm text-muted-foreground">
           Wpływy bez faktury sprzedaży i wydatki bez faktury zakupowej. Pomijamy ZUS, podatki, wynagrodzenia, opłaty bankowe i przelewy własne. Dopasuj operację do faktury albo ją pomiń.
@@ -450,7 +463,7 @@ function BankStatements() {
         </div>
       ) : rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-muted-foreground">
-          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : filter === 'transfers' ? 'Nie znaleziono przelewów między rachunkami firmy.' : 'Brak operacji.'}
+          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : filter === 'transfers' ? 'Nie znaleziono przelewów między rachunkami firmy.' : filter === 'prepaid' ? 'Поповнень передоплат постачальникам немає.' : 'Brak operacji.'}
         </p>
       ) : (
         <div className="space-y-2">
@@ -458,8 +471,10 @@ function BankStatements() {
             const free = Math.round((Math.abs(tx.amount) - tx.matched_amount) * 100) / 100
             const top = tx.candidates?.[0]
             const isTransfer = tx.transfer_kind === 'own' || tx.transfer_kind === 'vat'
+            const isPrepaid = !!tx.prepaid
             const suggested = hasSuggestion(tx)
-            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason && !isTransfer && !suggested
+            const needsInvoice = free > 0.005 && tx.status !== 'ignored' && !tx.no_invoice_reason && !isTransfer && !isPrepaid && !suggested && !tx.prepaid_suggest?.account_id
+            const canPrepaid = !isTransfer && !isPrepaid && tx.amount < 0 && tx.status === 'new' && tx.matched_amount === 0
             const self = accounts.find(a => a.id === tx.bank_account_id)
             const other = accounts.find(a => a.id === tx.counter_account_id)
             const cpCheck = tx.counterparty_account ? checkAccount(tx.counterparty_account) : null
@@ -470,7 +485,17 @@ function BankStatements() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`font-semibold tabular-nums ${tx.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(tx.amount, tx.currency)}</span>
                       <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
-                      {tx.status === 'matched' && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
+                      {tx.status === 'matched' && !isPrepaid && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
+                      {isPrepaid && (
+                        <Badge variant="secondary" title="Рахунки цього постачальника списуються з цього поповнення">
+                          поповнення передоплати{tx.prepaid?.seller_name ? `: ${tx.prepaid.seller_name}` : ''} · {free > 0.005 ? `залишок ${money(free, tx.currency)}` : 'використано'}
+                        </Badge>
+                      )}
+                      {canPrepaid && tx.prepaid_suggest && (
+                        <Badge variant="outline" className="border-violet-300 text-violet-700 dark:text-violet-300" title={tx.prepaid_suggest.reason}>
+                          {tx.prepaid_suggest.account_id ? `поповнення передоплати ${tx.prepaid_suggest.seller_name ?? ''}?` : 'схоже на передоплату постачальнику'}
+                        </Badge>
+                      )}
                       {tx.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
                       {isTransfer && (
                         <Badge variant="secondary" className="gap-1" title={tx.paired_tx_id ? 'Obie strony przelewu są w wyciągach' : 'Druga strona przelewu nie jest jeszcze w żadnym wyciągu'}>
@@ -485,7 +510,7 @@ function BankStatements() {
                           <AlertTriangle className="h-3 w-3" /> błędny numer rachunku kontrahenta
                         </Badge>
                       )}
-                      {!isTransfer && tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
+                      {!isTransfer && !isPrepaid && tx.status !== 'ignored' && free > 0.005 && tx.no_invoice_reason && (
                         <Badge variant="outline" title="Ta operacja zwykle nie ma faktury">bez faktury: {tx.no_invoice_reason}</Badge>
                       )}
                       {tx.tax && (
@@ -551,7 +576,22 @@ function BankStatements() {
                         <ArrowRightLeft className="mr-1 h-4 w-4" /> Przelew własny
                       </Button>
                     )}
-                    {!isTransfer && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && (
+                    {canPrepaid && tx.prepaid_suggest?.account_id && (
+                      <Button size="sm" variant={suggested ? 'outline' : 'default'} onClick={() => act(tx, 'prepaid', { account_id: tx.prepaid_suggest!.account_id })} disabled={busy === tx.id} title={`Розпізнано: ${tx.prepaid_suggest.reason}`}>
+                        <Check className="mr-1 h-4 w-4" /> Поповнення: {tx.prepaid_suggest.seller_name}
+                      </Button>
+                    )}
+                    {canPrepaid && (
+                      <Button size="sm" variant="ghost" onClick={() => setPrepaidTx(tx)} disabled={busy === tx.id} title="Цей платіж поповнює передоплату у постачальника (напр. ОККО, WOG, Київстар). Його рахунки списуватимуться з балансу.">
+                        Передоплата постачальнику…
+                      </Button>
+                    )}
+                    {isPrepaid && (
+                      <Button size="sm" variant="ghost" onClick={() => act(tx, 'not_prepaid')} disabled={busy === tx.id} title="Скасовує зарахування рахунків з цього поповнення і повертає операцію до звірки">
+                        <Undo2 className="mr-1 h-4 w-4" /> Це не передоплата
+                      </Button>
+                    )}
+                    {!isTransfer && !isPrepaid && tx.amount !== 0 && free > 0.005 && tx.status !== 'ignored' && (
                       <>
                         {top && top.score >= 30 && (
                           <Button size="sm" onClick={() => quickMatch(tx, top)} disabled={busy === tx.id} title={top.reasons.join(', ')}>
@@ -563,7 +603,7 @@ function BankStatements() {
                         </Button>
                       </>
                     )}
-                    {tx.matched_amount > 0 && (
+                    {tx.matched_amount > 0 && !isPrepaid && (
                       <Button size="sm" variant="ghost" onClick={() => act(tx, 'undo')} disabled={busy === tx.id}>
                         <Undo2 className="mr-1 h-4 w-4" /> Cofnij
                       </Button>
@@ -584,6 +624,18 @@ function BankStatements() {
             )
           })}
         </div>
+      )}
+
+      {prepaidTx && cid && (
+        <PrepaidDialog
+          companyId={cid}
+          tx={prepaidTx}
+          onClose={() => setPrepaidTx(null)}
+          onDone={() => {
+            setPrepaidTx(null)
+            load()
+          }}
+        />
       )}
 
       <Dialog open={bankDialog} onOpenChange={setBankDialog}>

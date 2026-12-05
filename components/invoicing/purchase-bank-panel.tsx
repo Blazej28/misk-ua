@@ -18,8 +18,11 @@ interface Tx {
 }
 interface Data {
   migrated: boolean
+  company_id: string
+  /** konto przedpłatowe dostawcy tej faktury (np. ОККО) i jego saldo */
+  prepaid?: { account_id: string; seller_name: string; balance: number } | null
   invoice: { currency: string; gross: number; paid_amount: number; payment_status: string; remaining: number }
-  payments: { id: string; amount: number; payment_date: string; split_payment: boolean; vat_amount: number | null; bank_transaction_id: string | null; tx: Tx | null }[]
+  payments: { id: string; amount: number; payment_date: string; split_payment: boolean; prepaid?: boolean; vat_amount: number | null; bank_transaction_id: string | null; tx: Tx | null }[]
   candidates: { tx: Tx & { id: string }; score: number; reasons: string[]; amount: number }[]
 }
 
@@ -70,6 +73,21 @@ export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () 
     }
   }
 
+  const prepaidCall = async (key: string, body: Record<string, unknown>, ok: string) => {
+    setBusy(key)
+    try {
+      const r = await api<{ settled?: number; amount?: number }>('/api/invoicing/bank/prepaid', { method: 'POST', body: JSON.stringify({ company_id: data?.company_id, ...body }) })
+      if (body.action === 'settle' && !r.settled) toast.info('На передоплаті немає вільного балансу у валюті цього рахунку.')
+      else toast.success(ok)
+      await load()
+      onChange?.()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   if (!data || !data.migrated) return null
   const cur = data.invoice.currency
   const status =
@@ -92,6 +110,11 @@ export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () 
               <div className="min-w-0">
                 <span className="font-medium tabular-nums">{money(p.amount, cur)}</span>
                 <span className="ml-2 text-muted-foreground">{p.payment_date}</span>
+                {p.prepaid && (
+                  <Badge variant="outline" className="ml-2 border-violet-300 text-violet-700 dark:text-violet-300">
+                    з передоплати
+                  </Badge>
+                )}
                 {p.split_payment && (
                   <Badge variant="outline" className="ml-2">
                     split payment{p.vat_amount ? ` · VAT ${money(p.vat_amount, cur)}` : ''}
@@ -99,7 +122,11 @@ export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () 
                 )}
                 {p.tx && <div className="truncate text-xs text-muted-foreground">{[p.tx.counterparty_name, p.tx.title].filter(Boolean).join(' · ')}</div>}
               </div>
-              {p.bank_transaction_id && (
+              {p.prepaid ? (
+                <Button size="sm" variant="ghost" onClick={() => prepaidCall(p.id, { action: 'unsettle', payment_id: p.id }, 'Зарахування з передоплати скасовано')} disabled={busy === p.id} title="Рахунок знову до сплати, а сума повертається на баланс передоплати">
+                  <Undo2 className="mr-1 h-4 w-4" /> Cofnij
+                </Button>
+              ) : p.bank_transaction_id && (
                 <Button size="sm" variant="ghost" onClick={() => unlink(p.bank_transaction_id!)} disabled={busy === p.bank_transaction_id}>
                   <Undo2 className="mr-1 h-4 w-4" /> Cofnij
                 </Button>
@@ -107,6 +134,17 @@ export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () 
             </li>
           ))}
         </ul>
+      )}
+
+      {data.prepaid && data.invoice.remaining > 0.005 && data.prepaid.balance > 0.005 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-violet-200 px-3 py-2 text-sm dark:border-violet-500/30">
+          <span>
+            Передоплата у {data.prepaid.seller_name}: баланс {money(data.prepaid.balance, cur)}
+          </span>
+          <Button size="sm" onClick={() => prepaidCall('prepaid', { action: 'settle', id: data.prepaid!.account_id, invoice_id: id }, 'Рахунок зараховано з передоплати')} disabled={busy === 'prepaid'}>
+            {busy === 'prepaid' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Link2 className="mr-1 h-4 w-4" />} Зарахувати з передоплати
+          </Button>
+        </div>
       )}
 
       {data.candidates.length > 0 && (
