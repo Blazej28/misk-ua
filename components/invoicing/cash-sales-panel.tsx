@@ -20,6 +20,7 @@ import {
 } from '@/lib/cash-register/core'
 import { api } from './api'
 import { monthRange, type MonthValue } from './month-picker'
+import { appendUploadFile } from '@/lib/storage/staged-upload'
 
 const money = (v: number) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' PLN'
 const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL')
@@ -124,7 +125,7 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
     try {
       for (const file of Array.from(files)) {
         const fd = new FormData()
-        fd.append('file', file)
+        await appendUploadFile(fd, companyId, file)
         fd.append('companyId', companyId)
         fd.append('documentType', 'cash_report')
         const res = await fetch('/api/documents/upload', { method: 'POST', body: fd })

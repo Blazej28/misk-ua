@@ -83,6 +83,7 @@ import { CashierCard } from '@/components/invoicing/cashier-card'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
+import { appendUploadFile, tooBigMessage } from '@/lib/storage/staged-upload'
 
 interface Document {
   id: string
@@ -815,7 +816,7 @@ export default function ClientDocumentsPage() {
   const uploadDocument = async (file: File | null) => {
     if (!activeCompany) return
     const formData = new FormData()
-    if (file) formData.append('file', file)
+    if (file) await appendUploadFile(formData, activeCompany.id, file)
     formData.append('companyId', activeCompany.id)
     formData.append('documentType', docKind)
     // Przy kilku plikach nazwa, kwota, data i dane polisy są różne dla każdego — odczyta je AI z pliku
@@ -837,7 +838,7 @@ export default function ClientDocumentsPage() {
     }
     const response = await fetch('/api/documents/upload', { method: 'POST', body: formData })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok || !data.success) throw new Error(data.error || 'Nie udało się przesłać dokumentu')
+    if (!response.ok || !data.success) throw new Error(data.error || (response.status === 413 ? tooBigMessage(file?.name ?? 'Dokument') : 'Nie udało się przesłać dokumentu'))
     if (data.warning) toast.warning(data.warning)
     if (data.policyMessage) toast.success(data.policyMessage)
     const d = data.document as DocumentRow | undefined
@@ -1703,7 +1704,7 @@ export default function ClientDocumentsPage() {
               <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
               <p className="font-medium">{uploadDrop.dragging ? 'Upuść plik tutaj' : isNote ? 'Załącz plik (opcjonalnie)' : 'Kliknij albo przeciągnij tutaj pliki'}</p>
               <p className="text-sm text-muted-foreground">
-                {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 15 MB). ZIP z fakturami z innego programu otworzymy w imporcie historii.'}
+                {isNote ? 'Notatkę możesz zapisać bez pliku' : 'PDF, zdjęcie, Word, Excel albo CSV (do 50 MB). ZIP z fakturami z innego programu otworzymy w imporcie historii.'}
               </p>
               <input
                 id="fileInput"

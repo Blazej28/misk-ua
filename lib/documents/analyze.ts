@@ -199,13 +199,21 @@ export async function analyzeDocument(opts: {
   const { bytes, mime } = opts.file
   const isPdf = mime === 'application/pdf'
   if (!isPdf && !IMAGE_TYPES.includes(mime)) return fallback('Tego rodzaju pliku nie odczytujemy automatycznie — sprawdź, czy dotyczy firmy')
-  if (bytes.length > MAX_BYTES) return fallback('Plik jest za duży do automatycznego sprawdzenia — sprawdź, czy dotyczy firmy')
+  // Duży PDF (do 50 MB) czytamy z pierwszych stron, więc limit dotyczy tylko zdjęć
+  if (bytes.length > MAX_BYTES && !isPdf) return fallback('Plik jest za duży do automatycznego sprawdzenia — sprawdź, czy dotyczy firmy')
 
   try {
     // PDF zabezpieczony przed edycją (np. z banku): AI widzi w nim puste strony, więc dostaje odszyfrowany tekst
-    const plain = isPdf && isEncryptedPdf(bytes) ? await pdfPlainText(bytes, MAX_PDF_PAGES) : null
+    let plain = isPdf && isEncryptedPdf(bytes) ? await pdfPlainText(bytes, MAX_PDF_PAGES) : null
     if (isPdf && isEncryptedPdf(bytes) && !plain) return fallback('PDF jest zabezpieczony i nie ma tekstu do odczytu — sprawdź, czy dotyczy firmy')
-    const data = plain ? null : isPdf ? await firstPages(bytes) : bytes
+    let data = plain ? null : isPdf ? await firstPages(bytes) : bytes
+    // Pierwsze strony dużego PDF nadal za duże (ciężki skan): AI czyta warstwę tekstową, a gdy jej nie ma – sprawdzenie ręczne
+    if (data && data.length > MAX_BYTES) {
+      const t = isPdf ? await pdfPlainText(bytes, MAX_PDF_PAGES).catch(() => null) : null
+      if (!t || t.trim().length <= 80) return fallback('Plik jest za duży do automatycznego sprawdzenia — sprawdź, czy dotyczy firmy')
+      plain = t
+      data = null
+    }
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),

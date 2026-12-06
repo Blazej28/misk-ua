@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { FileText, Loader2, Paperclip, Sparkles, X, Receipt } from 'lucide-react'
 import { toast } from 'sonner'
+import { appendUploadFile } from '@/lib/storage/staged-upload'
 
 export interface PolicyFile {
   url: string
@@ -29,10 +30,10 @@ async function uploadPolicyFile(companyId: string, kind: 'policy' | 'payment', f
   const fd = new FormData()
   fd.append('company_id', companyId)
   fd.append('kind', kind)
-  fd.append('file', file)
+  await appendUploadFile(fd, companyId, file)
   const res = await fetch('/api/insurance-policies/file', { method: 'POST', body: fd })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || 'Nie udało się przesłać pliku')
+  if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'Plik jest za duży' : 'Nie udało się przesłać pliku'))
   return data as { url: string; name: string; extracted?: ExtractedPolicy | null; message?: string | null }
 }
 
@@ -107,7 +108,7 @@ export function PolicyFileField(props: {
       ) : (
         <Button type="button" variant="outline" className="mt-1.5 w-full justify-start" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : props.kind === 'policy' ? <Sparkles className="h-4 w-4 mr-2" /> : <Paperclip className="h-4 w-4 mr-2" />}
-          {busy ? (props.kind === 'policy' ? 'Odczytuję dane z pliku…' : 'Przesyłam…') : 'Dodaj plik (PDF lub zdjęcie)'}
+          {busy ? (props.kind === 'policy' ? 'Odczytuję dane z pliku…' : 'Przesyłam…') : 'Dodaj plik (PDF lub zdjęcie, do 50 MB)'}
         </Button>
       )}
     </div>

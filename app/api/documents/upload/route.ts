@@ -5,6 +5,8 @@ import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
+import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
 import { PURCHASE_DOC_TYPES, promotePhotoPurchase } from '@/lib/documents/photo-purchase'
@@ -21,8 +23,8 @@ import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 120
 
-// Max file size: 15MB
-const MAX_FILE_SIZE = 15 * 1024 * 1024
+// Najwyżej 50 MB: plik ponad 4 MB przeglądarka wysyła najpierw do magazynu (lib/storage/staged-upload.ts)
+const MAX_FILE_SIZE = MAX_UPLOAD_BYTES
 
 // Allowed MIME types
 const ALLOWED_MIME_TYPES = [
@@ -55,7 +57,13 @@ export async function POST(request: NextRequest) {
   
   try {
     const formData = await request.formData()
-    const rawFile = formData.get('file')
+    let rawFile: File | null
+    try {
+      rawFile = await formFile(formData, (formData.get('companyId') as string | null) ?? null)
+    } catch (e) {
+      if (e instanceof StagedFileError) return NextResponse.json({ success: false, error: e.message }, { status: 400 })
+      throw e
+    }
     // Safari przy przeciąganiu z dysku potrafi podać pusty typ pliku: wtedy typ z rozszerzenia nazwy
     const file = rawFile instanceof File && rawFile.size > 0 ? withEffectiveMime(rawFile, ALLOWED_MIME_TYPES) : null
     const companyId = formData.get('companyId') as string | null
@@ -131,7 +139,7 @@ export async function POST(request: NextRequest) {
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { success: false, error: 'Plik jest za duży. Maksymalny rozmiar to 15 MB.' },
+        { success: false, error: `Plik jest za duży. Maksymalny rozmiar to ${MAX_UPLOAD_MB} MB.` },
         { status: 400 }
       )
     }
