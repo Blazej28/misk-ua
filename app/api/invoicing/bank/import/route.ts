@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { decodeStatement, parseStatement } from '@/lib/bank/parse'
-import { sanitizeTx, PDF_MAX_TX } from '@/lib/bank/pdf'
+import { sanitizeTx, HISTORY_MAX_TX } from '@/lib/bank/pdf'
 import { saveStatement } from '@/lib/bank/save'
 import { accountKey, fileHash, findExisting, groupKey, previousUpload } from '@/lib/bank/dedupe'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -80,8 +80,9 @@ async function importConfirmedPdf(request: NextRequest) {
   if (!Array.isArray(body.transactions) || !body.transactions.length) {
     return NextResponse.json({ error: 'Brak operacji do zapisania' }, { status: 400 })
   }
-  if (body.transactions.length > PDF_MAX_TX) {
-    return NextResponse.json({ error: `Za dużo operacji naraz (maks. ${PDF_MAX_TX})` }, { status: 400 })
+  // Podgląd PDF (historia rachunku PKO) może mieć kilka tysięcy operacji
+  if (body.transactions.length > HISTORY_MAX_TX) {
+    return NextResponse.json({ error: `Забагато операцій за раз (макс. ${HISTORY_MAX_TX}). Розділіть файл на коротші періоди.` }, { status: 400 })
   }
   // Każdy wiersz osobno, żeby indeksy „exclude” wskazywały te same operacje co w podglądzie
   const excludeIn = new Set<number>(Array.isArray(body.exclude) ? body.exclude.filter((n: unknown) => Number.isInteger(n)) : [])

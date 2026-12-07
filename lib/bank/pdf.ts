@@ -15,6 +15,12 @@ import { isPkoHistory, parsePkoHistory } from './pko-history'
 export const PDF_MAX_BYTES = 4 * 1024 * 1024 // limit treści żądania na Vercel to ~4,5 MB
 export const PDF_MAX_PAGES = 40
 export const PDF_MAX_TX = 1000
+/**
+ * Historia rachunku PKO (odczyt bez AI): cała historia z kilku lat ma tysiące operacji.
+ * Wcześniej obowiązywał limit 1000 — PKO wypisuje operacje od najnowszych, więc starsze były po cichu ucinane.
+ */
+export const HISTORY_MAX_TX = 10000
+export const HISTORY_MAX_PAGES = 1000
 
 const MODEL = process.env.BANK_PDF_MODEL || 'anthropic/claude-haiku-5.5'
 
@@ -159,10 +165,10 @@ const clean = (s: string | null | undefined, max: number) => {
 }
 
 /** Porządkuje i sprawdza operacje (zarówno z AI, jak i odesłane z podglądu przez przeglądarkę). */
-export function sanitizeTx(list: unknown[]): { transactions: ParsedTx[]; skipped: number } {
+export function sanitizeTx(list: unknown[], max = PDF_MAX_TX): { transactions: ParsedTx[]; skipped: number; overLimit: number } {
   const out: ParsedTx[] = []
   let skipped = 0
-  for (const raw of list.slice(0, PDF_MAX_TX)) {
+  for (const raw of list.slice(0, max)) {
     const r = txSchema.safeParse(raw)
     if (!r.success) {
       skipped++
@@ -187,7 +193,7 @@ export function sanitizeTx(list: unknown[]): { transactions: ParsedTx[]; skipped
       bank_ref: clean(t.bank_ref, 100),
     })
   }
-  return { transactions: out, skipped: skipped + Math.max(0, list.length - PDF_MAX_TX) }
+  return { transactions: out, skipped, overLimit: Math.max(0, list.length - max) }
 }
 
 export interface PdfPreview extends Omit<ParsedStatement, 'format'> {
@@ -208,14 +214,17 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
   // Warstwa tekstowa: rozpoznanie historii rachunku PKO i tekst zabezpieczonych PDF
   let text: Awaited<ReturnType<typeof readPdfText>> | null = null
   try {
-    text = await readPdfText(buf, 300)
+    text = await readPdfText(buf, HISTORY_MAX_PAGES)
   } catch (e) {
     if (e instanceof PdfPasswordError) throw new PdfUserError('PDF wymaga hasła do otwarcia. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.')
     if (encrypted) throw e
   }
   if (text && isPkoHistory(text.pages)) {
     const h = parsePkoHistory(text.pages)
-    const { transactions, skipped } = sanitizeTx(h.transactions)
+    const { transactions, skipped, overLimit } = sanitizeTx(h.transactions, HISTORY_MAX_TX)
+    const cut = (text.numPages ?? 0) > text.pages.length
+    // Za duży plik: wyraźnie, a nie jako „wiersze bez daty” (PKO wypisuje od najnowszych — ucięte są najstarsze)
+    if (overLimit || cut) throw new PdfUserError(`Історія містить ${cut ? `${text.numPages} сторінок (макс. ${HISTORY_MAX_PAGES})` : `${h.transactions.length} операцій (макс. ${HISTORY_MAX_TX})`}. Завантажте з банку історію за коротші періоди (наприклад, по роках) і додайте файли по черзі — нічого не задублюється.`)
     const warnings = [HISTORY_NOTE, ...h.warnings, ...(skipped ? [`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`] : [])]
     return { format: 'pdf', source: 'history', account: h.account, transactions, opening_balance: null, closing_balance: null, period: h.period, warnings }
   }
@@ -240,8 +249,9 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
   if (parts.every(p => p.notStatement || !p.rows.length) && parts.some(p => p.notStatement)) {
     return { format: 'pdf', account: null, transactions: [], opening_balance: null, closing_balance: null, period: null, warnings: ['Ten PDF nie wygląda na wyciąg bankowy'] }
   }
-  const { transactions, skipped } = sanitizeTx(parts.flatMap(p => p.rows))
+  const { transactions, skipped, overLimit } = sanitizeTx(parts.flatMap(p => p.rows))
   if (skipped) warnings.push(`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`)
+  if (overLimit) warnings.push(`У файлі понад ${PDF_MAX_TX} операцій — завантажено перші ${PDF_MAX_TX}. Розділіть виписку на коротші періоди й додайте решту окремо.`)
   // Kontrola: saldo początkowe (pierwszy fragment, który je ma) + suma operacji = saldo końcowe (ostatni fragment)
   const ob = parts.find(p => p.opening !== null)?.opening ?? null
   const cb = [...parts].reverse().find(p => p.closing !== null)?.closing ?? null
