@@ -1,0 +1,364 @@
+import { isModuleKey, moduleLabel, type ModuleKey } from '@/lib/modules'
+import type { NavShortcut } from '@/lib/nav-shortcuts-core'
+import { proposeUpcoming, type UpcomingProposal } from './upcoming'
+
+/**
+ * Onboarding nowych klientów (MISK-005): branże, moduły proponowane dla branży i reguły zapasowe
+ * (gdy AI nie odpowie). Opis działalności ma pierwszeństwo przed kodem PKD: sygnały z opisu
+ * dokładają i zmieniają branżę, PKD jest tylko punktem wyjścia.
+ */
+
+export const INDUSTRIES = {
+  budownictwo: 'Будівництво та ремонт',
+  handel: 'Торгівля',
+  transport: 'Транспорт і логістика',
+  it: 'IT та цифрові послуги',
+  gastronomia: 'Ресторани та готелі',
+  produkcja: 'Виробництво',
+  motoryzacja: 'Авто (СТО, шиномонтаж, детейлінг)',
+  uroda: 'Краса, здоров’я та спорт',
+  uslugi: 'Послуги',
+} as const
+
+export type IndustryKey = keyof typeof INDUSTRIES
+
+export function isIndustry(v: unknown): v is IndustryKey {
+  return typeof v === 'string' && v in INDUSTRIES
+}
+
+/**
+ * Moduły, które onboarding włącza albo wyłącza. Pozostałe (MiSKA, WhatsApp, Zestawienia, Polisy,
+ * dopisek na dokumentach) zostają bez zmian. 'marketplace' (Allegro i inne platformy) i 'kurierzy'
+ * (przesyłki) działają, gdy moduł jest w MODULES – do tego czasu są pomijane.
+ */
+export const ONBOARDING_MODULES = [
+  'projects',
+  'site_workers',
+  'retention',
+  'site_protocols',
+  'offers',
+  'wz',
+  'wz_received',
+  'warehouse',
+  'marketplace',
+  'kurierzy',
+  'cash_register',
+  'recurring',
+  'hr',
+  'vehicles',
+  'tire_storage',
+  'leases',
+  'contracts',
+  'insurance',
+  'reports',
+  'whatsapp',
+] as const
+
+/** Moduły przydatne prawie każdej firmie: włączone, chyba że opis albo AI mówi inaczej. */
+const DEFAULT_ON = new Set(['reports', 'insurance', 'whatsapp', 'contracts'])
+
+/** Klucze z listy onboardingu, które istnieją w tej wersji programu. */
+export function onboardingModuleKeys(): ModuleKey[] {
+  return (ONBOARDING_MODULES as readonly string[]).filter(isModuleKey) as ModuleKey[]
+}
+
+const INDUSTRY_MODULES: Record<IndustryKey, string[]> = {
+  budownictwo: ['projects', 'site_workers', 'wz', 'wz_received', 'offers', 'retention', 'site_protocols', 'hr', 'vehicles'],
+  handel: ['warehouse', 'wz', 'wz_received', 'marketplace', 'kurierzy', 'offers'],
+  transport: ['vehicles', 'hr', 'recurring', 'leases'],
+  it: ['projects', 'recurring', 'offers'],
+  gastronomia: ['warehouse', 'hr', 'cash_register'],
+  produkcja: ['warehouse', 'wz', 'wz_received', 'offers', 'hr', 'projects'],
+  motoryzacja: ['tire_storage', 'warehouse', 'offers', 'cash_register', 'hr'],
+  uroda: ['cash_register', 'recurring'],
+  uslugi: ['offers', 'recurring'],
+}
+
+/** Funkcje programu (nie moduły do wyłączania), które warto pokazać danej branży. */
+export interface Feature {
+  id: string
+  label: string
+  href: string
+}
+export const FEATURES: Record<string, Feature> = {
+  rentownosc: { id: 'rentownosc', label: 'Прибутковість проєктів (Звіти)', href: '/client/reports' },
+  leasing: { id: 'leasing', label: 'Лізинги', href: '/client/leases' },
+  dostawcy: { id: 'dostawcy', label: 'Контрагенти і постачальники', href: '/invoices/contractors' },
+  waluty: { id: 'waluty', label: 'Рахунки у валюті та двомовні', href: '/invoices/new' },
+  cennik: { id: 'cennik', label: 'Прайс-лист послуг і товарів', href: '/invoices/price-list' },
+  zakupy: { id: 'zakupy', label: 'Вхідні рахунки та витрати', href: '/invoices/cost' },
+}
+const INDUSTRY_FEATURES: Record<IndustryKey, string[]> = {
+  budownictwo: ['rentownosc', 'cennik'],
+  handel: ['dostawcy', 'cennik'],
+  transport: ['leasing', 'zakupy'],
+  it: ['waluty', 'rentownosc'],
+  gastronomia: ['dostawcy', 'zakupy'],
+  produkcja: ['dostawcy', 'cennik'],
+  motoryzacja: ['cennik', 'dostawcy'],
+  uroda: ['cennik', 'zakupy'],
+  uslugi: ['cennik'],
+}
+
+/** Skróty w górnym pasku (4 miejsca „+”) proponowane dla branży – „układ panelu”. */
+const INDUSTRY_SHORTCUTS: Record<IndustryKey, { href: string; title: string }[]> = {
+  budownictwo: [
+    { href: '/invoices/projects', title: 'Проєкти' },
+    { href: '/invoices/wz', title: 'Накладні' },
+    { href: '/invoices/offers', title: 'Пропозиції' },
+    { href: '/client/reports', title: 'Звіти' },
+  ],
+  handel: [
+    { href: '/invoices/warehouse', title: 'Склад' },
+    { href: '/invoices/wz', title: 'Накладні' },
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+  ],
+  transport: [
+    { href: '/client/vehicles', title: 'Транспорт' },
+    { href: '/client/leases', title: 'Лізинги' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/invoices/sales', title: 'Продажі' },
+  ],
+  it: [
+    { href: '/invoices/projects', title: 'Проєкти' },
+    { href: '/invoices/recurring', title: 'Регулярні рахунки' },
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+  ],
+  gastronomia: [
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/invoices/warehouse', title: 'Склад' },
+    { href: '/hr', title: 'Кадри' },
+    { href: '/invoices/sales', title: 'Продажі' },
+  ],
+  produkcja: [
+    { href: '/invoices/warehouse', title: 'Склад' },
+    { href: '/invoices/wz', title: 'Накладні' },
+    { href: '/invoices/offers', title: 'Пропозиції' },
+    { href: '/invoices/sales', title: 'Продажі' },
+  ],
+  motoryzacja: [
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/warehouse', title: 'Склад' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/invoices/offers', title: 'Пропозиції' },
+  ],
+  uroda: [
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/invoices/price-list', title: 'Прайс-лист' },
+    { href: '/client/reports', title: 'Звіти' },
+  ],
+  uslugi: [
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/invoices/offers', title: 'Пропозиції' },
+    { href: '/client/reports', title: 'Звіти' },
+  ],
+}
+
+/** Галузь з коду КВЕД (розділ, перші дві цифри; збігаються з NACE Rev. 2). */
+export function industryFromPkd(code: string | null | undefined): IndustryKey | null {
+  const d = Number(
+    String(code ?? '')
+      .replace(/\D/g, '')
+      .slice(0, 2),
+  )
+  if (!d) return null
+  const d4 = String(code ?? '')
+    .replace(/\D/g, '')
+    .slice(0, 4)
+  if (d >= 41 && d <= 43) return 'budownictwo'
+  if (d === 45) return 'motoryzacja'
+  if (d4 === '9602' || d4 === '9604' || d === 86 || d4 === '9313') return 'uroda'
+  if (d >= 46 && d <= 47) return 'handel'
+  if (d >= 49 && d <= 53) return 'transport'
+  if (d === 62 || d === 63 || d === 58) return 'it'
+  if (d === 55 || d === 56) return 'gastronomia'
+  if (d >= 10 && d <= 33) return 'produkcja'
+  return 'uslugi'
+}
+
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
+
+/** Branża z opisu słowami (ważniejsza niż PKD). */
+const INDUSTRY_WORDS: [IndustryKey, RegExp][] = [
+  // Без \b: межа слова в JS не працює з кирилицею; „й” і „ї” після norm() стають „и” та „і”
+  ['motoryzacja', /(шиномонтаж|шин[иа]|вулканіз|сто(?![а-яіїєґ])|автосервіс|автомеханік|детейлінг|автомиик|миика авто|фарбування авто|рихтуван)/],
+  ['uroda', /(перукар|барбер|косметол|салон краси|манікюр|нігт|фізіотерап|масаж|спортзал|фітнес|стоматолог)/],
+  [
+    'budownictwo',
+    /(будів|будуєм|ремонт квартир|ремонт будин|оздоблюв|фасад|покрівл|штукатур|плитк|сантехн|електромонтаж|мулярн|гіпсокартон|стел[іь]|підлог|девелоп)/,
+  ],
+  ['transport', /(перевез|вантажоперевез|транспорт|експедиц|фур[аи]|вантажів|автопарк|логіст|кур['’]?єр|переізд)/],
+  ['gastronomia', /(ресторан|кафе|кав['’]?ярн|бар(?![а-яіїєґ])|піцер|кейтерин|кухн|готел|хостел|садиб)/],
+  ['it', /(програмн|програміст|розробк|застосунк|software|saas|сайт|it\b|айті|хостинг|впроваджен)/],
+  ['handel', /(магазин|продаю товар|продаємо товар|торгівл|оптов|інтернет-магазин|e-?commerce|prom\.ua|rozetka|товар)/],
+  ['produkcja', /(виробля|виробництв|виготовля|цех|швейн|столяр)/],
+]
+
+/** Sygnały z opisu → moduły do włączenia. */
+const MODULE_WORDS: [string, RegExp][] = [
+  ['hr', /(працівник|працівни|наймані|штат|бригад|договір підряду|цпх)/],
+  ['vehicles', /(автомобіл|машин[аиу]|авто(?![а-яіїєґ])|бус(?![а-яіїєґ])|вантажів|автопарк|пальн|лізинг)/],
+  ['warehouse', /(склад|залишк|товар)/],
+  ['recurring', /(абонемент|підписк|щомісяц|щомісячн|фіксован[аі] оплат)/],
+  ['cash_register', /(прро|касов|чек[иі]?(?![а-яіїєґ])|роздрібн)/],
+  ['projects', /(проєкт|проект|замовлен|об['’]?єкт)/],
+  ['site_workers', /(субпідрядн|на об['’]?єкт|бригад)/],
+  ['retention', /(гарантійн[аі] утриман|забезпеченн)/],
+  ['offers', /(комерційн[аі] пропозиц|пропозиц|кошторис|прорахун)/],
+  ['wz_received', /(накладн[іа]? від постачальн|прихідн[аі] накладн|прийом товар|отриман[іа] накладн)/],
+  ['wz', /(видатков[аі] накладн|накладн|відвантаж)/],
+  ['site_protocols', /(акт приймання|акт виконаних робіт)/],
+  ['tire_storage', /(шиномонтаж|шин(?![а-яіїєґ])|шини|шинн|вулканіз|перевзуван|детейлінг|сто(?![а-яіїєґ])|автосервіс|механік)/],
+  ['leases', /(лізинг|leasing)/],
+  ['contracts', /(договір з клієнт|договори з клієнт|договір з постачальн|контракт)/],
+  ['insurance', /(страхов|поліс)/],
+]
+
+/** Potrzeby, których program jeszcze nie obsługuje – dla administracji (lista życzeń). */
+const MISSING_WORDS: [string, RegExp][] = [
+  ['Кур’єри (Нова пошта, Укрпошта)', /(нова пошта|новою поштою|укрпошт|meest|посилк|відправк)/],
+  ['Продажі на маркетплейсах (Prom, Rozetka)', /(prom|rozetka|розетк|маркетплейс|olx)/],
+]
+
+export interface ModuleProposal {
+  key: string
+  on: boolean
+  reason: string
+}
+
+export interface OnboardingAnalysis {
+  industry: IndustryKey
+  industryLabel: string
+  summary: string
+  customers: string | null
+  employees: string | null
+  salesChannels: string | null
+  /** Czynności firmy krok po kroku (z wywiadu). */
+  activities?: string[]
+  needs: string[]
+  problems: string[]
+  missing: string[]
+  /** Wnioski do profilu księgowego (lista dokumentów w miesiącu). */
+  hasCar: boolean
+  hasLeasing: boolean
+  foreignSubscriptions: boolean
+  businessType: 'services' | 'trade' | 'mixed' | 'other'
+  source: 'ai' | 'rules'
+}
+
+export interface Proposal {
+  analysis: OnboardingAnalysis
+  modules: ModuleProposal[]
+  /** Moduły „wkrótce” pasujące do firmy (lib/onboarding/upcoming.ts). */
+  upcoming?: UpcomingProposal[]
+  features: Feature[]
+  shortcuts: NavShortcut[]
+}
+
+/** Moduły dla branży i sygnałów z opisu: każdy moduł onboardingu dostaje on/off i powód. */
+export function proposeModules(industry: IndustryKey, description: string, aiOn: Record<string, string> = {}): ModuleProposal[] {
+  const text = norm(description)
+  const base = new Set(INDUSTRY_MODULES[industry])
+  return onboardingModuleKeys().map(key => {
+    if (aiOn[key]) return { key, on: true, reason: aiOn[key] }
+    const word = MODULE_WORDS.find(([k, re]) => k === key && re.test(text))
+    if (word) return { key, on: true, reason: 'Випливає з вашого опису діяльності.' }
+    // legalizacja i podwykonawcy tylko, gdy opis o nich mówi (nie każda firma budowlana ich ma)
+    if (key === 'legalization') return { key, on: false, reason: 'Увімкніть, коли наймете іноземців.' }
+    if (base.has(key)) return { key, on: true, reason: `Типово для галузі: ${INDUSTRIES[industry]}.` }
+    if (DEFAULT_ON.has(key)) return { key, on: true, reason: 'Корисно більшості компаній. Якщо не користуєтеся, можна вимкнути.' }
+    return { key, on: false, reason: 'Поки не потрібно. Увімкнути можна будь-коли.' }
+  })
+}
+
+export function industryFeatures(industry: IndustryKey): Feature[] {
+  return INDUSTRY_FEATURES[industry].map(id => FEATURES[id]).filter(Boolean)
+}
+
+/** Skróty branży, bez tych, których moduł będzie wyłączony. */
+export function industryShortcuts(industry: IndustryKey, modules: ModuleProposal[]): NavShortcut[] {
+  const off = new Set(modules.filter(m => !m.on).map(m => m.key))
+  const hrefModule: Record<string, string> = {
+    '/invoices/projects': 'projects',
+    '/invoices/wz': 'wz',
+    '/invoices/wz-od-dostawcow': 'wz_received',
+    '/invoices/offers': 'offers',
+    '/invoices/warehouse': 'warehouse',
+    '/invoices/recurring': 'recurring',
+    '/client/vehicles': 'vehicles',
+    '/hr': 'hr',
+  }
+  const list = INDUSTRY_SHORTCUTS[industry].filter(s => !off.has(hrefModule[s.href] ?? ''))
+  for (const extra of [
+    { href: '/invoices/sales', title: 'Продажі' },
+    { href: '/invoices/cost', title: 'Закупівлі' },
+    { href: '/client/reports', title: 'Звіти' },
+  ]) {
+    if (list.length >= 4) break
+    if (!list.some(s => s.href === extra.href)) list.push(extra)
+  }
+  return list.slice(0, 4)
+}
+
+/** Галузь: опис словами важливіший за КВЕД; без сигналів в описі – основний КВЕД, потім інші. */
+export function detectIndustry(description: string, pkdMain: string | null, pkdCodes: string[] = []): IndustryKey {
+  const text = norm(description)
+  let best: { key: IndustryKey; hits: number } | null = null
+  for (const [key, re] of INDUSTRY_WORDS) {
+    const hits = (text.match(new RegExp(re.source, 'g')) ?? []).length
+    if (hits && (!best || hits > best.hits)) best = { key, hits }
+  }
+  if (best) return best.key
+  return industryFromPkd(pkdMain) ?? pkdCodes.map(industryFromPkd).find(Boolean) ?? 'uslugi'
+}
+
+/** Analiza bez AI (zapas, gdy model nie odpowie): branża, moduły, skróty, wnioski do profilu księgowego. */
+export function ruleProposal(description: string, pkdMain: string | null, pkdCodes: string[] = []): Proposal {
+  const industry = detectIndustry(description, pkdMain, pkdCodes)
+  const text = norm(description)
+  const modules = proposeModules(industry, description)
+  return {
+    analysis: {
+      industry,
+      industryLabel: INDUSTRIES[industry],
+      summary: description.trim().slice(0, 600),
+      customers: null,
+      employees: null,
+      salesChannels: null,
+      activities: [],
+      needs: [],
+      problems: [],
+      missing: MISSING_WORDS.filter(([, re]) => re.test(text)).map(([l]) => l),
+      hasCar: /(автомобіл|машин[аиу]|авто(?![а-яіїєґ])|бус(?![а-яіїєґ])|вантажів|автопарк)/.test(text),
+      hasLeasing: /(лізинг|leasing)/.test(text),
+      foreignSubscriptions: /(закордон|іноземн|підписк|google|microsoft|adobe|aws)/.test(text),
+      businessType:
+        industry === 'handel' ? 'trade' : industry === 'produkcja' || industry === 'gastronomia' || industry === 'motoryzacja' ? 'mixed' : 'services',
+      source: 'rules',
+    },
+    modules,
+    upcoming: proposeUpcoming(description, [pkdMain ?? '', ...pkdCodes].filter(Boolean)),
+    features: industryFeatures(industry),
+    shortcuts: industryShortcuts(industry, modules),
+  }
+}
+
+/** Lista wyłączonych modułów po zastosowaniu wyboru (moduły spoza onboardingu bez zmian). */
+export function applyChoice(currentDisabled: readonly string[], chosen: Record<string, boolean>): string[] {
+  const keys = new Set<string>(onboardingModuleKeys())
+  const out = new Set<string>(currentDisabled.filter(isModuleKey))
+  for (const [k, on] of Object.entries(chosen)) {
+    if (!keys.has(k)) continue
+    if (on) out.delete(k)
+    else out.add(k)
+  }
+  return [...out]
+}
+
+export function proposalLabel(key: string): string {
+  return isModuleKey(key) ? moduleLabel(key) : key
+}

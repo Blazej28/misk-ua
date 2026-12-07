@@ -13,6 +13,7 @@ import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { ValueSurvey } from '@/components/value-survey/value-survey'
+import { OnboardingGate, OnboardingSuggestion } from '@/components/onboarding/onboarding-gate'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
 import { PreviewAsBar } from '@/components/nimda/preview-as'
@@ -90,6 +91,8 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       <PrivacyConsentGate />
       <NewAddressNotice />
       <PersonalIntroDialog />
+      {/* Nowa firma: obowiązkowy onboarding zamiast panelu (konto prywatne bez zmian) */}
+      <OnboardingGate disabled={onPersonal}>
       <SidebarProvider>
         <SidebarAutoCollapse />
         <div className="contents print:hidden">
@@ -110,11 +113,13 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
                 <PanelV2SectionTabs />
               </Suspense>
             )}
+            <OnboardingSuggestion />
             <ModuleGate>{children}</ModuleGate>
           </main>
         </SidebarInset>
         <MobileBottomNav />
       </SidebarProvider>
+      </OnboardingGate>
       <MiskaFloatingChat />
     </AppProvider>
   )
