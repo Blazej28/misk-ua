@@ -223,7 +223,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       company: membership ? { id: membership.id, name: membership.name, nip: membership.nip } : null,
       role: membership?.role ?? null,
       permissions: membership?.permissions ?? [],
-      companies: user.companies.map(c => ({ id: c.id, name: c.name, permissions: c.permissions })),
+      companies: user.companies.map(c => ({ id: c.id, name: c.name, role: c.role, permissions: c.permissions })),
     })
     if (routed) {
       responseMessage = routed.reply

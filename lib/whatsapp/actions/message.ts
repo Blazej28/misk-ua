@@ -3,7 +3,7 @@ import { addMessage } from '@/lib/messages/service'
 import type { WhatsAppAction } from '../router'
 
 /** Prefiksy, po których tekst idzie do księgowej („do księgowej: …”, „wiadomość: …”). */
-const PREFIX = /^(do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
+const PREFIX = /^(бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
 
 export const WHATSAPP_THREAD_PREFIX = 'WhatsApp'
 
