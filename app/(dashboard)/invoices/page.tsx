@@ -1,5 +1,6 @@
 'use client'
 
+import { LIST_FILTER_PARAMS } from '@/lib/list-scroll'
 import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
@@ -43,13 +44,8 @@ function InvoicesTabs() {
     setTab(v)
     const sp = new URLSearchParams(window.location.search)
     sp.set('tab', v)
-    if (v !== 'purchases') {
-      sp.delete('m')
-      sp.delete('unpaid')
-      sp.delete('p')
-      sp.delete('kat')
-      sp.delete('dost')
-    }
+    // Filtry list (miesiąc, strona, szukaj…) należą do zakładki – przy zmianie zakładki od zera
+    if (v !== tab) for (const k of LIST_FILTER_PARAMS) sp.delete(k)
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${sp.toString()}`)
   }
   const tabs: { value: string; label: string; short: string; icon: LucideIcon }[] = [
