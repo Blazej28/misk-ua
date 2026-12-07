@@ -15,6 +15,8 @@ import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { dictOptions } from '@/components/invoicing/dict-select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { toast } from 'sonner'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
@@ -445,15 +447,20 @@ export function InvoiceListView({
     })
   }, [loading])
 
-  const togglePaid = async (invoice: KsefImportedInvoice) => {
-    const paid = invoice.payment_status !== 'paid'
-    try {
+  /** Zmiana statusu płatności z listy; po zmianie powiadomienie z „Cofnij” (przywraca stan sprzed zmiany). */
+  const setPaid = async (invoice: KsefImportedInvoice, paid: boolean) => {
+    const patch = async (body: Record<string, unknown>) => {
       const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payment_status: paid ? 'paid' : 'unpaid' }),
+        body: JSON.stringify(body),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Błąd zapisu')
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Błąd zapisu')
+      return j as { invoice?: Partial<KsefImportedInvoice>; previous_payment?: Record<string, unknown> }
+    }
+    try {
+      const j = await patch({ payment_status: paid ? 'paid' : 'unpaid' })
       setInvoices(prev =>
         unpaid && paid
           ? prev.filter(i => i.id !== invoice.id)
@@ -463,11 +470,17 @@ export function InvoiceListView({
                 : i,
             ),
       )
-      toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+      const label = invoice.invoice_number || PAID_TEXTS.invoice
+      toastWithUndo(paid ? PAID_TEXTS.markedPaid(label) : PAID_TEXTS.markedUnpaid(label), async () => {
+        const back = await patch({ restore_payment: j.previous_payment ?? { payment_status: invoice.payment_status ?? 'unpaid' } })
+        if (unpaid && paid) await fetchInvoices(pagination.page)
+        else setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, ...(back.invoice ?? {}) } : i)))
+      })
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+  const togglePaid = (invoice: KsefImportedInvoice) => setPaid(invoice, invoice.payment_status !== 'paid')
 
   const savePartial = async (target: PartialPaymentTarget, r: PartialResult) => {
     try {
@@ -939,6 +952,7 @@ export function InvoiceListView({
       <InvoiceTable
         fixedSubjectType={fixedSubjectType}
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
+        onSetPaid={fixedSubjectType ? setPaid : undefined}
         onPartialPaid={fixedSubjectType ? setPartialFor : undefined}
         onRefundChange={withCategories ? changeRefund : undefined}
         refundPeople={withCategories ? refundPeople : undefined}

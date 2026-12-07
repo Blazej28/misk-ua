@@ -5,7 +5,10 @@ import { CommentCount, useCommentCounts } from '@/components/comments/comment-co
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
+import { PAID_ROW } from '@/components/invoicing/paid-pill'
+import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
 import { usePageSearch } from '@/lib/page-search'
 import { toast } from 'sonner'
@@ -179,26 +182,33 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     }
   }
 
-  const togglePaid = async (r: SalesInvoiceListRow) => {
-    const paid = r.payment_status !== 'paid'
-    try {
-      if (!paid && r.payment_status === 'partial' && !window.confirm('Faktura ma wpłaty częściowe. Usunąć wszystkie ręcznie dodane wpłaty?')) return
-      const res = await api<{ invoice: { payment_status: string; paid_amount: number } | null }>('/api/invoicing/payments/mark', {
-        method: 'POST',
-        body: JSON.stringify({ source: r.source ?? 'app', id: r.id, paid }),
-      })
-      const ps = res.invoice?.payment_status ?? (paid ? 'paid' : 'unpaid')
+  /** Zmiana statusu płatności z listy (menu przy znaczku albo menu wiersza); po zmianie powiadomienie z „Cofnij”. */
+  const setPaid = async (r: SalesInvoiceListRow, paid: boolean) => {
+    const ref = { source: r.source ?? 'app', id: r.id }
+    type MarkRes = { invoice: { payment_status: string; paid_amount: number } | null; undo?: unknown }
+    const apply = (res: MarkRes, fallback: string) =>
       setRows(prev =>
         prev.map(x =>
-          x.id === r.id && x.source === r.source ? { ...x, payment_status: ps, paid_amount: res.invoice?.paid_amount ?? x.paid_amount } : x,
+          x.id === r.id && x.source === r.source
+            ? { ...x, payment_status: res.invoice?.payment_status ?? fallback, paid_amount: res.invoice?.paid_amount ?? x.paid_amount }
+            : x,
         ),
       )
-      toast.success(paid ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    try {
+      const res = await api<MarkRes>('/api/invoicing/payments/mark', { method: 'POST', body: JSON.stringify({ ...ref, paid }) })
+      apply(res, paid ? 'paid' : 'unpaid')
       if (unpaid && paid) setRows(prev => prev.filter(x => !(x.id === r.id && x.source === r.source)))
+      const label = r.number ?? PAID_TEXTS.invoice
+      toastWithUndo(paid ? PAID_TEXTS.markedPaid(label) : PAID_TEXTS.markedUnpaid(label), async () => {
+        const back = await api<MarkRes>('/api/invoicing/payments/mark', { method: 'POST', body: JSON.stringify({ ...ref, undo: res.undo ?? {} }) })
+        if (unpaid && paid) await load()
+        else apply(back, r.payment_status ?? 'unpaid')
+      })
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+  const togglePaid = (r: SalesInvoiceListRow) => setPaid(r, r.payment_status !== 'paid')
 
   const today = new Date().toLocaleDateString('sv-SE')
   const waiting = rows
@@ -494,14 +504,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     )}
                     <TableCell onClick={stop}>
                       {r.status === 'issued' && (r.source !== 'archive' || r.payment_status) && (
-                        <button
-                          type="button"
-                          onClick={() => togglePaid(r)}
-                          title="Kliknij, aby zmienić"
-                          className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(r.payment_status)}`}
-                        >
-                          <PaidPillContent status={r.payment_status} />
-                        </button>
+                        <PaidStatusMenu status={r.payment_status} onSetPaid={paid => void setPaid(r, paid)} />
                       )}
                       {r.status === 'issued' && r.payment_status && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>

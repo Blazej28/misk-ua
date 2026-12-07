@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleDashed, Clock } from 'lucide-react'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 
 /**
  * Znaczek płatności faktury na listach: zapłacona (zielony z ptaszkiem), częściowo, do zapłaty.
@@ -15,12 +16,12 @@ export function paidPillClass(status: string | null | undefined) {
 /** Delikatne zielone tło wiersza zapłaconej faktury. */
 export const PAID_ROW = 'bg-emerald-50/70 dark:bg-emerald-500/[0.07]'
 
-export function PaidPillContent({ status, paidLabel = 'zapłacona' }: { status: string | null | undefined; paidLabel?: string }) {
+export function PaidPillContent({ status, paidLabel = PAID_TEXTS.paid }: { status: string | null | undefined; paidLabel?: string }) {
   const Icon = status === 'paid' ? CheckCircle2 : status === 'partial' ? CircleDashed : Clock
   return (
     <>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {status === 'paid' ? paidLabel : status === 'partial' ? 'częściowo' : 'do zapłaty'}
+      {status === 'paid' ? paidLabel : status === 'partial' ? PAID_TEXTS.partial : PAID_TEXTS.unpaid}
     </>
   )
 }

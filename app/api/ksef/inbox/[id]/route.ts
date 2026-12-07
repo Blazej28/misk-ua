@@ -114,6 +114,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       update.refund_status = null
     }
   }
+  // „Cofnij” po zmianie statusu płatności z listy: przywraca stan sprzed zmiany (previous_payment z odpowiedzi)
+  if (body.restore_payment && typeof body.restore_payment === 'object') {
+    const r = body.restore_payment as Record<string, unknown>
+    const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v : null)
+    if (!PAYMENT.includes(String(r.payment_status))) return NextResponse.json({ error: 'Zły status płatności' }, { status: 400 })
+    const amount = r.paid_amount == null ? null : Number(r.paid_amount)
+    if (amount != null && (Number.isNaN(amount) || amount < 0)) return NextResponse.json({ error: 'Zła kwota' }, { status: 400 })
+    if (![null, undefined, 'to_refund', 'refunded'].includes(r.refund_status as string | null | undefined)) {
+      return NextResponse.json({ error: 'Zły status zwrotu' }, { status: 400 })
+    }
+    Object.assign(update, {
+      payment_status: r.payment_status,
+      paid_amount: amount,
+      paid_at: date(r.paid_at),
+      payment_method: typeof r.payment_method === 'string' ? r.payment_method.slice(0, 40) : null,
+      refund_status: (r.refund_status as string | null | undefined) ?? null,
+      refunded_at: date(r.refunded_at),
+    })
+  }
   // Karta bez pokrycia na wyciągu: 'refunded' = zwrócono płacącemu, 'to_refund' = cofnij, null = nie dotyczy
   if (body.refund_status !== undefined) {
     if (![null, 'to_refund', 'refunded'].includes(body.refund_status)) return NextResponse.json({ error: 'Zły status zwrotu' }, { status: 400 })
@@ -265,7 +284,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const { data, error } = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  return NextResponse.json({ invoice: data })
+  // Stan płatności sprzed zmiany: lista odsyła go w restore_payment po kliknięciu „Cofnij”
+  const previous_payment =
+    body.payment_status !== undefined
+      ? {
+          payment_status: invoice.payment_status ?? 'unpaid',
+          paid_amount: invoice.paid_amount ?? null,
+          paid_at: invoice.paid_at ?? null,
+          payment_method: invoice.payment_method ?? null,
+          refund_status: invoice.refund_status ?? null,
+          refunded_at: invoice.refunded_at ?? null,
+        }
+      : undefined
+  return NextResponse.json({ invoice: data, previous_payment })
 }
 
 /** Domyślna data księgowania wg reguły miesiąca firmy (sprzedaż zawsze wg daty wystawienia). */
