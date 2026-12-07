@@ -12,6 +12,7 @@ import { ModulesSettings } from '@/components/modules/modules-settings'
 import { BrandColorSettings } from '@/components/brand/brand-color-settings'
 import { WarehouseCategoriesSettings } from '@/components/warehouse/warehouse-categories-settings'
 import { InfoTip } from '@/components/personal/info-tip'
+import { FormScopeCard } from '@/components/company/form-scope-card'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
@@ -69,6 +70,15 @@ export default function ProgramSettingsPage() {
               </p>
             </div>
             <ModulesSettings companyId={activeCompany.id} access={access} />
+          </section>
+          <section id="forma-firmy" className="scroll-mt-20 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Облік за формою фірми</h2>
+              <p className="text-sm text-muted-foreground">
+                ТОВ на загальній системі з повним бухобліком і ФОП на єдиному податку потребують різного. Меню показує лише розділи, що стосуються цієї фірми.
+              </p>
+            </div>
+            <FormScopeCard company={activeCompany} />
           </section>
           <section id="kolorystyka" className="scroll-mt-20 space-y-3">
             <div>

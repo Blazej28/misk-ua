@@ -128,8 +128,7 @@ export function useNavModel() {
   const scope = accountingScope(activeCompany)
   const kpirTitle = !scope.known ? 'KPiR i ewidencja ryczałtu' : scope.ryczalt ? 'Ewidencja przychodów (ryczałt)' : 'KPiR'
   const scopeVisible = (href: string) => {
-    if (href === '/checklists') return !scope.known || !scope.cit
-    const need = scopeForPath(href)
+    const need = scopeForPath(href.split('?')[0])
     return !need || scope[need]
   }
 
@@ -358,7 +357,7 @@ export function useNavModel() {
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href) && !ownOnlyHidden(item.href)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href) && scopeVisible(item.href) && !ownOnlyHidden(item.href)),
     }))
     .filter(group => group.items.length > 0)
   const visibleTopItems = clientTopItems.filter(item =>
@@ -463,12 +462,17 @@ export function useNavModel() {
     ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
     : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
   ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && !(ownerToolsHidden && isOwnerToolPath(item.href)) && !hrHidden(item.href) && arr.findIndex(x => x.href === item.href) === i)
+  // Pozycje schowane, bo nie dotyczą formy firmy (np. KPiR w spółce z o.o., rejestry VAT u niepłatnika VAT)
+  const hiddenScopeItems = (viewMode === 'accountant'
+    ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
+    : allClientNavGroups.flatMap(g => g.items).filter(item => !item.area || (companyAccess?.view[item.area] ?? false))
+  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && moduleVisible(item.href) && !scopeVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
 
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,
     accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
     visibleTopItems, clientNavGroups, clientNavItems, clientSidebarEntries, activeClientHref, activeClientGroupId,
-    managementNavItems, hiddenModuleItems,
+    managementNavItems, hiddenModuleItems, hiddenScopeItems, scope,
     panelVersion, setPanelVersion, panelV2, v2,
   }
 }

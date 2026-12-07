@@ -64,10 +64,23 @@ describe('Panel księgowej 2.0', () => {
 describe('Panel 2.0 – firma na KPiR', () => {
   it('KPiR w Podatkach, rozliczenie jako PIT (KPiR)', async () => {
     const { buildPanelV2 } = await import('@/components/nav/panel-v2')
-    const v2 = buildPanelV2({ known: true, kpir: true, ryczalt: false, pelna: false, cit: false, pit: true })
+    const v2 = buildPanelV2({ known: true, kpir: true, ryczalt: false, pelna: false, cit: false, pit: true, vat: true })
     const pod = v2.main.find(s => s.id === 'podatki')!
     expect(pod.items[0].title).toBe('PIT (KPiR) i VAT za miesiąc')
     expect(pod.items.some(i => i.href === '/ksiegi' && i.title === 'KPiR i zaliczki PIT')).toBe(true)
     expect(v2.main.find(s => s.id === 'sprzedaz')!.items.some(i => i.href === '/ksiegi')).toBe(false)
+  })
+})
+
+describe('Panel 2.0 – spółka CIT i firma bez VAT', () => {
+  it('spółka CIT: bez ZUS właściciela, rozliczenie jako CIT', () => {
+    const v2 = buildPanelV2(accountingScope({ legal_form: 'spolka_zoo', tax_form: 'cit_9' }))
+    expect(v2.main.find(s => s.id === 'zus')!.items.some(i => i.href === '/rozliczenie?sekcja=zus')).toBe(false)
+    expect(v2.main.find(s => s.id === 'podatki')!.items[0].title).toBe('CIT i VAT za miesiąc')
+  })
+  it('JDG bez VAT: rozliczenie bez VAT, ZUS właściciela jest', () => {
+    const v2 = buildPanelV2(accountingScope({ legal_form: 'jdg', tax_form: 'skala', vat_payer: false }))
+    expect(v2.main.find(s => s.id === 'podatki')!.items[0].title).toBe('PIT (KPiR) za miesiąc')
+    expect(v2.main.find(s => s.id === 'zus')!.items.some(i => i.href === '/rozliczenie?sekcja=zus')).toBe(true)
   })
 })
