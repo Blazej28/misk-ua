@@ -119,6 +119,7 @@ export default function KsefInvoicePreviewPage({
   const { mismatch } = useFollowCompany(meta?.company_id, backHref)
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [appInvoiceId, setAppInvoiceId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -127,9 +128,15 @@ export default function KsefInvoicePreviewPage({
         const m = await fetch(`/api/ksef/inbox/${id}`, { cache: 'no-store' }).then(async r => {
           const j = await r.json()
           if (!r.ok) throw new Error(j.error)
-          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null }
+          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null; app_invoice_id?: string | null }
         })
         if (cancelled) return
+        // Faktura wystawiona w aplikacji (wróciła z KSeF): pokazujemy oryginał z aplikacji, ten sam wygląd i PDF
+        if (m.app_invoice_id) {
+          setAppInvoiceId(m.app_invoice_id)
+          router.replace(`/invoices/sales/${m.app_invoice_id}?back=${encodeURIComponent(backHref)}`)
+          return
+        }
         setMeta(m.invoice)
         setPhoto(m.photo ?? null)
         setDescribeInfo(m.describe ?? null)
@@ -160,6 +167,7 @@ export default function KsefInvoicePreviewPage({
 
   // Dokument innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy go
   if (mismatch) return <p className="text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (appInvoiceId) return <p className="text-sm text-muted-foreground">Відкриваю рахунок, виставлений у програмі…</p>
 
   return (
     <div className="space-y-4">

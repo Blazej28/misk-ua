@@ -203,6 +203,8 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   ksef_qr_url?: string | null
   /** Logo firmy z ustawień faktur (data URL) */
   seller_logo?: string | null
+  /** Szablon wyglądu zapisany przy wystawieniu (lib/invoicing/print-template.ts) */
+  print_template?: string | null
 }
 
 export const KSEF_STATUS: Record<string, { label: string; tone: 'muted' | 'info' | 'ok' | 'bad' }> = {

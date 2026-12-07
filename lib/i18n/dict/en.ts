@@ -310,6 +310,7 @@ const dict: Record<string, string> = {
   "Вхідні рахунки та позиції без проєкту": "Purchase invoices and items without project",
   "Відвантажено": "Shipped",
   "Відвантажив(ла": "Shipped by",
+  "Відкриваю рахунок, виставлений у програмі": "Opening the invoice issued in the app",
   "Від’єднати": "Unlink",
   "Дата відвантаження": "Shipping date",
   "Дата накладної": "Delivery note date",
