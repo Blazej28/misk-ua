@@ -4,7 +4,7 @@ import { accountingScope } from '@/lib/tax-forms'
 
 // Adresy z menu księgowej 1.0 (components/nav/use-nav-model.tsx) – w 2.0 nic nie może zniknąć
 const V1_ACCOUNTANT = [
-  '/', '/companies', '/companies/statusy', '/companies/zus', '/companies/czas-pracy', '/kalendarz', '/rozliczenie', '/ksef', '/messages',
+  '/', '/companies', '/companies/statusy', '/companies/zus', '/companies/czas-pracy', '/kalendarz', '/biuro/faktury', '/rozliczenie', '/ksef', '/messages',
   '/client/documents', '/all-documents', '/approvals', '/checklists',
   '/invoices', '/invoices/projects', '/invoices/projects/pracownicy', '/invoices/bank', '/invoices/vat', '/invoices/vat/informacje',
   '/tax-obligations', '/tax-obligations/klienci',

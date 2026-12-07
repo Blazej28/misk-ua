@@ -1,0 +1,145 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Building2 } from 'lucide-react'
+import { useApp } from '@/lib/context'
+import { Button } from '@/components/ui/button'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+
+/**
+ * Firma biura księgowej w Panelu biura (Czas pracy i rentowność, Liczniki dokumentów, Fakturowanie biura).
+ * Ten sam wybór co w „Przesyłkach biura” (localStorage `misk_office_company:<userId>`, per konto, ta przeglądarka).
+ * NONE = „У мене немає окремої компанії бюро”.
+ */
+export type OfficeCompany = { id: string; name: string; nip: string | null; role: string }
+export const OFFICE_NONE = '__none__'
+
+const keyFor = (userId: string) => `misk_office_company:${userId}`
+const EVENT = 'misk-office-company'
+
+function readChoice(userId: string): string | null {
+  try {
+    return localStorage.getItem(keyFor(userId))
+  } catch {
+    return null
+  }
+}
+
+export function useOfficeCompany() {
+  const { currentUser } = useApp()
+  const userId = currentUser?.id ?? null
+  const [list, setList] = useState<OfficeCompany[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    fetch('/api/office/my-office', { cache: 'no-store' })
+      .then(r => r.json())
+      .then((d: { success?: boolean; companies?: OfficeCompany[]; error?: string }) => {
+        if (!d.success) throw new Error(d.error || 'Не вдалося завантажити компанії')
+        if (alive) setList(d.companies ?? [])
+      })
+      .catch((e: Error) => alive && setError(e.message))
+    return () => {
+      alive = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!userId) return
+    setChosen(readChoice(userId))
+    const on = () => setChosen(readChoice(userId))
+    window.addEventListener(EVENT, on)
+    return () => window.removeEventListener(EVENT, on)
+  }, [userId])
+
+  const choose = useCallback(
+    (id: string | null) => {
+      if (!userId) return
+      try {
+        if (id) localStorage.setItem(keyFor(userId), id)
+        else localStorage.removeItem(keyFor(userId))
+      } catch {}
+      setChosen(id)
+      window.dispatchEvent(new Event(EVENT))
+    },
+    [userId],
+  )
+
+  const office = useMemo(() => {
+    if (!list || chosen === OFFICE_NONE) return null
+    const picked = list.find(c => c.id === chosen)
+    if (picked) return picked
+    return list.length === 1 ? list[0] : null
+  }, [list, chosen])
+
+  /** Trzeba zapytać: kilka firm Właściciela i jeszcze bez wyboru. */
+  const needsChoice = !!list && list.length > 1 && !office && chosen !== OFFICE_NONE
+  return { list, office, loading: !list && !error, error, needsChoice, none: chosen === OFFICE_NONE, choose }
+}
+
+/** Pasek „Firma biura: …” z wyborem, gdy osoba ma kilka firm Właściciela. */
+export function OfficeCompanyBar({
+  state,
+  hint,
+}: {
+  state: ReturnType<typeof useOfficeCompany>
+  hint?: string
+}) {
+  const [changing, setChanging] = useState(false)
+  const { list, office, needsChoice, choose } = state
+  if (!list || list.length === 0) return null
+  if (needsChoice || changing) {
+    return (
+      <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+        <p className="font-medium">Яка компанія – ваше бюро?</p>
+        <p className="text-muted-foreground">
+          Компанія бюро не рахується клієнтом. У вас кілька компаній, де ви Власник або Адміністратор – виберіть ту, яка є
+          бюро. Компанії клієнтів залишаються без змін.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-64">
+            <SearchableSelect
+              aria-label="Компанія бюро"
+              placeholder="Виберіть компанію бюро"
+              value={office?.id ?? ''}
+              options={list.map(c => ({ value: c.id, label: c.name, keywords: c.nip ?? undefined }))}
+              onChange={id => {
+                choose(id)
+                setChanging(false)
+              }}
+            />
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              choose(OFFICE_NONE)
+              setChanging(false)
+            }}
+          >
+            У мене немає окремої компанії бюро
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <Building2 className="h-4 w-4" />
+      {office ? (
+        <span>
+          Компанія бюро: <b className="text-foreground">{office.name}</b>
+          {hint ? ` – ${hint}` : ''}
+        </span>
+      ) : (
+        <span>Без окремої компанії бюро – усі компанії рахуються клієнтами.</span>
+      )}
+      {list.length > 1 && (
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setChanging(true)}>
+          Змінити компанію бюро
+        </Button>
+      )}
+    </div>
+  )
+}

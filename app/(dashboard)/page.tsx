@@ -7,6 +7,8 @@ import {
   AlertCircle,
   BellRing,
   Building2,
+  Hash,
+  Receipt,
   CreditCard,
   FileDown,
   FolderOpen,
@@ -34,6 +36,7 @@ interface CompanyRow {
   ksef_to_clarify: number
   open_changes: number
   new_documents: number
+  month_documents?: number
   hr_open?: number
   month_closed: boolean
   due_amount: number
@@ -41,6 +44,7 @@ interface CompanyRow {
 }
 interface Overview {
   month: string
+  docs_month?: string
   companies: CompanyRow[]
   totals: {
     companies: number
@@ -48,6 +52,7 @@ interface Overview {
     ksef_to_clarify: number
     open_changes: number
     new_documents: number
+    month_documents?: number
     hr_open?: number
     to_close: number
     due_amount: number
@@ -219,10 +224,18 @@ export default function AccountantDashboard() {
             <Tile
               title="Документи на перевірку"
               value={t.new_documents}
-              hint={t.hr_open ? `pisma kadrowe do obsługi: ${t.hr_open} (np. zajęcia komornicze)` : undefined}
+              hint={t.hr_open ? `pisma kadrowe do obsługi: ${t.hr_open} (np. zajęcia komornicze)` : 'Від усіх клієнтів (веб, WhatsApp, e-mail)'}
               icon={FolderOpen}
               tone="bg-emerald-500/10 text-emerald-600"
-              href="/all-documents"
+              href="/all-documents?scope=mine"
+            />
+            <Tile
+              title="Лічильник документів за цей місяць"
+              value={t.month_documents ?? 0}
+              hint="Рахунки продажу й купівлі, інші документи та касові звіти в усіх клієнтів"
+              icon={Hash}
+              tone="bg-teal-500/10 text-teal-600"
+              href="/companies/czas-pracy?tab=counters"
             />
             <Tile
               title="Klienci"
@@ -230,6 +243,14 @@ export default function AccountantDashboard() {
               icon={Building2}
               tone="bg-violet-500/10 text-violet-600"
               href="/companies"
+            />
+            <Tile
+              title="Рахунки бюро"
+              value="Рахунки для клієнтів"
+              hint="Рахунки вашого бюро за обслуговування клієнтів і регулярні рахунки – окремо для кожного клієнта"
+              icon={Receipt}
+              tone="bg-sky-500/10 text-sky-600"
+              href="/biuro/faktury"
             />
           </div>
 
@@ -251,6 +272,7 @@ export default function AccountantDashboard() {
                       <TableHead>Forma</TableHead>
                       <TableHead className="text-center">KSeF nowe</TableHead>
                       <TableHead className="text-center">Документи на перевірку</TableHead>
+                      <TableHead className="text-center">Документи цього місяця</TableHead>
                       <TableHead>Miesiąc</TableHead>
                       <TableHead className="text-center">Zmiany po zamknięciu</TableHead>
                       <TableHead className="text-right">Do zapłaty</TableHead>
@@ -297,7 +319,40 @@ export default function AccountantDashboard() {
                             <span className="text-muted-foreground">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-center">{c.new_documents || <span className="text-muted-foreground">—</span>}</TableCell>
+                        <TableCell className="text-center">
+                          {c.new_documents ? (
+                            <button
+                              type="button"
+                              className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20"
+                              title="Відкрити документи цієї компанії на перевірку"
+                              onClick={e => {
+                                e.stopPropagation()
+                                openCompany(c.id, '/all-documents')
+                              }}
+                            >
+                              {c.new_documents}
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center tabular-nums">
+                          {c.month_documents ? (
+                            <button
+                              type="button"
+                              className="rounded-full px-2 py-0.5 text-xs font-medium hover:bg-muted"
+                              title="Лічильники документів (Робочий час і рентабельність)"
+                              onClick={e => {
+                                e.stopPropagation()
+                                router.push('/companies/czas-pracy?tab=counters')
+                              }}
+                            >
+                              {c.month_documents}
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
                         <TableCell>
                           {c.month_closed ? (
                             <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-700">

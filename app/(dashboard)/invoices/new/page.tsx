@@ -1,5 +1,6 @@
 'use client'
 
+import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
@@ -29,6 +30,7 @@ function NewInvoice() {
   }
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <InvoicingContextBanner />
       <InvoicingModeNotice companyId={activeCompany.id} />
       {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && !tireCharges && <ProtocolUploadButton companyId={activeCompany.id} />}
       {replaceBuyer && copyId && (

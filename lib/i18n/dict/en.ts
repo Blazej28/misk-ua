@@ -41,6 +41,7 @@ const dict: Record<string, string> = {
   "Faktura kosztowa (zakup": "Purchase invoice",
   "Faktura kosztowa i paragon trafią do opisu w Faktury → Zakupy, faktura sprzedaży – jako szkic do Faktury → Sprzedaż": "Purchase invoices and receipts go to Invoices → Purchases for description, sales invoices go to Invoices → Sales as a draft",
   "Faktura sprzedaży": "Sales invoice",
+  "Fakturowanie biura": "Office invoicing",
   "Faktury": "Invoices",
   "Faktury cykliczne": "Recurring invoices",
   "Faktury i podatki": "Invoices and taxes",

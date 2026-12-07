@@ -1,5 +1,6 @@
 'use client'
 
+import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { FolderTabsContext, FolderTabsRow, ListHero } from '@/components/invoicing/list-layout'
@@ -68,6 +69,11 @@ function InvoicesTabs() {
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {tab === 'sales' && (
+          <div className="mb-4">
+            <InvoicingContextBanner />
+          </div>
+        )}
         <Tabs value={tab} onValueChange={changeTab} className="gap-0">
           <TabsContent value="sales" className="mt-0">
             {activeCompany ? (

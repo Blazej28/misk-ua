@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { companyFormSummary } from '@/lib/tax-forms'
-import { shiftMonth } from '@/lib/months'
+import { currentMonth, monthRange, shiftMonth } from '@/lib/months'
+import { countsByCompany, documentsTotal } from '@/lib/office/counters-core'
 import { pendingRegistrations } from '@/lib/zus/registration-data'
 
 const OPEN_DOC_STATUSES = ['received', 'to_verify', 'ai_processing', 'ai_recognized', 'needs_description', 'needs_approval', 'unreadable'] as const
@@ -85,7 +86,16 @@ export async function GET() {
   for (const b of zusBal.data ?? []) if (!zusArrears.has(b.company_id)) zusArrears.set(b.company_id, Number(b.arrears || 0))
   // zgłoszenia ZUA / ZWUA (początek / koniec umów) w tym i poprzednim miesiącu, jeszcze nie pobrane
   const nowMonth = today.slice(0, 7)
-  const zusRegs = await pendingRegistrations(supabase, (companies ?? []).map(c => c.id), [shiftMonth(nowMonth, -1), nowMonth]).catch(() => new Map<string, number>())
+  const docsMonth = currentMonth()
+  const { from: dFrom, to: dTo } = monthRange(docsMonth)
+  const [zusRegs, monthCounters] = await Promise.all([
+    pendingRegistrations(supabase, (companies ?? []).map(c => c.id), [shiftMonth(nowMonth, -1), nowMonth]).catch(() => new Map<string, number>()),
+    // Licznik dokumentów w bieżącym miesiącu (jak w Czas pracy → Liczniki dokumentów): faktury sprzedaży i zakupu, inne dokumenty, raporty kasy
+    ids.length
+      ? supabase.rpc('office_document_counters', { company_ids: ids, d_from: dFrom, d_to: dTo }).then(r => (r.error ? [] : ((r.data ?? []) as { company_id: string; counter: string; n: number }[])))
+      : Promise.resolve([] as { company_id: string; counter: string; n: number }[]),
+  ])
+  const monthDocs = countsByCompany(ids, monthCounters)
 
   const rows = (companies ?? []).map(c => ({
     id: c.id,
@@ -96,6 +106,7 @@ export async function GET() {
     ksef_to_clarify: ksefClarify.get(c.id) ?? 0,
     open_changes: openChanges.get(c.id) ?? 0,
     new_documents: newDocs.get(c.id) ?? 0,
+    month_documents: documentsTotal(monthDocs[c.id]),
     hr_open: hrOpen.get(c.id) ?? 0,
     month_closed: closedSet.has(c.id),
     due_amount: Math.round((dueBy.get(c.id)?.amount ?? 0) * 100) / 100,
@@ -106,6 +117,7 @@ export async function GET() {
   return NextResponse.json(
     {
       month,
+      docs_month: docsMonth,
       companies: rows,
       totals: {
         companies: rows.length,
@@ -113,6 +125,7 @@ export async function GET() {
         ksef_to_clarify: sum('ksef_to_clarify'),
         open_changes: sum('open_changes'),
         new_documents: sum('new_documents'),
+        month_documents: sum('month_documents'),
         hr_open: sum('hr_open'),
         to_close: rows.filter(r => !r.month_closed).length,
         due_amount: Math.round(sum('due_amount') * 100) / 100,
