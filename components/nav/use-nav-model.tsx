@@ -224,8 +224,12 @@ export function useNavModel() {
   // Moduły użytkowe właściciela (Oferty, Cennik, Pracownicy na budowach, protokolanci, opony) znikają
   // w Panelu księgowej (u każdego) i u osoby, która w tej firmie jest Księgową (także w panelu klienta)
   const ownerToolsHidden = viewMode === 'accountant' || (!!moduleAccess && !moduleAccess.isSuperAdmin && isCompanyAccountantRole(moduleAccess.role))
+  // Kadry i płace (/hr/…) w Panelu księgowej tylko dla osoby z uprawnieniem „Kadry i płace” w tej firmie
+  // (księgowa bez profilu kadrowego nie widzi m.in. Stanowisk i jawności płac; serwer i tak wymaga 'hr')
+  const hrHidden = (href: string) => viewMode === 'accountant' && /^\/hr(\/|$|\?)/.test(href) && !!moduleAccess && !moduleAccess.view.hr
   const moduleVisible = (href: string) => {
     if (ownerToolsHidden && isOwnerToolPath(href)) return false
+    if (hrHidden(href)) return false
     // MiSK Україна: ekrany tylko-PL (KSeF, ZUS, JPK, PIT…) są wyłączone
     if (isPlOnlyPath(href)) return false
     const m = moduleForPath(href)
@@ -458,7 +462,7 @@ export function useNavModel() {
   const hiddenModuleItems = (viewMode === 'accountant'
     ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
     : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
-  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && !(ownerToolsHidden && isOwnerToolPath(item.href)) && arr.findIndex(x => x.href === item.href) === i)
+  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && !(ownerToolsHidden && isOwnerToolPath(item.href)) && !hrHidden(item.href) && arr.findIndex(x => x.href === item.href) === i)
 
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,
