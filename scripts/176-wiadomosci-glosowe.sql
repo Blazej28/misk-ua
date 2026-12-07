@@ -1,9 +1,9 @@
--- UA · baza misk-ua · migracja 175 · wiadomości głosowe (WhatsApp i panel) – uruchomić po wgraniu schematu aplikacji
+-- UA · baza misk-ua · migracja 176 · wiadomości głosowe (WhatsApp i panel) – uruchomić po wgraniu schematu aplikacji
 -- Nagrania głosowe: wiersz w voice_messages (transkrypcja, rozpoznane polecenie, dane do potwierdzenia,
 -- przekazanie księgowej) i plik w PRYWATNYM magazynie „voice-messages”.
 -- Zasady: dostęp tylko przez serwer (RLS bez polityk, brak praw anon/authenticated), odsłuch przez
 -- /api/voice/messages/<id>/audio z kontrolą dostępu, plik usuwany po 90 dniach (expires_at, cron dzienny).
--- Nic nie jest kasowane. Można uruchomić wielokrotnie. Wycofanie: 175-wiadomosci-glosowe-ROLLBACK.sql
+-- Nic nie jest kasowane. Można uruchomić wielokrotnie. Wycofanie: 176-wiadomosci-glosowe-ROLLBACK.sql
 BEGIN;
 
 -- Typy id firm i osób jak w bazie (w PL: text)
