@@ -126,6 +126,21 @@ export function pairScore(a: TxLike, b: Described): number {
   return -1
 }
 
+/**
+ * Różni kontrahenci po obu stronach (np. wypłaty o tej samej kwocie dla różnych pracowników):
+ * obie nazwy są podane, a mają co najwyżej połowę wspólnych słów. Przy dacie przesuniętej o kilka dni (historia
+ * rachunku vs połączenie z bankiem) to nie jest ta sama operacja, choć tytuł jest wspólny.
+ */
+export function differentParty(a: Described, b: Described): boolean {
+  const name = (t: Described) => new Set(norm(t.counterparty_name ?? '').match(/[a-z]{4,}/g) ?? [])
+  const na = name(a)
+  const nb = name(b)
+  if (!na.size || !nb.size) return false
+  let common = 0
+  for (const x of na) if ([...nb].some(y => x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))))) common++
+  return common / Math.min(na.size, nb.size) <= 0.5
+}
+
 const sameMoney = (t: TxLike, r: StoredTx) => Number(r.amount) === t.amount && (r.currency || 'PLN').toUpperCase() === t.currency.toUpperCase()
 
 export interface ExistingResult {
@@ -162,6 +177,8 @@ export function pairExisting(
       if (dup.has(i)) return
       for (const j of cands(i)) {
         if (usedRow.has(j)) continue
+        // Inna data i różni kontrahenci — to nie ta sama operacja (choć kwota i tytuł się zgadzają)
+        if (kind === 'other' && differentParty(t, rows[j])) continue
         const score = pairScore(t, rows[j])
         if (score > 0) options.push({ i, j, score, r: rank(i, j) })
       }

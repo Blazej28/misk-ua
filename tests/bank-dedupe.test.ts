@@ -68,3 +68,16 @@ describe('pairExisting', () => {
     expect(pairExisting(ACC, [tx('2026-11-23', -1.1, 'OPŁATA PRZELEW ZEW.DOWOL.')], [other]).dup.size).toBe(0)
   })
 })
+
+describe('różni kontrahenci przy przesuniętej dacie', () => {
+  it('wypłaty o tej samej kwocie dla różnych osób kilka dni później nie są duplikatem historii', () => {
+    const file = [tx('2024-12-06', -3547.67, 'WYPŁATA LISTOPAD', { counterparty_name: 'LINOV DMYTRO' })]
+    const stored = [row('2024-12-09', -3547.67, 'WYPŁATA LISTOPAD TRANSFER', 1, { counterparty_name: 'FILATOV VIKTOR' })]
+    expect(pairExisting(ACC, file, stored, { near: 'all' }).dup.size).toBe(0)
+  })
+  it('ten sam kontrahent z datą przesuniętą o 2 dni nadal jest duplikatem', () => {
+    const file = [tx('2024-12-06', -3547.67, 'WYPŁATA LISTOPAD', { counterparty_name: 'FILATOV VIKTOR' })]
+    const stored = [row('2024-12-08', -3547.67, 'WYPŁATA LISTOPAD TRANSFER', 1, { counterparty_name: 'FILATOV VIKTOR' })]
+    expect(pairExisting(ACC, file, stored, { near: 'all' }).dup.size).toBe(1)
+  })
+})
