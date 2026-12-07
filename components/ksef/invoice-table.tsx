@@ -1,5 +1,6 @@
 'use client'
 
+import { innerLinkProps, rowLinkHandlers } from '@/lib/list-scroll'
 import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount } from '@/components/comments/comment-count'
 import type { CommentCounts } from '@/lib/comments/core'
@@ -27,7 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { spreadText } from '@/components/invoicing/cost-spread-ui'
@@ -64,6 +65,16 @@ function dueWhen(iso: string, today: string) {
   return `${-d} dni po terminie`
 }
 
+/** Tekst w wierszu jako link do faktury (bez zmiany wyglądu); zwykły klik obsługuje wiersz. */
+function RowLink({ href, children, className, title }: { href?: string; children: ReactNode; className?: string; title?: string }) {
+  if (!href) return <span className={className} title={title}>{children}</span>
+  return (
+    <a href={href} {...innerLinkProps} className={`text-inherit no-underline hover:underline ${className ?? ''}`} title={title}>
+      {children}
+    </a>
+  )
+}
+
 interface InvoiceTableProps {
   invoices: KsefImportedInvoice[]
   /** Liczniki komentarzy (dymek przy numerze faktury) */
@@ -71,6 +82,8 @@ interface InvoiceTableProps {
   selectedIds: Set<string>
   onSelectionChange: (ids: Set<string>) => void
   onRowClick: (invoice: KsefImportedInvoice) => void
+  /** Adres faktury: numer, kontrahent i kwota są linkami (prawy przycisk → „Otwórz w nowej karcie”, Ctrl/Cmd+klik, środkowy przycisk) */
+  rowHref?: (invoice: KsefImportedInvoice) => string
   onDelete: (id: string) => void
   isLoading?: boolean
   /** Lista o stałym typie: Subject2 (zakupy) ukrywa nabywcę, Subject1 (sprzedaż) sprzedawcę; obie ukrywają kolumnę Typ */
@@ -147,6 +160,7 @@ export function InvoiceTable({
   selectedIds,
   onSelectionChange,
   onRowClick,
+  rowHref,
   onDelete,
   isLoading = false,
   fixedSubjectType,
@@ -297,13 +311,15 @@ export function InvoiceTable({
   const renderRow = (invoice: KsefImportedInvoice) => {
     const split = canSplit && !!invoice.cost_split
     const open = split && expanded.has(invoice.id)
+    const href = rowHref?.(invoice)
     return (
     <Fragment key={invoice.id}>
     <TableRow
       className={`cursor-pointer transition-colors ${
         invoice.refund_status === 'to_refund' ? 'bg-rose-500/10 hover:bg-rose-500/15' : onTogglePaid && invoice.payment_status === 'paid' ? PAID_ROW : ''
       }`}
-      onClick={() => onRowClick(invoice)}
+      data-row-id={invoice.id}
+      {...rowLinkHandlers(href, () => onRowClick(invoice))}
       title={invoice.refund_status === 'to_refund' ? REFUND_NOTE : undefined}
     >
       <TableCell onClick={(e) => e.stopPropagation()}>
@@ -315,7 +331,7 @@ export function InvoiceTable({
         />
       </TableCell>
       <TableCell className="max-w-[9.5rem] font-medium @min-[76rem]:max-w-[11rem]">
-        <div className="truncate" title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</div>
+        <div className="truncate"><RowLink href={href} title={invoice.invoice_number ?? undefined}>{invoice.invoice_number}</RowLink></div>
         {(invoice.approval_status || commentCounts?.[invoice.id]) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
             <ApprovalBadge status={invoice.approval_status} step={invoice.approval_step} />
@@ -368,13 +384,13 @@ export function InvoiceTable({
               <DictSelect items={stores} value={invoice.store_id} noneLabel="Bez sklepu" className="h-8 w-[10rem] max-w-full text-xs" onChange={v => onStoreChange(invoice, v)} />
             </div>
           )}
-          <div className="truncate" title={invoice.seller_name ?? undefined}>{invoice.seller_name}</div>
+          <div className="truncate"><RowLink href={href} title={invoice.seller_name ?? undefined}>{invoice.seller_name}</RowLink></div>
           <div className="text-muted-foreground">{invoice.seller_nip}</div>
         </TableCell>
       )}
       {showBuyer && (
         <TableCell className="text-sm">
-          <div>{invoice.buyer_name}</div>
+          <div><RowLink href={href}>{invoice.buyer_name}</RowLink></div>
           <div className="text-muted-foreground">{invoice.buyer_identifier_value}</div>
         </TableCell>
       )}
@@ -408,7 +424,7 @@ export function InvoiceTable({
       </TableCell>
       )}
       <TableCell className="whitespace-nowrap text-right">
-        <div className="font-bold">{formatCurrency(invoice.gross_amount)} zł</div>
+        <div className="font-bold"><RowLink href={href}>{formatCurrency(invoice.gross_amount)} zł</RowLink></div>
         {fixedSubjectType && (
           <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {formatCurrency(invoice.net_amount)} zł</div>
         )}
@@ -638,8 +654,8 @@ export function InvoiceTable({
             <TableHead className="w-10"></TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {isLoading ? (
+        <TableBody className={isLoading && invoices.length > 0 ? 'opacity-60 transition-opacity' : undefined} aria-busy={isLoading || undefined}>
+          {isLoading && invoices.length === 0 ? (
             <TableRow>
               <TableCell colSpan={cols} className="text-center py-8 text-muted-foreground">
                 Ładowanie...

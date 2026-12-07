@@ -3,7 +3,8 @@
 import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { innerLinkProps, rememberListScroll, rowLinkHandlers, useRestoreListScroll } from '@/lib/list-scroll'
 import Link from 'next/link'
 import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
@@ -38,6 +39,16 @@ const money = (v: number, c: string) =>
 
 /** Lista faktur wystawionych w aplikacji. */
 export function SalesInvoiceList({ companyId }: { companyId: string }) {
+  // Filtry w adresie: powrót z faktury (i link w nowej karcie) zachowuje miesiąc, status i szukanie
+  const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const initial = useRef({
+    q: searchParams.get('q') ?? '',
+    status: searchParams.get('st') || 'all',
+    ksef: searchParams.get('ksef') || 'all',
+    month: searchParams.get('m'),
+    unpaid: searchParams.get('unpaid') === '1',
+  }).current
   const [rows, setRows] = useState<SalesInvoiceListRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -46,12 +57,12 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [qText, setQ, q] = usePageSearch('Szukaj: nabywca, NIP, numer', () => {
     searchInput.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     searchInput.current?.focus({ preventScroll: true })
-  })
+  }, initial.q)
   const loadSeq = useRef(0)
-  const [status, setStatus] = useState('all')
-  const [ksef, setKsef] = useState('all')
-  const [month, setMonth] = useState(currentMonth())
-  const [unpaid, setUnpaid] = useState(false)
+  const [status, setStatus] = useState(initial.status)
+  const [ksef, setKsef] = useState(initial.ksef)
+  const [month, setMonth] = useState(initial.month ?? currentMonth())
+  const [unpaid, setUnpaid] = useState(initial.unpaid)
   // Sprzedaż z kasy fiskalnej w wybranym miesiącu (wliczana do sprzedaży netto i VAT)
   const [, setCash] = useState<CashTotals>({ count: 0, receipts: 0, net: 0, vat: 0, gross: 0 })
   // „Bez projektu” — faktury do ręcznego przypisania (link z powiadomienia: ?bez_projektu=1)
@@ -150,6 +161,25 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     const t = setTimeout(load, 250)
     return () => clearTimeout(t)
   }, [load])
+
+  // Zapis filtrów w adresie (bez nowego wpisu w historii)
+  const listSearch = (() => {
+    const sp = new URLSearchParams(searchParams.toString())
+    const put = (k: string, v: string | false | null | undefined) => (v ? sp.set(k, v) : sp.delete(k))
+    put('m', !noProject && month !== currentMonth() && month)
+    put('unpaid', unpaid && '1')
+    put('st', status !== 'all' && status)
+    put('ksef', ksef !== 'all' && ksef)
+    put('q', q)
+    return sp.toString()
+  })()
+  const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
+  useEffect(() => {
+    if (listHref !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', listHref)
+  }, [listHref, pathname])
+  // Po powrocie z faktury: przewiń do wiersza, z którego ją otwarto
+  const scrollKey = 'sales-list-scroll'
+  useRestoreListScroll(scrollKey, !loading && rows.length > 0)
 
   const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
@@ -406,17 +436,21 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 const ks = ksefStatusOf(r)
                 const href =
                   r.source === 'ksef'
-                    ? `/ksef/${r.id}`
+                    ? `/ksef/${r.id}?from=invoices&back=${encodeURIComponent(listHref)}`
                     : r.source === 'archive'
                       ? `/invoices?tab=archive&q=${encodeURIComponent(r.number ?? '')}`
-                      : `/invoices/sales/${r.id}`
+                      : `/invoices/sales/${r.id}?back=${encodeURIComponent(listHref)}`
                 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
                 const author = authorshipShort(r)
                 return (
                   <TableRow
                     key={`${r.source}-${r.id}`}
                     className={`cursor-pointer ${r.status === 'cancelled' ? 'opacity-50' : ''} ${r.status === 'issued' && r.payment_status === 'paid' ? PAID_ROW : ''}`}
-                    onClick={() => router.push(href)}
+                    data-row-id={`${r.source}-${r.id}`}
+                    {...rowLinkHandlers(href, () => {
+                      rememberListScroll(scrollKey, `${r.source}-${r.id}`)
+                      router.push(href)
+                    })}
                   >
                     <TableCell onClick={stop}>
                       {sendable(r) && (
@@ -424,9 +458,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       )}
                     </TableCell>
                     <TableCell className="max-w-[10rem] font-medium @min-[76rem]:max-w-[14rem]">
-                      <Link href={href} onClick={stop} className="block truncate hover:underline" title={r.number ?? undefined}>
+                      <a href={href} {...innerLinkProps} className="block truncate hover:underline" title={r.number ?? undefined}>
                         {r.number ?? 'szkic'}
-                      </Link>
+                      </a>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1">
                         <span className="text-xs font-normal text-muted-foreground @min-[76rem]:hidden">{fmtDate(r.issue_date)}</span>
                           {r.source === 'ksef' && (

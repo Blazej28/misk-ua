@@ -36,14 +36,22 @@ export function usePageSearchState() {
  * Dla listy: rejestruje listę jako cel lupy i zwraca [tekst, ustaw tekst, tekst po 300 ms bez pisania].
  * Pobieranie danych opieraj na trzecim elemencie – nie odpytuje serwera przy każdej literze.
  */
-export function usePageSearch(placeholder: string, onFocusRequest?: () => void) {
+export function usePageSearch(placeholder: string, onFocusRequest?: () => void, initialQuery?: string) {
   const s = useSyncExternalStore(subscribe, snap, serverSnap)
+  // Tekst z adresu listy (np. powrót z podglądu faktury) – tylko przy pierwszym wejściu
+  const initial = useRef(initialQuery ?? '')
   useEffect(() => {
-    set({ placeholder, query: '' })
+    set({ placeholder, query: initial.current })
+    initial.current = ''
     return () => set({ placeholder: null, query: '' })
   }, [placeholder])
-  const [debounced, setDebounced] = useState(s.query)
+  const [debounced, setDebounced] = useState(initialQuery ?? s.query)
+  const skipFirst = useRef(!!initialQuery)
   useEffect(() => {
+    if (skipFirst.current) {
+      skipFirst.current = false
+      return
+    }
     const t = setTimeout(() => setDebounced(s.query), s.query ? 300 : 0)
     return () => clearTimeout(t)
   }, [s.query])
