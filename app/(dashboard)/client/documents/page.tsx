@@ -84,6 +84,9 @@ import { useCompanyAccess } from '@/lib/use-company-access'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
 import { appendUploadFile, tooBigMessage } from '@/lib/storage/staged-upload'
+import { ClarifyAnswer, FlowStatusBadge } from '@/components/documents/flow-status'
+import { isFlowStatus } from '@/lib/documents/flow'
+import { FLOW_STATUS_LABELS } from '@/lib/documents/flow-texts'
 
 interface Document {
   id: string
@@ -113,6 +116,8 @@ interface Document {
   /** Teczka przypisana ręcznie (Moje dokumenty → „Teczka”) i umowa, do której dokument jest przypięty. */
   folderKey?: string | null
   contractId?: string | null
+  /** Pytanie księgowej („Wymaga wyjaśnienia”) albo odpowiedź klienta. */
+  statusNote?: string | null
 }
 
 interface DocumentRow {
@@ -148,6 +153,9 @@ interface DocumentRow {
   superseded_at?: string | null
   folder_key?: string | null
   company_contract_id?: string | null
+  /** Status w przepływie klient → księgowa (liczy serwer, z faktury z KSeF, gdy powiązana). */
+  flow_status?: string
+  status_note?: string | null
 }
 
 /** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
@@ -195,7 +203,8 @@ function rowToDocument(r: DocumentRow): Document {
     file_type: r.mime_type === 'application/pdf' ? 'pdf' : r.mime_type || '',
     media_content_type: r.mime_type || undefined,
     category: type,
-    status: r.status,
+    status: r.flow_status ?? r.status,
+    statusNote: r.status_note ?? null,
     message_body: r.description || undefined,
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -579,7 +588,7 @@ export default function ClientDocumentsPage() {
       (!!doc.record?.counterparty && doc.record.counterparty.toLowerCase().includes(searchQuery.toLowerCase()))
     
     const matchesStatus =
-      !filterStatus || (filterStatus === 'to_verify' ? doc.record?.verification === 'to_verify' : doc.status === filterStatus)
+      !filterStatus || (filterStatus === 'to_verify' ? doc.status === 'to_verify' || doc.record?.verification === 'to_verify' : doc.status === filterStatus)
     const matchesCategory = !filterCategory || doc.category === filterCategory
     const matchesSource = !filterSource || doc.source === filterSource
     const matchesProject =
@@ -608,13 +617,14 @@ export default function ClientDocumentsPage() {
     ({
       processed: 'Przetworzony',
       pending: 'Oczekuje',
-      rejected: 'Odrzucony',
       identified: 'Rozpoznany',
-      received: 'Przyjęty',
       received_from_whatsapp: 'Odebrany z WhatsApp',
+      ...FLOW_STATUS_LABELS,
     } as Record<string, string>)[status] ?? status
 
   const getStatusBadge = (status: string) => {
+    // Statusy przepływu do księgowej: Otrzymany, Do weryfikacji, Wymaga wyjaśnienia, Zatwierdzony, Zaksięgowany, Odrzucony
+    if (isFlowStatus(status)) return <FlowStatusBadge status={status} />
     switch (status) {
       case 'processed':
         return <Badge className="bg-green-100 text-green-700">Przetworzony</Badge>
@@ -979,7 +989,7 @@ export default function ClientDocumentsPage() {
                 <option value="to_verify">Do weryfikacji</option>
                 {/* Statusy, które mają dokumenty na liście (np. „Przyjęty”), plus wybrany filtr */}
                 {Array.from(new Set([...allDocuments.map(d => d.status), ...(filterStatus && filterStatus !== 'to_verify' ? [filterStatus] : [])]))
-                  .filter(Boolean)
+                  .filter(s => !!s && s !== 'to_verify')
                   .sort((a, b) => statusLabel(a).localeCompare(statusLabel(b), 'pl'))
                   .map(s => (
                     <option key={s} value={s}>{statusLabel(s)}</option>
@@ -1469,6 +1479,17 @@ export default function ClientDocumentsPage() {
                     </div>
                   )}
                 </div>
+              )}
+              {/* Księgowa prosi o wyjaśnienie: pytanie i odpowiedź klienta */}
+              {previewDoc.record && previewDoc.status === 'to_clarify' && (
+                <ClarifyAnswer
+                  documentId={previewDoc.record.id}
+                  note={previewDoc.statusNote ?? null}
+                  onAnswered={() => {
+                    setPreviewDoc(d => (d ? { ...d, status: 'to_verify' } : d))
+                    loadRecords()
+                  }}
+                />
               )}
               {/* Informacje o dokumencie */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">

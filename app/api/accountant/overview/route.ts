@@ -5,6 +5,8 @@ import { companyFormSummary } from '@/lib/tax-forms'
 import { shiftMonth } from '@/lib/months'
 import { pendingRegistrations } from '@/lib/zus/registration-data'
 
+const OPEN_DOC_STATUSES = ['received', 'to_verify', 'ai_processing', 'ai_recognized', 'needs_description', 'needs_approval', 'unreadable'] as const
+
 export const dynamic = 'force-dynamic'
 
 const prevMonth = () => {
@@ -34,7 +36,6 @@ export async function GET() {
   const ids = (companies ?? []).map(c => c.id)
   const month = prevMonth()
   const today = new Date().toISOString().slice(0, 10)
-  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
   const inIds = ids.length ? ids : ['__none__']
 
   const [ksef, changes, closings, obligations, docs, hrDocs, zusBal] = await Promise.all([
@@ -42,7 +43,17 @@ export async function GET() {
     supabase.from('month_closing_changes').select('company_id, month, vat_delta, tax_delta').in('company_id', inIds).is('acknowledged_at', null).limit(5000),
     supabase.from('month_closings').select('company_id, month, status').in('company_id', inIds).eq('month', month),
     supabase.from('tax_obligations').select('company_id, tax_type, amount, paid_amount, due_date, status').in('company_id', inIds).neq('status', 'paid').lte('due_date', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)).limit(5000),
-    supabase.from('documents').select('company_id').in('company_id', inIds).gte('created_at', weekAgo).limit(5000),
+    // Dokumenty od klientów czekające na księgową (Otrzymany / Do weryfikacji, także stare statusy sprzed BUG-004);
+    // dokument powiązany z fakturą z KSeF liczy się w „Faktury z KSeF do przejrzenia”, dubel i plik zbiorczy wcale
+    supabase
+      .from('documents')
+      .select('company_id')
+      .in('company_id', inIds)
+      .in('status', [...OPEN_DOC_STATUSES])
+      .is('duplicate_of', null)
+      .is('ksef_invoice_id', null)
+      .or('bundle_status.is.null,bundle_status.neq.parent')
+      .limit(5000),
     // ważne pisma z kartotek pracowników (zajęcia komornicze, wypowiedzenia, L4), jeszcze nie załatwione
     supabase.from('attendance_worker_documents').select('company_id').in('company_id', inIds).eq('important', true).is('handled_at', null).limit(5000),
     // ostatni odczyt salda z eZUS (ZUS klientów); przed migracją 140 tabeli nie ma – wtedy pusto

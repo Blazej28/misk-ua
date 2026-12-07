@@ -11,6 +11,7 @@ import { createPhotoSalesDraft, readSalesInvoicePhoto } from '@/lib/invoicing/in
 import { formatPhotoDraft, PHOTO_DRAFT_QUESTION } from '@/lib/invoicing/invoice-photo-core'
 import { promotePhotoPurchase } from '@/lib/documents/photo-purchase'
 import { withCompany } from '@/lib/company-link'
+import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
 
 const appLink = (path: string, companyId: string) =>
   withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
@@ -129,6 +130,8 @@ export async function saveWhatsAppDocument(
       .update({ processed: true, processed_at: new Date().toISOString(), document_type: type, document_id: doc.id })
       .eq('id', ctx.messageId)
   }
+  // Księgowa firmy: powiadomienie o nowym dokumencie z WhatsApp / e-maila
+  await notifyAccountantsNewDocuments({ companyId, actorId: ctx.user!.id, source, name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'dokument'} – ${analysis.counterparty}` : name })
 
   // Faktura: dubel, ta sama faktura w KSeF / w Fakturach albo (sprzedaż spoza KSeF) szkic z pytaniem o KSeF
   if (type === 'sales_invoice' || type === 'cost_invoice') {

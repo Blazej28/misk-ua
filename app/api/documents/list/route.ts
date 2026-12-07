@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { docFlowStatus } from '@/lib/documents/flow'
 
 // GET /api/documents/list?companyId=xxx - pobierz dokumenty firmy z tabeli documents
 export async function GET(request: NextRequest) {
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     }
 
     let { data: documents, error } = await run(
-      '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title), ksef_invoice:ksef_imported_invoices!ksef_invoice_id(origin, description_status)',
+      '*, project:projects(id, name), payment:bank_transactions(id, booking_date, amount, currency, counterparty_name, title), ksef_invoice:ksef_imported_invoices!ksef_invoice_id(origin, description_status, review_status, booking_type, photo_review_status, booked_at)',
     )
     // Baza bez migracji 102 (faktury ze zdjęć) nie zna origin
     if (error)
@@ -56,9 +57,16 @@ export async function GET(request: NextRequest) {
 
     // Szczegóły operacji z wyciągu widzi tylko osoba z uprawnieniem „Rachunki bankowe i wyciągi”
     const canFinance = __g.access.permissions.includes('bank')
-    const rows = ((documents ?? []) as unknown as Record<string, unknown>[]).map(d =>
-      canFinance || !d.payment ? d : { ...d, payment: { id: (d.payment as { id: string }).id } },
-    )
+    const rows = ((documents ?? []) as unknown as Record<string, unknown>[]).map(d => {
+      // Status w przepływie klient → księgowa (z faktury z KSeF, gdy dokument jest z nią powiązany)
+      const ksef = (d.ksef_invoice ?? null) as { review_status?: string | null; booking_type?: string | null; photo_review_status?: string | null; booked_at?: string | null } | null
+      const flow_status = docFlowStatus(
+        { status: d.status as string | null, verification_status: d.verification_status as string | null, ksef_invoice_id: d.ksef_invoice_id as string | null },
+        ksef && ksef.review_status !== undefined ? ksef : null,
+      )
+      const row = { ...d, flow_status }
+      return canFinance || !d.payment ? row : { ...row, payment: { id: (d.payment as { id: string }).id } }
+    })
 
     return NextResponse.json({
       success: true,
