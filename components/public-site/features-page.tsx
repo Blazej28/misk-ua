@@ -4,12 +4,20 @@ import s from '@/components/public-site/site.module.css'
 import f from '@/components/public-site/features.module.css'
 import { siteFonts } from '@/components/public-site/fonts'
 import { FeaturesCopyButton } from '@/components/public-site/features-copy'
-import type { FeatureGroup, FeaturesContent } from '@/lib/marketing/features-types'
+import { FEATURES_PATHS, type FeatureGroup, type FeaturesContent, type FeaturesHero } from '@/lib/marketing/features-types'
 
 /**
- * Publiczna strona „Funkcje” (/funkcje): oszczędność czasu dla księgowej i pełna lista funkcji dla firm.
- * Wspólna dla PL, SK i UA – teksty są w lib/marketing/features.ts.
+ * Publiczne strony „Funkcje”: /funkcje (wybór), /funkcje/dla-ksiegowych i /funkcje/dla-firm (osobne linki do wysyłania).
+ * Wspólne dla PL, SK i UA – teksty są w lib/marketing/features.ts.
  */
+
+export type FeaturesView = 'index' | 'ksiegowa' | 'klient'
+
+/** Tekst z wyróżnieniami: fragment w **gwiazdkach** jest pogrubiony i podkreślony kolorem (jak w Markdown). */
+function Marked({ text }: { text: string }) {
+  const parts = text.split('**')
+  return <>{parts.map((t, i) => (i % 2 ? <strong key={i} className={f.mark}>{t}</strong> : t))}</>
+}
 
 function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
   return (
@@ -21,7 +29,7 @@ function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
           <ul className={f.items}>
             {g.items.map(i => (
               <li key={i.name}>
-                <b>{i.name}</b> – {i.text}
+                <b>{i.name}</b> – <Marked text={i.text} />
                 {i.where && <span className={f.where}>{where}: {i.where}</span>}
               </li>
             ))}
@@ -32,9 +40,31 @@ function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
   )
 }
 
-export function FeaturesPage({ c }: { c: FeaturesContent }) {
+function Hero({ h, children, updated }: { h: FeaturesHero; children?: React.ReactNode; updated: string }) {
+  return (
+    <section className={s.hero} aria-labelledby="hero-heading">
+      <div className={s.wrap}>
+        <p className={s.label}>{h.label}</p>
+        <h1 id="hero-heading">
+          {h.title} <em>{h.titleEm}</em>
+        </h1>
+        <p className={s.lead}>{h.lead}</p>
+        {children && <div className={s.actions}>{children}</div>}
+        <p className={f.updated}>{updated}</p>
+      </div>
+    </section>
+  )
+}
+
+export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesView }) {
   const a = c.accountant
   const t = c.textVersion
+  const p = c.pages
+  const updated = `${c.updatedLabel}: ${c.updated}`
+  const showAccountant = view === 'ksiegowa'
+  const showClient = view !== 'index'
+  const copyAudience = view === 'ksiegowa' ? 'ksiegowa' : view === 'klient' ? 'klient' : null
+
   return (
     <div className={`${s.page} ${siteFonts}`} lang={c.lang} data-no-i18n>
       <header className={`${s.header} ${f.noPrint}`}>
@@ -49,9 +79,9 @@ export function FeaturesPage({ c }: { c: FeaturesContent }) {
             </span>
           </Link>
           <nav className={s.nav} aria-label="Menu">
-            <a href="#dla-ksiegowej" className={s.navHide}>{c.nav.accountant}</a>
-            <a href="#dla-firmy" className={s.navHide}>{c.nav.client}</a>
-            {c.upcoming && <a href="#wkrotce" className={s.navHide}>{c.nav.upcoming}</a>}
+            {view !== 'index' && <Link href={FEATURES_PATHS.index} className={s.navHide}>{c.nav.all}</Link>}
+            <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>
+            <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>
             <a href="#tekst" className={s.navHide}>{c.nav.text}</a>
             <Link href="/login" className={s.navHide}>{c.nav.login}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{c.nav.register}</Link>
@@ -60,99 +90,126 @@ export function FeaturesPage({ c }: { c: FeaturesContent }) {
       </header>
 
       <main>
-        <section className={s.hero} aria-labelledby="hero-heading">
-          <div className={s.wrap}>
-            <p className={s.label}>{c.hero.label}</p>
-            <h1 id="hero-heading">
-              {c.hero.title} <em>{c.hero.titleEm}</em>
-            </h1>
-            <p className={s.lead}>{c.hero.lead}</p>
-            <div className={s.actions}>
-              <a href="#dla-ksiegowej" className={s.btn}>{c.hero.ctaAccountant}</a>
-              <a href="#dla-firmy" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaClient}</a>
-              <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
-            </div>
-            <p className={f.updated}>{c.updatedLabel}: {c.updated}</p>
-          </div>
-        </section>
+        {view === 'index' && (
+          <Hero h={c.hero} updated={updated}>
+            <Link href={FEATURES_PATHS.ksiegowa} className={s.btn}>{p.accountantCard.cta}</Link>
+            <Link href={FEATURES_PATHS.klient} className={`${s.btn} ${s.btnLine}`}>{p.clientCard.cta}</Link>
+          </Hero>
+        )}
+        {view === 'ksiegowa' && (
+          <Hero h={p.accountant.hero} updated={updated}>
+            <a href="#oszczednosc" className={s.btn}>{c.hero.ctaAccountant}</a>
+            <a href="#moduly-klientow" className={`${s.btn} ${s.btnLine}`}>{p.clientsTitle}</a>
+            <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
+          </Hero>
+        )}
+        {view === 'klient' && (
+          <Hero h={p.client.hero} updated={updated}>
+            <a href="#funkcje" className={s.btn}>{c.hero.ctaClient}</a>
+            <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
+          </Hero>
+        )}
 
-        <section className={s.strip} aria-label={c.nav.accountant}>
-          <div className={s.wrap}>
-            <div className={f.highlights}>
-              {c.highlights.map(h => (
-                <div key={h.label} className={f.highlight}><strong>{h.value}</strong><span>{h.label}</span></div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className={s.section} id="dla-ksiegowej" aria-labelledby="acc-heading">
-          <div className={s.wrap}>
-            <div className={s.head}>
-              <div>
-                <p className={s.label} style={{ marginBottom: 14 }}>{a.label}</p>
-                <h2 id="acc-heading">{a.title}</h2>
+        {view !== 'klient' && (
+          <section className={s.strip} aria-label={c.nav.accountant}>
+            <div className={s.wrap}>
+              <div className={f.highlights}>
+                {c.highlights.map(h => (
+                  <div key={h.label} className={f.highlight}><strong>{h.value}</strong><span>{h.label}</span></div>
+                ))}
               </div>
-              <p>{a.lead}</p>
             </div>
+          </section>
+        )}
 
-            <h3 className={f.sub}>{a.savingsTitle}</h3>
-            <div className={f.tableWrap}>
-              <table className={f.table}>
-                <thead><tr>{a.savingsHead.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
-                <tbody>
-                  {a.savings.map(r => (
-                    <tr key={r.firm + r.docs}>
-                      <td>{r.firm}</td>
-                      <td className={f.num}>{r.docs}</td>
-                      <td className={f.num}>{r.office}</td>
-                      <td className={f.num}>{r.misk}</td>
-                      <td className={f.good}>{r.saved}</td>
-                      <td className={f.good}>{r.pct}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className={f.note}>{a.savingsNote}</p>
-
-            <h3 className={f.sub}>{a.breakdownTitle}</h3>
-            <div className={f.tableWrap}>
-              <table className={f.table}>
-                <thead><tr>{a.breakdownHead.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
-                <tbody>
-                  {a.breakdown.map(r => (
-                    <tr key={r.task}>
-                      <td>{r.task}</td>
-                      <td className={f.num}>{r.office}</td>
-                      <td className={f.good}>{r.misk}</td>
-                      <td>{r.how}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className={f.note}>{a.disclaimer}</p>
-
-            <h3 className={f.sub}>{a.featuresTitle}</h3>
-            <Groups groups={a.groups} where={t.whereLabel} />
-          </div>
-        </section>
-
-        <section className={`${s.section} ${s.sectionAlt}`} id="dla-firmy" aria-labelledby="client-heading">
-          <div className={s.wrap}>
-            <div className={s.head}>
-              <div>
-                <p className={s.label} style={{ marginBottom: 14 }}>{c.client.label}</p>
-                <h2 id="client-heading">{c.client.title}</h2>
+        {view === 'index' && (
+          <section className={s.section} aria-label={c.nav.all}>
+            <div className={s.wrap}>
+              <div className={f.cards}>
+                {[{ card: p.accountantCard, href: FEATURES_PATHS.ksiegowa }, { card: p.clientCard, href: FEATURES_PATHS.klient }].map(({ card, href }) => (
+                  <Link key={href} href={href} className={f.card}>
+                    <p className={s.label}>{card.label}</p>
+                    <h2>{card.title}</h2>
+                    <p>{card.text}</p>
+                    <span className={f.cardCta}>{card.cta}</span>
+                  </Link>
+                ))}
               </div>
-              <p>{c.client.lead}</p>
             </div>
-            <Groups groups={c.client.groups} where={t.whereLabel} />
-          </div>
-        </section>
+          </section>
+        )}
 
-        {c.upcoming && c.upcoming.items.length > 0 && (
+        {showAccountant && (
+          <section className={s.section} id="oszczednosc" aria-labelledby="acc-heading">
+            <div className={s.wrap}>
+              <div className={s.head}>
+                <div>
+                  <p className={s.label} style={{ marginBottom: 14 }}>{a.label}</p>
+                  <h2 id="acc-heading">{a.title}</h2>
+                </div>
+                <p>{a.lead}</p>
+              </div>
+
+              <h3 className={f.sub}>{a.savingsTitle}</h3>
+              <div className={f.tableWrap}>
+                <table className={f.table}>
+                  <thead><tr>{a.savingsHead.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                  <tbody>
+                    {a.savings.map(r => (
+                      <tr key={r.firm + r.docs}>
+                        <td>{r.firm}</td>
+                        <td className={f.num}>{r.docs}</td>
+                        <td className={f.num}>{r.office}</td>
+                        <td className={f.num}>{r.misk}</td>
+                        <td className={f.good}>{r.saved}</td>
+                        <td className={f.good}>{r.pct}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className={f.note}>{a.savingsNote}</p>
+
+              <h3 className={f.sub}>{a.breakdownTitle}</h3>
+              <div className={f.tableWrap}>
+                <table className={f.table}>
+                  <thead><tr>{a.breakdownHead.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+                  <tbody>
+                    {a.breakdown.map(r => (
+                      <tr key={r.task}>
+                        <td>{r.task}</td>
+                        <td className={f.num}>{r.office}</td>
+                        <td className={f.good}>{r.misk}</td>
+                        <td>{r.how}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className={f.note}>{a.disclaimer}</p>
+
+              <h3 className={f.sub}>{a.featuresTitle}</h3>
+              <Groups groups={a.groups} where={t.whereLabel} />
+            </div>
+          </section>
+        )}
+
+        {showClient && (
+          <section className={`${s.section} ${s.sectionAlt}`} id={view === 'ksiegowa' ? 'moduly-klientow' : 'funkcje'} aria-labelledby="client-heading">
+            <div className={s.wrap}>
+              <div className={s.head}>
+                <div>
+                  <p className={s.label} style={{ marginBottom: 14 }}>{c.client.label}</p>
+                  <h2 id="client-heading">{view === 'ksiegowa' ? p.clientsTitle : c.client.title}</h2>
+                </div>
+                <p>{view === 'ksiegowa' ? p.clientsLead : c.client.lead}</p>
+              </div>
+              <Groups groups={c.client.groups} where={t.whereLabel} />
+            </div>
+          </section>
+        )}
+
+        {showClient && c.upcoming && c.upcoming.items.length > 0 && (
           <section className={s.section} id="wkrotce" aria-labelledby="upcoming-heading">
             <div className={s.wrap}>
               <div className={s.head}>
@@ -174,10 +231,13 @@ export function FeaturesPage({ c }: { c: FeaturesContent }) {
               <p>{t.lead}</p>
             </div>
             <div className={f.textBox}>
-              <FeaturesCopyButton audience="ksiegowa" label={t.copyAccountant} copied={t.copied} error={t.copyError} className={s.btn} />
-              <FeaturesCopyButton audience="klient" label={t.copyClient} copied={t.copied} error={t.copyError} className={`${s.btn} ${s.btnLine}`} />
-              <FeaturesCopyButton audience="wszystko" label={t.copyAll} copied={t.copied} error={t.copyError} className={`${s.btn} ${s.btnLine}`} />
-              <a href="/funkcje/tekst" target="_blank" rel="noopener" className={`${s.btn} ${s.btnLine}`}>{t.open}</a>
+              {copyAudience !== 'klient' && (
+                <FeaturesCopyButton audience="ksiegowa" label={t.copyAccountant} copied={t.copied} error={t.copyError} className={s.btn} />
+              )}
+              {copyAudience !== 'ksiegowa' && (
+                <FeaturesCopyButton audience="klient" label={t.copyClient} copied={t.copied} error={t.copyError} className={copyAudience === 'klient' ? s.btn : `${s.btn} ${s.btnLine}`} />
+              )}
+              <a href={`/funkcje/tekst${copyAudience ? `?dla=${copyAudience}` : ''}`} target="_blank" rel="noopener" className={`${s.btn} ${s.btnLine}`}>{t.open}</a>
             </div>
           </div>
         </section>

@@ -36,12 +36,39 @@ export interface BreakdownRow {
   how: string
 }
 
+/** Nagłówek jednej ze stron (/funkcje, /funkcje/dla-ksiegowych, /funkcje/dla-firm). */
+export interface FeaturesHero {
+  label: string
+  title: string
+  titleEm: string
+  lead: string
+}
+
+/** Karta na stronie /funkcje prowadząca do jednej z dwóch stron. */
+export interface FeaturesCard {
+  label: string
+  title: string
+  text: string
+  cta: string
+}
+
 export interface FeaturesContent {
   /** Atrybut lang strony. */
   lang: string
   meta: { title: string; description: string }
   brand: { small: string; big: string; home: string }
-  nav: { accountant: string; client: string; upcoming: string; text: string; login: string; register: string }
+  nav: { all: string; accountant: string; client: string; upcoming: string; text: string; login: string; register: string }
+  /** Meta i nagłówki dwóch osobnych stron do wysyłania. */
+  pages: {
+    accountant: { meta: { title: string; description: string }; hero: FeaturesHero }
+    client: { meta: { title: string; description: string }; hero: FeaturesHero }
+    accountantCard: FeaturesCard
+    clientCard: FeaturesCard
+    /** Nagłówek listy wszystkich modułów na stronie dla księgowych. */
+    clientsTitle: string
+    clientsLead: string
+    shareLabel: string
+  }
   hero: {
     label: string
     title: string
@@ -96,3 +123,14 @@ export interface FeaturesContent {
 }
 
 export type FeaturesAudience = 'ksiegowa' | 'klient' | 'wszystko'
+
+/** Adresy stron do wysyłania (te same we wszystkich wersjach). */
+export const FEATURES_PATHS = {
+  index: '/funkcje',
+  ksiegowa: '/funkcje/dla-ksiegowych',
+  klient: '/funkcje/dla-firm',
+} as const
+
+export function featuresPath(audience: FeaturesAudience): string {
+  return audience === 'ksiegowa' ? FEATURES_PATHS.ksiegowa : audience === 'klient' ? FEATURES_PATHS.klient : FEATURES_PATHS.index
+}

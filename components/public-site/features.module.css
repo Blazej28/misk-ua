@@ -25,12 +25,21 @@
 .items li { font-size: 15px; line-height: 1.5; padding-left: 16px; position: relative; }
 .items li::before { content: ''; position: absolute; left: 0; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--site-accent); }
 .items b { font-weight: 650; }
+.mark { font-weight: 700; color: var(--site-accent); background: color-mix(in oklch, var(--site-accent) 12%, transparent); padding: 0 4px; border-radius: 4px; }
 .where { display: block; color: var(--site-muted); font-size: 13px; margin-top: 2px; }
 
 .textBox { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .updated { margin-top: 10px !important; font-size: 13px; color: var(--site-muted); }
 
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.card { display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 30px; text-decoration: none; transition: border-color .2s, transform .2s var(--ease); }
+.card:hover { border-color: var(--site-accent); transform: translateY(-2px); }
+.card h2 { font-size: clamp(26px, 3vw, 34px); }
+.card > p:not(:first-child) { color: var(--site-muted); line-height: 1.55; }
+.cardCta { margin-top: auto; font-weight: 700; color: var(--site-accent); }
+
 @media (max-width: 900px) {
+  .cards { grid-template-columns: 1fr; }
   .highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .groups, .groupWide .items { grid-template-columns: 1fr; }
 }
