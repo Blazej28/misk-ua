@@ -72,7 +72,7 @@ export function TaxInfoUpload({ companyId, onDone, variant = 'outline', label = 
       />
       <Button variant={variant} size={size} className={className} onClick={() => input.current?.click()} disabled={busy}>
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />}
-        {busy ? 'Czytam dokument…' : label}
+        <span className="min-w-0">{busy ? 'Czytam dokument…' : label}</span>
       </Button>
     </>
   )

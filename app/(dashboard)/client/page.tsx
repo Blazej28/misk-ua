@@ -441,7 +441,7 @@ export default function ClientDashboard() {
               // Kafel obok paska kompletności, w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma)
               const col = wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-1 xl:col-start-4' : 'col-span-2 xl:col-span-1 xl:col-start-3') : 'col-span-2 sm:col-span-1'
               return (
-                  <div className={`${col} flex flex-col gap-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10`}>
+                  <div className={`${col} flex min-w-0 flex-col gap-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10`}>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">VAT od księgowej</p>
                     {v.set ? (
                       <div>
@@ -467,7 +467,7 @@ export default function ClientDashboard() {
                           onDone={load}
                           size="sm"
                           label="Wgraj PDF od księgowej"
-                          className="h-8 w-full border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                          className="h-auto min-h-8 w-full whitespace-normal py-1.5 leading-tight border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                         />
                       )}
                     </div>
