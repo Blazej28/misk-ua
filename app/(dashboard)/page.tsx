@@ -267,27 +267,26 @@ export default function AccountantDashboard() {
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>Firma</TableHead>
-                      <TableHead>Forma</TableHead>
-                      <TableHead className="text-center">KSeF nowe</TableHead>
-                      <TableHead className="text-center">Документи на перевірку</TableHead>
-                      <TableHead className="text-center">Документи цього місяця</TableHead>
-                      <TableHead>Miesiąc</TableHead>
-                      <TableHead className="text-center">Zmiany po zamknięciu</TableHead>
-                      <TableHead className="text-right">Do zapłaty</TableHead>
+                    <TableRow className="[&>th]:whitespace-normal [&>th]:px-2 [&>th]:leading-tight">
+                      <TableHead>Компанія</TableHead>
+                      <TableHead className="text-center" title="Нові вхідні рахунки на перевірку">Нові</TableHead>
+                      <TableHead className="text-center" title="Документи від клієнта на перевірку">На перевірку</TableHead>
+                      <TableHead className="text-center" title="Документи цього місяця (лічильник документів)">Цього місяця</TableHead>
+                      <TableHead>Місяць</TableHead>
+                      <TableHead className="text-center" title="Зміни після закриття місяця">Зміни</TableHead>
+                      <TableHead className="text-right">До сплати</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className="[&_td]:px-2">
                     {data.companies.map(c => (
                       <TableRow
                         key={c.id}
                         className="cursor-pointer"
                         onClick={() => openCompany(c.id, `/rozliczenie?month=${data.month}&company=${c.id}`)}
                       >
-                        <TableCell>
-                          <div className="font-medium">{c.name}</div>
-                          {c.nip && <div className="text-xs text-muted-foreground">NIP {c.nip}</div>}
+                        <TableCell className="min-w-[11rem] max-w-[18rem] whitespace-normal px-2">
+                          <div className="font-medium leading-tight">{c.name}</div>
+                          <div className="text-xs text-muted-foreground">{[c.nip ? `Код ${c.nip}` : '', c.tax_form].filter(Boolean).join(' · ')}</div>
                           {!!c.hr_open && (
                             <button
                               className="mt-1 rounded-md transition-opacity hover:opacity-75"
@@ -302,7 +301,6 @@ export default function AccountantDashboard() {
                             </button>
                           )}
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{c.tax_form}</TableCell>
                         <TableCell className="text-center">
                           {c.ksef_new ? (
                             <button
