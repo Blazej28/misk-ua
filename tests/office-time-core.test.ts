@@ -129,8 +129,19 @@ describe('czas pracy biura', () => {
         { company_id: 'biuro', role: 'accountant' },
         { company_id: 'klient2', role: 'accountant_admin' },
         { company_id: 'kadry', role: 'hr' },
-      ]),
+      ], 'biuro'),
     ).toEqual(['klient', 'klient2'])
+  })
+
+  it('klient, w którym księgowa jest też Właścicielem (dodała go sama), też się liczy', () => {
+    const m = [
+      { company_id: 'biuro', role: 'company_owner' },
+      { company_id: 'biuro', role: 'accountant' },
+      { company_id: 'klient', role: 'company_owner' },
+      { company_id: 'klient', role: 'accountant' },
+    ]
+    expect(autoTrackedCompanies(m, 'biuro')).toEqual(['klient'])
+    expect(autoTrackedCompanies(m, null)).toEqual(['biuro', 'klient'])
   })
 
   it('sumy automatyczne trafiają do raportu jako minuty', () => {

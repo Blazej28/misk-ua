@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  const tracked = new Set(autoTrackedCompanies(memberships))
+  const tracked = new Set(autoTrackedCompanies(memberships, office))
   const [mine, autoRows] = await Promise.all([
     supabase.from('office_time_entries').select(ENTRY_COLS).eq('user_id', u.user.id).gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
     supabase.from('office_time_auto').select('company_id, work_date, seconds').eq('user_id', u.user.id).gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }).limit(5000),

@@ -20,6 +20,7 @@ const dict: Record<string, string> = {
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "For accounting offices and their clients. Everyone sees what belongs to them",
   "Do zatwierdzenia": "To approve",
   "Dodaj": "Add",
+  "Dodaj pozycję": "Add item",
   "Dokument przeanalizowany ponownie": "Document analyzed again",
   "Dokumenty": "Documents",
   "Dokumenty firmy": "Company documents",

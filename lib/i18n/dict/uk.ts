@@ -20,6 +20,7 @@ const dict: Record<string, string> = {
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "Для бухгалтерських бюро та їхніх клієнтів. Кожен бачить те, що стосується саме його",
   "Do zatwierdzenia": "На затвердження",
   "Dodaj": "Додати",
+  "Dodaj pozycję": "Додати позицію",
   "Dokument przeanalizowany ponownie": "Документ проаналізовано ще раз",
   "Dokumenty": "Документи",
   "Dokumenty firmy": "Документи компанії",

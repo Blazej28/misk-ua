@@ -186,11 +186,13 @@ export interface InvoiceEditorProps {
   replaceBuyer?: boolean
   /** Faktura z opłat Przechowalni opon (identyfikatory opłat po przecinku): nabywca i pozycje brutto */
   fromTireChargeIds?: string
+  /** Faktura biura za obsługę klienta (Fakturowanie biura): pozycje wyliczone za miesiąc z cennika klienta */
+  fromOfficeService?: { clientId: string; month?: string }
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds, fromOfficeService }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | 'print' | null>(null)
@@ -582,6 +584,14 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             setTireChargeIds(t.charge_ids)
             keepCalcFrom = true
           }
+          if (fromOfficeService && !fromOfferId && !fromAdvanceId && !copied && !fromTireChargeIds) {
+            // Fakturowanie biura → „Wystaw fakturę”: usługi księgowe za miesiąc (cennik klienta, dokumenty, czas pracy)
+            const q = new URLSearchParams({ office: companyId, client: fromOfficeService.clientId })
+            if (fromOfficeService.month) q.set('month', fromOfficeService.month)
+            const d = await api<{ items: { name: string; unit: string; quantity: string; unit_price: string; vat_rate: string }[] }>(`/api/office/invoicing/draft?${q}`)
+            if (off) return
+            if (d.items.length) setItems(d.items.map(i => ({ ...emptyItem(), name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: i.vat_rate })))
+          }
           const days = copyDays ?? st.settings.default_payment_days
           setPaymentDays(days)
           if (copied) {
@@ -609,7 +619,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds, fromOfficeService?.clientId, fromOfficeService?.month])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {
