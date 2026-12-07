@@ -178,6 +178,7 @@ function invoiceLinkOf(r: DocumentRow): { label: string; href: string | null; mu
 
 /** Rodzaje dokumentów do wyboru przy dodawaniu. */
 const DOC_KINDS: { value: string; label: string }[] = [
+  { value: 'auto', label: 'Rozpoznaj automatycznie (AI)' },
   { value: 'invoice', label: 'Faktura (spoza KSeF)' },
   { value: 'receipt', label: 'Paragon (zakup)' },
   { value: 'cash_report', label: 'Sprzedaż z kasy fiskalnej (raport miesięczny lub dobowe)' },
@@ -186,6 +187,18 @@ const DOC_KINDS: { value: string; label: string }[] = [
   { value: 'contract', label: 'Umowa' },
   { value: 'other', label: 'Inny dokument' },
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
+]
+
+/** Rodzaje do „Zmień rodzaj” przy zapisanym dokumencie (poprawka rozpoznania AI). */
+const RETYPE_KINDS: { value: string; label: string }[] = [
+  { value: 'cost_invoice', label: 'Faktura kosztowa (zakup)' },
+  { value: 'sales_invoice', label: 'Faktura sprzedaży' },
+  { value: 'receipt', label: 'Paragon (zakup)' },
+  { value: 'policy', label: 'Polisa ubezpieczeniowa' },
+  { value: 'contract', label: 'Umowa' },
+  { value: 'bank_statement', label: 'Wyciąg bankowy' },
+  { value: 'other', label: 'Inny dokument' },
+  { value: 'non_accounting', label: 'Nie do księgowania' },
 ]
 
 /** Komentarze tylko przy dokumentach z tabeli documents (nie przy wyciągach). */
@@ -349,9 +362,14 @@ export default function ClientDocumentsPage() {
   const [showFilters, setShowFilters] = useState(false)
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
   const [sortBy, setSortBy] = useState<SortKey>('doc_desc')
-  const [docKind, setDocKind] = useState<string>('invoice')
+  // Domyślnie rodzaj rozpoznaje AI; lista rodzajów jest pod „Wybierz rodzaj ręcznie”
+  const [docKind, setDocKind] = useState<string>('auto')
+  const [manualKind, setManualKind] = useState(false)
+  // Moje dokumenty → ⋯ → „Zmień rodzaj”
+  const [retypeDoc, setRetypeDoc] = useState<Document | null>(null)
+  const [retypeValue, setRetypeValue] = useState('other')
   useEffect(() => {
-    if (docKind === 'cash_report' && !canAddCash) setDocKind('invoice')
+    if (docKind === 'cash_report' && !canAddCash) setDocKind('auto')
   }, [docKind, canAddCash])
   const { counts: docComments, reload: reloadDocComments } = useCommentCounts(activeCompany?.id, 'document')
   const [meta, setMeta] = useState(EMPTY_META)
@@ -655,6 +673,8 @@ export default function ClientDocumentsPage() {
       'note': 'Notatka',
       'sales_invoice': 'Faktura sprzedaży',
       'cost_invoice': 'Faktura kosztowa',
+      'non_accounting': 'Nie do księgowania',
+      'cash_report': 'Raport z kasy',
     }
     return categories[category] || category
   }
@@ -775,7 +795,10 @@ export default function ClientDocumentsPage() {
     setUploadedFiles(list)
     // Pliki wyglądające na wyciąg (MT940, camt, CSV, „Wyciag_…pdf”, „Zestawienie operacji…”) od razu ustawiają rodzaj
     // „Wyciąg bankowy”. Rodzaju wybranego przez użytkownika nigdy nie zmieniamy z powrotem.
-    if (list.some(looksLikeStatement)) setDocKind('bank_statement')
+    if (list.some(looksLikeStatement)) {
+      setDocKind('bank_statement')
+      setManualKind(true)
+    }
   }
   const uploadDrop = useFileDrop(files => handleFileSelect(files), { disabled: uploading })
 
@@ -818,7 +841,8 @@ export default function ClientDocumentsPage() {
   const resetUpload = () => {
     setShowUploadModal(false)
     setUploadedFiles([])
-    setDocKind('invoice')
+    setDocKind('auto')
+    setManualKind(false)
     setMeta(EMPTY_META)
   }
 
@@ -874,6 +898,10 @@ export default function ClientDocumentsPage() {
       )
     } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'}, jest na liście z oznaczeniem „Podatki” i w sekcji „Podatki i ZUS”`)
     if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
+    // Rodzaj rozpoznany przez AI: mówimy jaki i gdzie go poprawić
+    if (docKind === 'auto' && d?.document_type) {
+      toast.info(`${d.file_name}: rozpoznano – ${getCategoryLabel(String(d.document_type))}. Inny rodzaj? Menu ⋯ przy dokumencie → „Zmień rodzaj”.`, { duration: 8000 })
+    }
   }
 
   const isNote = docKind === 'note'
@@ -897,8 +925,24 @@ export default function ClientDocumentsPage() {
         await uploadDocument(null)
         toast.success('Notatka zapisana')
       } else {
-        for (const file of uploadedFiles) await uploadDocument(file)
-        toast.success(`Przesłano ${uploadedFiles.length} dokument(y)`)
+        // Błąd jednego pliku nie przerywa pozostałych. W oknie zostają tylko pliki, których nie udało się wysłać –
+        // ponowne „Wyślij dokumenty” nie dubluje tych, które już są zapisane.
+        const failed: File[] = []
+        for (const file of uploadedFiles) {
+          try {
+            await uploadDocument(file)
+          } catch (e) {
+            failed.push(file)
+            toast.error(`${file.name}: ${e instanceof Error ? e.message : 'nie udało się przesłać'}`, { duration: 10000 })
+          }
+        }
+        const ok = uploadedFiles.length - failed.length
+        if (ok) toast.success(`Przesłano ${ok} z ${uploadedFiles.length} ${uploadedFiles.length === 1 ? 'pliku' : 'plików'}`)
+        if (failed.length) {
+          setUploadedFiles(failed)
+          await loadRecords()
+          return
+        }
       }
       resetUpload()
       await loadRecords()
@@ -1334,6 +1378,17 @@ export default function ClientDocumentsPage() {
                               Projekt i płatność
                             </DropdownMenuItem>
                           )}
+                          {doc.record && doc.category !== 'note' && doc.category !== 'cash_report' && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setRetypeValue(RETYPE_KINDS.some(k => k.value === doc.category) ? doc.category : 'other')
+                                setRetypeDoc(doc)
+                              }}
+                            >
+                              <FileText className="h-4 w-4 mr-2" />
+                              Zmień rodzaj
+                            </DropdownMenuItem>
+                          )}
                           {doc.record?.refundStatus === 'to_refund' && (
                             <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { refund_status: 'refunded' }, 'Oznaczono: zwrócono płacącemu')}>
                               <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -1696,6 +1751,46 @@ export default function ClientDocumentsPage() {
       </Dialog>
 
       {/* Upload Modal */}
+      <Dialog open={!!retypeDoc} onOpenChange={open => !open && setRetypeDoc(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Zmień rodzaj dokumentu</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">{retypeDoc?.file_name}</p>
+            <select
+              aria-label="Rodzaj dokumentu"
+              value={retypeValue}
+              onChange={e => setRetypeValue(e.target.value)}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+            >
+              {RETYPE_KINDS.map(k => (
+                <option key={k.value} value={k.value}>{k.label}</option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Faktura kosztowa i paragon trafią do opisu w Faktury → Zakupy, faktura sprzedaży – jako szkic do Faktury → Sprzedaż.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                onClick={async () => {
+                  const d = retypeDoc
+                  if (!d?.record) return
+                  setRetypeDoc(null)
+                  await patchRecord(d.record.id, { document_type: retypeValue }, `Zmieniono rodzaj: ${getCategoryLabel(retypeValue)}`)
+                }}
+              >
+                Zapisz
+              </Button>
+              <Button variant="outline" className="flex-1" onClick={() => setRetypeDoc(null)}>
+                Anuluj
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={showUploadModal} onOpenChange={open => (open ? setShowUploadModal(true) : !uploading && resetUpload())}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
@@ -1703,19 +1798,28 @@ export default function ClientDocumentsPage() {
           </DialogHeader>
 
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="docKind">Rodzaj dokumentu</label>
-              <select
-                id="docKind"
-                value={docKind}
-                onChange={e => setDocKind(e.target.value)}
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-              >
-                {docKinds.map(k => (
-                  <option key={k.value} value={k.value}>{k.label}</option>
-                ))}
-              </select>
-            </div>
+            {manualKind ? (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium" htmlFor="docKind">Rodzaj dokumentu</label>
+                <select
+                  id="docKind"
+                  value={docKind}
+                  onChange={e => setDocKind(e.target.value)}
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                >
+                  {docKinds.map(k => (
+                    <option key={k.value} value={k.value}>{k.label}</option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Wrzuć dowolny dokument – AI rozpozna, co to jest (faktura kosztowa lub sprzedaży, paragon, polisa, umowa, inny) i odczyta dane.{' '}
+                <button type="button" className="text-primary underline underline-offset-2" onClick={() => setManualKind(true)}>
+                  Wybierz rodzaj ręcznie
+                </button>
+              </p>
+            )}
 
             {/* File Input */}
             <div className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition ${uploadDrop.dragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/25 hover:border-muted-foreground/50'}`}

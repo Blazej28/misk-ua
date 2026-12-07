@@ -12,6 +12,10 @@ import { formatPhotoDraft, PHOTO_DRAFT_QUESTION } from '@/lib/invoicing/invoice-
 import { promotePhotoPurchase } from '@/lib/documents/photo-purchase'
 import { withCompany } from '@/lib/company-link'
 import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
+import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/documents/file-hash'
+import { saveOtherFile } from '@/lib/documents/save-other-file'
+import { OTHER_FILE_TYPES } from '@/lib/email/inbound-core'
+import { normalizeText } from '../router'
 
 const appLink = (path: string, companyId: string) =>
   withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
@@ -34,6 +38,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   if (/\bpolis|ubezpiecz/.test(hint)) return 'policy'
   if (/\bparagon/.test(hint)) return 'receipt'
   if (/\bfaktur.*sprzedaz|\bsprzedaz/.test(hint)) return 'sales_invoice'
+  // „wystaw fakturę / faktury na podstawie zdjęć” – to nasza sprzedaż (wcześniej samo „faktur” dawało koszt)
+  if (/(^|[^\p{L}])(wystaw|вистав|выстав)/u.test(hint) && a?.companyRole !== 'buyer' && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'sales_invoice'
   // „faktura” w dopisku nie mówi, czyja: gdy AI widzi naszą firmę jako sprzedawcę (np. „wystaw faktury z załączników”), to sprzedaż
   if (a?.kind === 'invoice' && a.companyRole === 'seller') return 'sales_invoice'
   if (/\bkoszt|\bzakup/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
@@ -64,12 +70,29 @@ export async function saveWhatsAppDocument(
   ctx: WaContext,
   m: WaMedia,
   index: number,
-  opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email' } = {},
+  opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email'; hint?: string } = {},
 ): Promise<string> {
   const source = opts.source ?? 'whatsapp'
   const companyId = ctx.company!.id
   const supabase = createServiceRoleClient()
   const bytes = m.bytes!
+  // Podpowiedź rodzaju: treść tej wiadomości, a przy kolejnych zdjęciach z jednej paczki – podpis pierwszego
+  const hintText = ctx.text || opts.hint || ''
+  const hintNorm = ctx.text ? ctx.normalized : normalizeText(hintText)
+  const shownName = m.originalName || null
+
+  // Ten sam plik już jest w firmie (wysłany drugi raz WhatsAppem, mailem albo dodany w aplikacji): nie zapisujemy kopii
+  const sha = fileSha256(bytes)
+  const same = await findSameFile(companyId, sha)
+  if (same) {
+    if (ctx.messageId) {
+      await supabase
+        .from('whatsapp_messages')
+        .update({ processed: true, processed_at: new Date().toISOString(), document_type: same.document_type, document_id: same.id })
+        .eq('id', ctx.messageId)
+    }
+    return `♻️ ${shownName ? `${shownName}: цей файл` : 'Цей файл'} вже є в «Мої документи» (додано ${plDateTime(same.created_at)}) – вдруге я його не зберегла.\n${appLink(`/client/documents?doc=${same.id}`, companyId)}`
+  }
   const ext = m.contentType === 'application/pdf' ? 'pdf' : m.contentType.split('/')[1] || 'bin'
   const now = new Date()
   const y = now.getFullYear()
@@ -79,19 +102,20 @@ export async function saveWhatsAppDocument(
   const blob = await putPrivateFile(path, Buffer.from(bytes), m.contentType)
 
   const analysis = await analyzeDocument({
-    file: { bytes, mime: m.contentType, name },
+    file: { bytes, mime: m.contentType, name: shownName || name },
     company: { name: ctx.company!.name, nip: ctx.company!.nip },
-    hint: [ctx.text],
+    hint: [hintText],
     companyId,
   })
-  const type = documentTypeFor(analysis, ctx.normalized)
+  const type = documentTypeFor(analysis, hintNorm)
 
   const { data: doc, error } = await supabase
     .from('documents')
     .insert({
       company_id: companyId,
       file_name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'dokument'} – ${analysis.counterparty}`.slice(0, 200) : name,
-      original_file_name: name,
+      // Nazwa nadana przez wysyłającego (np. „FV 12-2026.pdf”); zdjęcie z aparatu jej nie ma
+      original_file_name: (shownName || name).slice(0, 200),
       document_type: type,
       description: ctx.text ? ctx.text.slice(0, 5000) : null,
       file_path: path,
@@ -124,6 +148,7 @@ export async function saveWhatsAppDocument(
     console.error('[whatsapp/document] zapis dokumentu:', error?.message)
     return '❌ Nie udało się zapisać pliku. Spróbuj ponownie albo dodaj go w aplikacji.'
   }
+  await setFileSha256(String(doc.id), sha)
   if (ctx.messageId) {
     await supabase
       .from('whatsapp_messages')
@@ -231,7 +256,47 @@ export async function saveWhatsAppDocument(
     })
     if (draft) return draft
   }
+  // Link do dokumentu – „gdzie jest to, co wysłałem?”
+  if (!line.includes('/ksef/')) line += `\nУ застосунку: ${appLink(`/client/documents?doc=${doc.id}`, companyId)}`
   return line
+}
+
+/** Rozszerzenie z nazwy pliku („Raport.XLSX” → „xlsx”). */
+const extOf = (name: string | null | undefined) => (String(name ?? '').toLowerCase().match(/\.([a-z0-9]{1,5})$/) ?? [])[1] ?? ''
+
+/** Excel, Word, CSV, TXT, ZIP…: zapis bez odczytu AI (jak z maila). Zwraca typ albo null. */
+export function otherFileType(m: Pick<WaMedia, 'contentType' | 'originalName' | 'fileName'>): string | null {
+  const ct = m.contentType.toLowerCase().split(';')[0].trim()
+  if ((Object.values(OTHER_FILE_TYPES) as string[]).includes(ct)) return ct
+  const byExt = OTHER_FILE_TYPES[extOf(m.originalName) || extOf(m.fileName)]
+  return byExt ?? null
+}
+
+/** Dlaczego plik nie dotarł – komunikat dla użytkownika. */
+export function mediaErrorLine(m: Pick<WaMedia, 'error' | 'originalName'>): string {
+  const name = m.originalName ? `${m.originalName}: ` : ''
+  return m.error === 'too_large'
+    ? `❌ ${name}файл завеликий (ліміт ${MAX_DOC_MB} МБ). Надішліть менший файл або додайте його в застосунку: Мої документи → «Додати документ».`
+    : `❌ ${name}не вдалося завантажити файл з WhatsApp. Надішліть його ще раз за хвилину.`
+}
+const MAX_DOC_MB = 50
+
+/** Podpis paczki zdjęć: WhatsApp wysyła każde zdjęcie osobno, a tekst jest tylko przy pierwszym (albo tuż przed nim). */
+async function recentCaption(phone: string, messageId: string | null): Promise<string> {
+  if (!phone) return ''
+  const since = new Date(Date.now() - 2 * 60_000).toISOString()
+  let q = createServiceRoleClient()
+    .from('whatsapp_messages')
+    .select('id, body')
+    .eq('user_phone', phone)
+    .eq('direction', 'incoming')
+    .gte('created_at', since)
+    .neq('body', '')
+    .order('created_at', { ascending: false })
+    .limit(3)
+  if (messageId) q = q.neq('id', messageId)
+  const { data } = await q
+  return String((data ?? []).find(r => String(r.body ?? '').trim())?.body ?? '').slice(0, 1000)
 }
 
 export const documentAction: WhatsAppAction = {
@@ -243,24 +308,54 @@ export const documentAction: WhatsAppAction = {
     if (!ctx.permissions.includes('documents')) {
       return { intent: 'document', reply: `Nie masz uprawnień do dodawania dokumentów w firmie ${ctx.company.name}. Poproś właściciela o dostęp.` }
     }
-    const files = ctx.media.filter(m => m.bytes && SUPPORTED.includes(m.contentType)).slice(0, 5)
-    if (!files.length) {
-      return { intent: 'document', reply: 'Ten rodzaj pliku nie jest obsługiwany. Wyślij zdjęcie (JPG, PNG) albo PDF.' }
+    // Plik nie dotarł (za duży, wygasły link Meta, błąd sieci): mówimy wprost, zamiast „nieobsługiwany rodzaj”
+    const failed = ctx.media.filter(m => !m.bytes)
+    // Typ z zawartości: faktura pobrana z portalu (Amazon, Google, AliExpress…) bywa wysłana jako „plik” bez typu
+    const withBytes = ctx.media
+      .filter(m => m.bytes)
+      .map(m => ({ ...m, contentType: m.contentType.toLowerCase().split(';')[0].trim() }))
+    const files = withBytes.filter(m => SUPPORTED.includes(m.contentType)).slice(0, 5)
+    // Excel, Word, CSV, ZIP…: zachowujemy oryginał w „Moje dokumenty” (bez odczytu AI)
+    const others = withBytes.filter(m => !files.includes(m) && otherFileType(m)).slice(0, 5)
+    const heic = withBytes.some(m => m.contentType === 'image/heic' || m.contentType === 'image/heif')
+    const rejected = withBytes.length - files.length - others.length
+    if (!files.length && !others.length) {
+      const reply = failed.length
+        ? failed.map(mediaErrorLine).join('\n')
+        : heic
+          ? 'Це фото у форматі HEIC (iPhone). Надішліть його як звичайне фото або знімок екрана.'
+          : 'Цей тип файлу не підтримується. Надішліть фото (JPG, PNG), PDF або файл Excel, Word, CSV чи XML.'
+      return { intent: failed.length ? 'document_error' : 'document', reply }
     }
+    const count = files.length + others.length
     return {
       intent: 'document',
-      reply: `📄 Mam ${files.length === 1 ? 'plik' : `${files.length} pliki`} dla firmy ${ctx.company.name}. Odczytuję i za chwilę napiszę, co dodałem.`,
+      reply: `📄 Маю ${count === 1 ? 'файл' : `${count} файли`} для фірми ${ctx.company.name}. Читаю і за хвилину напишу, що додала.`,
       background: async () => {
         const lines: string[] = []
         const startedAt = Date.now()
+        const hint = ctx.text ? '' : await recentCaption(ctx.phone, ctx.messageId).catch(() => '')
         for (let i = 0; i < files.length; i++) {
           try {
-            lines.push(await saveWhatsAppDocument(ctx, files[i], i, { startedAt }))
+            lines.push(await saveWhatsAppDocument(ctx, files[i], i, { startedAt, hint }))
           } catch (e) {
             console.error('[whatsapp/document]', (e as Error).message)
-            lines.push('❌ Nie udało się odczytać jednego z plików. Dodaj go w aplikacji.')
+            lines.push(`❌ Не вдалося прочитати ${files[i].originalName ? `файл ${files[i].originalName}` : 'один із файлів'}. Надішліть його ще раз або додайте в застосунку.`)
           }
         }
+        for (const m of others) {
+          const name = m.originalName || m.fileName || 'файл'
+          const r = await saveOtherFile({ companyId: ctx.company!.id, userId: ctx.user!.id, bytes: m.bytes!, contentType: otherFileType(m)!, fileName: name, note: ctx.text, source: 'whatsapp' })
+          if (r.documentId && ctx.messageId) {
+            await createServiceRoleClient()
+              .from('whatsapp_messages')
+              .update({ processed: true, processed_at: new Date().toISOString(), document_type: 'other', document_id: r.documentId })
+              .eq('id', ctx.messageId)
+          }
+          lines.push(r.documentId ? `${r.line}\nУ застосунку: ${appLink(`/client/documents?doc=${r.documentId}`, ctx.company!.id)}` : r.line)
+        }
+        for (const m of failed) lines.push(mediaErrorLine(m))
+        if (rejected > 0) lines.push(heic ? '⏭️ Фото HEIC (iPhone) я пропустила – надішліть його як звичайне фото.' : '⏭️ Один із файлів має непідтримуваний формат – я його пропустила.')
         return lines.join('\n\n')
       },
     }

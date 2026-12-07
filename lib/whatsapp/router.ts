@@ -15,6 +15,8 @@ export interface WaMedia {
   storedUrl: string
   /** Nazwa pliku nadana przez wysyłającego */
   originalName?: string | null
+  /** Plik nie dotarł: za duży albo błąd pobierania od dostawcy (wtedy bytes = null) */
+  error?: 'too_large' | 'download' | null
 }
 
 export interface WaContext {
