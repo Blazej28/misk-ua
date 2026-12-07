@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CalendarClock, Loader2, MessageSquare, PackagePlus, Search, UserPlus } from 'lucide-react'
+import { CalendarClock, Camera, Loader2, MessageSquare, PackagePlus, Search, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { api } from '@/components/invoicing/api'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime, money } from '@/lib/przechowalnia/country'
 import { daysBetween, matchesQuery, occupancy } from '@/lib/przechowalnia/core'
+import { describeReading } from '@/lib/przechowalnia/reading'
 import { MigrationNotice, Page, SeasonBadge, Stat, StatusBadge, TiresHeader, placeLabel, tiresText } from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
 
@@ -66,6 +67,16 @@ export default function TiresPanel() {
   const markSent = async (id: string, status: 'sent' | 'skipped') => {
     try {
       await api(`/api/przechowalnia/messages/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+      reload()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const dismissDraft = async (id: string) => {
+    try {
+      await api(`/api/przechowalnia/drafts/${id}`, { method: 'DELETE' })
+      toast.success(T.photo.dismissed)
       reload()
     } catch (e) {
       toast.error((e as Error).message)
@@ -171,6 +182,39 @@ export default function TiresPanel() {
                 ))}
               </CardContent>
             </Card>
+
+            {(data.drafts ?? []).length > 0 && (
+              <Card className="border-primary/40">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Camera className="h-4 w-4" /> {T.photo.drafts}
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">{T.photo.draftsHint}</p>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {(data.drafts ?? []).map(d => (
+                    <div key={d.id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+                      {d.photo_count > 0 && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/przechowalnia/drafts/${d.id}/photos/0`} alt="" className="h-12 w-12 rounded object-cover" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{describeReading(d.reading)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {[view.cust.get(d.customer_id ?? '')?.name, d.plate, T.photo.draftFrom(d.user_name ?? 'WhatsApp', fmtDateTime(d.created_at))].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <Button size="sm" asChild>
+                        <Link href={`/przechowalnia/komplety/nowy?szkic=${d.id}`}>{T.photo.openDraft}</Link>
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => dismissDraft(d.id)}>
+                        {T.photo.dismiss}
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
 
             <Card>
               <CardHeader>

@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api } from '@/components/invoicing/api'
+import { uploadSetPhotos } from '@/components/przechowalnia/shrink'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime, money } from '@/lib/przechowalnia/country'
 import { CONDITIONS, dotAgeYears, minTread, type Channel, type Condition } from '@/lib/przechowalnia/core'
@@ -102,14 +103,10 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
-    const fd = new FormData()
-    Array.from(files)
-      .slice(0, 10)
-      .forEach(f => fd.append('file', f))
     setBusy(true)
-    const res = await fetch(`/api/przechowalnia/sets/${id}/photos`, { method: 'POST', body: fd })
+    const error = await uploadSetPhotos(id, Array.from(files).slice(0, 10), T.card.photoTooBig)
     setBusy(false)
-    if (!res.ok) toast.error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? T.card.photoTooBig)
+    if (error) toast.error(error)
     load()
   }
 

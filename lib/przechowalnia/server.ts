@@ -579,7 +579,7 @@ export async function getSetCard(companyId: string, id: string) {
 
 export async function overview(companyId: string) {
   const d = db()
-  const [sets, customers, vehicles, locations, charges, appts, outbox] = await Promise.all([
+  const [sets, customers, vehicles, locations, charges, appts, outbox, drafts] = await Promise.all([
     d.from('tire_sets').select(SET_LIST_COLUMNS).eq('company_id', companyId).order('created_at', { ascending: false }).limit(10000),
     d.from('tire_customers').select('id, name, phone, email, kind, archived, price_season, preferred_channel').eq('company_id', companyId).limit(10000),
     d.from('tire_vehicles').select('id, customer_id, plate, make, model').eq('company_id', companyId).limit(20000),
@@ -587,6 +587,8 @@ export async function overview(companyId: string) {
     d.from('tire_charges').select('id, customer_id, amount, status, due_date, paid_at, created_at').eq('company_id', companyId).neq('status', 'cancelled').limit(20000),
     d.from('tire_appointments').select('id, customer_id, set_id, starts_at, duration_min, kind, status, plate, contact_name, contact_phone, source').eq('company_id', companyId).gte('starts_at', new Date(Date.now() - 86400000).toISOString()).in('status', ['requested', 'confirmed']).order('starts_at').limit(200),
     d.from('tire_messages').select('id, customer_id, set_id, kind, channel, to_address, body, created_at').eq('company_id', companyId).in('channel', ['whatsapp', 'sms']).eq('status', 'pending').order('created_at', { ascending: false }).limit(100),
+    // szkice przyjęcia ze zdjęć z WhatsAppa (brak tabeli przed migracją = pusta lista)
+    d.from('tire_intake_drafts').select('id, user_name, customer_id, plate, caption, reading, photos, created_at').eq('company_id', companyId).eq('status', 'open').order('created_at', { ascending: false }).limit(50),
   ])
   if (sets.error) throw new Error(sets.error.message)
   return {
@@ -597,6 +599,7 @@ export async function overview(companyId: string) {
     charges: charges.data ?? [],
     appointments: appts.data ?? [],
     outbox: outbox.data ?? [],
+    drafts: (drafts.data ?? []).map(({ photos, ...r }) => ({ ...r, photo_count: Array.isArray(photos) ? photos.length : 0 })),
     today: todayLocal(),
   }
 }

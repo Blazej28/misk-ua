@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { T } from '@/lib/przechowalnia/texts'
 import { locationCode, type Season, type SetStatus } from '@/lib/przechowalnia/core'
+import type { TireReading } from '@/lib/przechowalnia/reading'
 
 /** Typy wierszy z /api/przechowalnia/overview (po stronie przeglądarki). */
 export interface SetListRow {
@@ -65,9 +66,20 @@ export interface Overview {
   charges: { id: string; customer_id: string; amount: number; status: string; due_date: string | null; paid_at: string | null; created_at: string }[]
   appointments: AppointmentRow[]
   outbox: { id: string; customer_id: string; set_id: string | null; kind: string; channel: string; to_address: string | null; body: string; created_at: string; open_url: string | null }[]
+  drafts?: DraftListRow[]
   today: string
   sms_configured: boolean
   needsMigration?: boolean
+}
+export interface DraftListRow {
+  id: string
+  user_name: string | null
+  customer_id: string | null
+  plate: string | null
+  caption: string | null
+  reading: TireReading
+  photo_count: number
+  created_at: string
 }
 export interface AppointmentRow {
   id: string
