@@ -35,6 +35,8 @@ export interface WaContext {
   permissions: Permission[]
   /** Wszystkie firmy osoby (np. do pytania „której firmy dotyczy”) z uprawnieniami w każdej z nich */
   companies: { id: string; name: string; role?: string; permissions?: Permission[] }[]
+  /** Wiadomość głosowa: id nagrań (voice_messages), tekst to ich transkrypcja; confirmed = osoba potwierdziła TAK */
+  voice?: { ids: string[]; confirmed: boolean }
 }
 
 export interface WaResult {

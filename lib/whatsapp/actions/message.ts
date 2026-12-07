@@ -1,9 +1,12 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { addMessage } from '@/lib/messages/service'
 import type { WhatsAppAction } from '../router'
+import { forwardVoiceToAccountant } from '@/lib/voice/forward'
+import { getVoiceRow, lastVoiceFromPhone, type VoiceRow } from '@/lib/voice/store'
+import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 
 /** Prefiksy, po których tekst idzie do księgowej („do księgowej: …”, „wiadomość: …”). */
-const PREFIX = /^(бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
+const PREFIX = /^((?:запитаи|спитаи|попроси) (?:мого |мою |нашого |нашу )?бухгалтер[а-яіїєґ]*|питання (?:до |для )?бухгалтер[а-яіїєґ]*|(?:передаи|перешли|надішли|відправ) (?:це |запис |голосове )?(?:до |для )?бухгалтер[а-яіїєґ]*|бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|zapytaj (?:moja |naszej |mojej )?ksiegow(?:a|ej)|przekaz (?:to |nagranie )?(?:do )?ksiegowej|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
 
 export const WHATSAPP_THREAD_PREFIX = 'WhatsApp'
 
@@ -16,8 +19,13 @@ export function stripMessagePrefix(text: string, normalized: string): string | n
 
 /** Rozmowa „WhatsApp: <osoba>” w firmie: ta sama dla wszystkich wiadomości tej osoby. */
 export async function whatsappThreadFor(companyId: string, user: { id: string; name: string }): Promise<string | null> {
+  return accountantThreadFor(companyId, user, WHATSAPP_THREAD_PREFIX)
+}
+
+/** Rozmowa „<prefiks>: <osoba>” z księgową firmy (np. „WhatsApp: …”, „Wiadomości głosowe: …”). */
+export async function accountantThreadFor(companyId: string, user: { id: string; name: string }, prefix: string): Promise<string | null> {
   const supabase = createServiceRoleClient()
-  const subject = `${WHATSAPP_THREAD_PREFIX}: ${user.name}`.slice(0, 200)
+  const subject = `${prefix}: ${user.name}`.slice(0, 200)
   const { data: existing } = await supabase
     .from('message_threads')
     .select('id')
@@ -59,6 +67,22 @@ export const messageAction: WhatsAppAction = {
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
     const body = stripMessagePrefix(ctx.text, ctx.normalized)
+    // Wiadomość głosowa („zapytaj księgową…” nagrane) albo „przekaż księgowej” po nagraniu:
+    // księgowa dostaje transkrypcję i link do odsłuchu nagrania
+    let voiceRows: VoiceRow[] = []
+    if (ctx.voice?.ids.length) voiceRows = (await Promise.all(ctx.voice.ids.map(getVoiceRow))).filter((r): r is VoiceRow => !!r)
+    else if (!body) {
+      const last = await lastVoiceFromPhone(ctx.phone, ctx.user.id)
+      if (last && !last.forwarded_at) voiceRows = [last]
+    }
+    if (voiceRows.length) {
+      const r = await forwardVoiceToAccountant({ rows: voiceRows, companyId: ctx.company.id, user: ctx.user })
+      if (r.ok) return { intent: 'message_voice', reply: VOICE_LOCALE.texts.forwardedVoice(ctx.company.name) }
+      if (r.reason === 'no_recipient') {
+        return { intent: 'message', reply: `W firmie ${ctx.company.name} nie ma jeszcze księgowej ani administratora, do którego mogę przekazać wiadomość.` }
+      }
+      return { intent: 'message', reply: 'Nie udało się przekazać wiadomości. Spróbuj ponownie za chwilę.' }
+    }
     if (!body) return { intent: 'message', reply: 'Napisz treść po „do księgowej:”, np. „do księgowej: czy mogę odliczyć laptop?”' }
     const threadId = await whatsappThreadFor(ctx.company.id, ctx.user)
     if (!threadId) {
@@ -79,4 +103,9 @@ export const messageAction: WhatsAppAction = {
       reply: `✉️ Przekazałem wiadomość do księgowej (${ctx.company.name}). Odpowiedź przyjdzie tutaj i będzie też w aplikacji w zakładce Wiadomości.`,
     }
   },
+}
+
+/** Czy tekst zaczyna się od prefiksu „do księgowej” (i podobnych) – wtedy przejmuje go ta akcja. */
+export function hasMessagePrefix(normalized: string): boolean {
+  return PREFIX.test(normalized)
 }
