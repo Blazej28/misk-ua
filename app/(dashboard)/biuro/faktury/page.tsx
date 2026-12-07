@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, ChevronDown, ChevronRight, Loader2, PenLine, Receipt, Repeat, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -26,7 +26,7 @@ const SELLER_KEY = 'sk-service-fee-seller'
  * Panel biura → „Fakturowanie biura”: faktury, które biuro wystawia klientom za obsługę, i faktury cykliczne –
  * osobno dla każdego klienta. Wystawcą jest zawsze firma biura (nie firma klienta wybrana w menu).
  */
-export default function OfficeInvoicingPage() {
+function OfficeInvoicing() {
   const router = useRouter()
   const { userCompanies, setActiveCompany } = useApp()
   const officeState = useOfficeCompany()
@@ -35,6 +35,17 @@ export default function OfficeInvoicingPage() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [feeFor, setFeeFor] = useState<OfficeClientInvoicing | null>(null)
+  // ?cennik=<firma klienta> (z faktury biura „Ustaw cennik klienta”): od razu okno cennika
+  const sp = useSearchParams()
+  const priceFor = sp?.get('cennik') ?? null
+  const [priceOpened, setPriceOpened] = useState(false)
+  useEffect(() => {
+    if (!priceFor || priceOpened || !rows) return
+    const c = rows.find(r => r.id === priceFor)
+    setPriceOpened(true)
+    if (c) openFee(c)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceFor, priceOpened, rows])
 
   const load = useCallback(async () => {
     if (!office) return
@@ -91,8 +102,9 @@ export default function OfficeInvoicingPage() {
           <Receipt className="h-6 w-6" /> Рахунки бюро
           <InfoTip icon="help" label="Що тут?">
             Тут рахунки, які ваше бюро виставляє клієнтам за бухгалтерське обслуговування, окремо для кожного клієнта. Постачальник – завжди компанія бюро.
-            «Виставити рахунок» відкриває новий рахунок бюро з цим клієнтом як покупцем (меню перемкнеться на компанію бюро). «Регулярний рахунок»
-            налаштовує постійний рахунок щомісяця, також з оплатою за кількість документів. Рахунки, які клієнт виставляє своїм покупцям, – у його компанії:
+            «Виставити рахунок» відкриває новий рахунок бюро з цим клієнтом як покупцем і з порахованими позиціями за попередній місяць:
+            позиції з прайсу клієнта або місячна оплата, кількість документів, додатковий час і зустрічі (меню перемкнеться на компанію бюро).
+            «Прайс і регулярний рахунок» налаштовує позиції клієнта – клієнт бачить лише рахунок; увімкнений графік виставляє його сам щомісяця. Рахунки, які клієнт виставляє своїм покупцям, – у його компанії:
             Доходи / Продаж.
           </InfoTip>
         </h1>
@@ -184,11 +196,11 @@ export default function OfficeInvoicingPage() {
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          <Button size="sm" onClick={() => goAsOffice(`/invoices/new?firma=${encodeURIComponent(office.id)}${c.nip ? `&nabywca=${encodeURIComponent(c.nip)}` : ''}`)}>
+                          <Button size="sm" onClick={() => goAsOffice(`/invoices/new?firma=${encodeURIComponent(office.id)}${c.nip ? `&nabywca=${encodeURIComponent(c.nip)}` : ''}&uslugi=${encodeURIComponent(c.id)}`)}>
                             <PenLine className="mr-1.5 h-4 w-4" /> Виставити рахунок
                           </Button>
                           <Button size="sm" variant="outline" onClick={() => openFee(c)}>
-                            <Repeat className="mr-1.5 h-4 w-4" /> Регулярний рахунок
+                            <Repeat className="mr-1.5 h-4 w-4" /> Прайс і регулярний рахунок
                           </Button>
                         </div>
                       </div>
@@ -246,5 +258,13 @@ export default function OfficeInvoicingPage() {
         />
       )}
     </div>
+  )
+}
+
+export default function OfficeInvoicingPage() {
+  return (
+    <Suspense fallback={null}>
+      <OfficeInvoicing />
+    </Suspense>
   )
 }

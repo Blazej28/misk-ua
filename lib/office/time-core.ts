@@ -254,10 +254,12 @@ export function autoTickMs(lastTick: number, now: number, lastInput: number, vis
   return Math.max(0, Math.min(until - lastTick, AUTO_MAX_DELTA_MS))
 }
 
-/** Firmy, przy których czas osoby liczy się sam: jest w nich księgową, ale nie Właścicielem ani Administratorem (własna firma biura). */
-export function autoTrackedCompanies(memberships: { company_id: string; role: string }[]): string[] {
-  const own = new Set(memberships.filter(m => m.role === 'company_owner' || m.role === 'company_admin').map(m => m.company_id))
-  return [...new Set(memberships.filter(m => (m.role === 'accountant' || m.role === 'accountant_admin') && !own.has(m.company_id)).map(m => m.company_id))]
+/**
+ * Firmy, przy których czas osoby liczy się sam: jest w nich księgową, poza firmą biura (własna księgowość biura się nie liczy).
+ * Właściciel w firmie klienta nie wyklucza – księgowa, która dodała klienta, zostaje też jego Właścicielem.
+ */
+export function autoTrackedCompanies(memberships: { company_id: string; role: string }[], officeId: string | null): string[] {
+  return [...new Set(memberships.filter(m => (m.role === 'accountant' || m.role === 'accountant_admin') && m.company_id !== officeId).map(m => m.company_id))]
 }
 
 /** Dzienne sumy czasu automatycznego jako wpisy do raportu (minuty zaokrąglone). */

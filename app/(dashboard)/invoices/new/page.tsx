@@ -1,6 +1,7 @@
 'use client'
 
 import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
+import { OfficeServiceSummary } from '@/components/office/office-service-summary'
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
@@ -23,6 +24,9 @@ function NewInvoice() {
   const copyFromKsef = sp.get('zrodlo') === 'ksef'
   // ?przechowalnia=<id>,<id> – faktura z opłat Przechowalni opon
   const tireCharges = sp.get('przechowalnia') ?? undefined
+  // ?uslugi=<firma klienta>&okres=YYYY-MM – faktura biura za obsługę klienta (Fakturowanie biura)
+  const serviceClient = sp.get('uslugi') ?? undefined
+  const serviceMonth = sp.get('okres') ?? undefined
   const nipFix = sp.get('blad') === 'nip'
   const replaceBuyer = sp.get('nowy_nabywca') === '1'
   if (!activeCompany || pending) {
@@ -32,7 +36,8 @@ function NewInvoice() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <InvoicingContextBanner />
       <InvoicingModeNotice companyId={activeCompany.id} />
-      {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && !tireCharges && <ProtocolUploadButton companyId={activeCompany.id} />}
+      {serviceClient && <OfficeServiceSummary officeId={activeCompany.id} clientId={serviceClient} month={serviceMonth} />}
+      {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && !tireCharges && !serviceClient && <ProtocolUploadButton companyId={activeCompany.id} />}
       {replaceBuyer && copyId && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           Nowa faktura w miejsce faktury z błędnym NIP nabywcy. Pozycje, data sprzedaży i kurs są jak w oryginale, więc VAT trafi do tego samego okresu.
@@ -40,7 +45,7 @@ function NewInvoice() {
         </div>
       )}
       <InvoiceEditor
-        key={`${correctId ?? fromAdvanceId ?? offerId ?? copyId ?? tireCharges ?? kind ?? buyerNip ?? 'new'}${nipFix ? '-nip' : ''}${replaceBuyer ? '-nabywca' : ''}`}
+        key={`${correctId ?? fromAdvanceId ?? offerId ?? copyId ?? tireCharges ?? (serviceClient ? `uslugi-${serviceClient}-${serviceMonth ?? ''}` : undefined) ?? kind ?? buyerNip ?? 'new'}${nipFix ? '-nip' : ''}${replaceBuyer ? '-nabywca' : ''}`}
         companyId={activeCompany.id}
         correctId={correctId}
         initialKind={kind}
@@ -50,6 +55,7 @@ function NewInvoice() {
         copyFromId={copyId}
         copyFromKsef={copyFromKsef}
         fromTireChargeIds={tireCharges}
+        fromOfficeService={serviceClient ? { clientId: serviceClient, month: serviceMonth } : undefined}
         nipFix={nipFix}
         replaceBuyer={replaceBuyer}
       />

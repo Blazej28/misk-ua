@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Timer } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { autoTickMs } from '@/lib/office/time-core'
+import { OFFICE_NONE, useOfficeCompany } from '@/lib/office/use-office-company'
 
 const TICK_MS = 5_000
 const SEND_MS = 60_000
@@ -18,14 +19,19 @@ function fmt(sec: number) {
 /**
  * Czas pracy księgowej przy kliencie, liczony sam: od przełączenia na firmę klienta (u góry),
  * gdy karta programu jest widoczna i był ruch myszy / klawiatury w ostatnich 5 minutach.
- * Własna firma biura (gdzie osoba jest Właścicielem) się nie liczy. Pokazuje dzisiejszy czas przy kliencie.
+ * Liczy się w każdej firmie, gdzie osoba jest księgową, poza firmą biura (własna księgowość biura się nie liczy;
+ * firmę biura wybiera się w Panelu biura). Pokazuje czas dziś i w tym miesiącu przy tej firmie.
  */
 export function AutoTimePill() {
   const { activeCompany } = useApp()
-  const companyId = activeCompany?.id ?? null
+  const officeState = useOfficeCompany()
+  // Firma biura z wyboru w przeglądarce; czekamy, aż się wczyta, żeby nie liczyć czasu biura
+  const officeParam = officeState.loading ? null : officeState.office?.id ?? (officeState.none ? OFFICE_NONE : '')
+  const companyId = officeParam === null ? null : activeCompany?.id ?? null
   const [track, setTrack] = useState(false)
   const [shown, setShown] = useState(0)
-  const st = useRef({ company: null as string | null, track: false, base: 0, pendingMs: 0, lastTick: 0, lastInput: Date.now() })
+  const [monthBase, setMonthBase] = useState(0)
+  const st = useRef({ company: null as string | null, office: '' as string, track: false, base: 0, pendingMs: 0, lastTick: 0, lastInput: Date.now() })
 
   // Wysyła uzbierane sekundy dla bieżącej firmy (beacon przy zamykaniu strony)
   const flush = (beacon = false) => {
@@ -35,7 +41,7 @@ export function AutoTimePill() {
     if (secs <= 0) return
     s.pendingMs -= secs * 1000
     s.base += secs
-    const body = JSON.stringify({ company_id: s.company, seconds: Math.min(secs, 180) })
+    const body = JSON.stringify({ company_id: s.company, seconds: Math.min(secs, 180), ...(s.office ? { office: s.office } : {}) })
     if (beacon && typeof navigator.sendBeacon === 'function') {
       navigator.sendBeacon(URL, new Blob([body], { type: 'application/json' }))
       return
@@ -48,6 +54,7 @@ export function AutoTimePill() {
     flush()
     const s = st.current
     s.company = companyId
+    s.office = officeParam ?? ''
     s.track = false
     s.base = 0
     s.pendingMs = 0
@@ -56,22 +63,23 @@ export function AutoTimePill() {
     setTrack(false)
     if (!companyId) return
     let cancelled = false
-    fetch(`${URL}?company_id=${encodeURIComponent(companyId)}`)
+    fetch(`${URL}?company_id=${encodeURIComponent(companyId)}${officeParam ? `&office=${encodeURIComponent(officeParam)}` : ''}`)
       .then(r => (r.ok ? r.json() : { track: false }))
-      .then((j: { track: boolean; seconds?: number }) => {
+      .then((j: { track: boolean; seconds?: number; month_seconds?: number }) => {
         if (cancelled || st.current.company !== companyId) return
         st.current.track = !!j.track
         st.current.base = j.seconds ?? 0
         st.current.lastTick = Date.now()
         setTrack(!!j.track)
         setShown(j.seconds ?? 0)
+        setMonthBase((j.month_seconds ?? 0) - (j.seconds ?? 0))
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId])
+  }, [companyId, officeParam])
 
   useEffect(() => {
     const input = () => {
@@ -115,11 +123,12 @@ export function AutoTimePill() {
   return (
     <Link
       href="/companies/czas-pracy"
-      title={`Twój czas dziś przy kliencie ${activeCompany?.name ?? ''} – liczy się sam, staje po 5 minutach bez ruchu myszy`}
+      title={`Ваш час у компанії ${activeCompany?.name ?? ''}: сьогодні ${fmt(shown)}, цього місяця ${fmt(monthBase + shown)}. Рахується сам, зупиняється після 5 хвилин без руху миші. Натисніть: Робочий час і рентабельність`}
       className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 font-mono text-xs font-medium tabular-nums text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200"
     >
       <Timer className="h-3.5 w-3.5" />
-      {fmt(shown)}
+      <span>сьогодні {fmt(shown)}</span>
+      <span className="hidden opacity-70 sm:inline">· міс. {fmt(monthBase + shown)}</span>
     </Link>
   )
 }
