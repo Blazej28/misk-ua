@@ -26,6 +26,14 @@ export function inIssuePeriod(r: Dated, from: string, to: string): boolean {
  * Filtr PostgREST (`.or(...)`): faktury z datą sprzedaży albo datą wystawienia w okresie.
  * Wynik trzeba jeszcze zawęzić przez `inSalePeriod` / `inIssuePeriod`.
  */
-export function saleOrIssueFilter(from: string, to: string): string {
-  return `and(sale_date.gte.${from},sale_date.lte.${to}),and(issue_date.gte.${from},issue_date.lte.${to})`
+export function saleOrIssueFilter(from: string, to: string, withSaleDate = true): string {
+  const issue = `and(issue_date.gte.${from},issue_date.lte.${to})`
+  return withSaleDate ? `and(sale_date.gte.${from},sale_date.lte.${to}),${issue}` : issue
+}
+
+/** Którą datą liczyć miesiąc sprzedaży: data sprzedaży (domyślnie) albo data wystawienia. */
+export type SaleBasis = 'sale' | 'issue'
+
+export function parseSaleBasis(v: string | null | undefined): SaleBasis {
+  return v === 'issue' ? 'issue' : 'sale'
 }

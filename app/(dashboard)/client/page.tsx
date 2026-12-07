@@ -82,6 +82,11 @@ type MonthSummary = {
     list?: { id: string; number: string | null; status: string; issue_date: string; sale_date?: string | null; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
     /** Faktury do VAT należnego – wg daty wystawienia (list jest wg daty sprzedaży) */
     vatList?: { id: string; number: string | null; status: string; issue_date: string; sale_date?: string | null; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
+    /** Okno „Sprzedaż” → wg daty wystawienia */
+    issueCount?: number
+    issueList?: { id: string; number: string | null; status: string; issue_date: string; sale_date?: string | null; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
+    /** Podsumowanie faktur (bez wersji roboczych) wg daty sprzedaży i wg daty wystawienia */
+    totals?: Record<SaleBasis, { count: number; net: number; vat: number; gross: number }>
   }
   incomeTax?: { label: string; rate: number; base: 'income' | 'revenue' | 'none'; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } | null
   purchases: {
@@ -95,6 +100,10 @@ type MonthSummary = {
 }
 
 type TaxGroup = 'zus' | 'vat' | 'pit'
+
+/** Okno „Sprzedaż”: miesiąc wg daty sprzedaży albo daty wystawienia (wybór zapamiętany w przeglądarce) */
+type SaleBasis = 'sale' | 'issue'
+const SALE_BASIS_KEY = 'misk.client.salesBasis'
 
 const TAX_GROUPS: { key: TaxGroup; label: string; types: string[] }[] = [
   { key: 'zus', label: 'ZUS', types: ['ZUS', 'ZUS_SPOLKA'] },
@@ -791,10 +800,24 @@ export default function ClientDashboard() {
 /** Biała lista faktur miesiąca na całą szerokość, pod ciemnym nagłówkiem pulpitu (klik w kafel „Sprzedaż” / „Zakupy”). */
 function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases'; month: string; data: MonthSummary | null; onClose: () => void }) {
   const router = useRouter()
-  const sales = data?.sales.list ?? []
+  const [basis, setBasisState] = useState<SaleBasis>('sale')
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(SALE_BASIS_KEY) === 'issue') setBasisState('issue')
+    } catch {}
+  }, [])
+  const setBasis = (b: SaleBasis) => {
+    setBasisState(b)
+    try { window.localStorage.setItem(SALE_BASIS_KEY, b) } catch {}
+  }
+  // Starsza odpowiedź API bez listy wg daty wystawienia: zostaje lista wg daty sprzedaży
+  const byIssue = basis === 'issue' && !!data?.sales.issueList
+  const sales = (byIssue ? data?.sales.issueList : data?.sales.list) ?? []
   const purchases = data?.purchases.list ?? []
   const isSales = kind === 'sales'
-  const count = isSales ? data?.sales.count ?? 0 : data?.purchases.count ?? 0
+  const count = isSales ? (byIssue ? data?.sales.issueCount : data?.sales.count) ?? 0 : data?.purchases.count ?? 0
+  const totals = data?.sales.totals?.[byIssue ? 'issue' : 'sale']
+  const cash = data?.sales.cash
   const shown = isSales ? sales.length : purchases.length
   const more = isSales ? '/invoices?tab=sales' : `/invoices?tab=purchases&m=${month}`
   const ROW = 'cursor-pointer border-t transition-colors hover:bg-row-hover focus-visible:bg-row-hover focus-visible:outline-none [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)] [&:focus-visible>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]'
@@ -830,7 +853,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
           <div className="min-w-0">
             <CardTitle className="text-lg">{isSales ? 'Sprzedaż' : 'Zakupy'}</CardTitle>
             <CardDescription>
-              {isSales ? 'Faktury sprzedaży (aplikacja i KSeF)' : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
+              {isSales ? `Faktury sprzedaży (aplikacja i KSeF) ${byIssue ? 'за датою виставлення' : 'за датою продажу'}` : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -845,6 +868,36 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
             </Button>
           </div>
         </div>
+        {isSales && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div role="radiogroup" aria-label="Місяць продажу за" className="inline-flex rounded-lg bg-muted p-0.5 text-sm">
+              {([['sale', 'За датою продажу'], ['issue', 'За датою виставлення']] as const).map(([b, label]) => (
+                <button
+                  key={b}
+                  type="button"
+                  role="radio"
+                  aria-checked={basis === b}
+                  onClick={() => setBasis(b)}
+                  className={`rounded-md px-3 py-1.5 font-medium transition-colors ${basis === b ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {totals && (
+              <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm tabular-nums">
+                <span className="text-muted-foreground">Разом без ПДВ <span className="font-semibold text-foreground">{pln(totals.net)}</span></span>
+                <span className="text-muted-foreground">ПДВ <span className="font-medium text-foreground">{pln(totals.vat)}</span></span>
+                <span className="text-muted-foreground">Разом з ПДВ <span className="font-bold text-foreground">{pln(totals.gross)}</span></span>
+              </div>
+            )}
+          </div>
+        )}
+        {isSales && totals && cash?.reports ? (
+          <p className="mt-1 text-right text-xs text-muted-foreground">
+            Суми з рахунків. Касовий апарат цього місяця: без ПДВ {pln(cash.net)}, з ПДВ {pln(cash.gross)} (враховано в плитці продажу).
+          </p>
+        ) : null}
         {paidStats.total > 0 && (
           <div className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-600/15 dark:bg-emerald-500/10 dark:ring-emerald-400/20">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
@@ -877,7 +930,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="px-6 py-2 font-medium">{isSales ? 'Nabywca' : 'Dostawca'}</th>
                   <th className="px-3 py-2 font-medium">Numer</th>
-                  <th className="px-3 py-2 font-medium">{isSales ? 'Дата продажу' : 'Data'}</th>
+                  <th className="px-3 py-2 font-medium">{isSales ? (byIssue ? 'Дата виставлення' : 'Дата продажу') : 'Data'}</th>
                   <th className="hidden px-3 py-2 font-medium md:table-cell">Źródło</th>
                   <th className="px-3 py-2 font-medium">Płatność</th>
                   <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Netto</th>
@@ -892,9 +945,11 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                         <tr key={`${inv.source}-${inv.id}`} tabIndex={0} className={`${ROW} ${inv.status === 'issued' && inv.payment_status === 'paid' ? PAID_ROW : ''}`} onClick={() => go(href)} onKeyDown={keyGo(href)}>
                           <td className="max-w-[18rem] truncate px-6 py-2.5 font-medium">{inv.buyer_name ?? '-'}</td>
                           <td className="whitespace-nowrap px-3 py-2.5">{inv.number ?? 'Szkic'}</td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground" title={inv.sale_date && inv.sale_date !== inv.issue_date ? `Виставлено ${plDate(inv.issue_date)}` : undefined}>
-                            {plDate(inv.sale_date || inv.issue_date)}
-                            {inv.sale_date && inv.sale_date !== inv.issue_date && <span className="block text-[11px]">вист. {plDate(inv.issue_date)}</span>}
+                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">
+                            {byIssue ? plDate(inv.issue_date) : plDate(inv.sale_date || inv.issue_date)}
+                            {inv.sale_date && inv.sale_date !== inv.issue_date && (
+                              <span className="block text-[11px]">{byIssue ? `прод. ${plDate(inv.sale_date)}` : `вист. ${plDate(inv.issue_date)}`}</span>
+                            )}
                           </td>
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.source === 'ksef' ? 'KSeF' : 'aplikacja'}</td>
                           {payCell(inv.payment_status, inv.status === 'issued')}

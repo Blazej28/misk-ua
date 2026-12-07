@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { currentMonth, shiftMonth, monthRange } from '@/lib/months'
 import { saleDay, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
+import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,13 +25,14 @@ export async function GET(request: NextRequest) {
   const from = monthRange(oldest).from
   const to = monthRange(now).to
   const supabase = createServiceRoleClient()
+  const ksefSale = await ksefHasSaleDate(supabase)
 
   const [checklists, taxes, salesOwn, purchases, salesKsef] = await Promise.all([
     supabase.from('monthly_checklists').select('month, month_status, client_confirmed_complete').eq('company_id', companyId!).gte('month', oldest).lte('month', now),
     supabase.from('tax_obligations').select('month, tax_type, amount, status, due_date').eq('company_id', companyId!).not('sent_at', 'is', null).gte('month', oldest).lte('month', now),
     supabase.from('sales_invoices').select('issue_date, sale_date, gross_total, status, ksef_number').eq('company_id', companyId!).or(saleOrIssueFilter(from, to)).neq('status', 'cancelled').neq('kind', 'PRO'),
     supabase.from('ksef_imported_invoices').select('issue_date, gross_amount').eq('company_id', companyId!).eq('subject_type', 'Subject2').gte('issue_date', from).lte('issue_date', to),
-    supabase.from('ksef_imported_invoices').select('issue_date, sale_date, ksef_number').eq('company_id', companyId!).eq('subject_type', 'Subject1').neq('review_status', 'hidden').or(saleOrIssueFilter(from, to)),
+    supabase.from('ksef_imported_invoices').select((ksefSale ? 'issue_date, sale_date, ksef_number' : 'issue_date, ksef_number') as 'issue_date, sale_date, ksef_number').eq('company_id', companyId!).eq('subject_type', 'Subject1').neq('review_status', 'hidden').or(saleOrIssueFilter(from, to, ksefSale)),
   ])
 
   const { reports: cash } = await loadCashReports(companyId!, { fromMonth: oldest, toMonth: now }).catch(() => ({ reports: [] }))

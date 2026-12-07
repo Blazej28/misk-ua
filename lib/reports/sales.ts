@@ -5,6 +5,7 @@ import { activeRun, startXmlFetch } from '@/lib/ksef/xml-runs'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-food'
 import { inSalePeriod, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
+import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
 
 /**
  * Zestawienie sprzedaży (faktury sprzedażowe z KSeF): według kontrahentów, rodzaju sprzedaży i stawek VAT.
@@ -114,14 +115,15 @@ export async function salesReport(companyId: string, from: string, to: string, s
   const food = isFoodBusiness(comp ?? null)
 
   const rows: InvRow[] = []
+  const ksefSale = await ksefHasSaleDate(supabase)
   for (let off = 0; ; off += 1000) {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
+      .select((ksefSale ? 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status' : 'id, ksef_number, issue_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status') as 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
       // Zestawienie sprzedaży wg daty sprzedaży (P_6), a gdy jej brak – wg daty wystawienia
-      .or(saleOrIssueFilter(from, to))
+      .or(saleOrIssueFilter(from, to, ksefSale))
       .order('issue_date')
       .order('id')
       .range(off, off + 999)
