@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, CloudUpload, Loader2, Plus, Printer, RefreshCw, RotateCcw, Save, Search, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { T as TIRES_T } from '@/lib/przechowalnia/texts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -183,17 +184,21 @@ export interface InvoiceEditorProps {
   nipFix?: boolean
   /** Kopia w miejsce faktury z błędnym NIP: data sprzedaży i kurs jak w oryginale, nabywca do wpisania od nowa */
   replaceBuyer?: boolean
+  /** Faktura z opłat Przechowalni opon (identyfikatory opłat po przecinku): nabywca i pozycje brutto */
+  fromTireChargeIds?: string
 }
 
 type AdvanceRow = SalesInvoiceListRow & { vat_breakdown: AdvanceRef['vat_breakdown']; order_total: number | null }
 
-export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer }: InvoiceEditorProps) {
+export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fromAdvanceId, initialBuyerNip, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds }: InvoiceEditorProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<'draft' | 'issue' | 'ksef' | 'print' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   /** Oferta albo WZ, z których powstaje ta faktura (wiązane z fakturą przy pierwszym zapisie) */
   const [sourceDocIds, setSourceDocIds] = useState<string[]>([])
+  /** Opłaty Przechowalni opon, z których powstaje ta faktura (dostają powiązanie przy pierwszym zapisie) */
+  const [tireChargeIds, setTireChargeIds] = useState<string[]>([])
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [projects, setProjects] = useState<ProjectOption[]>([])
@@ -510,6 +515,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               setItems(its.map(i => ({ ...i, id: undefined, is_before: false, quantity: s(i.quantity), unit_price: s(i.unit_price), discount_pct: s(i.discount_pct) })))
           }
           let offerNote = ''
+          let keepCalcFrom = false
           if (fromOfferId && !fromAdvanceId && !copied) {
             // Faktura z oferty albo z видаткових накладних (jednej lub kilku): nabywca, pozycje (ceny netto) i projekt
             const ids = fromOfferId.split(',').filter(Boolean)
@@ -550,6 +556,32 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             offerNote = sourceDocsNote(merged.error ? [of] : docs)
             setSourceDocIds(merged.error ? [of.id] : docs.map(d => d.id))
           }
+          if (fromTireChargeIds && !fromOfferId && !fromAdvanceId && !copied) {
+            // Faktura z opłat Przechowalni opon: nabywca z kartoteki klienta, pozycje w kwotach brutto
+            const t = await api<{
+              buyer: { name: string; tax_id: string; address: string; postal_code: string; city: string; email: string }
+              items: { name: string; unit: string; quantity: string; unit_price: string; vat_rate: string }[]
+              charge_ids: string[]
+              already_invoiced: number
+            }>(`/api/przechowalnia/charges/prefill?company_id=${companyId}&ids=${encodeURIComponent(fromTireChargeIds)}`)
+            if (off) return
+            if (t.already_invoiced) toast.warning(TIRES_T.charges.alreadyInvoiced)
+            const nip = (t.buyer.tax_id ?? '').replace(/\D/g, '')
+            setF(p => ({
+              ...p,
+              calc_from: 'gross',
+              buyer_id_type: nip.length === 10 ? 'NIP' : 'NONE',
+              buyer_nip: nip.length === 10 ? nip : '',
+              buyer_name: s(t.buyer.name),
+              buyer_address: s(t.buyer.address),
+              buyer_postal_code: s(t.buyer.postal_code),
+              buyer_city: s(t.buyer.city),
+              buyer_email: s(t.buyer.email),
+            }))
+            if (t.items.length) setItems(t.items.map(i => ({ ...emptyItem(), name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: i.vat_rate })))
+            setTireChargeIds(t.charge_ids)
+            keepCalcFrom = true
+          }
           const days = copyDays ?? st.settings.default_payment_days
           setPaymentDays(days)
           if (copied) {
@@ -562,7 +594,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             payment_method: st.settings.default_payment_method,
             // Ostatnio wpisane miejsce (z poprzedniej faktury), potem domyślne z ustawień, potem miasto firmy
             place_of_issue: st.last_place_of_issue || st.settings.default_place_of_issue || st.company?.city || '',
-            calc_from: fromAdvanceId || offerNote ? p.calc_from : st.settings.default_calc_from,
+            calc_from: fromAdvanceId || offerNote || keepCalcFrom ? p.calc_from : st.settings.default_calc_from,
             notes: fromAdvanceId ? p.notes : [st.settings.default_notes ?? '', offerNote].filter(Boolean).join('\n'),
             doc_language: fromAdvanceId ? p.doc_language : cleanInvoiceLanguage(st.settings.invoice_language),
             bank_account_id: fromAdvanceId && p.bank_account_id ? p.bank_account_id : def?.id ?? '',
@@ -577,7 +609,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     return () => {
       off = true
     }
-  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer])
+  }, [companyId, invoiceId, correctId, fromAdvanceId, fromOfferId, copyFromId, copyFromKsef, nipFix, replaceBuyer, fromTireChargeIds])
 
   // Faktura końcowa: lista zaliczek do rozliczenia
   useEffect(() => {
@@ -745,6 +777,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
       // Oferta / WZ, z których powstaje faktura: serwer wiąże je z fakturą przed wystawieniem
       ...(!invoiceId && sourceDocIds.length ? { source_doc_ids: sourceDocIds } : {}),
+      ...(!invoiceId && tireChargeIds.length ? { tire_charge_ids: tireChargeIds } : {}),
       issue,
     }
     try {

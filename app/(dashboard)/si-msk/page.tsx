@@ -324,12 +324,14 @@ export default function SiMskPage() {
                   }
                 }}
               />
-              {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
+              {/* Jeden przycisk głosowy: nagranie (gdy jest firma), bez firmy – dyktowanie w przeglądarce */}
+              {!companyId && dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
               {companyId && (
                 <VoiceNoteButton
                   companyId={companyId}
                   disabled={busy}
-                  className="rounded-md"
+                  className="w-9 rounded-md"
+                  onVoiceQuestion={markVoiceQuestion}
                   onAsk={text => askRef.current(text)}
                   onDraft={(text, hint) => {
                     setInput(text)

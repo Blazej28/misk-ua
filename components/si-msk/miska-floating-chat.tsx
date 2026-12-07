@@ -14,7 +14,7 @@ import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dial
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
-import { MicButton, SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
+import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 import { cn } from '@/lib/utils'
@@ -363,10 +363,11 @@ export function MiskaFloatingChat() {
                     aria-label="Pytanie do MiSKI"
                     className="max-h-24 min-h-[36px] min-w-0 flex-1 resize-none rounded-2xl border border-border/70 bg-muted/40 px-3 py-1.5 text-[13px] leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
-                  {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} disabled={noQuestionsLeft && !dictation.listening} className="h-9 w-9 rounded-full border-0" />}
                   <VoiceNoteButton
                     companyId={companyId}
-                    disabled={busy}
+                    disabled={busy || noQuestionsLeft}
+                    className="w-9"
+                    onVoiceQuestion={markVoiceQuestion}
                     onAsk={text => askRef.current(text)}
                     onDraft={(text, hint) => {
                       setInput(text)
