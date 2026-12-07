@@ -22,6 +22,7 @@ import {
   stayPeriod,
   storageEndDue,
 } from '@/lib/przechowalnia/core'
+import { cleanDot, cleanReading, cleanSize, describeReading, matchCustomer, mergeReadings, platesInText, readingPatch } from '@/lib/przechowalnia/reading'
 import { COUNTRY } from '@/lib/przechowalnia/country'
 import { T } from '@/lib/przechowalnia/texts'
 
@@ -135,5 +136,52 @@ describe('treści wiadomości', () => {
     const m = T.msg.season({ company: 'Serwis', season: 'autumn', sets: 'X-1', link: 'https://x/o/abc' })
     expect(m).toContain('X-1')
     expect(m).toContain('https://x/o/abc')
+  })
+})
+
+describe('opony ze zdjęcia', () => {
+  it('czyści odpowiedź AI', () => {
+    const r = cleanReading({ is_tire: true, season: 'Winter', quantity: '4', brand: ' Michelin ', model: 'Alpin 6', size: '205/55r16 91h', dot: 'DOT XB 4F 2321', tread_mm: ['6,5', 7, 'x'], condition: 'worn', damages: 'null', rims: 'alloy', tpms: 'true', plate: 'wx 12345' })
+    expect(r).toMatchObject({ is_tire: true, season: 'winter', quantity: 4, brand: 'Michelin', size: '205/55 R16 91H', dot: '2321', tread_mm: [6.5, 7], condition: 'worn', damages: null, rims: 'alloy', tpms: true, plate: 'WX12345' })
+  })
+  it('nie zgaduje: zły DOT, brak opon, śmieci', () => {
+    expect(cleanDot('DOT 6021')).toBeNull()
+    expect(cleanReading({ is_tire: false })).toMatchObject({ is_tire: false, size: null })
+    expect(cleanReading('x')).toMatchObject({ is_tire: false })
+    expect(cleanReading({ size: '225/45 ZR17' }).is_tire).toBe(true)
+    expect(cleanSize('225/45 ZR17')).toBe('225/45 R17')
+  })
+  it('łączy kilka zdjęć: pierwsze pole wygrywa, gorszy stan, bieżnik razem', () => {
+    const a = cleanReading({ is_tire: true, brand: 'Continental', condition: 'good', tread_mm: [6] })
+    const b = cleanReading({ is_tire: true, brand: 'Inny', size: '195/65 R15', condition: 'damaged', tread_mm: [5.5], damages: 'guz na boku' })
+    expect(mergeReadings([a, b])).toMatchObject({ brand: 'Continental', size: '195/65 R15', condition: 'damaged', tread_mm: [6, 5.5], damages: 'guz na boku' })
+  })
+  it('pola formularza tylko z odczytanych danych', () => {
+    const p = readingPatch(cleanReading({ is_tire: true, size: '205/55 R16', rims: 'steel', tread_mm: [4.5] }))
+    expect(p).toEqual({ size: '205/55 R16', rims: 'steel', with_rims: true, tread_mm: ['4,5'] })
+    expect(describeReading(cleanReading({ is_tire: true }))).toBe(T.photo.descUnknown)
+  })
+  it('podpis WhatsApp o oponach', () => {
+    expect(T.photo.waHint.test('Шини Петренко AA1234BB')).toBe(true)
+    expect(T.photo.waHint.test('зимова гума на зберігання')).toBe(true)
+    expect(T.photo.waHint.test('рахунок за товар')).toBe(false)
+    expect(T.photo.waHint.test('гумор і дискусія')).toBe(false)
+  })
+  it('rejestracje w podpisie (bez DOT i rozmiaru felgi)', () => {
+    expect(platesInText('opony Kowalski WX 12345, DOT 2321, R16 91H')).toEqual(['WX12345'])
+    expect(platesInText('zimówki ka-123ab')).toEqual(['KA123AB'])
+  })
+  it('dopasowuje klienta: rejestracja, telefon, nazwisko', () => {
+    const customers = [
+      { id: 'a', name: 'Jan Kowalski', phone: '600 100 200' },
+      { id: 'b', name: 'Anna Nowak', phone: null },
+      { id: 'c', name: 'Piotr Nowak', phone: null },
+    ]
+    const vehicles = [{ customer_id: 'b', plate: 'WX12345' }]
+    expect(matchCustomer('opony', 'WX12345', customers, vehicles)).toEqual({ customerId: 'b', plate: 'WX12345' })
+    expect(matchCustomer('opony 600-100-200', null, customers, vehicles).customerId).toBe('a')
+    expect(matchCustomer('opony Kowalski', null, customers, vehicles).customerId).toBe('a')
+    expect(matchCustomer('opony Nowak', null, customers, vehicles).customerId).toBeNull()
+    expect(matchCustomer('opony Anna Nowak PO 1234A', null, customers, vehicles)).toEqual({ customerId: 'b', plate: 'PO1234A' })
   })
 })
