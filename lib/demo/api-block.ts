@@ -23,6 +23,8 @@ const BLOCKED_MUTATING: RegExp[] = [
   /^\/api\/company-phones(\/|$)/,
   /^\/api\/push\/test$/,
   // przyjmowanie zaproszeń do prawdziwych firm: e-mail konta demo nie jest potwierdzony
+  // przechowalnia opon: wiadomości do klientów (e-mail, SMS)
+  /^\/api\/przechowalnia\/sets\/[^/]+\/message$/,
   /^\/api\/join(\/|$)/,
   /^\/api\/protokolant\/(invitations|zaproszenie)(\/|$)/,
 ]

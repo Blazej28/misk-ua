@@ -51,6 +51,8 @@ export async function GET(request: NextRequest) {
   const photoPurchases = await promotePendingPhotoPurchases({ deadline: Math.min(deadline, Date.now() + 40_000), max: 10 }).catch(e => ({ error: (e as Error).message }))
   // Zdjęcia faktur sprzedaży spoza KSeF bez szkicu (szkic albo od razu wystawiona przy pewnym odczycie)
   const photoSales = startCronJob('/api/cron/photo-sales', secret)
+  // Przechowalnia opon: przypomnienia o wymianie sezonowej, końcu przechowywania i nowych oponach (osobne wywołanie)
+  const tireReminders = startCronJob('/api/cron/przechowalnia', secret)
   // Faktury od dostawców z kontem przedpłatowym (np. Orlen) schodzą z salda przedpłaty, zanim przypomnimy o zapłacie
   const prepaid = await settleAllPrepaid(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
@@ -73,5 +75,6 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, voice, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  const tires = await tireReminders
+  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }
