@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
+import { StickyXScroll } from '@/components/ui/sticky-x-scroll'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -250,11 +251,9 @@ function AllDocumentsView() {
       ) : (
         <Card>
           <CardContent className="p-0">
-            {/* Lista przewija się w swoim oknie: poziomy pasek przewijania zawsze na dole ekranu, nagłówek na górze */}
-            <Table
-              containerClassName="max-h-[calc(100dvh-9rem)] overflow-auto overscroll-contain"
-              className="[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-card"
-            >
+            {/* Jedno przewijanie strony; poziomy pasek przyklejony do dołu ekranu */}
+            <StickyXScroll>
+            <Table containerClassName="overflow-visible">
               <TableHeader>
                 <TableRow>
                   {reviewer && (
@@ -360,6 +359,7 @@ function AllDocumentsView() {
                 )}
               </TableBody>
             </Table>
+            </StickyXScroll>
           </CardContent>
         </Card>
       )}
