@@ -1,4 +1,4 @@
--- UA · baza misk-ua · ROLLBACK migracji 183 (księgowa udostępnia firmę innym księgowym)
+-- UA · baza misk-ua · ROLLBACK migracji 184 (księgowa udostępnia firmę innym księgowym)
 -- Księgowe, którym udostępniono dostęp, ZOSTAJĄ w firmie jako zwykłe księgowe (znika tylko informacja, kto udostępnił).
 begin;
 drop index if exists public.company_invitations_shared_by_idx;

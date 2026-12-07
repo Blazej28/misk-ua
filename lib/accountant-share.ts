@@ -6,7 +6,7 @@ import { withCompany } from '@/lib/company-link'
 import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 
 /**
- * Udostępnianie firmy przez księgową (migracja 183):
+ * Udostępnianie firmy przez księgową (migracja 184):
  * - główna księgowa = wiersz company_users z rolą accountant i shared_by IS NULL (zaprosił ją właściciel/administrator
  *   albo zatwierdził jej prośbę); tylko ona może dać dostęp innym księgowym,
  * - księgowa, której udostępniono dostęp: shared_by = id głównej księgowej, share_status 'pending' → 'confirmed'
@@ -17,7 +17,7 @@ import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 
 export const OWNER_SHARE_LINK = '/client/my-accountants?tab=ksiegowe'
 
-/** Czy błąd bazy oznacza brak kolumn z migracji 183 (kod działa też przed jej uruchomieniem). */
+/** Czy błąd bazy oznacza brak kolumn z migracji 184 (kod działa też przed jej uruchomieniem). */
 export function missingShareColumns(err: { message?: string; code?: string } | null | undefined): boolean {
   if (!err) return false
   return err.code === '42703' || err.code === 'PGRST204' || /shared_by|share_status/.test(err.message ?? '')

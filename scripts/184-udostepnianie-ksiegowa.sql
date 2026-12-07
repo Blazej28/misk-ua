@@ -1,7 +1,7 @@
--- UA · baza misk-ua · migracja 183: księgowa udostępnia firmę innym księgowym (jak PL 183)
+-- UA · baza misk-ua · migracja 184: księgowa udostępnia firmę innym księgowym (jak PL 184)
 -- Główna księgowa (zaproszona przez właściciela, shared_by IS NULL) daje dostęp innej księgowej.
 -- Właściciel dostaje informację i może to potwierdzić (share_status = 'confirmed') albo cofnąć (usunięcie wiersza).
--- Wyłącznie zmiany addytywne. ROLLBACK: 183-udostepnianie-ksiegowa-ROLLBACK.sql
+-- Wyłącznie zmiany addytywne. ROLLBACK: 184-udostepnianie-ksiegowa-ROLLBACK.sql
 begin;
 
 alter table public.company_users

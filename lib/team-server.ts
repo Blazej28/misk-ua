@@ -160,7 +160,7 @@ export async function acceptInvitation(
     .eq('company_id', inv.company_id)
     .eq('user_id', user.id)
     .limit(1)
-  // Zaproszenie od głównej księgowej („Udostępnij innej księgowej”, migracja 183)
+  // Zaproszenie od głównej księgowej („Udostępnij innej księgowej”, migracja 184)
   const { data: shareRow } = await supabase.from('company_invitations').select('shared_by').eq('id', inv.id).maybeSingle()
   const sharedBy = (shareRow as { shared_by?: string | null } | null)?.shared_by ?? null
   if (sharedBy) {
