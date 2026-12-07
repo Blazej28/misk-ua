@@ -191,27 +191,93 @@ export async function recalcPayments(ref: InvoiceRef) {
  * Zapłacona: dopisuje wpłatę na brakującą kwotę. Niezapłacona: usuwa ręczne wpłaty.
  */
 export async function markPaid(ref: InvoiceRef, paid: boolean, userId: string | null) {
+  return (await markPaidUndoable(ref, paid, userId)).invoice
+}
+
+/** Co trzeba odwrócić po „Cofnij”: dopisana wpłata albo usunięte wpłaty (do przywrócenia). */
+export interface MarkPaidUndo {
+  added_id?: string | null
+  removed?: Record<string, unknown>[]
+}
+
+/** Jak markPaid, ale zwraca też dane do „Cofnij” (przycisk w powiadomieniu po zmianie statusu). */
+export async function markPaidUndoable(ref: InvoiceRef, paid: boolean, userId: string | null) {
   const supabase = createServiceRoleClient()
   const t = await loadTarget(ref)
   if (!t) throw new Error('Nie znaleziono faktury')
+  const undo: MarkPaidUndo = {}
   if (paid) {
     const missing = round2(t.gross - t.paid_amount)
     if (missing > 0) {
-      const { error } = await supabase.from('sales_invoice_payments').insert({
-        company_id: t.company_id,
-        [refColumn(ref.source)]: ref.id,
-        amount: missing,
-        payment_date: new Date().toISOString().slice(0, 10),
-        method: 'transfer',
-        kind: t.retention_amount > 0 && t.paid_amount >= t.gross - t.retention_amount - 0.005 ? 'retention_release' : 'payment',
-        note: 'Oznaczono jako zapłaconą',
-        source: 'manual',
-        created_by: userId,
-      })
+      const { data, error } = await supabase
+        .from('sales_invoice_payments')
+        .insert({
+          company_id: t.company_id,
+          [refColumn(ref.source)]: ref.id,
+          amount: missing,
+          payment_date: new Date().toISOString().slice(0, 10),
+          method: 'transfer',
+          kind: t.retention_amount > 0 && t.paid_amount >= t.gross - t.retention_amount - 0.005 ? 'retention_release' : 'payment',
+          note: 'Oznaczono jako zapłaconą',
+          source: 'manual',
+          created_by: userId,
+        })
+        .select('id')
+        .single()
       if (error) throw new Error(error.message)
+      undo.added_id = (data?.id as string | undefined) ?? null
     }
   } else {
-    const { error } = await supabase.from('sales_invoice_payments').delete().eq(refColumn(ref.source), ref.id).in('source', ['manual', 'import'])
+    const { data, error } = await supabase
+      .from('sales_invoice_payments')
+      .delete()
+      .eq(refColumn(ref.source), ref.id)
+      .in('source', ['manual', 'import'])
+      .select('amount, payment_date, method, kind, note, source, created_by')
+    if (error) throw new Error(error.message)
+    undo.removed = (data ?? []) as Record<string, unknown>[]
+  }
+  return { invoice: await recalcPayments(ref), undo }
+}
+
+const UNDO_METHODS = ['transfer', 'cash', 'card', 'compensation', 'other']
+const UNDO_KINDS = ['payment', 'retention_release']
+
+/** „Cofnij” po szybkim oznaczeniu: usuwa dopisaną wpłatę albo przywraca usunięte ręczne wpłaty. */
+export async function undoMarkPaid(ref: InvoiceRef, undo: MarkPaidUndo, userId: string | null) {
+  const supabase = createServiceRoleClient()
+  const t = await loadTarget(ref)
+  if (!t) throw new Error('Nie znaleziono faktury')
+  if (typeof undo.added_id === 'string' && undo.added_id) {
+    const { error } = await supabase
+      .from('sales_invoice_payments')
+      .delete()
+      .eq('id', undo.added_id)
+      .eq(refColumn(ref.source), ref.id)
+      .eq('source', 'manual')
+    if (error) throw new Error(error.message)
+  }
+  const rows = (Array.isArray(undo.removed) ? undo.removed : [])
+    .slice(0, 200)
+    .map(r => {
+      const amount = round2(Number(r.amount))
+      const date = typeof r.payment_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.payment_date) ? r.payment_date : null
+      if (!amount || !Number.isFinite(amount) || !date) return null
+      return {
+        company_id: t.company_id,
+        [refColumn(ref.source)]: ref.id,
+        amount,
+        payment_date: date,
+        method: UNDO_METHODS.includes(String(r.method)) ? String(r.method) : 'transfer',
+        kind: UNDO_KINDS.includes(String(r.kind)) ? String(r.kind) : 'payment',
+        note: typeof r.note === 'string' ? r.note.slice(0, 500) : null,
+        source: r.source === 'import' ? 'import' : 'manual',
+        created_by: typeof r.created_by === 'string' ? r.created_by : userId,
+      }
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+  if (rows.length) {
+    const { error } = await supabase.from('sales_invoice_payments').insert(rows)
     if (error) throw new Error(error.message)
   }
   return recalcPayments(ref)
