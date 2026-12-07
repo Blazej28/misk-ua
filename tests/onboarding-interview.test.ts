@@ -52,10 +52,11 @@ describe('wywiad: tematy', () => {
 })
 
 describe('moduły „wkrótce”', () => {
-  it('wulkanizacja i detailing → przechowalnia opon', () => {
-    const keys = proposeUpcoming('Маю шиномонтаж і вулканізацію', []).map(u => u.key)
-    expect(keys).toContain('tire_storage')
-    expect(proposeUpcoming('', ['45.20.Z']).map(u => u.key)).toEqual(expect.arrayContaining(['tire_storage', 'service_orders']))
+  it('СТО → zlecenia serwisowe (зберігання шин – вже звичайний модуль)', () => {
+    const keys = proposeUpcoming('Маю автосервіс і ремонт авто', []).map(u => u.key)
+    expect(keys).toContain('service_orders')
+    expect(keys).not.toContain('tire_storage')
+    expect(proposeUpcoming('', ['45.20.Z']).map(u => u.key)).toContain('service_orders')
   })
 
   it('AI ma pierwszeństwo z własnym powodem', () => {
@@ -74,7 +75,8 @@ describe('moduły „wkrótce”', () => {
     expect(industryFromPkd('96.02.Z')).toBe('uroda')
     expect(detectIndustry('Маю шиномонтаж і автосервіс', '47.91.Z')).toBe('motoryzacja')
     const p = ruleProposal('Шиномонтаж, зберігаємо шини клієнтів', '45.20')
-    expect(p.upcoming?.map(u => u.key)).toContain('tire_storage')
+    expect(p.modules.find(m => m.key === 'tire_storage')?.on).toBe(true)
+    expect(p.upcoming?.map(u => u.key)).toContain('service_orders')
   })
 })
 
@@ -83,13 +85,13 @@ describe('raport potrzeb', () => {
     {
       company_id: 'c1',
       analysis: { industryLabel: 'Motoryzacja', missing: ['SMS do klientów'], problems: ['Gubię opony klientów'] } as NeedsRow['analysis'],
-      suggested_modules: { upcoming: [{ key: 'tire_storage', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
-      module_wishes: { keys: ['tire_storage'], other: 'Zdjęcia auta przy przyjęciu' },
+      suggested_modules: { upcoming: [{ key: 'service_orders', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
+      module_wishes: { keys: ['service_orders'], other: 'Zdjęcia auta przy przyjęciu' },
     },
     {
       company_id: 'c2',
       analysis: { industryLabel: 'Motoryzacja', missing: [], problems: [] } as unknown as NeedsRow['analysis'],
-      suggested_modules: { upcoming: [{ key: 'tire_storage', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
+      suggested_modules: { upcoming: [{ key: 'service_orders', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
       module_wishes: null,
     },
   ]
@@ -102,7 +104,7 @@ describe('raport potrzeb', () => {
 
   it('ranking modułów „wkrótce”: chcą i polecono', () => {
     const r = upcomingRanking(rows)[0]
-    expect(r.key).toBe('tire_storage')
+    expect(r.key).toBe('service_orders')
     expect(r.wanted).toBe(1)
     expect(r.proposed).toBe(2)
     expect(r.industries).toEqual([{ label: 'Motoryzacja', count: 1 }])
