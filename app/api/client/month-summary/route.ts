@@ -10,6 +10,7 @@ import { canView } from '@/lib/team'
 import { monthLabelLower, monthRange } from '@/lib/months'
 import { notifyOffice } from '@/lib/office/server'
 import { inIssuePeriod, inSalePeriod, saleDay, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
+import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,6 +40,8 @@ export async function GET(request: NextRequest) {
   const { from, to } = monthRange(month)
 
   await ensureKsefExchangeRatesQuietly(companyId)
+  // Bez migracji 169 (kolumna sale_date) faktury z KSeF liczymy wg daty wystawienia
+  const ksefSale = await ksefHasSaleDate(supabase)
   const [checklistRes, taxesRes, salesRes, purchasesRes, ksefSalesRes] = await Promise.all([
     supabase
       .from('monthly_checklists')
@@ -77,11 +80,11 @@ export async function GET(request: NextRequest) {
     // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
     supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_number, issue_date, sale_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status')
+      .select((ksefSale ? 'id, ksef_number, invoice_number, issue_date, sale_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status' : 'id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status') as 'id, ksef_number, invoice_number, issue_date, sale_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
-      .or(saleOrIssueFilter(from, to))
+      .or(saleOrIssueFilter(from, to, ksefSale))
       .order('issue_date', { ascending: false })
       .limit(500),
   ])
@@ -124,6 +127,10 @@ export async function GET(request: NextRequest) {
   const sales = allSales.filter(r => inSalePeriod(r, from, to))
   // Kafelek „VAT”: VAT należny wg daty wystawienia
   const vatSales = allSales.filter(r => r.status === 'issued' && inIssuePeriod(r, from, to))
+  // Okno „Sprzedaż”: przełącznik wg daty wystawienia (z wersjami roboczymi), sortowane po dacie wystawienia
+  const issueSales = allSales
+    .filter(r => inIssuePeriod(r, from, to))
+    .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
   // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
   const cashReports = access.invoices ? (await loadCashReports(companyId!, { fromMonth: month, toMonth: month }).catch(() => ({ reports: [] }))).reports : []
@@ -132,6 +139,12 @@ export async function GET(request: NextRequest) {
 
   const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [], list: [] }
   const issuedSales = sales.filter(s => s.status === 'issued')
+  // Podsumowanie faktur w oknie „Sprzedaż” (bez wersji roboczych, w PLN), osobno dla obu dat
+  const totals = (rows: typeof allSales) => {
+    const issued = rows.filter(s => s.status === 'issued')
+    return { count: issued.length, net: sum(issued.map(s => s.net_pln)), vat: sum(issued.map(s => s.vat_pln)), gross: sum(issued.map(s => s.gross_pln)) }
+  }
+  const row = (s: (typeof allSales)[number]) => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, sale_date: s.sale_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })
 
   // Podatek dochodowy (szacunek za miesiąc) wg formy opodatkowania z karty firmy: CIT 9% / 19%, PIT liniowy / skala, ryczałt
   let incomeTax: null | { label: string; rate: number; base: string; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } = null
@@ -160,9 +173,13 @@ export async function GET(request: NextRequest) {
           gross: sum([...issuedSales.map(s => s.gross_pln), cash.gross]),
           recent: sales.slice(0, 3),
           // Pełna lista miesiąca do rozwinięcia kafelka „Sprzedaż” na pulpicie
-          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, sale_date: s.sale_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
+          list: sales.slice(0, 100).map(row),
           // Kafelek „VAT”: faktury wg daty wystawienia
-          vatList: vatSales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, sale_date: s.sale_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
+          vatList: vatSales.slice(0, 100).map(row),
+          // Okno „Sprzedaż” → „Wg daty wystawienia”
+          issueCount: issueSales.length,
+          issueList: issueSales.slice(0, 100).map(row),
+          totals: { sale: totals(sales), issue: totals(issueSales) },
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,
