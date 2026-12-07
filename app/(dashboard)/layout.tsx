@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth'
 import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
+import { ValueSurvey } from '@/components/value-survey/value-survey'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
 import { PreviewAsBar } from '@/components/nimda/preview-as'
@@ -84,6 +85,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     <AppProvider initialUserId={currentUser?.id}>
       <KsefDailySync />
       <ActivityTracker />
+      <ValueSurvey />
       <FileDropGuard />
       <PrivacyConsentGate />
       <NewAddressNotice />

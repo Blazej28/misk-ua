@@ -8,7 +8,7 @@ import {
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
   Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
   Pause, Play, Bell, Key, AlertCircle, Archive,
-  Receipt, MousePointerClick, MessagesSquare,
+  Receipt, MousePointerClick, MessageSquareHeart, MessagesSquare,
   UserCheck,
   ShieldAlert,
 } from 'lucide-react'
@@ -1322,6 +1322,22 @@ export default function NimdaPage() {
                 <div className="min-w-0 break-words">
                   <p className="text-base sm:text-lg font-bold text-white leading-tight">Aktywność użytkowników</p>
                   <p className="text-xs sm:text-sm text-zinc-400">Wejścia i czas na panelach per firma</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/nimda/ankieta-wartosci">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-pink-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-pink-500/20">
+                  <MessageSquareHeart className="h-6 w-6 text-pink-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Ankieta wartości produktu</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Oceny, deklarowane ceny (UAH), branże, ranking potrzeb</p>
                 </div>
               </div>
             </CardContent>
