@@ -1,0 +1,45 @@
+import type { FeatureGroup, FeaturesAudience, FeaturesContent } from './features-types'
+
+/** Lista funkcji jako zwykły tekst (Markdown) – do skopiowania, wklejenia do ChatGPT albo wysłania mailem. */
+
+function groupText(g: FeatureGroup, whereLabel: string): string {
+  const lines = [`### ${g.title}`]
+  if (g.lead) lines.push(g.lead)
+  for (const i of g.items) lines.push(`- **${i.name}** – ${i.text}${i.where ? ` (${whereLabel}: ${i.where})` : ''}`)
+  return lines.join('\n')
+}
+
+export function parseAudience(v: string | null | undefined): FeaturesAudience {
+  return v === 'ksiegowa' || v === 'klient' ? v : 'wszystko'
+}
+
+export function featuresText(c: FeaturesContent, audience: FeaturesAudience, siteUrl?: string): string {
+  const out: string[] = [`# ${c.textVersion.docTitle}`, `${c.updatedLabel}: ${c.updated}`, '', c.contact.slogan, '']
+
+  if (audience !== 'klient') {
+    const a = c.accountant
+    out.push(`## ${a.title}`, a.lead, '', `### ${a.savingsTitle}`)
+    out.push(`| ${a.savingsHead.join(' | ')} |`, `|${a.savingsHead.map(() => '---').join('|')}|`)
+    for (const r of a.savings) out.push(`| ${r.firm} | ${r.docs} | ${r.office} | ${r.misk} | ${r.saved} | ${r.pct} |`)
+    out.push('', a.savingsNote, '', `### ${a.breakdownTitle}`)
+    out.push(`| ${a.breakdownHead.join(' | ')} |`, `|${a.breakdownHead.map(() => '---').join('|')}|`)
+    for (const r of a.breakdown) out.push(`| ${r.task} | ${r.office} | ${r.misk} | ${r.how} |`)
+    out.push('', a.disclaimer, '', `## ${a.featuresTitle}`, '')
+    for (const g of a.groups) out.push(groupText(g, c.textVersion.whereLabel), '')
+  }
+
+  if (audience !== 'ksiegowa') {
+    const k = c.client
+    out.push(`## ${k.title}`, k.lead, '')
+    for (const g of k.groups) out.push(groupText(g, c.textVersion.whereLabel), '')
+    if (c.upcoming && c.upcoming.items.length) {
+      out.push(`## ${c.upcoming.title}`, c.upcoming.lead, '')
+      for (const i of c.upcoming.items) out.push(`- **${i.name}** – ${i.text}`)
+      out.push('')
+    }
+  }
+
+  out.push(`---`, `${c.contact.title} ${c.contact.lead}`, `E-mail: ${c.contact.email}`)
+  if (siteUrl) out.push(`${c.textVersion.sourceLine}: ${siteUrl}`)
+  return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n'
+}
