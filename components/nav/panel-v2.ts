@@ -21,6 +21,14 @@ export const V2_MAIN_IDS: V2SectionId[] = ['sprzedaz', 'koszty', 'zus', 'podatki
 export function buildPanelV2(scope: AccountingScope, messageBadge?: number | null) {
   // Ryczałt: ewidencja przychodów należy do Sprzedaży; KPiR (przychody i koszty) do Podatków
   const ewidencjaInSales = !scope.known || scope.ryczalt
+  // Pełne napisy (nie z szablonu), żeby katalog tłumaczeń je znalazł
+  const incomeTitle = scope.known && scope.cit
+    ? (scope.vat ? 'CIT i VAT za miesiąc' : 'CIT za miesiąc')
+    : scope.known && scope.ryczalt
+    ? (scope.vat ? 'Ryczałt i VAT za miesiąc' : 'Ryczałt za miesiąc')
+    : scope.known && scope.kpir
+    ? (scope.vat ? 'PIT (KPiR) i VAT za miesiąc' : 'PIT (KPiR) za miesiąc')
+    : scope.vat ? 'Podatek i VAT za miesiąc' : 'Podatek za miesiąc'
   const kpirTitle = !scope.known ? 'Ewidencja przychodów / KPiR' : scope.ryczalt ? 'Ewidencja przychodów' : 'KPiR i zaliczki PIT'
 
   const office: V2Item[] = [
@@ -71,7 +79,8 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     {
       id: 'zus', title: 'ZUS', short: 'ZUS', icon: Shield,
       items: [
-        { title: 'Składki ZUS za miesiąc', icon: Calculator, href: '/rozliczenie?sekcja=zus' },
+        // ZUS właściciela: tylko firmy na PIT (spółka CIT płaci ZUS za pracowników w Płacach)
+        ...(scope.pit ? [{ title: 'Składki ZUS za miesiąc', icon: Calculator, href: '/rozliczenie?sekcja=zus' }] : []),
         { title: 'Do zapłaty i wysyłka klientowi', icon: Receipt, href: '/tax-obligations' },
         { title: 'Dokumenty i wpłaty ZUS', icon: FolderOpen, href: '/client/taxes' },
         { title: 'Płace (składki pracowników)', icon: Users2, href: '/hr/payroll' },
@@ -81,12 +90,12 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     {
       id: 'podatki', title: 'Podatki', short: 'Podatki', icon: Calculator,
       items: [
-        { title: scope.known && scope.cit ? 'CIT i VAT za miesiąc' : scope.known && scope.ryczalt ? 'Ryczałt i VAT za miesiąc' : scope.known && scope.kpir ? 'PIT (KPiR) i VAT za miesiąc' : 'Podatek i VAT za miesiąc', icon: Calculator, href: '/rozliczenie' },
+        { title: incomeTitle, icon: Calculator, href: '/rozliczenie' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
         ...(!ewidencjaInSales ? [{ title: kpirTitle, icon: BookOpen, href: '/ksiegi' }] : []),
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
-        { title: 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
+        { title: scope.known && !scope.cit ? 'Sprawozdania i zamknięcie roku' : 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
       ],
     },
     {

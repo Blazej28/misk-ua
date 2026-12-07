@@ -415,9 +415,11 @@ export default function ClientDashboard() {
             {/* Pasek kompletności i kafel „VAT od księgowej” w jednym rzędzie, w siatce kafelków miesiąca */}
             {(() => {
               const wide = view.invoices && view.documents
+              // Kafel VAT tylko u czynnego płatnika VAT (forma firmy, jak menu)
+              const vatTile = view.finance && activeCompany.vat_payer !== false
               return (
-            <div className={`mt-5 grid items-center gap-3 ${!view.finance ? '' : wide ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
-              <div className={`min-w-0 max-w-2xl ${!view.finance ? '' : wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-3' : 'col-span-2') : 'col-span-2 sm:col-span-1'}`}>
+            <div className={`mt-5 grid items-center gap-3 ${!vatTile ? '' : wide ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
+              <div className={`min-w-0 max-w-2xl ${!vatTile ? '' : wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-3' : 'col-span-2') : 'col-span-2 sm:col-span-1'}`}>
                 <div className="mb-2 flex items-end justify-between">
                   <span className="text-sm text-white/65">Kompletność dokumentów</span>
                   <span className="text-3xl font-bold tracking-tight tabular-nums">
@@ -438,7 +440,7 @@ export default function ClientDashboard() {
               </div>
 
             {/* VAT od księgowej: kwota z „Informacji o zobowiązaniach” (PDF) albo status oczekiwania */}
-            {view.finance && (() => {
+            {vatTile && (() => {
               const v = taxes.find(t => t.key === 'vat')!
               const rest = Math.max(0, Math.round((v.amount - v.paidAmount) * 100) / 100)
               // Kafel obok paska kompletności, w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma)
@@ -502,7 +504,7 @@ export default function ClientDashboard() {
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.purchases.gross ?? 0)}</p>
               </button>
               )}
-              {view.invoices && view.documents && (() => {
+              {view.invoices && view.documents && activeCompany.vat_payer !== false && (() => {
                 const vatOut = data?.sales.vat ?? 0
                 const vatIn = data?.purchases.vat ?? 0
                 const diff = Math.round((vatOut - vatIn) * 100) / 100

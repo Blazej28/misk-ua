@@ -30,6 +30,17 @@ describe('zakres księgowości wg formy firmy', () => {
     expect(scopeForPath('/ksiegowosc/sprawozdania')).toBe('pelna')
     expect(scopeForPath('/pit-roczne')).toBe('pit')
   })
+  it('VAT: zwolniony z VAT nie widzi rejestrów VAT i JPK_V7, VAT-UE zostaje', () => {
+    expect(accountingScope({ legal_form: 'jdg', tax_form: 'liniowy', vat_payer: false }).vat).toBe(false)
+    expect(accountingScope({ legal_form: 'jdg', tax_form: 'liniowy' }).vat).toBe(true)
+    expect(accountingScope({ vat_payer: false })).toMatchObject({ known: false, vat: false, kpir: true })
+    expect(scopeForPath('/invoices/vat')).toBe('vat')
+    expect(scopeForPath('/invoices/vat/informacje')).toBeNull()
+  })
+  it('checklisty JDG tylko dla firm na PIT', () => {
+    expect(scopeForPath('/checklists')).toBe('pit')
+    expect(accountingScope({ legal_form: 'spolka_zoo' }).pit).toBe(false)
+  })
   it('opis formy', () => {
     expect(companyFormSummary({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5.5 })).toBe('JDG · ryczałt 5,5%')
   })

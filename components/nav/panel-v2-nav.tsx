@@ -5,7 +5,7 @@
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, Building2, ChevronRight, LayoutDashboard, MoreHorizontal } from 'lucide-react'
+import { ArrowLeftRight, Building2, ChevronRight, EyeOff, LayoutDashboard, MoreHorizontal } from 'lucide-react'
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -70,8 +70,12 @@ export function PanelVersionSwitch({ version, onChange, className }: { version: 
 }
 
 /** Menu boczne Panelu 2.0. */
-export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
+export function PanelV2SidebarNav({ v2, formHidden = [] }: { v2: V2; formHidden?: V2Item[] }) {
   const { activeCompany } = useApp()
+  // Działy, które nie dotyczą formy wybranej firmy (np. KPiR w spółce z o.o.) – zwinięta grupa na końcu „Więcej”
+  const moreGroups: V2Section[] = formHidden.length
+    ? [...v2.more, { id: 'v2-form-hidden', title: `Nie dotyczy tej firmy (${formHidden.length})`, short: 'Nie dotyczy', icon: EyeOff, items: formHidden }]
+    : v2.more
   const { activeHref, inOffice, mainSection, moreSection } = usePanelV2Active(v2)
   const [officeOpen, setOfficeOpen] = useState(inOffice || !activeCompany)
   const [openMore, setOpenMore] = useState<string[]>(moreSection ? [moreSection.id] : [])
@@ -161,7 +165,7 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
         </SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu className="gap-1">
-            {v2.more.map(group => {
+            {moreGroups.map(group => {
               const isOpen = openMore.includes(group.id)
               return (
                 <Collapsible

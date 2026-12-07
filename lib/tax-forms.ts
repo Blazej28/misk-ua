@@ -288,30 +288,51 @@ export interface AccountingScope {
   cit: boolean
   /** Roczne zeznania PIT właściciela albo wspólników */
   pit: boolean
+  /** Czynny podatnik VAT: rejestry VAT i JPK_V7 (zwolniony z VAT ich nie potrzebuje) */
+  vat: boolean
 }
+
+/** Dział księgowości zależny od formy firmy (strony i pozycje menu). */
+export type ScopeKey = keyof Omit<AccountingScope, 'known' | 'ryczalt'>
+
+/** Działy zależne od formy firmy: nazwa i powód, gdy nie dotyczą (karta w Ustawieniach programu, blokada strony). */
+// MiSK Україна: тексти одразу українською. ПДФО (річна декларація), чек-листи і ЄСВ власника – екрани лише PL (pl-only), тому їх немає.
+export const SCOPE_SECTIONS: { key: ScopeKey; label: string; reason: string }[] = [
+  { key: 'kpir', label: 'Книга обліку доходів (і витрат)', reason: 'Книга обліку доходів і витрат – для ФОП і фірм без повного бухобліку.' },
+  { key: 'pelna', label: 'Повний бухоблік: план рахунків, журнал, звітність', reason: 'План рахунків, журнал, баланс і фінансова звітність – для фірм із повним бухобліком (ТОВ, АТ і платники податку на прибуток).' },
+  { key: 'cit', label: 'Податок на прибуток і закриття року', reason: 'Податок на прибуток стосується юридичних осіб (ТОВ, АТ) на загальній системі.' },
+  { key: 'vat', label: 'ПДВ: плитки ПДВ на панелі клієнта', reason: 'ПДВ – лише для платників ПДВ. Ця фірма не є платником ПДВ (змінити: «Мої клієнти» → редагування фірми → платник ПДВ).' },
+]
 
 export function accountingScope(c: {
   legal_form?: string | null
   tax_form?: string | null
   accounting_records?: string | null
+  vat_payer?: boolean | null
 } | null | undefined): AccountingScope {
+  // Brak informacji = czynny VAT (tak zapisujemy nowe firmy)
+  const vat = c?.vat_payer !== false
   const legal = isLegalForm(c?.legal_form) ? c!.legal_form as LegalForm : null
   const tax = normalizeTaxForm(c?.tax_form)
   const records = isAccountingRecords(c?.accounting_records) ? c!.accounting_records as AccountingRecords : null
   if (!legal && tax === 'not_set' && !records) {
-    return { known: false, kpir: true, ryczalt: true, pelna: true, cit: true, pit: true }
+    return { known: false, kpir: true, ryczalt: true, pelna: true, cit: true, pit: true, vat }
   }
   const capital = !!legal && CAPITAL_OR_CIT.includes(legal)
   const cit = CIT_FORMS.includes(tax) || capital
   const pelna = cit || records === 'pelna_ksiegowosc'
   const ryczalt = !pelna && (tax === 'ryczalt' || records === 'ewidencja_przychodow')
-  return { known: true, kpir: !pelna, ryczalt, pelna, cit, pit: !cit }
+  return { known: true, kpir: !pelna, ryczalt, pelna, cit, pit: !cit, vat }
 }
 
 /** Zakres księgowości potrzebny do strony (null = strona dla każdej firmy). */
-export function scopeForPath(pathname: string): keyof Omit<AccountingScope, 'known' | 'ryczalt'> | null {
+export function scopeForPath(pathname: string): ScopeKey | null {
   if (/^\/ksiegi\/?$/.test(pathname)) return 'kpir'
   if (/^\/pit-roczne(\/|$)/.test(pathname)) return 'pit'
+  // Checklisty JDG: firmy na PIT (nie spółki CIT)
+  if (/^\/checklists(\/|$)/.test(pathname)) return 'pit'
+  // Rejestry VAT i JPK_V7 (bez „VAT-UE, VAT-27, złe długi” – VAT-UE składa też firma zwolniona z VAT)
+  if (/^\/invoices\/vat\/?$/.test(pathname)) return 'vat'
   if (/^\/ksiegowosc\/sprawozdania(\/|$)/.test(pathname)) return 'pelna'
   if (/^\/ksiegowosc\/?$/.test(pathname)) return 'pelna'
   return null

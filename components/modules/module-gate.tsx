@@ -10,14 +10,9 @@ import { moduleForPath, moduleLabel } from '@/lib/modules'
 import { isCompanyAccountantRole, isOwnerToolPath } from '@/lib/auth/accountant-hidden'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { accountingScope, companyFormSummary, scopeForPath, type AccountingScope } from '@/lib/tax-forms'
+import { accountingScope, companyFormSummary, scopeForPath, SCOPE_SECTIONS, type ScopeKey } from '@/lib/tax-forms'
 
-const SCOPE_TEXT: Record<keyof Omit<AccountingScope, 'known' | 'ryczalt'>, string> = {
-  kpir: 'KPiR i ewidencja przychodów są dla firm rozliczających PIT bez pełnej księgowości.',
-  pelna: 'Plan kont, dziennik, bilans i sprawozdania są dla firm prowadzących pełną księgowość (spółki kapitałowe i podatnicy CIT).',
-  cit: 'CIT dotyczy spółek kapitałowych i firm opodatkowanych CIT.',
-  pit: 'Roczne zeznania PIT dotyczą JDG i wspólników spółek osobowych, nie podatników CIT.',
-}
+const SCOPE_TEXT = Object.fromEntries(SCOPE_SECTIONS.map(x => [x.key, x.reason])) as Record<ScopeKey, string>
 
 /**
  * Strona księgowości, która nie pasuje do formy prawnej / opodatkowania firmy (np. bilans dla JDG).
