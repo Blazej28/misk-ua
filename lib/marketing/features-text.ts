@@ -28,9 +28,10 @@ export function featuresText(c: FeaturesContent, audience: FeaturesAudience, sit
     for (const g of a.groups) out.push(groupText(g, c.textVersion.whereLabel), '')
   }
 
-  if (audience !== 'ksiegowa') {
+  {
     const k = c.client
-    out.push(`## ${k.title}`, k.lead, '')
+    if (audience === 'klient') out.push(`## ${k.title}`, k.lead, '')
+    else out.push(`## ${c.pages.clientsTitle}`, c.pages.clientsLead, '')
     for (const g of k.groups) out.push(groupText(g, c.textVersion.whereLabel), '')
     if (c.upcoming && c.upcoming.items.length) {
       out.push(`## ${c.upcoming.title}`, c.upcoming.lead, '')

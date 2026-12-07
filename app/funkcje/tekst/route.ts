@@ -1,5 +1,6 @@
 import { FEATURES } from '@/lib/marketing/features'
 import { featuresText, parseAudience } from '@/lib/marketing/features-text'
+import { featuresPath } from '@/lib/marketing/features-types'
 
 /**
  * Lista funkcji jako zwykły tekst (Markdown) – do wklejenia w ChatGPT albo wysłania mailem.
@@ -7,7 +8,8 @@ import { featuresText, parseAudience } from '@/lib/marketing/features-text'
  */
 export function GET(request: Request) {
   const url = new URL(request.url)
-  const body = featuresText(FEATURES, parseAudience(url.searchParams.get('dla')), `${url.origin}/funkcje`)
+  const audience = parseAudience(url.searchParams.get('dla'))
+  const body = featuresText(FEATURES, audience, `${url.origin}${featuresPath(audience)}`)
   return new Response(body, {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
