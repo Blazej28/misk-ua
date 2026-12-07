@@ -32,7 +32,7 @@ export interface WaContext {
   role: string | null
   permissions: Permission[]
   /** Wszystkie firmy osoby (np. do pytania „której firmy dotyczy”) z uprawnieniami w każdej z nich */
-  companies: { id: string; name: string; permissions?: Permission[] }[]
+  companies: { id: string; name: string; role?: string; permissions?: Permission[] }[]
 }
 
 export interface WaResult {
