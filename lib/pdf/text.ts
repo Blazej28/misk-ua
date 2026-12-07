@@ -13,6 +13,8 @@ export interface PdfItem {
 
 export interface PdfText {
   pages: PdfItem[][]
+  /** Liczba stron w pliku (może być większa niż liczba odczytanych stron, gdy przekroczono maxPages) */
+  numPages?: number
 }
 
 export class PdfPasswordError extends Error {
@@ -55,7 +57,7 @@ export async function readPdfText(buf: Uint8Array, maxPages = 60): Promise<PdfTe
   } finally {
     await pdf.destroy().catch(() => null)
   }
-  return { pages }
+  return { pages, numPages: pdf.numPages }
 }
 
 /** Strona jako zwykły tekst: wiersze od góry, elementy w wierszu od lewej. */

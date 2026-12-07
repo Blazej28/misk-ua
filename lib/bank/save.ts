@@ -88,11 +88,16 @@ export async function saveStatement(opts: {
       dedupe_key: key,
     }
   })
-  const { data: inserted, error } = await supabase
-    .from('bank_transactions')
-    .upsert(rows, { onConflict: 'company_id,dedupe_key', ignoreDuplicates: true })
-    .select('id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
-  if (error) return { error: error.message }
+  // Paczkami: cała historia rachunku to kilka tysięcy operacji naraz
+  const inserted: unknown[] = []
+  for (let i = 0; i < rows.length; i += 1000) {
+    const { data, error } = await supabase
+      .from('bank_transactions')
+      .upsert(rows.slice(i, i + 1000), { onConflict: 'company_id,dedupe_key', ignoreDuplicates: true })
+      .select('id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
+    if (error) return { error: error.message }
+    inserted.push(...(data ?? []))
+  }
 
   const errors: string[] = []
   const txs = ((inserted ?? []) as BankTx[]).map(raw => ({ ...raw, amount: Number(raw.amount), matched_amount: Number(raw.matched_amount) }))
