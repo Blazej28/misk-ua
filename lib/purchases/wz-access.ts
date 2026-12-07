@@ -5,10 +5,10 @@ import { NextResponse } from 'next/server'
 import { WZ_T } from './wz-texts'
 
 /**
- * Dostęp do WZ od dostawców: każdy członek firmy z włączonym modułem Projekty.
+ * Dostęp do WZ od dostawców: każdy członek firmy z włączonym modułem „WZ od dostawców” (niezależnym od Projektów i WZ wystawianych).
  * Pracownik (rola „Pracownik”) widzi i zmienia tylko WZ, które sam dodał.
  */
-export const WZ_ACCESS = { module: 'projects', ownOnly: true } as const
+export const WZ_ACCESS = { module: 'wz_received', ownOnly: true } as const
 
 export function canTouchNote(access: CompanyAccess, note: { created_by: string | null }) {
   return !access.ownOnly || note.created_by === access.user.id

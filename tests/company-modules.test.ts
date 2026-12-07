@@ -64,6 +64,9 @@ describe('moduły firmy – logika', () => {
   it('strony należą do modułów, rdzeń do żadnego', () => {
     expect(moduleForPath('/invoices/recurring')).toBe('recurring')
     expect(moduleForPath('/invoices/projects/123')).toBe('projects')
+    // WZ od dostawców to osobny moduł – nie zależy od Projektów ani od WZ wystawianych
+    expect(moduleForPath('/invoices/wz-od-dostawcow')).toBe('wz_received')
+    expect(moduleForPath('/invoices/wz/1')).toBe('wz')
     expect(moduleForPath('/hr/attendance')).toBe('hr')
     expect(moduleForPath('/client/insurance')).toBe('insurance')
     expect(moduleForPath('/pojazdy')).toBe('vehicles')

@@ -38,6 +38,7 @@ export const ONBOARDING_MODULES = [
   'site_protocols',
   'offers',
   'wz',
+  'wz_received',
   'warehouse',
   'marketplace',
   'kurierzy',
@@ -62,12 +63,12 @@ export function onboardingModuleKeys(): ModuleKey[] {
 }
 
 const INDUSTRY_MODULES: Record<IndustryKey, string[]> = {
-  budownictwo: ['projects', 'site_workers', 'wz', 'offers', 'retention', 'site_protocols', 'hr', 'vehicles'],
-  handel: ['warehouse', 'wz', 'marketplace', 'kurierzy', 'offers'],
+  budownictwo: ['projects', 'site_workers', 'wz', 'wz_received', 'offers', 'retention', 'site_protocols', 'hr', 'vehicles'],
+  handel: ['warehouse', 'wz', 'wz_received', 'marketplace', 'kurierzy', 'offers'],
   transport: ['vehicles', 'hr', 'recurring', 'leases'],
   it: ['projects', 'recurring', 'offers'],
   gastronomia: ['warehouse', 'hr', 'cash_register'],
-  produkcja: ['warehouse', 'wz', 'offers', 'hr', 'projects'],
+  produkcja: ['warehouse', 'wz', 'wz_received', 'offers', 'hr', 'projects'],
   motoryzacja: ['tire_storage', 'warehouse', 'offers', 'cash_register', 'hr'],
   uroda: ['cash_register', 'recurring'],
   uslugi: ['offers', 'recurring'],
@@ -208,6 +209,7 @@ const MODULE_WORDS: [string, RegExp][] = [
   ['site_workers', /(субпідрядн|на об['’]?єкт|бригад)/],
   ['retention', /(гарантійн[аі] утриман|забезпеченн)/],
   ['offers', /(комерційн[аі] пропозиц|пропозиц|кошторис|прорахун)/],
+  ['wz_received', /(накладн[іа]? від постачальн|прихідн[аі] накладн|прийом товар|отриман[іа] накладн)/],
   ['wz', /(видатков[аі] накладн|накладн|відвантаж)/],
   ['site_protocols', /(акт приймання|акт виконаних робіт)/],
   ['tire_storage', /(шиномонтаж|шин(?![а-яіїєґ])|шини|шинн|вулканіз|перевзуван|детейлінг|сто(?![а-яіїєґ])|автосервіс|механік)/],
@@ -283,6 +285,7 @@ export function industryShortcuts(industry: IndustryKey, modules: ModuleProposal
   const hrefModule: Record<string, string> = {
     '/invoices/projects': 'projects',
     '/invoices/wz': 'wz',
+    '/invoices/wz-od-dostawcow': 'wz_received',
     '/invoices/offers': 'offers',
     '/invoices/warehouse': 'warehouse',
     '/invoices/recurring': 'recurring',

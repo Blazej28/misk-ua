@@ -17,7 +17,7 @@ export const maxDuration = 60
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('companyId')
-  const g = await requireCompanyAccess(companyId, { module: 'projects', view: 'invoices' })
+  const g = await requireCompanyAccess(companyId, { module: 'wz_received', view: 'invoices' })
   if (g.error) return g.error
   const range = monthRange(sp.get('month') ?? '')
   if (!range) return NextResponse.json({ error: WZ_T.errMonth }, { status: 400 })
