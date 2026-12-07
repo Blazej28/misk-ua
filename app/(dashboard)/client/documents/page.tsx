@@ -64,6 +64,7 @@ import {
   Receipt,
   Undo2,
   FolderOpen,
+  Sparkles,
 } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
@@ -247,6 +248,22 @@ function rowToDocument(r: DocumentRow): Document {
         : null,
     },
   }
+}
+
+/**
+ * Długa lista przewija się w swoim oknie (wysokość ekranu), więc poziomy pasek przewijania jest zawsze
+ * widoczny na dole ekranu, a nie dopiero pod setnym dokumentem; nagłówek tabeli zostaje na górze.
+ */
+const DOC_TABLE_SCROLL = 'max-h-[calc(100dvh-9rem)] overflow-auto overscroll-contain rounded-md border'
+const DOC_TABLE_STICKY_HEAD = '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-card'
+
+/** „Przeanalizuj ponownie (AI)” – teksty wersji kraju. */
+const REANALYZE_TEXTS = {
+  label: 'Przeanalizuj ponownie (AI)',
+  busy: 'AI czyta dokument jeszcze raz…',
+  done: 'Dokument przeanalizowany ponownie',
+  stillFailed: 'AI dalej nie odczytało tego pliku. Wybierz rodzaj ręcznie: ⋯ → „Zmień rodzaj”.',
+  error: 'Nie udało się przeanalizować dokumentu',
 }
 
 type SortKey = 'doc_desc' | 'doc_asc' | 'added_desc' | 'added_asc'
@@ -540,6 +557,28 @@ export default function ClientDocumentsPage() {
     } catch (e) {
       toast.dismiss(t)
       toast.error(e instanceof Error ? e.message : 'Nie udało się odczytać dokumentu')
+    }
+  }
+  // ⋯ → „Przeanalizuj ponownie (AI)”: nowy odczyt zapisanego pliku (rodzaj, kwota, data, kontrahent)
+  const [reanalyzing, setReanalyzing] = useState<string | null>(null)
+  const reanalyzeRecord = async (id: string): Promise<void> => {
+    if (reanalyzing) return
+    setReanalyzing(id)
+    const t = toast.loading(REANALYZE_TEXTS.busy)
+    try {
+      const res = await fetch(`/api/documents/${id}/reanalyze`, { method: 'POST' })
+      const j = await res.json().catch(() => ({}))
+      toast.dismiss(t)
+      if (!res.ok || !j.success) throw new Error(j.error || REANALYZE_TEXTS.error)
+      if (j.read_failed) toast.error(REANALYZE_TEXTS.stillFailed, { duration: 10000 })
+      else toast.success(j.message || REANALYZE_TEXTS.done, { duration: 9000 })
+      if (j.warning) toast.warning(j.warning, { duration: 12000 })
+      await loadRecords()
+    } catch (e) {
+      toast.dismiss(t)
+      toast.error(e instanceof Error ? e.message : REANALYZE_TEXTS.error)
+    } finally {
+      setReanalyzing(null)
     }
   }
   const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
@@ -1185,7 +1224,7 @@ export default function ClientDocumentsPage() {
               </Button>
             </div>
           ) : (
-            <Table>
+            <Table containerClassName={DOC_TABLE_SCROLL} className={DOC_TABLE_STICKY_HEAD}>
               <TableHeader>
                 <TableRow>
                   <TableHead>Źródło</TableHead>
@@ -1232,6 +1271,20 @@ export default function ClientDocumentsPage() {
                             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                             <span className="line-clamp-2 max-w-[360px]">Do weryfikacji: {doc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
                           </span>
+                        )}
+                        {doc.record?.verification === 'to_verify' && doc.file_url && doc.category !== 'note' && doc.category !== 'cash_report' && (
+                          <button
+                            type="button"
+                            className="mt-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                            disabled={reanalyzing === doc.record.id}
+                            onClick={e => {
+                              e.stopPropagation()
+                              void reanalyzeRecord(doc.record!.id)
+                            }}
+                          >
+                            {reanalyzing === doc.record.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                            {REANALYZE_TEXTS.label}
+                          </button>
                         )}
                         {doc.record && (
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal">
@@ -1387,6 +1440,12 @@ export default function ClientDocumentsPage() {
                             >
                               <FileText className="h-4 w-4 mr-2" />
                               Zmień rodzaj
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record && doc.file_url && doc.category !== 'note' && doc.category !== 'cash_report' && (
+                            <DropdownMenuItem disabled={reanalyzing === doc.record.id} onClick={() => reanalyzeRecord(doc.record!.id)}>
+                              <Sparkles className="h-4 w-4 mr-2" />
+                              {REANALYZE_TEXTS.label}
                             </DropdownMenuItem>
                           )}
                           {doc.record?.refundStatus === 'to_refund' && (

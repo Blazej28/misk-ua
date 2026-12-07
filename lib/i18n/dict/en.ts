@@ -1,5 +1,7 @@
 // Wygenerowane przez scripts/i18n-dict.mjs z lib/i18n/source/*.tsv — nie edytuj ręcznie.
 const dict: Record<string, string> = {
+  "AI czyta dokument jeszcze raz": "AI is reading the document again",
+  "AI dalej nie odczytało tego pliku. Wybierz rodzaj ręcznie: ⋯ → „Zmień rodzaj": "AI still could not read this file. Choose the type manually: ⋯ → “Change type",
   "Adres e-mail": "E-mail address",
   "Akcje": "Actions",
   "Anuluj": "Cancel",
@@ -18,6 +20,7 @@ const dict: Record<string, string> = {
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "For accounting offices and their clients. Everyone sees what belongs to them",
   "Do zatwierdzenia": "To approve",
   "Dodaj": "Add",
+  "Dokument przeanalizowany ponownie": "Document analyzed again",
   "Dokumenty": "Documents",
   "Dokumenty firmy": "Company documents",
   "Dokumenty i księgowość": "Documents and accounting",
@@ -107,6 +110,7 @@ const dict: Record<string, string> = {
   "Nie masz konta": "Don't have an account",
   "Nie pamiętasz hasła": "Forgot your password",
   "Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi": "Never give your password in reply to an e-mail or text message. The office never asks for it",
+  "Nie udało się przeanalizować dokumentu": "Could not analyze the document",
   "Nie udało się zalogować": "Sign-in failed",
   "Nie znaleziono firmy": "Company not found",
   "Niedziela": "Sunday",
@@ -147,6 +151,7 @@ const dict: Record<string, string> = {
   "Pracownicy": "Employees",
   "Produkty i usługi": "Products and services",
   "Projekty": "Projects",
+  "Przeanalizuj ponownie (AI": "Analyze again (AI",
   "Przeniesienie z innego programu": "Transfer from another program",
   "Przełącz motyw": "Toggle theme",
   "Przełącz tryb": "Switch mode",

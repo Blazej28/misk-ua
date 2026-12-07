@@ -18,7 +18,7 @@ const MAX_PDF_PAGES = 5
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const Result = z.object({
-  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'protocol', 'zus', 'tax', 'bank', 'other']).catch('other'),
+  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'protocol', 'zus', 'tax', 'bank', 'payroll', 'other']).catch('other'),
   number: z.string().nullish(),
   date: z.string().nullish(),
   amount: z.number().nullish(),
@@ -100,7 +100,7 @@ Firma klienta: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ' (NIP 
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót / zestawienie wykonanych prac do zafakturowania) | "zus" | "tax" | "bank" | "other",
+ "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót / zestawienie wykonanych prac do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
@@ -174,8 +174,19 @@ export function decide(ai: AiResult, companyNip: string | null): Pick<DocumentAn
   return { verification: 'to_verify', note: str(ai.reason, 300) ?? 'Nie widać, czy dokument dotyczy tej firmy' }
 }
 
-/** Odczytuje plik i ocenia go. Nigdy nie rzuca: przy błędzie zwraca „do weryfikacji”. */
-export async function analyzeDocument(opts: {
+/** Notatki po nieudanym odczycie AI (chwilowy błąd albo ucięta odpowiedź) – wtedy próbujemy jeszcze raz. */
+export const AI_READ_FAILED = ['Nie udało się odczytać dokumentu — sprawdź, czy dotyczy firmy', 'Nie udało się automatycznie sprawdzić dokumentu — sprawdź, czy dotyczy firmy']
+
+type AnalyzeOpts = Parameters<typeof analyzeOnce>[0]
+
+/** Odczytuje plik i ocenia go. Nigdy nie rzuca: przy błędzie zwraca „do weryfikacji”. Nieudany odczyt AI powtarza raz. */
+export async function analyzeDocument(opts: AnalyzeOpts): Promise<DocumentAnalysis> {
+  const first = await analyzeOnce(opts)
+  if (!AI_READ_FAILED.includes(first.note)) return first
+  return analyzeOnce(opts)
+}
+
+async function analyzeOnce(opts: {
   file: { bytes: Uint8Array; mime: string; name: string }
   company: { name: string; nip: string | null }
   hint?: (string | null | undefined)[]
@@ -217,7 +228,7 @@ export async function analyzeDocument(opts: {
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),
-      maxOutputTokens: 1_500,
+      maxOutputTokens: 2_500,
       messages: [
         {
           role: 'user',
