@@ -8,12 +8,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
+import { appendUploadFile } from '@/lib/storage/staged-upload'
+import { MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
 import { InfoTip } from '@/components/personal/info-tip'
 
 /** Te same formaty, które przyjmuje /api/documents/upload i odczyt AI faktur. */
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
 const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
-const MAX_MB = 15
+const MAX_MB = MAX_UPLOAD_MB
 
 interface UploadedDoc {
   id: string
@@ -76,15 +78,15 @@ export default function AddCostPage() {
       setBusy(file.name)
       try {
         const fd = new FormData()
-        fd.append('file', file)
+        await appendUploadFile(fd, activeCompany.id, file)
         fd.append('companyId', activeCompany.id)
         fd.append('documentType', 'cost_invoice')
         const res = await fetch('/api/documents/upload', { method: 'POST', body: fd })
         const j = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; document?: UploadedDoc; duplicate?: boolean; message?: string }
         if (!res.ok || !j.success) out.push({ name: file.name, error: j.error || 'Nie udało się przesłać pliku.' })
         else out.push({ name: file.name, doc: j.document, duplicate: j.duplicate ? j.message : undefined })
-      } catch {
-        out.push({ name: file.name, error: 'Brak połączenia. Spróbuj ponownie.' })
+      } catch (e) {
+        out.push({ name: file.name, error: e instanceof Error && e.message && !/fetch/i.test(e.message) ? e.message : 'Brak połączenia. Spróbuj ponownie.' })
       }
     }
     setBusy(null)
