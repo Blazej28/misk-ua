@@ -1,4 +1,4 @@
-import type { FeatureGroup, FeaturesAudience, FeaturesContent } from './features-types'
+import { FEATURES_PATHS, type FeatureGroup, type FeaturesAudience, type FeaturesContent } from './features-types'
 
 /** Lista funkcji jako zwykły tekst (Markdown) – do skopiowania, wklejenia do ChatGPT albo wysłania mailem. */
 
@@ -9,8 +9,11 @@ function groupText(g: FeatureGroup, whereLabel: string): string {
   return lines.join('\n')
 }
 
+/** Wartość parametru w języku wersji (np. FEATURES_PATHS.value.ksiegowa); stare 'ksiegowa' / 'klient' też działają. */
 export function parseAudience(v: string | null | undefined): FeaturesAudience {
-  return v === 'ksiegowa' || v === 'klient' ? v : 'wszystko'
+  if (v === FEATURES_PATHS.value.ksiegowa || v === 'ksiegowa') return 'ksiegowa'
+  if (v === FEATURES_PATHS.value.klient || v === 'klient') return 'klient'
+  return 'wszystko'
 }
 
 export function featuresText(c: FeaturesContent, audience: FeaturesAudience, siteUrl?: string): string {

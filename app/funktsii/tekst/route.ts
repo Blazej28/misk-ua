@@ -1,14 +1,14 @@
 import { FEATURES } from '@/lib/marketing/features'
 import { featuresText, parseAudience } from '@/lib/marketing/features-text'
-import { featuresPath } from '@/lib/marketing/features-types'
+import { FEATURES_PATHS, featuresPath } from '@/lib/marketing/features-types'
 
 /**
  * Lista funkcji jako zwykły tekst (Markdown) – do wklejenia w ChatGPT albo wysłania mailem.
- * /funkcje/tekst?dla=ksiegowa | klient (bez parametru: wszystko). Publiczna, bez logowania.
+ * /funktsii/tekst?dlia=bukhhalteriv | firm (bez parametru: wszystko; stare ?dla=ksiegowa|klient też). Publiczna, bez logowania.
  */
 export function GET(request: Request) {
   const url = new URL(request.url)
-  const audience = parseAudience(url.searchParams.get('dla'))
+  const audience = parseAudience(url.searchParams.get(FEATURES_PATHS.param) ?? url.searchParams.get('dla'))
   const body = featuresText(FEATURES, audience, `${url.origin}${featuresPath(audience)}`)
   return new Response(body, {
     headers: {
