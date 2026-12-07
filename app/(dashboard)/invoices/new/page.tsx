@@ -20,6 +20,8 @@ function NewInvoice() {
   const offerId = sp.get('oferta') ?? sp.get('wz') ?? undefined
   const copyId = sp.get('kopia') ?? undefined
   const copyFromKsef = sp.get('zrodlo') === 'ksef'
+  // ?przechowalnia=<id>,<id> – faktura z opłat Przechowalni opon
+  const tireCharges = sp.get('przechowalnia') ?? undefined
   const nipFix = sp.get('blad') === 'nip'
   const replaceBuyer = sp.get('nowy_nabywca') === '1'
   if (!activeCompany || pending) {
@@ -28,7 +30,7 @@ function NewInvoice() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <InvoicingModeNotice companyId={activeCompany.id} />
-      {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && <ProtocolUploadButton companyId={activeCompany.id} />}
+      {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && !tireCharges && <ProtocolUploadButton companyId={activeCompany.id} />}
       {replaceBuyer && copyId && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           Nowa faktura w miejsce faktury z błędnym NIP nabywcy. Pozycje, data sprzedaży i kurs są jak w oryginale, więc VAT trafi do tego samego okresu.
@@ -36,7 +38,7 @@ function NewInvoice() {
         </div>
       )}
       <InvoiceEditor
-        key={`${correctId ?? fromAdvanceId ?? offerId ?? copyId ?? kind ?? buyerNip ?? 'new'}${nipFix ? '-nip' : ''}${replaceBuyer ? '-nabywca' : ''}`}
+        key={`${correctId ?? fromAdvanceId ?? offerId ?? copyId ?? tireCharges ?? kind ?? buyerNip ?? 'new'}${nipFix ? '-nip' : ''}${replaceBuyer ? '-nabywca' : ''}`}
         companyId={activeCompany.id}
         correctId={correctId}
         initialKind={kind}
@@ -45,6 +47,7 @@ function NewInvoice() {
         fromOfferId={offerId}
         copyFromId={copyId}
         copyFromKsef={copyFromKsef}
+        fromTireChargeIds={tireCharges}
         nipFix={nipFix}
         replaceBuyer={replaceBuyer}
       />
