@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useApp } from '@/lib/context'
 import { OfficeLimitsCard } from '@/components/office/limits-card'
+import { LIMITS_CARD_ENABLED } from '@/lib/office/limits-flag'
 
 interface CompanyRow {
   id: string
@@ -232,7 +233,7 @@ export default function AccountantDashboard() {
             />
           </div>
 
-          <OfficeLimitsCard />
+          {LIMITS_CARD_ENABLED && <OfficeLimitsCard />}
 
           <Card>
             <CardHeader>
