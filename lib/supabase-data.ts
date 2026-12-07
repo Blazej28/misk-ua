@@ -145,11 +145,26 @@ export async function deleteUser(userId: string): Promise<{ success: boolean; er
 export async function getAccountants(): Promise<{ success: boolean; accountants: User[]; error?: string }> {
   const supabase = createServiceRoleClient()
   
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .in('role', ['accountant', 'accountant_admin', 'super_admin'])
-    .order('name')
+  // Księgowa to nie tylko osoba z globalną rolą „accountant”. Ktoś, kto przyjął
+  // zaproszenie do firmy jako księgowa, ma rolę accountant w company_users,
+  // a w users zostaje np. client albo company_owner – też musi być na liście.
+  const { data: assigned, error: assignedError } = await supabase
+    .from('company_users')
+    .select('user_id, companies!inner(deleted_at)')
+    .eq('role', 'accountant')
+    .is('companies.deleted_at', null)
+  
+  if (assignedError) {
+    console.error('[supabase-data] Error fetching company accountants:', assignedError)
+  }
+  
+  const assignedIds = Array.from(new Set((assigned || []).map((r: { user_id: string }) => r.user_id)))
+  
+  let query = supabase.from('users').select('*')
+  query = assignedIds.length > 0
+    ? query.or(`role.in.(accountant,accountant_admin,super_admin),id.in.(${assignedIds.join(',')})`)
+    : query.in('role', ['accountant', 'accountant_admin', 'super_admin'])
+  const { data, error } = await query.order('name')
   
   if (error) {
     console.error('[supabase-data] Error fetching accountants:', error)
@@ -580,11 +595,8 @@ export async function getSystemStats(): Promise<{
   const supabase = createServiceRoleClient()
   
   // Get user counts by role
-  const { data: users } = await supabase.from('users').select('role')
+  const { data: users } = await supabase.from('users').select('id, role')
   const totalUsers = users?.length || 0
-  const totalAccountants = users?.filter(u => 
-    u.role === 'accountant' || u.role === 'accountant_admin'
-  ).length || 0
   const totalClients = users?.filter(u => 
     u.role === 'client' || u.role === 'company_owner' || u.role === 'company_admin'
   ).length || 0
@@ -596,11 +608,21 @@ export async function getSystemStats(): Promise<{
   // Get company_users to check for accountants and owners
   const { data: companyUsers } = await supabase
     .from('company_users')
-    .select('company_id, role')
+    .select('company_id, user_id, role')
   
   const companiesWithAccountant = new Set(
     companyUsers?.filter(cu => cu.role === 'accountant').map(cu => cu.company_id) || []
   )
+  // Księgowe = globalna rola księgowej ALBO rola accountant w aktywnej firmie
+  // (osoby, które przyjęły zaproszenie jako księgowa) – tak samo jak lista w zakładce „Księgowe”.
+  const activeIds = new Set((companies || []).map(c => c.id))
+  const accountantIds = new Set(
+    users?.filter(u => u.role === 'accountant' || u.role === 'accountant_admin').map(u => u.id) || []
+  )
+  companyUsers?.forEach(cu => {
+    if (cu.role === 'accountant' && activeIds.has(cu.company_id)) accountantIds.add(cu.user_id)
+  })
+  const totalAccountants = accountantIds.size
   const companiesWithOwner = new Set(
     companyUsers?.filter(cu => 
       cu.role === 'company_owner' || cu.role === 'company_admin'

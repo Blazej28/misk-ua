@@ -1810,7 +1810,7 @@ export default function NimdaPage() {
                         accountant.role === 'accountant_admin' ? 'bg-purple-500/20 text-purple-400 border-purple-500/30' :
                         'bg-zinc-700 text-zinc-300'
                       }>
-                        {USER_ROLE_LABELS[accountant.role as keyof typeof USER_ROLE_LABELS] || accountant.role}
+                        {USER_ROLE_LABELS[(['super_admin', 'accountant_admin'].includes(accountant.role) ? accountant.role : 'accountant') as keyof typeof USER_ROLE_LABELS] || accountant.role}
                       </Badge>
                     </div>
                   </CardContent>
