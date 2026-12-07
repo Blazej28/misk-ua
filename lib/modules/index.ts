@@ -61,6 +61,16 @@ export const MODULES = [
   { key: 'si_msk', label: 'MiSKA', hint: 'Osobista asystentka Twojej firmy (SI), odpowiada na pytania o dane firmy.' },
   { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
   {
+    key: 'leases',
+    label: 'Leasingi',
+    hint: 'Umowy leasingowe, harmonogram rat, wykup i przypomnienia. Zapisane leasingi zostają po wyłączeniu.',
+  },
+  {
+    key: 'contracts',
+    label: 'Umowy firmy',
+    hint: 'Umowy z klientami i dostawcami z terminami i przypomnieniami (Dokumenty → Umowy). Zapisane umowy zostają po wyłączeniu.',
+  },
+  {
     key: 'app_footer',
     label: 'Informacja o aplikacji na dokumentach',
     hint: 'Dopisek „Wygenerowano za pomocą aplikacji MiSKA – mojasuperksiegowa.pl” na fakturach i w linku dla nabywcy. Wyłącz, aby go ukryć.',
@@ -114,6 +124,8 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],
   [/^\/si-msk(\/|$)/, 'si_msk'],
   [/^\/(client\/)?(vehicles|pojazdy)(\/|$)/, 'vehicles'],
+  [/^\/client\/leases(\/|$)/, 'leases'],
+  [/^\/client\/contracts(\/|$)/, 'contracts'],
 ]
 
 export function moduleForPath(pathname: string): ModuleKey | null {
