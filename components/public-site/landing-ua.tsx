@@ -17,7 +17,7 @@ const T = {
   uk: {
     small: 'Моя Інтерактивна',
     big: 'Супер Бухгалтерка',
-    nav: { features: 'Можливості', who: 'Для кого', contact: 'Контакти', login: 'Увійти', demo: 'Спробувати демо', register: 'Зареєструвати компанію' },
+    nav: { all: 'Усі функції', features: 'Можливості', who: 'Для кого', contact: 'Контакти', login: 'Увійти', demo: 'Спробувати демо', register: 'Зареєструвати компанію' },
     label: 'Бухгалтерська програма онлайн · AI-асистентка · ФОП і ТОВ',
     h1a: 'Менше ганятися',
     h1b: 'за клієнтами',
@@ -70,7 +70,7 @@ const T = {
   ru: {
     small: 'Моя Інтерактивна',
     big: 'Супер Бухгалтерка',
-    nav: { features: 'Возможности', who: 'Для кого', contact: 'Контакты', login: 'Войти', demo: 'Попробовать демо', register: 'Зарегистрировать компанию' },
+    nav: { all: 'Все функции', features: 'Возможности', who: 'Для кого', contact: 'Контакты', login: 'Войти', demo: 'Попробовать демо', register: 'Зарегистрировать компанию' },
     label: 'Бухгалтерская программа онлайн · AI-ассистентка · ФЛП и ООО',
     h1a: 'Меньше гоняться',
     h1b: 'за клиентами',
@@ -123,7 +123,7 @@ const T = {
   en: {
     small: 'My Interactive',
     big: 'Super Accountant',
-    nav: { features: 'Features', who: 'Who it’s for', contact: 'Contact', login: 'Log in', demo: 'Try the demo', register: 'Register your company' },
+    nav: { all: 'All features', features: 'Features', who: 'Who it’s for', contact: 'Contact', login: 'Log in', demo: 'Try the demo', register: 'Register your company' },
     label: 'Online accounting software · AI assistant · Ukrainian sole traders (FOP) and LLCs',
     h1a: 'Less chasing',
     h1b: 'your clients',
@@ -200,7 +200,7 @@ export function LandingUa() {
             </span>
           </Link>
           <nav className={s.nav} aria-label="Menu">
-            <a href="#funkcje" className={s.navHide}>{t.nav.features}</a>
+            <Link href="/funkcje" className={s.navHide}>{t.nav.features}</Link>
             <a href="#dla-kogo" className={s.navHide}>{t.nav.who}</a>
             <a href="#kontakt" className={s.navHide}>{t.nav.contact}</a>
             <span className={s.navHide} style={{ display: 'inline-flex', gap: 6 }}>
@@ -335,6 +335,7 @@ export function LandingUa() {
             <div>
               <p className={s.label}>{t.links}</p>
               <ul>
+                <li><Link href="/funkcje">{t.nav.all}</Link></li>
                 <li><Link href="/login">{t.nav.login}</Link></li>
                 <li><Link href="/demo">{t.nav.demo}</Link></li>
                 <li><Link href="/register">{t.nav.register}</Link></li>
