@@ -5,10 +5,11 @@ import {
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
   CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
-  Mail, MessageSquare, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
+  Mail, MessageSquare, CircleDot, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import type { AccountingScope } from '@/lib/tax-forms'
+import { T as TIRES_T } from '@/lib/przechowalnia/texts'
 
 export type V2Item = { title: string; href: string; icon: LucideIcon; badge?: number | null }
 export type V2SectionId = 'sprzedaz' | 'koszty' | 'zus' | 'podatki' | 'srodki'
@@ -46,6 +47,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers' },
         { title: 'Видаткові накладні', icon: Truck, href: '/invoices/wz' },
+        { title: TIRES_T.module, icon: CircleDot, href: '/przechowalnia' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },
