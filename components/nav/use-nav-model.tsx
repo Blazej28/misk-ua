@@ -82,6 +82,7 @@ import { PersonalNav } from '@/components/personal/personal-nav'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
+import { isCompanyAccountantRole, isOwnerToolPath } from '@/lib/auth/accountant-hidden'
 import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
 import { accountingScope, scopeForPath } from '@/lib/tax-forms'
 import { isTeamAdminRole, type ViewArea } from '@/lib/team'
@@ -220,7 +221,11 @@ export function useNavModel() {
     },
   ]
   // Moduły dodatkowe wyłączone w wybranej firmie znikają z menu (Ustawienia programu → Moduły)
+  // Moduły użytkowe właściciela (Oferty, Cennik, Pracownicy na budowach, protokolanci, opony) znikają
+  // w Panelu księgowej (u każdego) i u osoby, która w tej firmie jest Księgową (także w panelu klienta)
+  const ownerToolsHidden = viewMode === 'accountant' || (!!moduleAccess && !moduleAccess.isSuperAdmin && isCompanyAccountantRole(moduleAccess.role))
   const moduleVisible = (href: string) => {
+    if (ownerToolsHidden && isOwnerToolPath(href)) return false
     // MiSK Україна: ekrany tylko-PL (KSeF, ZUS, JPK, PIT…) są wyłączone
     if (isPlOnlyPath(href)) return false
     const m = moduleForPath(href)
@@ -453,7 +458,7 @@ export function useNavModel() {
   const hiddenModuleItems = (viewMode === 'accountant'
     ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
     : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
-  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
+  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && !(ownerToolsHidden && isOwnerToolPath(item.href)) && arr.findIndex(x => x.href === item.href) === i)
 
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,

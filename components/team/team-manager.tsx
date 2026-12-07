@@ -440,7 +440,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
-                      {permissionChoices.map(p => {
+                      {permissionChoices.filter(p => p.key !== 'site_workers' || d.role !== 'accountant').map(p => {
                         const on = d.permissions.includes(p.key)
                         return (
                           <button
@@ -720,7 +720,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
               ) : (
                 <div className="space-y-2">
                   <Label>Co może robić</Label>
-                  {permissionChoices.map(p => {
+                  {/* Księgowa: bez „Pracowników na budowach” (narzędzie właściciela) */}
+                  {permissionChoices.filter(p => p.key !== 'site_workers' || editor.role !== 'accountant').map(p => {
                     const checked = editor.permissions.includes(p.key)
                     return (
                       <label key={p.key} className="flex items-center gap-2 text-sm">

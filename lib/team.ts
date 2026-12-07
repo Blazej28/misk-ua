@@ -50,7 +50,7 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   company_owner: [...PERMISSION_KEYS],
   // Zestawienia domyślnie widzi tylko Właściciel; innym można je zaznaczyć ręcznie
   company_admin: PERMISSION_KEYS.filter(p => p !== 'reports'),
-  // Księgowa nie widzi Pracowników na budowach, chyba że klient zaznaczy to w Dostępach firmy
+  // Księgowa nie widzi Pracowników na budowach ani innych modułów właściciela (lib/auth/accountant-hidden.ts)
   accountant: ['invoices', 'documents', 'ksef', 'finance', 'fleet', 'bank', 'hr'],
   hr: ['hr'],
   invoicer: ['invoices', 'ksef'],
@@ -107,7 +107,7 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  *   nie wchodzi w „Tylko podgląd”
  * - 'hr': Kadry
  * - 'site_workers': Pracownicy na budowach (godziny, dziennik budowy) – Właściciel i Administrator zawsze,
- *   inni (np. Księgowa) tylko po zaznaczeniu w Dostępach firmy
+ *   inni tylko po zaznaczeniu w Dostępach firmy; Księgowa nigdy (moduł właściciela, lib/auth/accountant-hidden.ts)
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  * „Pracownik” widzi tylko 'documents', a w nich wyłącznie to, co sam dodał.
@@ -126,7 +126,7 @@ export function canView(role: string | null | undefined, permissions: readonly s
   if (area === 'hr') return has('hr')
   if (area === 'reports') return has('reports')
   if (area === 'team') return isTeamAdminRole(role) && has('team')
-  if (area === 'site_workers') return isTeamAdminRole(role) || has('site_workers')
+  if (area === 'site_workers') return role !== 'accountant' && role !== 'accountant_admin' && (isTeamAdminRole(role) || has('site_workers'))
   if (role === 'viewer') return true
   switch (area) {
     case 'accounting':
