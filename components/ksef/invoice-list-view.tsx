@@ -27,8 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { CollapsibleStats } from '@/components/invoicing/collapsible-stats'
-import { ListHeader, ListHero, StatCard, StatGrid } from '@/components/invoicing/list-layout'
+import { ListHeader, ListHero } from '@/components/invoicing/list-layout'
 import { Input } from '@/components/ui/input'
 
 const plnFmt = (n: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
@@ -805,27 +804,7 @@ export function InvoiceListView({
         )}
 
         {/* Summary Cards */}
-        {fixedSubjectType ? (
-          <CollapsibleStats
-            storageKey={fixedSubjectType}
-            summary={`${summary.totalCount} faktur · ${plnFmt(summary.totalNet)} netto${summary.totalUnpaid !== undefined ? ` · do zapłaty ${plnFmt(summary.totalUnpaid)}` : ''}`}
-          >
-            <StatGrid>
-              <StatCard
-                label="Faktury"
-                value={String(summary.totalCount)}
-                hint={summary.photoCount ? `w tym ze zdjęć: ${summary.photoCount}` : undefined}
-              />
-              <StatCard
-                label={fixedSubjectType === 'Subject2' ? 'Zakupy netto' : 'Sprzedaż netto'}
-                value={plnFmt(summary.totalNet)}
-                hint={`brutto ${plnFmt(summary.totalGross)}`}
-              />
-              <StatCard label={fixedSubjectType === 'Subject2' ? 'VAT naliczony' : 'VAT należny'} value={plnFmt(summary.totalVat)} />
-              <StatCard label="Do zapłaty" value={plnFmt(summary.totalUnpaid ?? 0)} />
-            </StatGrid>
-          </CollapsibleStats>
-        ) : (
+        {!fixedSubjectType && (
           <InvoiceSummaryCards
             totalCount={summary.totalCount}
             totalSales={summary.totalSales}

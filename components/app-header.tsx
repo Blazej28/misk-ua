@@ -46,6 +46,8 @@ export function AppHeader() {
   const canInvoiceSettings = viewMode === 'client' && !!access?.view.invoices
   const { logout } = useAuth()
   const personal = isPersonalPath(usePathname())
+  // У приватній частині шестерня і «Налаштування» в меню облікового запису відкривають особисті налаштування, а не налаштування фірми
+  const settingsHref = personal ? '/prywatne?tab=ustawienia' : '/settings'
   const { theme, setTheme } = useTheme()
   // Lupa w pasku szuka na liście bieżącego ekranu (np. faktury: kontrahent, NIP, numer)
   const pageSearch = usePageSearchState()
@@ -146,7 +148,7 @@ export function AppHeader() {
       <div className="max-lg:hidden"><ThemeToggle /></div>
       
       {/* Settings Button */}
-      <Link href="/settings" className="hidden lg:block">
+      <Link href={settingsHref} className="hidden lg:block">
         <Button variant="ghost" size="icon" title="Ustawienia" className="rounded-xl text-muted-foreground hover:text-foreground">
           <Settings className="h-[18px] w-[18px]" />
         </Button>
@@ -178,7 +180,7 @@ export function AppHeader() {
           <DropdownMenuSeparator />
           {/* Ustawienia także w menu konta: na telefonie ikona zębatki jest ukryta */}
           <DropdownMenuItem asChild className="cursor-pointer">
-            <Link href="/settings">
+            <Link href={settingsHref}>
               <Settings className="h-4 w-4 mr-2" />
               Ustawienia
             </Link>

@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useModuleEnabled } from "@/lib/use-company-access";
 import {
   ClipboardCheck,
   FileText,
@@ -40,6 +41,7 @@ import {
   DOC_KINDS,
   DOC_KIND_LABEL,
   DOC_STATUS_LABEL,
+  docBase,
   docBuyerKey,
   docKindOf,
   vehicleLabel,
@@ -96,7 +98,19 @@ export default function OffersPage() {
 function OffersList() {
   const { activeCompany } = useApp();
   const router = useRouter();
-  const kind = docKindOf(useSearchParams().get("kind"));
+  const sp = useSearchParams();
+  // WZ mają własny adres i moduł (/invoices/wz); ten sam ekran listy
+  const onWz = usePathname().startsWith("/invoices/wz");
+  const kind: DocKind = onWz ? "delivery" : docKindOf(sp.get("kind"));
+  const base = docBase(kind);
+  const newHref = `${base}/new${kind === "order" ? "?kind=order" : ""}`;
+  const offersOn = useModuleEnabled(activeCompany?.id, "offers");
+  const wzOn = useModuleEnabled(activeCompany?.id, "wz");
+  const kindOn = (k: DocKind) => (k === "delivery" ? wzOn : offersOn);
+  // Dawny adres WZ (zakładka w Ofertach): przekierowanie na /invoices/wz
+  useEffect(() => {
+    if (!onWz && sp.get("kind") === "delivery") router.replace("/invoices/wz");
+  }, [onWz, sp, router]);
   const labels = DOC_KIND_LABEL[kind];
   const statusLabel = DOC_STATUS_LABEL[kind];
   const [needsMigration, setNeedsMigration] = useState(false);
@@ -177,22 +191,26 @@ function OffersList() {
                 <ListChecks className="mr-1.5 h-4 w-4" /> Cennik usług
               </Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link href="/invoices/offers/przetargi">
-                <Gavel className="mr-1.5 h-4 w-4" /> Przetargi
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/invoices/offers/protokoly">
-                <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokoły odbioru
-              </Link>
-            </Button>
+            {!isWz && (
+              <Button variant="outline" asChild>
+                <Link href="/invoices/offers/przetargi">
+                  <Gavel className="mr-1.5 h-4 w-4" /> Przetargi
+                </Link>
+              </Button>
+            )}
+            {!isWz && (
+              <Button variant="outline" asChild>
+                <Link href="/invoices/offers/protokoly">
+                  <ClipboardCheck className="mr-1.5 h-4 w-4" /> Protokoły odbioru
+                </Link>
+              </Button>
+            )}
             {kind === "offer" && (
               <OfferInquiryButton companyId={companyId} variant="outline" />
             )}
             <Button asChild disabled={needsMigration}>
               <Link
-                href={`/invoices/offers/new${kind === "offer" ? "" : `?kind=${kind}`}`}
+                href={newHref}
               >
                 <Plus className="mr-1.5 h-4 w-4" /> {labels.new}
               </Link>
@@ -202,12 +220,10 @@ function OffersList() {
       />
 
       <div className="flex flex-wrap gap-1 border-b">
-        {DOC_KINDS.map((k) => (
+        {DOC_KINDS.filter(kindOn).map((k) => (
           <Link
             key={k}
-            href={
-              k === "offer" ? "/invoices/offers" : `/invoices/offers?kind=${k}`
-            }
+            href={k === "order" ? "/invoices/offers?kind=order" : docBase(k)}
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${k === kind ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
             {DOC_KIND_LABEL[k].many}
@@ -335,7 +351,7 @@ function OffersList() {
               </Button>
               <Button asChild>
                 <Link
-                  href={`/invoices/offers/new${kind === "offer" ? "" : `?kind=${kind}`}`}
+                  href={newHref}
                 >
                   {labels.new}
                 </Link>
@@ -373,7 +389,7 @@ function OffersList() {
                     <TableRow
                       key={r.id}
                       className="cursor-pointer"
-                      onClick={() => router.push(`/invoices/offers/${r.id}`)}
+                      onClick={() => router.push(`${base}/${r.id}`)}
                     >
                       {isWz && (
                         <TableCell onClick={(e) => e.stopPropagation()}>

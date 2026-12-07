@@ -241,6 +241,8 @@ export async function syncCompanyInvoices(
 
   let fetched = 0
   let created = 0
+  // Nowe faktury zakupu (Subject2) – powiadomienie dla księgowej
+  let newPurchases = 0
   const errors: string[] = []
   let rateLimited: KsefRateLimitError | null = null
   let noPermission = false
@@ -277,7 +279,10 @@ export async function syncCompanyInvoices(
             if (fresh.length) {
               const { error } = await supabase.from('ksef_imported_invoices').insert(fresh)
               if (error) errors.push(`${subjectType}: ${error.message}`)
-              else created += fresh.length
+              else {
+                created += fresh.length
+                if (subjectType === 'Subject2') newPurchases += fresh.length
+              }
             }
           }
         } catch (e: unknown) {
@@ -308,6 +313,12 @@ export async function syncCompanyInvoices(
   if (rateLimited) errors.push(rateLimited.message)
   const status: SyncResult['status'] = errors.length === 0 ? 'ok' : created > 0 || fetched > 0 ? 'partial' : 'error'
   const message = errors.length ? errors.join('; ').slice(0, 900) : `Pobrano ${fetched}, nowych ${created}`
+
+  // Pobieranie zakresu wstecz (mode 'range', np. cały rok przy podłączeniu KSeF) nie powiadamia – to nie są nowe dokumenty
+  if (newPurchases > 0 && mode !== 'range') {
+    const { notifyAccountantsNewDocuments } = await import('@/lib/documents/flow-server')
+    await notifyAccountantsNewDocuments({ companyId, actorId: opts.userId ?? null, source: 'ksef', count: newPurchases })
+  }
 
   // Nowe faktury z KSeF: zdjęcia tych samych faktur (WhatsApp, „Moje dokumenty”) wiążą się z nimi – wersja z KSeF jest ważniejsza
   if (created > 0) {

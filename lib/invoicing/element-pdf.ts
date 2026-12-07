@@ -39,6 +39,41 @@ export function planPages(total: number, pageHeight: number, candidates: number[
   return pages.length ? pages : [[0, total]]
 }
 
+const nextFrame = () => new Promise<void>(r => requestAnimationFrame(() => r()))
+
+/**
+ * Czeka, aż dokument jest narysowany do końca: czcionki, obrazki (logo) i elementy rysowane
+ * po chwili (kody QR oznaczone `data-render-pending`). Bez tego PDF pobrany od razu po otwarciu
+ * (np. „Pobierz PDF” z listy faktur) mógł wyjść bez logo albo kodów QR. Najwyżej `timeoutMs`.
+ */
+export async function waitForRender(el: HTMLElement, timeoutMs = 4000): Promise<void> {
+  const end = Date.now() + timeoutMs
+  if (typeof document !== 'undefined' && document.fonts?.ready) await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, timeoutMs))])
+  while (Date.now() < end) {
+    const imgsPending = [...el.querySelectorAll('img')].some(img => !img.complete)
+    if (!imgsPending && !el.querySelector('[data-render-pending]')) break
+    await new Promise(r => setTimeout(r, 50))
+  }
+  await nextFrame()
+}
+
+/**
+ * Faktura (.invoice-sheet) do PDF zawsze w szerokości kartki A4 (210 mm), także na telefonie
+ * i w wąskim oknie: ten sam układ co w podglądzie na komputerze i na wydruku. Zwraca funkcję przywracającą.
+ */
+export function fixA4Width(el: HTMLElement): () => void {
+  if (!el.matches('.invoice-sheet') && !el.querySelector('.invoice-sheet')) return () => {}
+  const prev = { width: el.style.width, minWidth: el.style.minWidth, maxWidth: el.style.maxWidth }
+  el.style.width = '210mm'
+  el.style.minWidth = '210mm'
+  el.style.maxWidth = '210mm'
+  return () => {
+    el.style.width = prev.width
+    el.style.minWidth = prev.minWidth
+    el.style.maxWidth = prev.maxWidth
+  }
+}
+
 /**
  * Plik PDF z widocznego elementu strony (faktura, protokół): zrzut w wysokiej rozdzielczości
  * na stronach A4, pobierany od razu jako plik (bez okna drukowania).
@@ -46,10 +81,22 @@ export function planPages(total: number, pageHeight: number, candidates: number[
  */
 export async function downloadElementPdf(el: HTMLElement, fileName: string): Promise<void> {
   const [{ toPng }, { PDFDocument, rgb }] = await Promise.all([import('html-to-image'), import('pdf-lib')])
-  const cssHeight = el.offsetHeight || 1
-  const candidates = pageBreakCandidates(el)
-  // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
-  const dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
+  const restore = fixA4Width(el)
+  let cssHeight: number
+  let candidates: number[]
+  let dataUrl: string
+  try {
+    // Dwie klatki: faktura sprawdza po zmianie szerokości, czy zmieści się na jednej stronie (ściśnięcie)
+    await nextFrame()
+    await nextFrame()
+    await waitForRender(el)
+    cssHeight = el.offsetHeight || 1
+    candidates = pageBreakCandidates(el)
+    // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
+    dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
+  } finally {
+    restore()
+  }
   const pngBytes = await fetch(dataUrl).then(r => r.arrayBuffer())
   const pdf = await PDFDocument.create()
   const png = await pdf.embedPng(pngBytes)

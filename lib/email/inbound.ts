@@ -8,6 +8,7 @@ import { decryptPdf, isEncryptedPdf, pdfPasswordCandidates } from '@/lib/documen
 import { get as getBlob } from '@vercel/blob'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { summarizeSpreadsheet } from '@/lib/documents/spreadsheet-summary'
+import { AI_SUMMARY_PREFIX, SPREADSHEET_MIME, saveOtherFile } from '@/lib/documents/save-other-file'
 import { sendEmail, textToHtml } from './send'
 import { loadEmailSignature } from './signature-server'
 import {
@@ -103,8 +104,6 @@ export type HandledAction = (typeof HANDLED_ACTIONS)[number]
 
 /** Opis dokumentu z maila: po nim rozpoznajemy pliki z danego maila („Podgląd”). */
 export const emailDocDescription = (fromEmail: string, subject: string) => `Z maila od ${fromEmail || 'nieznanego nadawcy'}${subject ? `: ${subject}` : ''}`
-const AI_SUMMARY_PREFIX = '\n\nOpis AI: '
-const SPREADSHEET_MIME = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
 
 /** Adres firmy do przekazywania faktur (tworzy go przy pierwszym otwarciu albo na życzenie od nowa). */
 export async function companyInboxAddress(companyId: string, opts: { regenerate?: boolean } = {}): Promise<string | null> {
@@ -247,6 +246,10 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
       continue
     }
     const wanted = pickAttachments(d.attachments ?? [])
+    // Za duże załączniki nie trafiają do zapisu – ale użytkownik musi o nich wiedzieć (notatka przy mailu)
+    const tooBig = (d.attachments ?? [])
+      .filter(a => (a.size ?? 0) > MAX_ATTACHMENT_BYTES)
+      .map(a => `❌ ${a.filename ?? 'файл'}: завеликий (ліміт ${Math.round(MAX_ATTACHMENT_BYTES / 1024 / 1024)} МБ) – додайте його в «Мої документи» → «Додати документ» (до 50 МБ)`)
     // Ten sam mail drugi raz (Resend ponawia webhook) – unikalny provider_id
     const { data: log, error: logErr } = await supabase
       .from('email_inbound_log')
@@ -268,12 +271,13 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
       continue
     }
     if (!wanted.length) {
+      if (tooBig.length) await supabase.from('email_inbound_log').update({ status: 'error', note: tooBig.join('\n') }).eq('id', log.id)
       await notifyNewEmail({ companyId, logId: String(log.id), fromEmail, subject, saved: 0, of: 0 })
       out[token] = 'no attachments'
       continue
     }
 
-    const saved = await processAttachments({ logId: String(log.id), emailId, company, fromEmail, subject, wanted })
+    const saved = await processAttachments({ logId: String(log.id), emailId, company, fromEmail, subject, wanted, skipped: tooBig })
     await notifyNewEmail({ companyId, logId: String(log.id), fromEmail, subject, saved, of: wanted.length })
     out[token] = { saved, of: wanted.length }
   }
@@ -290,6 +294,8 @@ async function processAttachments(o: {
   wanted: InboundAttachment[]
   /** Hasło do PDF wpisane przez użytkownika przy mailu (nie jest zapisywane) */
   password?: string
+  /** Notatki o pominiętych załącznikach (np. za duże) */
+  skipped?: string[]
 }): Promise<number> {
   const companyId = String(o.company.id)
   const { emailId, fromEmail, subject, wanted } = o
@@ -318,7 +324,7 @@ async function processAttachments(o: {
 
   let saved = 0
   let locked = 0
-  const notes: string[] = []
+  const notes: string[] = [...(o.skipped ?? [])]
   // PDF z hasłem: najpierw hasło od użytkownika, potem typowe hasła z danych firmy (np. ostatnie 4 cyfry NIP)
   const passwords = [...(o.password ? [o.password] : []), ...pdfPasswordCandidates(company)]
   try {
@@ -326,15 +332,21 @@ async function processAttachments(o: {
     const byId = new Map((list.data ?? []).map(a => [a.id, a]))
     for (let i = 0; i < wanted.length; i++) {
       const a = byId.get(wanted[i].id)
-      if (!a?.download_url) continue
+      if (!a?.download_url) {
+        notes.push(`❌ ${wanted[i].filename ?? 'файл'}: не вдалося завантажити вкладення з пошти – натисніть «Спробувати ще раз» біля листа`)
+        continue
+      }
       try {
         const res = await fetch(a.download_url)
         if (!res.ok) throw new Error(`pobieranie ${res.status}`)
         let bytes: Uint8Array = new Uint8Array(await res.arrayBuffer())
-        if (bytes.length > MAX_ATTACHMENT_BYTES) continue
+        if (bytes.length > MAX_ATTACHMENT_BYTES) {
+          notes.push(`❌ ${a.filename ?? 'файл'}: завеликий (ліміт ${Math.round(MAX_ATTACHMENT_BYTES / 1024 / 1024)} МБ) – додайте його в «Мої документи» → «Додати документ» (до 50 МБ)`)
+          continue
+        }
         // Excel, Word, CSV…: tylko zapis w „Moich dokumentach” (dokument „inne”), bez odczytu AI
         if (!isReadableByAi(a)) {
-          const line = await saveOtherFile({ companyId, userId: user.id, bytes, contentType: attachmentType(a), fileName: a.filename || 'plik', note: text })
+          const { line } = await saveOtherFile({ companyId, userId: user.id, bytes, contentType: attachmentType(a), fileName: a.filename || 'plik', note: text, source: 'email' })
           if (!line.startsWith('❌')) saved++
           notes.push(line)
           continue
@@ -371,52 +383,6 @@ async function processAttachments(o: {
   return saved
 }
 
-/** Plik bez odczytu AI (Excel, Word, CSV…) zapisany w „Moich dokumentach” jako dokument „inne”. */
-async function saveOtherFile(o: { companyId: string; userId: string; bytes: Uint8Array; contentType: string; fileName: string; note: string }): Promise<string> {
-  const now = new Date()
-  const safe =
-    o.fileName
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[łŁ]/g, 'l')
-      .replace(/[^A-Za-z0-9._-]+/g, '_')
-      .replace(/^[._]+/, '')
-      .slice(-120) || 'plik'
-  // Excel / CSV: AI opisuje, co jest w arkuszu (sam plik nie trafia do Zakupów ani księgowania)
-  const summary = SPREADSHEET_MIME.includes(o.contentType)
-    ? await summarizeSpreadsheet({ bytes: o.bytes, mime: o.contentType, fileName: o.fileName, companyId: o.companyId })
-    : null
-  const path = `documents/${o.companyId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/email-${Date.now()}-${safe}`
-  try {
-    const blob = await putPrivateFile(path, Buffer.from(o.bytes), o.contentType)
-    const { error } = await createServiceRoleClient()
-      .from('documents')
-      .insert({
-        company_id: o.companyId,
-        file_name: o.fileName.slice(0, 200),
-        original_file_name: o.fileName.slice(0, 200),
-        document_type: 'other',
-        description: (o.note + (summary ? AI_SUMMARY_PREFIX + summary : '')).slice(0, 5000),
-        file_path: path,
-        file_url: blob.url,
-        mime_type: o.contentType,
-        file_size: o.bytes.length,
-        status: 'received',
-        source: 'email',
-        uploaded_by: o.userId,
-        month: now.toISOString().slice(0, 7),
-        is_test_data: false,
-      })
-    if (error) throw new Error(error.message)
-    return summary
-      ? `✅ Dodano plik: ${o.fileName}. Opis AI: ${summary}`
-      : `✅ Dodano plik: ${o.fileName}${SPREADSHEET_MIME.includes(o.contentType) || /excel/.test(o.contentType) ? ' (AI nie odczytało arkusza – np. stary Excel .xls)' : ' (bez odczytu AI)'}.`
-  } catch (e) {
-    console.error('[email-inbound] zapis pliku:', (e as Error).message)
-    return `❌ ${o.fileName}: nie udało się zapisać pliku.`
-  }
-}
-
 /** Treść maila i lista wszystkich załączników z Resend (do podglądu). Null, gdy Resend nie odpowie. */
 async function fetchEmailContent(emailId: string): Promise<{ body: string; attachments: InboxAttachmentInfo[] } | null> {
   try {
@@ -444,7 +410,7 @@ async function notifyNewEmail(o: { companyId: string; logId: string; fromEmail: 
   const { data: log } = await supabase.from('email_inbound_log').select('note').eq('id', o.logId).maybeSingle()
   const found = String(log?.note ?? '')
     .split('\n')
-    .filter(l => /^(✅|🧾|📝|⚠️|🔒)/.test(l.trim()))
+    .filter(l => /^(✅|🧾|📝|⚠️|🔒|❌|♻️)/.test(l.trim()))
     .slice(0, 4)
     .join('\n')
   const files = o.of ? (found || `Zapisano ${o.saved} z ${o.of} w Moich dokumentach.`) : 'Bez załączników – zobacz treść maila.'

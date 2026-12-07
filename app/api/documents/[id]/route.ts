@@ -7,6 +7,9 @@ import { validFolderKey } from '@/lib/contracts/folders'
 
 export const dynamic = 'force-dynamic'
 
+/** Rodzaje, na które można zmienić dokument w „Moje dokumenty” (bez notatki i raportu z kasy – mają osobne formularze). */
+const CHANGEABLE_TYPES = ['cost_invoice', 'sales_invoice', 'receipt', 'policy', 'contract', 'bank_statement', 'other', 'non_accounting'] as const
+
 /**
  * PATCH /api/documents/:id — body { project_id?, bank_transaction_id?, amount?, doc_date?, counterparty?, verification_status?, tax_authority? }
  * Przypisanie dokumentu do projektu i podpięcie płatności (operacji z wyciągu tej samej firmy).
@@ -21,7 +24,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
-  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id, ksef_invoice_id, uploaded_by').eq('id', id).single()
+  const { data: doc } = await supabase.from('documents').select('id, bank_transaction_id, ksef_invoice_id, sales_invoice_id, document_type, file_path, uploaded_by').eq('id', id).single()
   if (!doc || !ownsRecord(g.access, doc.uploaded_by)) return jsonError(404, 'Nie znaleziono')
 
   const patch: Record<string, unknown> = {}
@@ -58,12 +61,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.tax_authority = t
   }
 
+  let retype: string | null = null
   if ('document_type' in body) {
     // Zakupy → „Faktury i paragony ze zdjęć” → „Usuń / to nie nasz dokument” (plik zostaje w „Moje dokumenty”)
-    if (body.document_type !== 'non_accounting') return jsonError(400, 'Nieprawidłowy rodzaj dokumentu')
-    if (doc.ksef_invoice_id) return jsonError(409, 'Dokument jest już powiązany z fakturą w Zakupach')
-    patch.document_type = 'non_accounting'
+    // oraz Moje dokumenty → ⋯ → „Zmień rodzaj” (poprawka rodzaju rozpoznanego przez AI)
+    const t = String(body.document_type ?? '')
+    if (!(CHANGEABLE_TYPES as readonly string[]).includes(t)) return jsonError(400, 'Nieprawidłowy rodzaj dokumentu')
+    if (doc.ksef_invoice_id) return jsonError(409, 'Документ уже пов’язаний з рахунком у Закупівлях – змініть його в Рахунки → Закупівлі')
+    if (doc.sales_invoice_id && t !== 'sales_invoice') return jsonError(409, 'Документ уже пов’язаний з рахунком у Продажах – змініть його в Рахунки → Продажі')
+    if (doc.document_type === 'note' || doc.document_type === 'cash_report') return jsonError(409, 'Цей документ не можна змінити на інший тип')
+    patch.document_type = t
     patch.purchase_ai_error = null
+    if (t !== doc.document_type) retype = t
   }
 
   if ('folder_key' in body || 'company_contract_id' in body) {
@@ -112,6 +121,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const { data, error } = await supabase.from('documents').update(patch).eq('id', id).select('*').single()
   if (error) return jsonError(500, 'Nie udało się zapisać zmian')
+
+  // Nowy rodzaj z plikiem: koszt / paragon → opis zakupu w Faktury → Zakupy, sprzedaż → szkic w Faktury → Sprzedaż (w tle)
+  if (retype && doc.file_path) {
+    if (retype === 'cost_invoice' || retype === 'receipt') {
+      after(async () => {
+        const { promotePhotoPurchase } = await import('@/lib/documents/photo-purchase')
+        await promotePhotoPurchase(id).catch(e => console.error('[documents] zmiana rodzaju – zakup', (e as Error).message))
+      })
+    } else if (retype === 'sales_invoice' && !doc.sales_invoice_id) {
+      after(async () => {
+        const { draftPhotoSale } = await import('@/lib/documents/photo-review')
+        await draftPhotoSale(id).catch(e => console.error('[documents] zmiana rodzaju – sprzedaż', (e as Error).message))
+      })
+    }
+  }
 
   // Pokrycie operacji: stara i nowa (także gdy zmieniła się kwota dokumentu)
   const touched = new Set([prevTx, nextTx].filter((t): t is string => !!t))

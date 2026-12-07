@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
 import { requireCompanyAccess, requireUser, companyIdsWithView } from '@/lib/auth/company-access'
 import { whatsappDisplayFileName } from '@/lib/whatsapp/display-name'
+import { canSeeOthersWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
 
 // GET /api/documents?companyId=xxx - pobierz dokumenty firmy
 // GET /api/documents?companyIds=xxx,yyy - pobierz dokumenty wielu firm (dla właściciela/admina)
@@ -56,6 +57,15 @@ export async function GET(request: NextRequest) {
         { success: false, error: 'Wymagany jest companyId, companyIds, companyName lub allCompanies=true' },
         { status: 400 }
       )
+    }
+
+    // Prywatność rozmów z MiSKĄ: plik z cudzej rozmowy WhatsApp (np. pracownika) i tak się nie otworzy
+    // (/api/files), więc na liście są tylko wiadomości z własnego numeru – chyba że superadmin poza firmą.
+    // Pliki z WhatsApp zapisane w Dokumentach firmy (tabela documents) widzi każdy z dostępem do dokumentów.
+    const seeOthers = companyId ? await canSeeOthersWhatsApp(__u.user.id, __u.user.role === 'super_admin', companyId) : false
+    if (!seeOthers) {
+      const phones = await ownWhatsAppPhones(__u.user.id)
+      query = phones.length ? query.in('user_phone', phones) : query.eq('user_phone', '__brak__')
     }
 
     const { data: whatsappDocs, error: whatsappError } = await query

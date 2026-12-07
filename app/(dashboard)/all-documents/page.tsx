@@ -1,547 +1,360 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useApp } from '@/lib/context'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
+import { useApp } from '@/lib/context'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { 
-  FileText, 
-  Search, 
-  MoreHorizontal, 
-  Eye, 
-  Download,
-  Filter,
-  Calendar,
-  Building2,
-  MessageSquare,
-  Loader2,
-  Phone,
-  Clock,
-  ExternalLink,
-  ZoomIn,
-  ZoomOut,
-  RotateCw,
-  FolderOpen,
-  Image as ImageIcon,
-  FileQuestion,
-} from 'lucide-react'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Textarea } from '@/components/ui/textarea'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ExternalLink, FileText, Loader2, MoreHorizontal, RefreshCw, Search } from 'lucide-react'
+import { FlowStatusBadge, postFlowStatus } from '@/components/documents/flow-status'
+import { FLOW_STATUSES, type FlowItem, type FlowSource, type FlowStatus } from '@/lib/documents/flow'
+import { FLOW_CURRENCY, FLOW_LOCALE, FLOW_SOURCE_LABELS, FLOW_STATUS_LABELS, FLOW_TEXTS, E_INVOICE_SYSTEM, MANUAL_E_INVOICE_BOOKING, purchaseInvoiceHref } from '@/lib/documents/flow-texts'
 import { formatDate } from '@/lib/utils'
 
-interface Document {
-  id: string
-  company_id: string
-  file_name: string
-  file_url: string
-  file_type: string
-  media_content_type?: string
-  category: string
-  status: string
-  extracted_data?: Record<string, unknown>
-  sender_phone?: string
-  company_name?: string
-  message_body?: string
-  created_at: string
-  updated_at: string
-  source: string
-  has_media?: boolean
-}
+type Counts = Record<FlowStatus, number> & { open: number; all: number }
+type Filter = 'open' | 'all' | FlowStatus
 
+const SOURCES: FlowSource[] = ['upload', 'whatsapp', 'email', ...(E_INVOICE_SYSTEM ? (['ksef'] as FlowSource[]) : []), 'other']
+
+const money = (v: number | null, cur: string | null) =>
+  v === null ? '—' : `${v.toLocaleString(FLOW_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || FLOW_CURRENCY}`
+
+/**
+ * „Wszystkie dokumenty” (panel księgowej): dokumenty klientów z panelu WWW, WhatsApp, e-maila i faktury
+ * zakupu z KSeF z jednym statusem: Otrzymany → Do weryfikacji → (Wymaga wyjaśnienia) → Zatwierdzony → Zaksięgowany.
+ */
 export default function AllDocumentsPage() {
   const { viewMode, activeCompany } = useApp()
-  const [documents, setDocuments] = useState<Document[]>([])
-  const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
-  const [imageZoom, setImageZoom] = useState(100)
-  const [imageRotation, setImageRotation] = useState(0)
-  const [imageError, setImageError] = useState(false)
-  const [selectedCompany, setSelectedCompany] = useState<string>('all')
-  const [selectedType, setSelectedType] = useState<string>('all')
-  // Zakres: domyślnie tylko wybrana firma; „Wszystkie moje firmy” to firmy, w których jesteś członkiem
-  const [scope, setScope] = useState<'company' | 'mine'>('company')
   const activeCompanyId = activeCompany?.id ?? null
+  const [scope, setScope] = useState<'company' | 'mine'>('company')
+  const [filter, setFilter] = useState<Filter>('open')
+  const [source, setSource] = useState<string>('all')
+  const [search, setSearch] = useState('')
+  const [items, setItems] = useState<FlowItem[]>([])
+  const [counts, setCounts] = useState<Counts | null>(null)
+  const [truncated, setTruncated] = useState(false)
+  const [reviewer, setReviewer] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const [clarify, setClarify] = useState<FlowItem[] | null>(null)
+  const [clarifyNote, setClarifyNote] = useState('')
 
-  // Przy zmianie firmy wracamy do widoku tej firmy
   useEffect(() => {
-    setScope('company')
-    setSelectedCompany('all')
+    // Bez wybranej firmy (panel biura) od razu wszystkie firmy księgowej
+    setScope(activeCompanyId ? 'company' : 'mine')
   }, [activeCompanyId])
 
+  const load = useCallback(async () => {
+    if (scope === 'company' && !activeCompanyId) {
+      setItems([])
+      setCounts(null)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    try {
+      const p = new URLSearchParams({ status: filter, source })
+      if (scope === 'mine') p.set('scope', 'mine')
+      else p.set('companyId', activeCompanyId!)
+      const res = await fetch(`/api/documents/inbox?${p.toString()}`, { cache: 'no-store' })
+      const j = await res.json()
+      if (!res.ok) throw new Error(j.error || FLOW_TEXTS.loadError)
+      setItems(j.items ?? [])
+      setCounts(j.counts ?? null)
+      setTruncated(!!j.truncated)
+      setReviewer(!!j.reviewer)
+      setSelected(new Set())
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [scope, activeCompanyId, filter, source])
+
   useEffect(() => {
-    let cancelled = false
-    async function fetchDocuments() {
-      if (scope === 'company' && !activeCompanyId) {
-        setDocuments([])
-        setLoading(false)
-        return
-      }
-      setLoading(true)
-      setDocuments([])
-      try {
-        const url = scope === 'mine'
-          ? '/api/documents?allCompanies=true'
-          : `/api/documents?companyId=${encodeURIComponent(activeCompanyId!)}`
-        const response = await fetch(url)
-        const data = await response.json()
+    load()
+  }, [load])
 
-        if (cancelled) return
-        if (data.success) {
-          setDocuments(data.documents)
-        } else {
-          console.error('[v0] Failed to fetch documents:', data.error)
-        }
-      } catch (error) {
-        console.error('[v0] Error fetching documents:', error)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+  const keyOf = (i: FlowItem) => `${i.kind}:${i.id}`
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(i => [i.name, i.company_name, i.status_note].some(v => v?.toLowerCase().includes(q)))
+  }, [items, search])
+
+  const change = async (targets: FlowItem[], status: FlowStatus, note?: string) => {
+    if (!targets.length) return
+    setBusy(true)
+    try {
+      const j = await postFlowStatus(targets.map(t => ({ kind: t.kind, id: t.id })), status, note)
+      toast.success(`${FLOW_TEXTS.saved}: ${FLOW_STATUS_LABELS[status]}${targets.length > 1 ? ` (${j.updated ?? 0})` : ''}`)
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
     }
-
-    fetchDocuments()
-    return () => {
-      cancelled = true
-    }
-  }, [scope, activeCompanyId])
-
-  // Filtruj dokumenty
-  const filteredDocuments = documents.filter(doc => {
-    const matchesSearch = !searchQuery || 
-      doc.file_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      doc.company_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      doc.sender_phone?.includes(searchQuery) ||
-      doc.message_body?.toLowerCase().includes(searchQuery.toLowerCase())
-    
-    const matchesCompany = selectedCompany === 'all' || doc.company_id === selectedCompany || doc.company_name === selectedCompany
-    const matchesType = selectedType === 'all' || 
-      (selectedType === 'image' && doc.file_type === 'image') ||
-      (selectedType === 'pdf' && doc.file_type === 'pdf') ||
-      (selectedType === 'text' && !doc.has_media)
-    
-    return matchesSearch && matchesCompany && matchesType
-  })
-
-  // Grupuj dokumenty po firmach
-  const documentsByCompany = filteredDocuments.reduce((acc, doc) => {
-    const companyName = doc.company_name || 'Nieprzypisane'
-    if (!acc[companyName]) {
-      acc[companyName] = []
-    }
-    acc[companyName].push(doc)
-    return acc
-  }, {} as Record<string, Document[]>)
-
-  // Statystyki
-  const stats = {
-    total: documents.length,
-    withMedia: documents.filter(d => d.has_media).length,
-    textOnly: documents.filter(d => !d.has_media).length,
-    companies: new Set(documents.map(d => d.company_name).filter(Boolean)).size,
   }
 
-  // Reset preview state when opening new document
-  const openPreview = (doc: Document) => {
-    setPreviewDoc(doc)
-    setImageZoom(100)
-    setImageRotation(0)
-    setImageError(false)
+  const ask = (targets: FlowItem[], status: FlowStatus) => {
+    if (status === 'to_clarify') {
+      setClarifyNote('')
+      setClarify(targets)
+    } else change(targets, status)
   }
 
-  const getFileIcon = (doc: Document) => {
-    if (doc.file_type === 'image') return <ImageIcon className="h-4 w-4" />
-    if (doc.file_type === 'pdf') return <FileText className="h-4 w-4" />
-    if (!doc.has_media) return <MessageSquare className="h-4 w-4" />
-    return <FileQuestion className="h-4 w-4" />
-  }
-
-  // Unikalne firmy z dokumentów
-  const uniqueCompanies = Array.from(new Set(documents.map(d => d.company_name).filter(Boolean)))
+  const selectedItems = shown.filter(i => selected.has(keyOf(i)))
+  const toggle = (i: FlowItem) =>
+    setSelected(prev => {
+      const next = new Set(prev)
+      const k = keyOf(i)
+      if (next.has(k)) next.delete(k)
+      else next.add(k)
+      return next
+    })
 
   if (viewMode === 'client') {
     return (
       <div className="p-6">
         <Card>
           <CardContent className="p-6 text-center text-muted-foreground">
-            Ta strona jest dostępna tylko dla księgowych.
+            {FLOW_TEXTS.onlyForAccountants}{' '}
+            <Link className="underline" href="/client/documents">
+              {FLOW_TEXTS.myDocuments}
+            </Link>
           </CardContent>
         </Card>
       </div>
     )
   }
 
+  const tabs: { key: Filter; label: string; count?: number }[] = [
+    { key: 'open', label: FLOW_TEXTS.filterOpen, count: counts?.open },
+    ...FLOW_STATUSES.map(s => ({ key: s as Filter, label: FLOW_STATUS_LABELS[s], count: counts?.[s] })),
+    { key: 'all', label: FLOW_TEXTS.filterAll, count: counts?.all },
+  ]
+
+  const statusMenu = (targets: FlowItem[]) =>
+    FLOW_STATUSES.filter(s => targets.length > 1 || s !== targets[0]?.status).map(s => {
+      const ksefBooked = !MANUAL_E_INVOICE_BOOKING && s === 'booked' && targets.some(t => t.kind === 'ksef' || t.ksef_invoice_id)
+      return (
+        <DropdownMenuItem key={s} disabled={busy || !reviewer || ksefBooked} title={ksefBooked ? FLOW_TEXTS.bookedOnlyInBooks : undefined} onClick={() => ask(targets, s)}>
+          {FLOW_STATUS_LABELS[s]}
+        </DropdownMenuItem>
+      )
+    })
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Wszystkie dokumenty</h1>
-          <p className="text-muted-foreground">
-            {scope === 'mine'
-              ? 'Dokumenty przysłane przez WhatsApp do wszystkich Twoich firm'
-              : `Dokumenty przysłane przez WhatsApp do firmy ${activeCompany?.name ?? ''}`}
-          </p>
+    <div className="space-y-4 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl">
+          <h1 className="text-2xl font-bold tracking-tight">{FLOW_TEXTS.pageTitle}</h1>
+          <p className="text-sm text-muted-foreground">{FLOW_TEXTS.pageIntro}</p>
         </div>
-        <Button asChild>
-          <Link href="/client/documents">Dodaj dokument do firmy</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Select value={scope} onValueChange={v => setScope(v as 'company' | 'mine')}>
+            <SelectTrigger className="w-[220px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="company" disabled={!activeCompanyId}>
+                {FLOW_TEXTS.scopeCompany}
+                {activeCompany?.name ? `: ${activeCompany.name}` : ''}
+              </SelectItem>
+              <SelectItem value="mine">{FLOW_TEXTS.scopeMine}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="icon" onClick={load} title={FLOW_TEXTS.refresh}>
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
+        </div>
       </div>
 
-      {/* Statystyki */}
-      <div className={`grid gap-4 ${scope === 'mine' ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Łącznie dokumentów</CardTitle>
-            <FolderOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.total}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Ze zdjęciami</CardTitle>
-            <ImageIcon className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.withMedia}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Tylko tekst</CardTitle>
-            <MessageSquare className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.textOnly}</div>
-          </CardContent>
-        </Card>
-        {scope === 'mine' && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Firm</CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.companies}</div>
-          </CardContent>
-        </Card>
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(t => (
+          <Button key={t.key} size="sm" variant={filter === t.key ? 'default' : 'outline'} onClick={() => setFilter(t.key)}>
+            {t.label}
+            {t.count !== undefined && <Badge variant="secondary" className="ml-2">{t.count}</Badge>}
+          </Button>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-8" placeholder={FLOW_TEXTS.search} value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+        <Select value={source} onValueChange={setSource}>
+          <SelectTrigger className="w-[200px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{FLOW_TEXTS.allSources}</SelectItem>
+            {SOURCES.map(s => (
+              <SelectItem key={s} value={s}>
+                {FLOW_SOURCE_LABELS[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {reviewer && selectedItems.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button disabled={busy}>
+                {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                {FLOW_TEXTS.setStatus} – {FLOW_TEXTS.selected(selectedItems.length)}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{statusMenu(selectedItems)}</DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
-      {/* Filtry */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap gap-4">
-            <div className="flex-1 min-w-[200px]">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Szukaj po nazwie, firmie, numerze telefonu..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            </div>
-            <Select
-              value={scope}
-              onValueChange={v => {
-                setScope(v as 'company' | 'mine')
-                setSelectedCompany('all')
-              }}
-            >
-              <SelectTrigger className="w-[220px]">
-                <Building2 className="h-4 w-4 mr-2 shrink-0" />
-                <SelectValue placeholder="Zakres" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="company">Tylko ta firma</SelectItem>
-                <SelectItem value="mine">Wszystkie moje firmy</SelectItem>
-              </SelectContent>
-            </Select>
-            {scope === 'mine' && uniqueCompanies.length > 1 && (
-              <Select value={selectedCompany} onValueChange={setSelectedCompany}>
-                <SelectTrigger className="w-[200px]">
-                  <Building2 className="h-4 w-4 mr-2 shrink-0" />
-                  <SelectValue placeholder="Firma" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Każda z moich firm</SelectItem>
-                  {uniqueCompanies.map(company => (
-                    <SelectItem key={company} value={company!}>{company}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger className="w-[150px]">
-                <Filter className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Typ" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Wszystkie typy</SelectItem>
-                <SelectItem value="image">Zdjęcia</SelectItem>
-                <SelectItem value="pdf">PDF</SelectItem>
-                <SelectItem value="text">Tylko tekst</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Lista dokumentów */}
-      <Card>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : filteredDocuments.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <FolderOpen className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-medium">Brak dokumentów</h3>
-              <p className="text-sm text-muted-foreground mt-1">
-                {searchQuery || selectedCompany !== 'all' || selectedType !== 'all'
-                  ? 'Nie znaleziono dokumentów pasujących do filtrów'
-                  : scope === 'company'
-                    ? 'Ta firma nie przysłała jeszcze żadnych dokumentów przez WhatsApp'
-                    : 'Klienci nie przysłali jeszcze żadnych dokumentów przez WhatsApp'}
-              </p>
-            </div>
-          ) : (
+      {scope === 'company' && !activeCompanyId ? (
+        <Card>
+          <CardContent className="p-6 text-center text-muted-foreground">{FLOW_TEXTS.chooseCompany}</CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-0">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Dokument</TableHead>
-                  {scope === 'mine' && <TableHead>Firma</TableHead>}
-                  <TableHead>Nadawca</TableHead>
-                  <TableHead>Data</TableHead>
-                  <TableHead className="text-right">Akcje</TableHead>
+                  {reviewer && (
+                    <TableHead className="w-8">
+                      <Checkbox
+                        checked={shown.length > 0 && selectedItems.length === shown.length}
+                        onCheckedChange={v => setSelected(v ? new Set(shown.map(keyOf)) : new Set())}
+                      />
+                    </TableHead>
+                  )}
+                  <TableHead>{FLOW_TEXTS.colDate}</TableHead>
+                  {scope === 'mine' && <TableHead>{FLOW_TEXTS.colCompany}</TableHead>}
+                  <TableHead>{FLOW_TEXTS.colDocument}</TableHead>
+                  <TableHead>{FLOW_TEXTS.colSource}</TableHead>
+                  <TableHead className="text-right">{FLOW_TEXTS.colAmount}</TableHead>
+                  <TableHead>{FLOW_TEXTS.colStatus}</TableHead>
+                  <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredDocuments.map((doc) => (
-                  <TableRow key={doc.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
-                          {getFileIcon(doc)}
-                        </div>
-                        <div>
-                          <div className="font-medium line-clamp-1">{doc.file_name}</div>
-                          {doc.message_body && (
-                            <div className="text-xs text-muted-foreground line-clamp-1">
-                              {doc.message_body}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </TableCell>
-                    {scope === 'mine' && (
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-muted-foreground" />
-                        <span>{doc.company_name || 'Nieprzypisane'}</span>
-                      </div>
-                    </TableCell>
-                    )}
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Phone className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">{doc.sender_phone || '-'}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Clock className="h-4 w-4" />
-                        {formatDate(doc.created_at)}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {doc.has_media && doc.file_url && (
-                            <>
-                              <DropdownMenuItem onClick={() => openPreview(doc)}>
-                                <Eye className="h-4 w-4 mr-2" />
-                                Podgląd
-                              </DropdownMenuItem>
-                              <DropdownMenuItem asChild>
-                                <a 
-                                  href={doc.file_url} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  className="flex items-center"
-                                >
-                                  <ExternalLink className="h-4 w-4 mr-2" />
-                                  Otwórz w nowej karcie
-                                </a>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem asChild>
-                                <a 
-                                  href={doc.file_url} 
-                                  download={doc.file_name}
-                                  className="flex items-center"
-                                >
-                                  <Download className="h-4 w-4 mr-2" />
-                                  Pobierz
-                                </a>
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="py-10 text-center">
+                      <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : shown.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                      {FLOW_TEXTS.empty}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  shown.map(i => (
+                    <TableRow key={keyOf(i)}>
+                      {reviewer && (
+                        <TableCell>
+                          <Checkbox checked={selected.has(keyOf(i))} onCheckedChange={() => toggle(i)} />
+                        </TableCell>
+                      )}
+                      <TableCell className="whitespace-nowrap text-sm">{i.created_at ? formatDate(i.created_at) : '—'}</TableCell>
+                      {scope === 'mine' && <TableCell className="text-sm">{i.company_name ?? '—'}</TableCell>}
+                      <TableCell className="max-w-[360px]">
+                        <div className="flex items-start gap-2">
+                          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium" title={i.name}>
+                              {i.name}
+                            </p>
+                            {i.status_note && (i.status === 'to_clarify' || i.status === 'to_verify') && (
+                              <p className="line-clamp-2 text-xs text-muted-foreground">
+                                {i.status === 'to_clarify' ? FLOW_TEXTS.noteFromAccountant : FLOW_TEXTS.answerFromClient}: {i.status_note}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{FLOW_SOURCE_LABELS[i.source]}</Badge>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right text-sm">{money(i.amount, i.currency)}</TableCell>
+                      <TableCell>
+                        <FlowStatusBadge status={i.status} />
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {i.file_url && (
+                              <DropdownMenuItem asChild>
+                                <a href={i.file_url} target="_blank" rel="noreferrer">
+                                  <ExternalLink className="mr-2 h-4 w-4" /> {FLOW_TEXTS.openFile}
+                                </a>
+                              </DropdownMenuItem>
+                            )}
+                            {i.kind === 'document' && (
+                              <DropdownMenuItem asChild>
+                                <Link href={`/client/documents?doc=${i.id}`}>{FLOW_TEXTS.open}</Link>
+                              </DropdownMenuItem>
+                            )}
+                            {i.ksef_invoice_id && (
+                              <DropdownMenuItem asChild>
+                                <Link href={purchaseInvoiceHref(i.ksef_invoice_id)}>{FLOW_TEXTS.openInvoice}</Link>
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel>{reviewer ? FLOW_TEXTS.setStatus : FLOW_TEXTS.onlyAccountant}</DropdownMenuLabel>
+                            {reviewer && statusMenu([i])}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
+      {truncated && <p className="text-xs text-muted-foreground">{FLOW_TEXTS.truncated}</p>}
 
-      {/* Dialog podglądu */}
-      <Dialog open={!!previewDoc} onOpenChange={() => setPreviewDoc(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden">
+      <Dialog open={!!clarify} onOpenChange={o => !o && setClarify(null)}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {previewDoc && getFileIcon(previewDoc)}
-              {previewDoc?.file_name}
-            </DialogTitle>
+            <DialogTitle>{FLOW_TEXTS.clarifyTitle}</DialogTitle>
           </DialogHeader>
-          
-          {previewDoc && (
-            <div className="space-y-4">
-              {/* Metadane */}
-              <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                <div className="flex items-center gap-1">
-                  <Building2 className="h-4 w-4" />
-                  {previewDoc.company_name || 'Nieprzypisane'}
-                </div>
-                <div className="flex items-center gap-1">
-                  <Phone className="h-4 w-4" />
-                  {previewDoc.sender_phone || '-'}
-                </div>
-                <div className="flex items-center gap-1">
-                  <Calendar className="h-4 w-4" />
-                  {formatDate(previewDoc.created_at)}
-                </div>
-              </div>
-
-              {/* Treść wiadomości */}
-              {previewDoc.message_body && (
-                <div className="p-3 bg-muted rounded-lg">
-                  <div className="text-xs text-muted-foreground mb-1">Treść wiadomości:</div>
-                  <div className="text-sm">{previewDoc.message_body}</div>
-                </div>
-              )}
-
-              {/* Kontrolki zoom dla obrazów */}
-              {previewDoc.file_type === 'image' && previewDoc.file_url && (
-                <div className="flex items-center justify-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setImageZoom(z => Math.max(25, z - 25))}
-                  >
-                    <ZoomOut className="h-4 w-4" />
-                  </Button>
-                  <span className="text-sm w-16 text-center">{imageZoom}%</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setImageZoom(z => Math.min(200, z + 25))}
-                  >
-                    <ZoomIn className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setImageRotation(r => (r + 90) % 360)}
-                  >
-                    <RotateCw className="h-4 w-4" />
-                  </Button>
-                </div>
-              )}
-
-              {/* Podgląd pliku */}
-              <div className="overflow-auto max-h-[50vh] flex items-center justify-center bg-muted/50 rounded-lg p-4">
-                {previewDoc.file_type === 'image' && previewDoc.file_url ? (
-                  imageError ? (
-                    <div className="text-center py-8">
-                      <FileQuestion className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
-                      <p className="text-sm text-muted-foreground">Nie można załadować obrazu</p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-2"
-                        asChild
-                      >
-                        <a href={previewDoc.file_url} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="h-4 w-4 mr-2" />
-                          Otwórz w nowej karcie
-                        </a>
-                      </Button>
-                    </div>
-                  ) : (
-                    <img
-                      src={previewDoc.file_url}
-                      alt={previewDoc.file_name}
-                      className="max-w-full h-auto transition-transform"
-                      style={{
-                        transform: `scale(${imageZoom / 100}) rotate(${imageRotation}deg)`,
-                      }}
-                      onError={() => setImageError(true)}
-                    />
-                  )
-                ) : previewDoc.file_type === 'pdf' && previewDoc.file_url ? (
-                  <iframe
-                    src={previewDoc.file_url}
-                    className="w-full h-[50vh] border-0"
-                    title={previewDoc.file_name}
-                  />
-                ) : (
-                  <div className="text-center py-8">
-                    <MessageSquare className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
-                    <p className="text-sm text-muted-foreground">Wiadomość tekstowa bez załącznika</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          <p className="text-sm text-muted-foreground">{FLOW_TEXTS.clarifyPrompt}</p>
+          <Textarea value={clarifyNote} maxLength={2000} placeholder={FLOW_TEXTS.clarifyPlaceholder} onChange={e => setClarifyNote(e.target.value)} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClarify(null)}>
+              {FLOW_TEXTS.cancel}
+            </Button>
+            <Button
+              disabled={busy || !clarifyNote.trim()}
+              onClick={async () => {
+                const t = clarify ?? []
+                setClarify(null)
+                await change(t, 'to_clarify', clarifyNote.trim())
+              }}
+            >
+              {FLOW_TEXTS.send}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

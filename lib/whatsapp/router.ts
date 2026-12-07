@@ -15,6 +15,8 @@ export interface WaMedia {
   storedUrl: string
   /** Nazwa pliku nadana przez wysyłającego */
   originalName?: string | null
+  /** Plik nie dotarł: za duży albo błąd pobierania od dostawcy (wtedy bytes = null) */
+  error?: 'too_large' | 'download' | null
 }
 
 export interface WaContext {
@@ -32,7 +34,9 @@ export interface WaContext {
   role: string | null
   permissions: Permission[]
   /** Wszystkie firmy osoby (np. do pytania „której firmy dotyczy”) z uprawnieniami w każdej z nich */
-  companies: { id: string; name: string; permissions?: Permission[] }[]
+  companies: { id: string; name: string; role?: string; permissions?: Permission[] }[]
+  /** Wiadomość głosowa: id nagrań (voice_messages), tekst to ich transkrypcja; confirmed = osoba potwierdziła TAK */
+  voice?: { ids: string[]; confirmed: boolean }
 }
 
 export interface WaResult {

@@ -9,6 +9,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
 import { monthLabelLower, monthRange } from '@/lib/months'
 import { notifyOffice } from '@/lib/office/server'
+import { inIssuePeriod, inSalePeriod, saleDay, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,10 +55,10 @@ export async function GET(request: NextRequest) {
       .order('due_date', { ascending: true }),
     supabase
       .from('sales_invoices')
-      .select('id, number, status, issue_date, buyer_name, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, currency, ksef_status, ksef_number, payment_status')
+      .select('id, number, status, issue_date, sale_date, buyer_name, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, currency, ksef_status, ksef_number, payment_status')
       .eq('company_id', companyId!)
-      .gte('issue_date', from)
-      .lte('issue_date', to)
+      // Sprzedaż miesiąca wg daty sprzedaży, VAT wg daty wystawienia – pobieramy oba okresy
+      .or(saleOrIssueFilter(from, to))
       .neq('status', 'cancelled')
       .neq('kind', 'PRO')
       .order('issue_date', { ascending: false })
@@ -76,12 +77,11 @@ export async function GET(request: NextRequest) {
     // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
     supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_number, issue_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status')
+      .select('id, ksef_number, invoice_number, issue_date, sale_date, buyer_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, payment_status')
       .eq('company_id', companyId!)
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
-      .gte('issue_date', from)
-      .lte('issue_date', to)
+      .or(saleOrIssueFilter(from, to))
       .order('issue_date', { ascending: false })
       .limit(500),
   ])
@@ -114,12 +114,16 @@ export async function GET(request: NextRequest) {
 
   const own = salesRes.data ?? []
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
-  const sales = [
-    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, net_pln: Number(r.net_pln ?? r.net_total) || 0, vat_pln: Number(r.vat_pln ?? r.vat_total) || 0, gross_pln: Number(r.gross_pln ?? r.gross_total) || 0, currency: r.currency, payment_status: (r.payment_status as string | null) ?? null, source: 'app' as const })),
+  const allSales = [
+    ...own.map(r => ({ id: r.id, number: r.number, status: r.status, issue_date: r.issue_date, sale_date: saleDay(r), buyer_name: r.buyer_name, net_total: Number(r.net_total) || 0, vat_total: Number(r.vat_total) || 0, gross_total: Number(r.gross_total) || 0, net_pln: Number(r.net_pln ?? r.net_total) || 0, vat_pln: Number(r.vat_pln ?? r.vat_total) || 0, gross_pln: Number(r.gross_pln ?? r.gross_total) || 0, currency: r.currency, payment_status: (r.payment_status as string | null) ?? null, source: 'app' as const })),
     ...(ksefSalesRes.data ?? [])
       .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, net_pln: Number(r.net_pln ?? r.net_amount) || 0, vat_pln: Number(r.vat_pln ?? r.vat_amount) || 0, gross_pln: Number(r.gross_pln ?? r.gross_amount) || 0, currency: r.currency || 'PLN', payment_status: (r.payment_status as string | null) ?? null, source: 'ksef' as const })),
-  ].sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
+      .map(r => ({ id: r.id, number: r.invoice_number, status: 'issued', issue_date: r.issue_date, sale_date: saleDay(r), buyer_name: r.buyer_name, net_total: Number(r.net_amount) || 0, vat_total: Number(r.vat_amount) || 0, gross_total: Number(r.gross_amount) || 0, net_pln: Number(r.net_pln ?? r.net_amount) || 0, vat_pln: Number(r.vat_pln ?? r.vat_amount) || 0, gross_pln: Number(r.gross_pln ?? r.gross_amount) || 0, currency: r.currency || 'PLN', payment_status: (r.payment_status as string | null) ?? null, source: 'ksef' as const })),
+  ].sort((a, b) => b.sale_date.localeCompare(a.sale_date) || String(b.issue_date).localeCompare(String(a.issue_date)))
+  // Kafelek „Sprzedaż” i wynik: miesiąc wg daty sprzedaży (koszty dopasowane do przychodu)
+  const sales = allSales.filter(r => inSalePeriod(r, from, to))
+  // Kafelek „VAT”: VAT należny wg daty wystawienia
+  const vatSales = allSales.filter(r => r.status === 'issued' && inIssuePeriod(r, from, to))
   const purchases = purchasesRes.data ?? []
   // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
   const cashReports = access.invoices ? (await loadCashReports(companyId!, { fromMonth: month, toMonth: month }).catch(() => ({ reports: [] }))).reports : []
@@ -152,11 +156,13 @@ export async function GET(request: NextRequest) {
       ? {
           count: sales.length,
           net: sum([...issuedSales.map(s => s.net_pln), cash.net]),
-          vat: sum([...issuedSales.map(s => s.vat_pln), cash.vat]),
+          vat: sum([...vatSales.map(s => s.vat_pln), cash.vat]),
           gross: sum([...issuedSales.map(s => s.gross_pln), cash.gross]),
           recent: sales.slice(0, 3),
           // Pełna lista miesiąca do rozwinięcia kafelka „Sprzedaż” na pulpicie
-          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
+          list: sales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, sale_date: s.sale_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
+          // Kafelek „VAT”: faktury wg daty wystawienia
+          vatList: vatSales.slice(0, 100).map(s => ({ id: s.id, number: s.number, status: s.status, issue_date: s.issue_date, sale_date: s.sale_date, buyer_name: s.buyer_name, net: s.net_pln, vat: s.vat_pln, gross_total: s.gross_total, gross_pln: s.gross_pln, currency: s.currency, source: s.source, payment_status: s.payment_status })),
           cash: { reports: cash.count, receipts: cash.receipts, net: cash.net, vat: cash.vat, gross: cash.gross, toVerify: cashReports.filter(c => c.status === 'to_verify').length },
         }
       : empty,

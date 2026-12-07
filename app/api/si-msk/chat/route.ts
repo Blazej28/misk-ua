@@ -13,6 +13,7 @@ import { siModulesFor } from '@/lib/si-msk/modules-core'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { normalizeText } from '@/lib/intent-matcher'
 import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
+import { answerTaxQuestion, memberCompanies, taxIntentOf } from '@/lib/si-msk/tax-answer'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
@@ -76,6 +77,47 @@ export async function POST(request: NextRequest) {
   const { access } = g
   const question = hist.messages[hist.messages.length - 1].content
   const supabase = createServiceRoleClient()
+
+  // Pytania o podatki i składki („ZUS”, „Ile mam VAT?”): zestawienie z rozliczeń od księgowej, bez modelu
+  // (krótkie „ZUS” nie daje powitania, a „Ile VAT?” nie trafia do księgowej, gdy dane są w aplikacji)
+  if (taxIntentOf(question)) {
+    const started = Date.now()
+    const { data: cur } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()
+    const current = { id: companyId!, name: (cur?.name as string | undefined) ?? '' }
+    const tax = await answerTaxQuestion({
+      question,
+      channel: 'app',
+      companies: await memberCompanies(access.user.id, current, access.isSuperAdmin),
+      currentCompanyId: companyId!,
+      senderName: access.user.name,
+      isSuperAdmin: access.isSuperAdmin,
+    })
+    if (tax) {
+      const answerId = await saveAnswer(supabase, {
+        company_id: companyId!,
+        user_id: access.user.id,
+        role: access.isSuperAdmin ? 'super_admin' : access.role,
+        question,
+        answer: tax.text,
+        flag_reason: null,
+        flag_detail: null,
+      })
+      await logMiskaConversation({
+        channel: 'app',
+        company_id: companyId!,
+        company_name: current.name,
+        user_id: access.user.id,
+        user_name: access.user.name || access.user.email,
+        question,
+        answer: tax.text,
+        route: 'regula',
+        intent: tax.missing ? 'podatki (brak danych)' : 'podatki',
+        response_ms: Date.now() - started,
+      })
+      return NextResponse.json({ success: true, answer: tax.text, answerId }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+  }
+
   const used = await usage(supabase, companyId!, access.user.id)
   if (!used) return jsonError(503, 'MiSKA nie jest jeszcze włączona w bazie (migracja 021)')
   if (used.user >= SI_LIMITS.perUserPerDay) return jsonError(429, `Wykorzystano dzienny limit ${SI_LIMITS.perUserPerDay} pytań. Spróbuj jutro.`)

@@ -4,6 +4,7 @@ import { parseFaXml, type FaInvoice } from '@/lib/ksef/fa-xml'
 import { activeRun, startXmlFetch } from '@/lib/ksef/xml-runs'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-food'
+import { inSalePeriod, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 
 /**
  * Zestawienie sprzedaży (faktury sprzedażowe z KSeF): według kontrahentów, rodzaju sprzedaży i stawek VAT.
@@ -116,16 +117,16 @@ export async function salesReport(companyId: string, from: string, to: string, s
   for (let off = 0; ; off += 1000) {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
-      .select('id, ksef_number, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
+      .select('id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
-      .gte('issue_date', from)
-      .lte('issue_date', to)
+      // Zestawienie sprzedaży wg daty sprzedaży (P_6), a gdy jej brak – wg daty wystawienia
+      .or(saleOrIssueFilter(from, to))
       .order('issue_date')
       .order('id')
       .range(off, off + 999)
     if (error) throw new Error(error.message)
-    for (const r of data ?? []) if (r.review_status !== 'hidden' && r.review_status !== 'rejected') rows.push(r as unknown as InvRow)
+    for (const r of data ?? []) if (r.review_status !== 'hidden' && r.review_status !== 'rejected' && inSalePeriod(r, from, to)) rows.push(r as unknown as InvRow)
     if ((data ?? []).length < 1000) break
   }
 

@@ -157,7 +157,8 @@ export function PreviewAsBar() {
     } catch {
       /* prywatne okno */
     }
-    writeViewMode(accountant ? 'accountant' : 'client')
+    // Zapis pod kontem oglądanej osoby (tryb pamiętany osobno dla każdego konta)
+    writeViewMode(accountant ? 'accountant' : 'client', userId)
     window.location.href = '/'
   }
 
@@ -167,7 +168,8 @@ export function PreviewAsBar() {
     try {
       const prev = window.sessionStorage.getItem(PREV_MODE_KEY)
       window.sessionStorage.removeItem(PREV_MODE_KEY)
-      if (prev === 'accountant' || prev === 'client') writeViewMode(prev as ViewMode)
+      // Własny tryb superadmina wraca pod jego kontem
+      if (prev === 'accountant' || prev === 'client') writeViewMode(prev as ViewMode, previewBy?.id)
     } catch {
       /* prywatne okno */
     }

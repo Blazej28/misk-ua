@@ -11,6 +11,7 @@ import { useApp } from '@/lib/context'
 import { usePersonal } from '@/lib/personal/use-personal'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { MiskaAdvisor } from '@/components/personal/miska-advisor'
+import { PersonalSettings } from '@/components/personal/personal-settings'
 import { InfoTip } from '@/components/personal/info-tip'
 import { AmountInput } from '@/components/personal/amount-input'
 import { fmtAmount } from '@/lib/personal/format'
@@ -458,7 +459,7 @@ function PersonalTaxes() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className={`flex items-center gap-1.5 ${tab === 'ustawienia' ? 'hidden' : ''}`}>
           <Label className="text-xs text-muted-foreground">Rok</Label>
           <Input type="number" className="h-8 w-20" value={year} onChange={e => { resetForm(); setYear(Number(e.target.value) || year) }} />
           <Button variant="outline" size="icon" className="h-8 w-8" onClick={load} disabled={loading} title="Odśwież"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></Button>
@@ -773,6 +774,8 @@ function PersonalTaxes() {
       )}
 
       {tab === 'miska' && <MiskaAdvisor />}
+
+      {tab === 'ustawienia' && !klient && <PersonalSettings onSaved={load} />}
 
       {tab === 'ksiegowa' && <AccountantAccess />}
 

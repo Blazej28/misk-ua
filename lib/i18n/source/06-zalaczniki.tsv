@@ -1,0 +1,15 @@
+# BUG-005: „Dodaj dokument” z rozpoznaniem AI i „Zmień rodzaj” (wspólny kod, klucze po polsku)	English	Deutsch	Русский	Українська
+Rozpoznaj automatycznie (AI)	Detect automatically (AI)	Automatisch erkennen (KI)	Распознать автоматически (ИИ)	Розпізнати автоматично (AI)
+Wybierz rodzaj ręcznie	Choose the type manually	Art manuell wählen	Выбрать тип вручную	Вибрати тип вручну
+Wrzuć dowolny dokument – AI rozpozna, co to jest (faktura kosztowa lub sprzedaży, paragon, polisa, umowa, inny) i odczyta dane.	Drop in any document – AI will recognise what it is (purchase or sales invoice, receipt, policy, contract, other) and read the data.	Laden Sie ein beliebiges Dokument hoch – die KI erkennt, was es ist (Eingangs- oder Ausgangsrechnung, Kassenbon, Police, Vertrag, Sonstiges), und liest die Daten aus.	Загрузите любой документ – ИИ распознает, что это (входящий или исходящий счёт, чек, полис, договор, другое), и прочитает данные.	Завантажте будь-який документ – AI розпізнає, що це (вхідний чи вихідний рахунок, чек, поліс, договір, інше), і прочитає дані.
+Zmień rodzaj	Change type	Art ändern	Изменить тип	Змінити тип
+Zmień rodzaj dokumentu	Change document type	Dokumentart ändern	Изменить тип документа	Змінити тип документа
+Faktura kosztowa (zakup)	Purchase invoice	Eingangsrechnung (Einkauf)	Входящий счёт (покупка)	Вхідний рахунок (закупівля)
+Faktura sprzedaży	Sales invoice	Ausgangsrechnung	Исходящий счёт	Вихідний рахунок
+Paragon (zakup)	Receipt (purchase)	Kassenbon (Einkauf)	Чек (покупка)	Чек (закупівля)
+Polisa ubezpieczeniowa	Insurance policy	Versicherungspolice	Страховой полис	Страховий поліс
+Umowa	Contract	Vertrag	Договор	Договір
+Wyciąg bankowy	Bank statement	Kontoauszug	Банковская выписка	Банківська виписка
+Inny dokument	Other document	Sonstiges Dokument	Другой документ	Інший документ
+Nie do księgowania	Not for accounting	Nicht zu buchen	Не для учёта	Не для обліку
+Faktura kosztowa i paragon trafią do opisu w Faktury → Zakupy, faktura sprzedaży – jako szkic do Faktury → Sprzedaż.	Purchase invoices and receipts go to Invoices → Purchases for description, sales invoices go to Invoices → Sales as a draft.	Eingangsrechnungen und Kassenbons gehen zur Beschreibung nach Rechnungen → Einkauf, Ausgangsrechnungen als Entwurf nach Rechnungen → Verkauf.	Входящий счёт и чек попадут на описание в Счета → Закупки, исходящий счёт – черновиком в Счета → Продажи.	Вхідний рахунок і чек потраплять на опис у Рахунки → Закупівлі, вихідний рахунок – чернеткою в Рахунки → Продажі.

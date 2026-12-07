@@ -4,6 +4,8 @@ import { handleIncomingWhatsApp, storeIncomingMedia, type IncomingMedia } from '
 import { flushQueuedWhatsApp, saveOutgoingWhatsApp, sendWhatsAppText } from '@/lib/whatsapp/send'
 import { isTemplateButtonReply } from '@/lib/whatsapp/templates'
 import { isVoiceMedia, MAX_VOICE_BYTES, transcribeVoice, VOICE_FAILED_TEXT, type VoiceUsage } from '@/lib/whatsapp/voice'
+import { saveVoiceRecording } from '@/lib/voice/store'
+import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 import { handleSuperAdminWhatsApp } from '@/lib/whatsapp/superadmin'
 import { isSuperAdminCommand, SA_REDACTED_IN, SA_REDACTED_OUT } from '@/lib/whatsapp/superadmin-core'
 import {
@@ -11,6 +13,7 @@ import {
   fromMetaWaId,
   isValidMetaSignature,
   metaDownloadMedia,
+  metaFetchMedia,
   metaFromNumber,
   metaMarkRead,
   metaSendText,
@@ -113,10 +116,12 @@ async function processMessage(msg: MetaIncomingMessage) {
     return
   }
 
-  // Wiadomość głosowa: nagranie zamieniamy na tekst i dalej traktujemy jak zwykłą wiadomość (odpowiada MiSKA)
+  // Wiadomość głosowa: nagranie zamieniamy na tekst (w języku wersji) i dalej idzie przez router intencji.
+  // Nagranie zapisujemy w prywatnym magazynie (voice_messages) – do przekazania księgowej i odsłuchu w aplikacji.
   const voice = m.media.filter(md => isVoiceMedia(md.mimeType, m.type))
   let voiceTranscribed = false
   const voiceUsage: VoiceUsage[] = []
+  const voiceIds: string[] = []
   if (voice.length) {
     const parts: string[] = []
     for (const md of voice.slice(0, 3)) {
@@ -125,6 +130,15 @@ async function processMessage(msg: MetaIncomingMessage) {
       const t = await transcribeVoice(file.buffer, file.contentType || md.mimeType)
       voiceUsage.push(t.usage)
       if (t.text) parts.push(t.text)
+      const id = await saveVoiceRecording({
+        buffer: file.buffer,
+        mimeType: file.contentType || md.mimeType,
+        source: 'whatsapp',
+        language: VOICE_LOCALE.lang,
+        transcript: t.text,
+        phone: from.replace('whatsapp:', ''),
+      }).catch(() => null)
+      if (id) voiceIds.push(id)
     }
     if (!parts.length && !m.text.trim() && m.media.length === voice.length) {
       // Nic nie zrozumieliśmy: zapis (idempotencja) i prośba o ponowienie
@@ -138,7 +152,7 @@ async function processMessage(msg: MetaIncomingMessage) {
         status: 'received',
         user_phone: from.replace('whatsapp:', ''),
         user_name: m.contactName,
-        raw_payload: { provider: 'meta', voice: true, transcribed: false, voice_usage: voiceUsage },
+        raw_payload: { provider: 'meta', voice: true, transcribed: false, voice_usage: voiceUsage, voice_ids: voiceIds },
         processed: true,
       })
       await sendWhatsAppText({ to: from, body: VOICE_FAILED_TEXT })
@@ -157,14 +171,19 @@ async function processMessage(msg: MetaIncomingMessage) {
       fileName: md.fileName || `document-${i}`,
       bytes: null,
     }
+    item.originalName = md.fileName || null
     try {
-      const file = await metaDownloadMedia(md.id, MAX_MEDIA_BYTES)
-      if (file) {
-        const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i })
+      const file = await metaFetchMedia(md.id, MAX_MEDIA_BYTES)
+      if ('error' in file) {
+        item.error = file.error
+        console.error(`[whatsapp/meta-webhook] załącznik ${i} (${md.mimeType}): ${file.error} – ${file.detail}`)
+      } else {
+        const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i, originalName: md.fileName })
         Object.assign(item, stored, { contentType: file.contentType, originalName: md.fileName || null })
       }
     } catch (e) {
-      console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd pobierania`, (e as Error).message)
+      item.error = 'download'
+      console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd zapisu`, (e as Error).message)
     }
     mediaFiles.push(item)
   }
@@ -177,7 +196,8 @@ async function processMessage(msg: MetaIncomingMessage) {
     accountSid: m.phoneNumberId,
     mediaFiles,
     numMedia: m.media.length,
-    rawPayload: { provider: 'meta', ...m, ...(voiceTranscribed ? { voice: true, transcribed: true, voice_usage: voiceUsage } : {}) },
+    rawPayload: { provider: 'meta', ...m, ...(voiceTranscribed ? { voice: true, transcribed: true, voice_usage: voiceUsage, voice_ids: voiceIds } : {}) },
+    voice: voiceTranscribed ? { ids: voiceIds } : undefined,
     startTime,
   })
 

@@ -1,10 +1,15 @@
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { withEffectiveMime } from '@/lib/files/mime'
+import { fileSha256, findSameFile, setFileSha256 } from '@/lib/documents/file-hash'
+import { documentTypeFor } from '@/lib/whatsapp/actions/document'
+import { normalizeText } from '@/lib/whatsapp/router'
 import { type NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
+import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
 import { PURCHASE_DOC_TYPES, promotePhotoPurchase } from '@/lib/documents/photo-purchase'
@@ -17,12 +22,13 @@ import { readCashReport, type CashReportReading } from '@/lib/cash-register/anal
 import { saveCashReports } from '@/lib/cash-register/server'
 import { canWriteCash, cashScope } from '@/app/api/invoicing/cash-reports/shared'
 import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
+import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 120
 
-// Max file size: 15MB
-const MAX_FILE_SIZE = 15 * 1024 * 1024
+// Najwyżej 50 MB: plik ponad 4 MB przeglądarka wysyła najpierw do magazynu (lib/storage/staged-upload.ts)
+const MAX_FILE_SIZE = MAX_UPLOAD_BYTES
 
 // Allowed MIME types
 const ALLOWED_MIME_TYPES = [
@@ -55,7 +61,13 @@ export async function POST(request: NextRequest) {
   
   try {
     const formData = await request.formData()
-    const rawFile = formData.get('file')
+    let rawFile: File | null
+    try {
+      rawFile = await formFile(formData, (formData.get('companyId') as string | null) ?? null)
+    } catch (e) {
+      if (e instanceof StagedFileError) return NextResponse.json({ success: false, error: e.message }, { status: 400 })
+      throw e
+    }
     // Safari przy przeciąganiu z dysku potrafi podać pusty typ pliku: wtedy typ z rozszerzenia nazwy
     const file = rawFile instanceof File && rawFile.size > 0 ? withEffectiveMime(rawFile, ALLOWED_MIME_TYPES) : null
     const companyId = formData.get('companyId') as string | null
@@ -65,7 +77,10 @@ export async function POST(request: NextRequest) {
     }
     const documentName = text('documentName', 200)
     const rawType = text('documentType', 40)
-    let documentType = rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
+    // „Rozpoznaj automatycznie” (domyślne w „Dodaj dokument”): rodzaj ustala AI po odczycie pliku,
+    // a do tego czasu traktujemy plik jak fakturę (plik zbiorczy z wieloma fakturami też się rozdzieli)
+    const autoType = rawType === 'auto'
+    let documentType = autoType ? 'invoice' : rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
     const description = text('description', 5000)
     const month = text('month', 7)
     const counterparty = text('counterparty', 300)
@@ -126,12 +141,13 @@ export async function POST(request: NextRequest) {
     const monthNum = String(now.getMonth() + 1).padStart(2, '0')
     let blob: { pathname: string; url: string } | null = null
     let storagePath: string | null = null
+    let fileSha: string | null = null
 
     if (file) {
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { success: false, error: 'Plik jest za duży. Maksymalny rozmiar to 15 MB.' },
+        { success: false, error: `Plik jest za duży. Maksymalny rozmiar to ${MAX_UPLOAD_MB} MB.` },
         { status: 400 }
       )
     }
@@ -144,8 +160,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Ten sam plik już dodany (ta sama nazwa i rozmiar): nie dodajemy drugiej kopii
-    const { data: dup } = await supabase
+    // Ten sam plik już dodany (ta sama nazwa i rozmiar albo ta sama zawartość – np. wcześniej z WhatsAppa
+    // lub maila pod inną nazwą): nie dodajemy drugiej kopii
+    fileSha = fileSha256(new Uint8Array(await file.arrayBuffer()))
+    let { data: dup } = await supabase
       .from('documents')
       .select('*')
       .eq('company_id', companyId)
@@ -154,6 +172,10 @@ export async function POST(request: NextRequest) {
       .order('created_at', { ascending: true })
       .limit(1)
       .maybeSingle()
+    if (!dup) {
+      const same = await findSameFile(companyId, fileSha)
+      if (same) dup = (await supabase.from('documents').select('*').eq('id', same.id).maybeSingle()).data
+    }
     if (dup && __g.access.ownOnly && dup.uploaded_by !== __g.access.user.id) {
       // Pracownik nie widzi cudzych dokumentów: tylko informacja, że plik już jest w firmie
       return NextResponse.json({
@@ -251,6 +273,11 @@ export async function POST(request: NextRequest) {
         companyId,
       })
     }
+    // Rodzaj rozpoznany przez AI (faktura kosztowa / sprzedaży, paragon, polisa, umowa, wyciąg, inny);
+    // użytkownik poprawi go w „Moje dokumenty” → menu ⋯ → „Zmień rodzaj”
+    if (autoType) {
+      documentType = analysis ? documentTypeFor(analysis, normalizeText([documentName, description].filter(Boolean).join(' '))) : 'other'
+    }
     // „Faktura” bez rodzaju: AI mówi, czy firma kupuje, czy sprzedaje → koszt (Zakupy, czeka na KSeF) albo sprzedaż (szkic w Fakturach)
     if (documentType === 'invoice' && analysis) {
       if (analysis.companyRole === 'buyer') documentType = 'cost_invoice'
@@ -322,10 +349,16 @@ export async function POST(request: NextRequest) {
           { status: 500 }
         )
       }
+      if (fileSha && insertedDocument?.id) await setFileSha256(String(insertedDocument.id), fileSha)
 
       console.log('[documents] database insert success', {
         documentId: insertedDocument?.id
       })
+
+      // Księgowa firmy dostaje powiadomienie o nowym dokumencie (status „Otrzymany” w „Wszystkie dokumenty”)
+      after(() =>
+        notifyAccountantsNewDocuments({ companyId: companyId!, actorId: __g.access.user.id, source: 'upload', name: String(insertedDocument?.file_name ?? '') || null }),
+      )
 
       // Faktura, która już jest w KSeF: od razu wiążemy zdjęcie z wersją z KSeF (nie liczy się drugi raz)
       if (insertedDocument?.ai_invoice_number && ['invoice', 'cost_invoice', 'sales_invoice'].includes(documentType)) {

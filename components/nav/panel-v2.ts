@@ -45,7 +45,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         ...(ewidencjaInSales ? [{ title: kpirTitle, icon: BookOpen, href: '/ksiegi' }] : []),
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring' },
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers' },
-        { title: 'Видаткові накладні', icon: Truck, href: '/invoices/offers?kind=delivery' },
+        { title: 'Видаткові накладні', icon: Truck, href: '/invoices/wz' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },

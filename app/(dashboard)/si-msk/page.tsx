@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { FileSignature, Loader2, Paperclip, Send, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
+import { AudioLines, FileSignature, Loader2, Paperclip, Send, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { MicButton, SpeakButton, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
+import { VoiceNoteButton } from '@/components/si-msk/voice-note'
 import { InfoTip } from '@/components/personal/info-tip'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 
@@ -179,12 +180,20 @@ export default function SiMskPage() {
             MiSKA
            <InfoTip icon="help" label="Co tu widać?">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</InfoTip></h1>
         </div>
-        {messages.length > 0 && (
-          <Button variant="outline" size="sm" onClick={clear} title="Czyści rozmowę zapamiętaną na 24 godziny">
-            <Trash2 className="mr-2 h-4 w-4" />
-            Nowa rozmowa
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm" title="Записи, надіслані MiSKA (WhatsApp і застосунок): прослуховування, розшифровка, передача бухгалтеру">
+            <Link href="/wiadomosci-glosowe">
+              <AudioLines className="mr-2 h-4 w-4" />
+              Голосові повідомлення
+            </Link>
           </Button>
-        )}
+          {messages.length > 0 && (
+            <Button variant="outline" size="sm" onClick={clear} title="Czyści rozmowę zapamiętaną na 24 godziny">
+              <Trash2 className="mr-2 h-4 w-4" />
+              Nowa rozmowa
+            </Button>
+          )}
+        </div>
       </div>
 
       {status && (
@@ -315,7 +324,22 @@ export default function SiMskPage() {
                   }
                 }}
               />
-              {dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
+              {/* Jeden przycisk głosowy: nagranie (gdy jest firma), bez firmy – dyktowanie w przeglądarce */}
+              {!companyId && dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
+              {companyId && (
+                <VoiceNoteButton
+                  companyId={companyId}
+                  disabled={busy}
+                  className="w-9 rounded-md"
+                  onVoiceQuestion={markVoiceQuestion}
+                  onAsk={text => askRef.current(text)}
+                  onDraft={(text, hint) => {
+                    setInput(text)
+                    if (hint) setMessages([...messages, { role: 'assistant', content: hint }])
+                  }}
+                  onInfo={(q, a) => setMessages([...messages, { role: 'user', content: q }, { role: 'assistant', content: a }])}
+                />
+              )}
               <Button type="submit" disabled={busy || (!input.trim() && !file) || (!file && status?.remaining === 0)} aria-label="Wyślij pytanie">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </Button>

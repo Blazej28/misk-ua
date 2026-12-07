@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useAuth, DEMO_MODE, type RememberOption } from '@/lib/auth'
+import { landingPath } from '@/lib/auth/landing'
+import { readViewMode } from '@/lib/view-mode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -70,22 +72,6 @@ function MiskaWordmark({ size = 'lg', className }: { size?: 'lg' | 'sm'; classNa
   )
 }
 
-function getRedirectPath(user: { role?: string; has_companies?: boolean; is_demo?: boolean; protocol_writer?: boolean }): string {
-  // Protokolant bez własnej firmy: od razu jego panel protokołów
-  if (user.protocol_writer && user.has_companies === false && user.role !== 'super_admin') return '/protokolant'
-  if (user.is_demo && user.has_companies === false) return '/demo'
-  if (user.role !== 'super_admin' && user.has_companies === false) return '/join'
-  switch (user.role) {
-    case 'super_admin':
-      return '/nimda'
-    case 'accountant_admin':
-    case 'accountant':
-      return '/'
-    default:
-      return '/client'
-  }
-}
-
 const REMEMBER_OPTIONS: { value: RememberOption; label: string; hint: string }[] = [
   { value: 'session', label: 'Tylko teraz', hint: 'wylogujemy Cię po zamknięciu przeglądarki' },
   { value: '1d', label: '1 dzień', hint: 'na tym urządzeniu' },
@@ -139,7 +125,8 @@ function LoginInner() {
       // Panel protokolanta tylko dla protokolantów: inne konto (np. po wylogowaniu protokolanta na tym samym urządzeniu)
       // idzie do swojego programu, a nie na pustą stronę protokołów. Link z zaproszeniem działa zawsze.
       if (next?.startsWith('/protokolant') && !next.startsWith('/protokolant/zaproszenie/') && !currentUser.protocol_writer) next = null
-      router.replace(next ?? getRedirectPath(currentUser))
+      // Panel wg roli (lib/auth/landing.ts): księgowa → Panel księgowej, superadmin → /nimda, klient → Panel klienta
+      router.replace(next ?? landingPath(currentUser, readViewMode(currentUser.id)))
     }
   }, [isAuthenticated, currentUser, router, params])
 

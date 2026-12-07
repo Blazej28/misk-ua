@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { OfferEditor } from '@/components/invoicing/offer-editor'
 import { docKindOf } from '@/lib/invoicing/offers'
@@ -9,7 +9,9 @@ import { docKindOf } from '@/lib/invoicing/offers'
 function NewDoc() {
   const { activeCompany } = useApp()
   const sp = useSearchParams()
-  return activeCompany ? <OfferEditor companyId={activeCompany.id} kind={docKindOf(sp.get('kind'))} /> : <p className="text-muted-foreground">Wybierz firmę.</p>
+  // /invoices/wz/new: nowa WZ (osobny moduł), /invoices/offers/new?kind=…: oferta albo inny rodzaj
+  const kind = usePathname().startsWith('/invoices/wz') ? 'delivery' : docKindOf(sp.get('kind'))
+  return activeCompany ? <OfferEditor companyId={activeCompany.id} kind={kind} /> : <p className="text-muted-foreground">Wybierz firmę.</p>
 }
 
 export default function NewOfferPage() {

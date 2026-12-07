@@ -33,6 +33,11 @@ import {
   type AIIntentPattern
 } from '@/lib/intent-matcher'
 import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
+import { taxIntentOf } from '@/lib/si-msk/tax-answer'
+import { hasMessagePrefix } from '@/lib/whatsapp/actions/message'
+import { assessVoice, confirmationText, detectVoiceIntent, findSensitive, parseConfirmationReply, VOICE_CONFIRM_MINUTES } from '@/lib/voice/voice-core'
+import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
+import { pendingVoiceConfirmation, updateVoiceRows } from '@/lib/voice/store'
 
 
 
@@ -65,8 +70,17 @@ export function getFileExtension(contentType: string | null): string {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
     'application/vnd.ms-excel': 'xls',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'image/heif': 'heif',
+    'application/xml': 'xml',
+    'text/xml': 'xml',
+    'text/csv': 'csv',
+    'text/plain': 'txt',
+    'application/zip': 'zip',
+    'application/vnd.oasis.opendocument.spreadsheet': 'ods',
+    'application/vnd.oasis.opendocument.text': 'odt',
+    'application/rtf': 'rtf',
   }
-  return mimeToExt[contentType || ''] || 'bin'
+  return mimeToExt[(contentType || '').toLowerCase().split(';')[0].trim()] || 'bin'
 }
 
 export interface IncomingMedia {
@@ -77,6 +91,8 @@ export interface IncomingMedia {
   bytes: Uint8Array | null
   /** Nazwa pliku nadana przez wysyłającego (np. „RCA 10.2026 Andrii Demchuk.pdf”) */
   originalName?: string | null
+  /** Plik nie dotarł: za duży albo błąd pobierania (bytes = null) */
+  error?: 'too_large' | 'download' | null
 }
 
 export interface IncomingWhatsApp {
@@ -92,6 +108,8 @@ export interface IncomingWhatsApp {
   numMedia: number
   rawPayload: Record<string, unknown>
   startTime: number
+  /** Wiadomość głosowa: body to transkrypcja, ids – zapisane nagrania (voice_messages) */
+  voice?: { ids: string[] }
 }
 
 export interface IncomingResult {
@@ -113,9 +131,13 @@ export async function storeIncomingMedia(opts: {
   contentType: string | null
   messageSid: string
   index: number
+  /** Nazwa od wysyłającego – rozszerzenie, gdy typ jest ogólny (application/octet-stream) */
+  originalName?: string | null
 }): Promise<{ storedUrl: string; fileName: string; bytes: Uint8Array }> {
   if (opts.buffer.byteLength > MAX_MEDIA_BYTES) throw new Error('Załącznik za duży')
-  const extension = getFileExtension(opts.contentType)
+  const byType = getFileExtension(opts.contentType)
+  const byName = (String(opts.originalName ?? '').toLowerCase().match(/\.([a-z0-9]{1,5})$/) ?? [])[1]
+  const extension = byType === 'bin' && byName ? byName : byType
   const safeSid = opts.messageSid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80)
   const fileName = `whatsapp-${safeSid}-${opts.index}-${Date.now()}.${extension}`
   const blob = await putPrivateFile(`whatsapp/${fileName}`, opts.buffer, opts.contentType || 'application/octet-stream')
@@ -124,17 +146,46 @@ export async function storeIncomingMedia(opts: {
 
 export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<IncomingResult> {
   const supabase = createServiceRoleClient()
-  const { from, to, body, messageSid, accountSid, mediaFiles, numMedia, startTime } = input
+  const { from, to, messageSid, accountSid, mediaFiles, numMedia, startTime } = input
+  // Treść do rozpoznania; po potwierdzeniu nagrania („TAK”) to transkrypcja tego nagrania
+  let body = input.body
 
   const primaryMedia = mediaFiles[0] || null
   const phoneNumber = from.replace('whatsapp:', '')
   
   // Find user by phone number
   const user = await findUserByPhone(phoneNumber)
-  
+
+  // Wiadomość głosowa czekająca na potwierdzenie: TAK (albo numer firmy) wykonuje polecenie z nagrania,
+  // NIE anuluje, a każda inna wiadomość zastępuje to polecenie (poprawka tekstem lub nowe nagranie)
+  let voiceIds: string[] = input.voice?.ids ?? []
+  let voiceConfirmed = false
+  let voiceReply: string | null = null
+  let forcedCompany: { id: string; name: string } | null = null
+  if (user && (body.trim() || input.voice)) {
+    const pending = await pendingVoiceConfirmation(user.id, phoneNumber, VOICE_CONFIRM_MINUTES).catch(() => null)
+    if (pending) {
+      const candidates = (pending.candidate_company_ids ?? []).map(id => user.companies.find(c => c.id === id)).filter((c): c is UserWithCompanies['companies'][number] => !!c)
+      const ans = input.voice || numMedia > 0 ? null : parseConfirmationReply(normalizeForRouter(body), VOICE_LOCALE, candidates.length)
+      if (ans?.kind === 'no') {
+        await updateVoiceRows([pending.id], { status: 'cancelled' })
+        voiceReply = VOICE_LOCALE.texts.cancelled
+      } else if (ans && pending.transcript) {
+        const chosen = ans.kind === 'company' ? candidates[ans.index] : candidates[0]
+        if (chosen) forcedCompany = { id: chosen.id, name: chosen.name }
+        body = pending.transcript
+        voiceIds = [pending.id]
+        voiceConfirmed = true
+        await updateVoiceRows([pending.id], { status: 'confirmed', ...(chosen ? { company_id: chosen.id } : {}) })
+      } else {
+        await updateVoiceRows([pending.id], { status: 'cancelled' })
+      }
+    }
+  }
+
   // Try to match company from message
-  let matchedCompany: { id: string; name: string } | null = null
-  if (user && user.companies.length > 0) {
+  let matchedCompany: { id: string; name: string } | null = forcedCompany
+  if (!matchedCompany && user && user.companies.length > 0) {
     matchedCompany = matchCompanyFromMessage(body, user.companies, user.name)
   }
   // Pracownik na budowie (moduł „Pracownicy na budowach”): godziny, zdjęcia z budowy, historia.
@@ -142,7 +193,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   const siteWorker = await prepareSiteWorker({
     phone: phoneNumber,
     text: body,
-    media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
+    media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null, error: m.error ?? null })),
     isUser: !!user,
   }).catch(e => {
     console.error('[whatsapp/site-worker]', (e as Error).message)
@@ -166,7 +217,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       account_sid: accountSid,
       from_number: from,
       to_number: to,
-      body: body,
+      body: input.body,
       media_url: primaryMedia?.storedUrl || null,
       media_content_type: primaryMedia?.contentType || null,
       original_twilio_media_url: primaryMedia?.originalUrl || null,
@@ -186,6 +237,12 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     .single()
   
   if (dbError) {
+    // Ta sama wiadomość przetwarzana równolegle (Meta ponowiła webhook, zanim skończyliśmy pobierać plik):
+    // unikalny message_sid – drugi raz nic nie robimy, żeby nie powstał dubel dokumentu i drugiej odpowiedzi
+    if (dbError.code === '23505') {
+      console.warn('[whatsapp/incoming] pominięto powtórzoną wiadomość', messageSid)
+      return { reply: '', background: null, company: null, userName: user?.name ?? null, action: null, topic: () => null }
+    }
     console.error('[v0] Error saving message:', dbError)
   }
   
@@ -199,7 +256,38 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   // 1. Router akcji: dokumenty, polisy, wiadomości do księgowej, moduły (np. Pojazdy – tankowanie)
   const membership = billingCompany && user ? user.companies.find(c => c.id === billingCompany.id) ?? null : null
   let routedIntent: string | null = null
-  if (siteWorker) {
+
+  // Nagranie: przypisanie do osoby, firmy i wiadomości; polecenie zapisujące dane (faktura, koszt projektu)
+  // z kwotą, numerem, kontrahentem, danymi osobowymi albo bez wskazania firmy (przy kilku) → najpierw potwierdzenie
+  if (user && voiceIds.length) {
+    await updateVoiceRows(voiceIds, { user_id: user.id, ...(savedMessage?.id ? { whatsapp_message_id: savedMessage.id } : {}), ...(billingCompany ? { company_id: billingCompany.id } : {}) })
+  }
+  if (user && input.voice && voiceIds.length && voiceReply === null && body.trim()) {
+    const normalized = normalizeForRouter(body)
+    const intent = detectVoiceIntent(normalized, VOICE_LOCALE, { accountant: hasMessagePrefix(normalized), invoice: isInvoiceRequest(normalized), tax: !!taxIntentOf(body) })
+    const findings = findSensitive(body, normalized, VOICE_LOCALE)
+    const check = assessVoice({ intent, findings, companiesCount: user.companies.length, companyNamed: !!matchedCompany })
+    const candidates = matchedCompany
+      ? [matchedCompany]
+      : [...(billingCompany ? [billingCompany] : []), ...user.companies.filter(c => c.id !== billingCompany?.id)].map(c => ({ id: c.id, name: c.name }))
+    await updateVoiceRows(voiceIds, {
+      intent,
+      findings,
+      ...(check.needsConfirmation && candidates.length ? { status: 'awaiting_confirmation' as const, candidate_company_ids: candidates.map(c => c.id) } : {}),
+    })
+    if (check.needsConfirmation && candidates.length) {
+      voiceReply = confirmationText({ transcript: body, findings, companies: candidates, companyNamed: !!matchedCompany }, VOICE_LOCALE)
+    } else if (intent === 'accountant' && !hasMessagePrefix(normalized)) {
+      // „Dzień dobry, zapytaj księgową…” – do akcji przekazania księgowej (z nagraniem)
+      body = `do księgowej: ${body}`
+    }
+  }
+
+  if (voiceReply !== null) {
+    responseMessage = voiceReply
+    routedIntent = 'voice_confirm'
+    intentResult = { intentKey: 'wa_voice_confirm', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+  } else if (siteWorker) {
     try {
       const r = await siteWorker.run(savedMessage?.id ?? null)
       responseMessage = r.reply
@@ -216,14 +304,15 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     const routed = await routeWhatsApp({
       text: body.trim(),
       normalized: normalizeForRouter(body),
-      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
+      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null, error: m.error ?? null })),
       phone: phoneNumber,
       messageId: savedMessage?.id ?? null,
       user: { id: user.id, name: user.name, email: user.email },
       company: membership ? { id: membership.id, name: membership.name, nip: membership.nip } : null,
       role: membership?.role ?? null,
       permissions: membership?.permissions ?? [],
-      companies: user.companies.map(c => ({ id: c.id, name: c.name, permissions: c.permissions })),
+      companies: user.companies.map(c => ({ id: c.id, name: c.name, role: c.role, permissions: c.permissions })),
+      voice: voiceIds.length ? { ids: voiceIds, confirmed: voiceConfirmed } : undefined,
     })
     if (routed) {
       responseMessage = routed.reply

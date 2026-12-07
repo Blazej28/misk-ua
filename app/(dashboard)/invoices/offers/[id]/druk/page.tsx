@@ -13,6 +13,7 @@ import { amountInWords, calcInvoice, formatMoney } from "@/lib/invoicing/calc";
 import { getVatRate } from "@/lib/invoicing/vat";
 import {
   DOC_KIND_LABEL,
+  docBase,
   DOC_STATUS_LABEL,
   docKindOf,
   type Offer,
@@ -119,7 +120,7 @@ export default function OfferPrintPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link href={`/invoices/offers/${id}`} aria-label="Wróć">
+            <Link href={`${docBase(o.doc_kind)}/${id}`} aria-label="Wróć">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>

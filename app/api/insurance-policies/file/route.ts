@@ -3,9 +3,11 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument } from '@/lib/documents/analyze'
+import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
 
 /**
- * POST /api/insurance-policies/file  (multipart: company_id, kind = policy | payment, file)
+ * POST /api/insurance-policies/file  (multipart: company_id, kind = policy | payment, file albo staged* – plik ponad 4 MB wysłany wcześniej do magazynu)
  * Zapisuje plik polisy albo potwierdzenia płatności w prywatnym Blob (documents/<firma>/polisy/...).
  * Dla pliku polisy AI odczytuje dane (numer, typ, ubezpieczyciel, przedmiot, okres, składka),
  * którymi formularz „Dodaj polisę” uzupełnia puste pola.
@@ -13,7 +15,6 @@ import { analyzeDocument } from '@/lib/documents/analyze'
 export const maxDuration = 90
 export const dynamic = 'force-dynamic'
 
-const MAX_FILE_SIZE = 15 * 1024 * 1024
 const ALLOWED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
 export async function POST(request: NextRequest) {
@@ -21,11 +22,16 @@ export async function POST(request: NextRequest) {
   const companyId = (fd?.get('company_id') as string | null) ?? null
   const g = await requireCompanyAccess(companyId, { permission: 'fleet', module: 'insurance' })
   if (g.error) return g.error
-  const raw = fd?.get('file')
   const kind = fd?.get('kind') === 'payment' ? 'payment' : 'policy'
-  if (!raw || typeof raw === 'string') return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
-  const file = raw as File
-  if (file.size > MAX_FILE_SIZE) return NextResponse.json({ error: 'Plik jest za duży (maks. 15 MB)' }, { status: 400 })
+  let file: File | null
+  try {
+    file = await formFile(fd, companyId)
+  } catch (e) {
+    if (e instanceof StagedFileError) return NextResponse.json({ error: e.message }, { status: 400 })
+    throw e
+  }
+  if (!file) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
+  if (file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: `Plik jest za duży (maks. ${MAX_UPLOAD_MB} MB)` }, { status: 400 })
   if (!ALLOWED.includes(file.type)) return NextResponse.json({ error: 'Dodaj plik PDF albo zdjęcie (JPG, PNG, WEBP)' }, { status: 400 })
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'plik'

@@ -15,6 +15,7 @@ import { runLeaseJobs } from '@/lib/leases/server'
 import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
 import { ensureKsefExchangeRates } from '@/lib/ksef/exchange-rates'
 import { runDocumentsReminders, runTaxReminders } from '@/lib/office/reminders'
+import { purgeExpiredVoice } from '@/lib/voice/store'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -40,6 +41,8 @@ export async function GET(request: NextRequest) {
   // Zabezpieczenie: dobierz firmy, których poranne pobieranie z KSeF nie obsłużyło (gdy nie ma takich, nic nie robi)
   const ksefCatchup = startCronJob('/api/cron/ksef-sync?catchup=1', secret)
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
+  // Nagrania głosowe starsze niż okres przechowywania (90 dni): plik usuwany, transkrypcja zostaje
+  const voice = await purgeExpiredVoice(Math.min(deadline, Date.now() + 8_000)).catch(e => ({ error: (e as Error).message }))
   const reminders = await runPaymentReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const retention = await runRetentionReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const policies = await runPolicyReminders(deadline).catch(e => ({ error: (e as Error).message }))
@@ -70,5 +73,5 @@ export async function GET(request: NextRequest) {
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
-  return NextResponse.json({ ok: true, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, voice, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

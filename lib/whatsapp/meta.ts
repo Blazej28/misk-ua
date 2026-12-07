@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { MAX_UPLOAD_BYTES } from '@/lib/storage/upload-limits'
 
 /**
  * WhatsApp Business Platform – Meta Cloud API.
@@ -19,8 +20,11 @@ export function metaConfigured(): boolean {
   return !!(process.env.META_WA_PHONE_NUMBER_ID && process.env.META_WA_ACCESS_TOKEN)
 }
 
-/** Maks. rozmiar pojedynczego załącznika (WhatsApp i tak ogranicza do 16 MB). */
-export const MAX_MEDIA_BYTES = 16 * 1024 * 1024
+/**
+ * Maks. rozmiar pojedynczego załącznika. Meta przyjmuje dokumenty do 100 MB (zdjęcia 5 MB, wideo 16 MB),
+ * my zapisujemy do 50 MB – tyle, ile „Dodaj dokument” w aplikacji (lib/storage/upload-limits.ts).
+ */
+export const MAX_MEDIA_BYTES = MAX_UPLOAD_BYTES
 
 /** Nasz numer w formacie zapisu w bazie (whatsapp:+…). */
 export function metaFromNumber(display?: string | null): string {
@@ -202,22 +206,43 @@ export async function metaMarkRead(messageId: string, opts: { typing?: boolean }
   return r.ok
 }
 
-/** Pobiera załącznik: media ID → krótkotrwały URL → bajty (z tokenem, tylko z hostów Meta). */
-export async function metaDownloadMedia(mediaId: string, maxBytes: number): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
-  if (!/^\d+$/.test(mediaId)) return null
+/** Wynik pobrania załącznika z Meta: plik albo powód, dla którego go nie ma. */
+export type MetaMediaResult = { buffer: ArrayBuffer; contentType: string } | { error: 'too_large' | 'download'; detail: string }
+
+/**
+ * Pobiera załącznik: media ID → krótkotrwały URL (ważny ok. 5 min) → bajty (z tokenem, tylko z hostów Meta).
+ * Zwraca powód błędu, żeby użytkownik dostał właściwy komunikat (za duży / spróbuj ponownie), a log – szczegóły.
+ */
+export async function metaFetchMedia(mediaId: string, maxBytes: number): Promise<MetaMediaResult> {
+  if (!/^\d+$/.test(mediaId)) return { error: 'download', detail: 'nieprawidłowe media ID' }
   const meta = await graph(mediaId)
-  if (!meta.ok) return null
+  if (!meta.ok) return { error: 'download', detail: `Graph ${meta.status}` }
   const info = obj(await meta.json().catch(() => ({})))
   const url = str(info.url)
-  if (!isAllowedMetaMediaUrl(url)) return null
-  if (Number(info.file_size || 0) > maxBytes) return null
+  if (!isAllowedMetaMediaUrl(url)) return { error: 'download', detail: 'adres pliku spoza Meta' }
+  if (Number(info.file_size || 0) > maxBytes) return { error: 'too_large', detail: `file_size ${info.file_size}` }
   const token = process.env.META_WA_ACCESS_TOKEN as string
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
-  if (!res.ok) return null
-  if (Number(res.headers.get('content-length') || 0) > maxBytes) return null
+  // Pierwsza próba bywa przerwana (sieć, chwilowy błąd CDN) – jedna ponowna próba
+  let res: Response | null = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(45000) }).catch(() => null)
+    if (res?.ok) break
+  }
+  if (!res?.ok) return { error: 'download', detail: `pobieranie ${res?.status ?? 'sieć'}` }
+  if (Number(res.headers.get('content-length') || 0) > maxBytes) return { error: 'too_large', detail: 'content-length' }
   const buffer = await res.arrayBuffer()
-  if (buffer.byteLength > maxBytes) return null
+  if (buffer.byteLength > maxBytes) return { error: 'too_large', detail: `${buffer.byteLength} B` }
   return { buffer, contentType: str(info.mime_type) || res.headers.get('content-type') || 'application/octet-stream' }
+}
+
+/** Jak metaFetchMedia, ale null zamiast powodu błędu (np. wiadomości głosowe). */
+export async function metaDownloadMedia(mediaId: string, maxBytes: number): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
+  const r = await metaFetchMedia(mediaId, maxBytes)
+  if ('error' in r) {
+    console.warn('[whatsapp/meta] załącznik', mediaId, r.error, r.detail)
+    return null
+  }
+  return r
 }
 
 /** Token wysyłamy tylko do serwerów Meta (lookaside.fbsbx.com / *.facebook.com / *.whatsapp.net). */
