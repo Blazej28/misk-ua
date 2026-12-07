@@ -81,6 +81,11 @@ export function patternOfNumber(num: string, issueDate: string): string | null {
   return templateOf(num, issueDate)?.pattern ?? null
 }
 
+/** Wzór i numer kolejny z pełnego numeru (np. „OBE/25/08/2026” → OBE/{NR2}/{MM}/{RRRR}, 25). */
+export function parseInvoiceNumber(num: string, issueDate: string): { pattern: string; seq: number } | null {
+  return templateOf(num, issueDate)
+}
+
 // Sposób zerowania: numer 1–3 na początku miesiąca → co miesiąc; ciągłość między miesiącami lub
 // wysokie numery w jednym miesiącu → co rok; bez roku we wzorze → ciągła.
 function resetFor(pattern: string, same: Parsed[]): NumberReset {
@@ -117,7 +122,7 @@ function summarize(pattern: string, same: Parsed[]): DetectedNumbering {
 }
 
 /** Zera wiodące nie tworzą osobnej serii: „OBE/02/…” i „OBE/12/…” to ta sama seria. */
-const seriesKeyOf = (pattern: string) => pattern.replace(/\{NR\d?\}/, '{NR}')
+export const seriesKeyOf = (pattern: string) => pattern.replace(/\{NR\d?\}/, '{NR}')
 
 export function detectNumbering(rows: Row[]): DetectedNumbering | null {
   const all = detectAllSeries(rows)

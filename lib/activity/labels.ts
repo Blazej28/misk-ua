@@ -54,6 +54,7 @@ const LABELS: Record<string, string> = {
   '/invoices/contractors/:id': 'Karta kontrahenta',
   '/invoices/cost': 'Faktury kosztowe',
   '/invoices/import': 'Import faktur',
+  '/invoices/kontrola-numeracji': 'Kontrola numeracji faktur',
   '/invoices/new': 'Nowa faktura',
   '/invoices/products': 'Produkty i usługi (dawne)',
   '/invoices/price-list': 'Cennik usług i produktów',

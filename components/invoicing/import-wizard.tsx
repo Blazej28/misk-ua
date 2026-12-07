@@ -23,6 +23,7 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis } from '@/lib/import/tabular'
 import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
 import { InfoTip } from '@/components/personal/info-tip'
+import { NC_LINK, NC_T } from '@/lib/invoicing/numbering-check-texts'
 
 interface ImportResult {
   batch_id: string
@@ -36,6 +37,8 @@ interface ImportResult {
   retentions?: number
   retention_total?: number
   completed?: Array<{ ref: string; reason: string }>
+  /** Kontrola ciągłości numeracji po imporcie faktur */
+  numbering?: { gaps: number; duplicates: number; possible: number }
 }
 type Results = Partial<Record<ImportDataset, ImportResult>>
 
@@ -72,8 +75,11 @@ async function send(
         batch_id: opts.batchId,
         source_format: opts.format,
         file_name: opts.fileName,
+        // Kontrola numeracji raz, po ostatniej paczce (inaczej paczki dają fałszywe luki)
+        check_numbering: !opts.dryRun && dataset === 'invoices' && i + CHUNK >= items.length,
       }),
     })
+    if (r.numbering) total.numbering = r.numbering
     total.total += r.total
     total.added += r.added
     total.updated += r.updated
@@ -529,6 +535,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
           </CardHeader>
           <CardContent className="space-y-4">
             <Summary results={done} />
+            {done.invoices?.numbering && <NumberingResult n={done.invoices.numbering} />}
             <div className="flex flex-wrap gap-2">
               <Button onClick={reset}>Wgraj kolejny plik</Button>
               {done.invoices && done.invoices.added > 0 && (
@@ -736,6 +743,22 @@ function PaymentsOverview({ invoices }: { invoices: ImportInvoice[] }) {
         <p className="text-lg font-semibold">{unpaid.length}</p>
         {unpaid.length > 0 && <p className="text-xs text-muted-foreground">do zapłaty {fmtMoney(sum(unpaid))}</p>}
       </div>
+    </div>
+  )
+}
+
+/** Wynik kontroli ciągłości numeracji po imporcie faktur. */
+function NumberingResult({ n }: { n: { gaps: number; duplicates: number; possible: number } }) {
+  const issues = n.gaps + n.duplicates + n.possible
+  return (
+    <div className={`rounded-md border p-3 text-sm ${issues ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/30' : ''}`}>
+      <p className="font-medium">{NC_T.cardTitle}</p>
+      <p className="text-muted-foreground">{issues ? NC_T.cardSummary(n.gaps, n.duplicates, n.possible) : NC_T.allGood}</p>
+      {issues > 0 && (
+        <Button variant="link" className="h-auto p-0" asChild>
+          <Link href={NC_LINK}>{NC_T.cardOpen}</Link>
+        </Button>
+      )}
     </div>
   )
 }
