@@ -4,10 +4,10 @@ import s from '@/components/public-site/site.module.css'
 import f from '@/components/public-site/features.module.css'
 import { siteFonts } from '@/components/public-site/fonts'
 import { FeaturesCopyButton } from '@/components/public-site/features-copy'
-import { FEATURES_PATHS, type FeatureGroup, type FeaturesContent, type FeaturesHero } from '@/lib/marketing/features-types'
+import { FEATURES_PATHS, featuresTextPath, type FeatureGroup, type FeaturesContent, type FeaturesHero } from '@/lib/marketing/features-types'
 
 /**
- * Publiczne strony „Funkcje”: /funkcje (wybór), /funkcje/dla-ksiegowych i /funkcje/dla-firm (osobne linki do wysyłania).
+ * Publiczne strony „Funkcje”: /funktsii (wybór), /funktsii/dlia-bukhhalteriv i /funktsii/dlia-firm (osobne linki do wysyłania; adresy w FEATURES_PATHS).
  * Wspólne dla PL, SK i UA – teksty są w lib/marketing/features.ts.
  */
 
@@ -61,8 +61,10 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
   const t = c.textVersion
   const p = c.pages
   const updated = `${c.updatedLabel}: ${c.updated}`
-  const showAccountant = view === 'ksiegowa'
-  const showClient = view !== 'index'
+  /** Na razie jedna strona z obiema częściami (życzenie użytkownika 7.12.2026); podstrony zostają na później. */
+  const one = FEATURES_PATHS.onePage && view === 'index'
+  const showAccountant = view === 'ksiegowa' || one
+  const showClient = view !== 'index' || one
   const copyAudience = view === 'ksiegowa' ? 'ksiegowa' : view === 'klient' ? 'klient' : null
 
   return (
@@ -80,8 +82,10 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
           </Link>
           <nav className={s.nav} aria-label="Menu">
             {view !== 'index' && <Link href={FEATURES_PATHS.index} className={s.navHide}>{c.nav.all}</Link>}
-            <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>
-            <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>
+            {one && <a href="#oszczednosc" className={s.navHide}>{c.nav.accountant}</a>}
+            {one && <a href={`#${FEATURES_PATHS.anchor.functions}`} className={s.navHide}>{c.nav.client}</a>}
+            {!one && <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>}
+            {!one && <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>}
             <a href="#tekst" className={s.navHide}>{c.nav.text}</a>
             <Link href="/login" className={s.navHide}>{c.nav.login}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{c.nav.register}</Link>
@@ -90,7 +94,14 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
       </header>
 
       <main>
-        {view === 'index' && (
+        {one && (
+          <Hero h={c.hero} updated={updated}>
+            <a href="#oszczednosc" className={s.btn}>{c.hero.ctaAccountant}</a>
+            <a href={`#${FEATURES_PATHS.anchor.functions}`} className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaClient}</a>
+            <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
+          </Hero>
+        )}
+        {view === 'index' && !one && (
           <Hero h={c.hero} updated={updated}>
             <Link href={FEATURES_PATHS.ksiegowa} className={s.btn}>{p.accountantCard.cta}</Link>
             <Link href={FEATURES_PATHS.klient} className={`${s.btn} ${s.btnLine}`}>{p.clientCard.cta}</Link>
@@ -99,13 +110,13 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
         {view === 'ksiegowa' && (
           <Hero h={p.accountant.hero} updated={updated}>
             <a href="#oszczednosc" className={s.btn}>{c.hero.ctaAccountant}</a>
-            <a href="#moduly-klientow" className={`${s.btn} ${s.btnLine}`}>{p.clientsTitle}</a>
+            <a href={`#${FEATURES_PATHS.anchor.clientModules}`} className={`${s.btn} ${s.btnLine}`}>{p.clientsTitle}</a>
             <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
           </Hero>
         )}
         {view === 'klient' && (
           <Hero h={p.client.hero} updated={updated}>
-            <a href="#funkcje" className={s.btn}>{c.hero.ctaClient}</a>
+            <a href={`#${FEATURES_PATHS.anchor.functions}`} className={s.btn}>{c.hero.ctaClient}</a>
             <a href="#tekst" className={`${s.btn} ${s.btnLine}`}>{c.hero.ctaText}</a>
           </Hero>
         )}
@@ -122,7 +133,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
           </section>
         )}
 
-        {view === 'index' && (
+        {view === 'index' && !one && (
           <section className={s.section} aria-label={c.nav.all}>
             <div className={s.wrap}>
               <div className={f.cards}>
@@ -195,7 +206,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
         )}
 
         {showClient && (
-          <section className={`${s.section} ${s.sectionAlt}`} id={view === 'ksiegowa' ? 'moduly-klientow' : 'funkcje'} aria-labelledby="client-heading">
+          <section className={`${s.section} ${s.sectionAlt}`} id={view === 'ksiegowa' ? FEATURES_PATHS.anchor.clientModules : FEATURES_PATHS.anchor.functions} aria-labelledby="client-heading">
             <div className={s.wrap}>
               <div className={s.head}>
                 <div>
@@ -237,7 +248,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
               {copyAudience !== 'ksiegowa' && (
                 <FeaturesCopyButton audience="klient" label={t.copyClient} copied={t.copied} error={t.copyError} className={copyAudience === 'klient' ? s.btn : `${s.btn} ${s.btnLine}`} />
               )}
-              <a href={`/funkcje/tekst${copyAudience ? `?dla=${copyAudience}` : ''}`} target="_blank" rel="noopener" className={`${s.btn} ${s.btnLine}`}>{t.open}</a>
+              <a href={featuresTextPath(copyAudience ?? 'wszystko')} target="_blank" rel="noopener" className={`${s.btn} ${s.btnLine}`}>{t.open}</a>
             </div>
           </div>
         </section>

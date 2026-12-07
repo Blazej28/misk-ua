@@ -124,12 +124,30 @@ export interface FeaturesContent {
 
 export type FeaturesAudience = 'ksiegowa' | 'klient' | 'wszystko'
 
-/** Adresy stron do wysyłania (te same we wszystkich wersjach). */
+/**
+ * Adresy stron do wysyłania – w języku tej wersji (życzenie użytkownika 7.12.2026).
+ * Stare polskie adresy (/funkcje, /funkcje/dla-ksiegowych, /funkcje/dla-firm, /funkcje/tekst?dla=…)
+ * przekierowują tu (next.config.mjs, OLD_FEATURES_REDIRECTS).
+ */
 export const FEATURES_PATHS = {
-  index: '/funkcje',
-  ksiegowa: '/funkcje/dla-ksiegowych',
-  klient: '/funkcje/dla-firm',
+  index: '/funktsii',
+  ksiegowa: '/funktsii/dlia-bukhhalteriv',
+  klient: '/funktsii/dlia-firm',
+  /** Wersja tekstowa (Markdown) i jej parametr: /funktsii/tekst?dlia=bukhhalteriv|firm. */
+  text: '/funktsii/tekst',
+  param: 'dlia',
+  value: { ksiegowa: 'bukhhalteriv', klient: 'firm' },
+  /** true: strona główna pokazuje od razu obie części (księgowa + firma) – jeden link do wysyłania. */
+  onePage: true as boolean,
+  /** Kotwice sekcji na stronach. */
+  anchor: { functions: 'funktsii', clientModules: 'moduli-kliientiv' },
 } as const
+
+/** Adres wersji tekstowej dla odbiorcy (bez parametru = wszystko). */
+export function featuresTextPath(audience: FeaturesAudience): string {
+  if (audience === 'wszystko') return FEATURES_PATHS.text
+  return `${FEATURES_PATHS.text}?${FEATURES_PATHS.param}=${FEATURES_PATHS.value[audience]}`
+}
 
 export function featuresPath(audience: FeaturesAudience): string {
   return audience === 'ksiegowa' ? FEATURES_PATHS.ksiegowa : audience === 'klient' ? FEATURES_PATHS.klient : FEATURES_PATHS.index

@@ -200,7 +200,7 @@ export function LandingUa() {
             </span>
           </Link>
           <nav className={s.nav} aria-label="Menu">
-            <Link href="/funkcje" className={s.navHide}>{t.nav.features}</Link>
+            <Link href="/funktsii" className={s.navHide}>{t.nav.features}</Link>
             <a href="#dla-kogo" className={s.navHide}>{t.nav.who}</a>
             <a href="#kontakt" className={s.navHide}>{t.nav.contact}</a>
             <span className={s.navHide} style={{ display: 'inline-flex', gap: 6 }}>
@@ -335,7 +335,7 @@ export function LandingUa() {
             <div>
               <p className={s.label}>{t.links}</p>
               <ul>
-                <li><Link href="/funkcje">{t.nav.all}</Link></li>
+                <li><Link href="/funktsii">{t.nav.all}</Link></li>
                 <li><Link href="/login">{t.nav.login}</Link></li>
                 <li><Link href="/demo">{t.nav.demo}</Link></li>
                 <li><Link href="/register">{t.nav.register}</Link></li>

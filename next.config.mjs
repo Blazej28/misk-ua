@@ -32,8 +32,17 @@ const nextConfig = {
   // na starym adresie dalej działały. Włączane zmienną OLD_DOMAIN_REDIRECT=1,
   // dopiero gdy DNS nowej domeny już działa.
   async redirects() {
-    if (process.env.OLD_DOMAIN_REDIRECT !== '1') return []
+    // Stare polskie adresy stron „Funkcje” -> adresy w języku wersji (7.12.2026); na razie wszystko na jedną stronę (307, bo podstrony wrócą).
+    // Parametr ?dla=ksiegowa|klient przechodzi dalej i nadal działa.
+    const OLD_FEATURES_REDIRECTS = [
+      { source: '/funkcje', destination: '/funktsii', permanent: false },
+      { source: '/funkcje/dla-ksiegowych', destination: '/funktsii#oszczednosc', permanent: false },
+      { source: '/funkcje/dla-firm', destination: '/funktsii#funktsii', permanent: false },
+      { source: '/funkcje/tekst', destination: '/funktsii/tekst', permanent: true },
+    ]
+    if (process.env.OLD_DOMAIN_REDIRECT !== '1') return OLD_FEATURES_REDIRECTS
     return [
+      ...OLD_FEATURES_REDIRECTS,
       {
         source: '/:path((?!api/).*)',
         has: [{ type: 'host', value: '(?:www\\.)?twojasuperksiegowa\\.pl' }],
