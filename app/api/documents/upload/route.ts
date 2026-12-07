@@ -438,6 +438,7 @@ export async function POST(request: NextRequest) {
         !isCash &&
         insertedDocument &&
         __g.access.permissions.includes('finance') &&
+        analysis?.kind !== 'payroll' &&
         looksLikeTaxInfo({ mime: file.type, kind: analysis?.kind, authority: taxAuthority, texts: [file.name, documentName, description] })
       ) {
         const r = await importTaxInfoPdf({

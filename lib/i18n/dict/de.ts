@@ -1,5 +1,7 @@
 // Wygenerowane przez scripts/i18n-dict.mjs z lib/i18n/source/*.tsv — nie edytuj ręcznie.
 const dict: Record<string, string> = {
+  "AI czyta dokument jeszcze raz": "Die KI liest das Dokument erneut",
+  "AI dalej nie odczytało tego pliku. Wybierz rodzaj ręcznie: ⋯ → „Zmień rodzaj": "Die KI konnte die Datei immer noch nicht lesen. Wähle die Art manuell: ⋯ → „Art ändern",
   "Adres e-mail": "E-Mail-Adresse",
   "Akcje": "Aktionen",
   "Anuluj": "Abbrechen",
@@ -18,6 +20,7 @@ const dict: Record<string, string> = {
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "Für Steuerbüros und ihre Mandanten. Jeder sieht, was ihn betrifft",
   "Do zatwierdzenia": "Zur Freigabe",
   "Dodaj": "Hinzufügen",
+  "Dokument przeanalizowany ponownie": "Dokument erneut analysiert",
   "Dokumenty": "Dokumente",
   "Dokumenty firmy": "Firmendokumente",
   "Dokumenty i księgowość": "Dokumente und Buchhaltung",
@@ -107,6 +110,7 @@ const dict: Record<string, string> = {
   "Nie masz konta": "Noch kein Konto",
   "Nie pamiętasz hasła": "Passwort vergessen",
   "Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi": "Geben Sie Ihr Passwort nie als Antwort auf eine E-Mail oder SMS an. Das Büro fragt nie danach",
+  "Nie udało się przeanalizować dokumentu": "Dokument konnte nicht analysiert werden",
   "Nie udało się zalogować": "Anmeldung fehlgeschlagen",
   "Nie znaleziono firmy": "Firma nicht gefunden",
   "Niedziela": "Sonntag",
@@ -147,6 +151,7 @@ const dict: Record<string, string> = {
   "Pracownicy": "Mitarbeiter",
   "Produkty i usługi": "Produkte und Leistungen",
   "Projekty": "Projekte",
+  "Przeanalizuj ponownie (AI": "Erneut analysieren (KI",
   "Przeniesienie z innego programu": "Übernahme aus einem anderen Programm",
   "Przełącz motyw": "Design wechseln",
   "Przełącz tryb": "Modus wechseln",

@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ExternalLink, FileText, Loader2, MoreHorizontal, RefreshCw, Search } from 'lucide-react'
+import { ExternalLink, FileText, Loader2, MoreHorizontal, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { FlowStatusBadge, postFlowStatus } from '@/components/documents/flow-status'
 import { FLOW_STATUSES, type FlowItem, type FlowSource, type FlowStatus } from '@/lib/documents/flow'
 import { FLOW_CURRENCY, FLOW_LOCALE, FLOW_SOURCE_LABELS, FLOW_STATUS_LABELS, FLOW_TEXTS, E_INVOICE_SYSTEM, MANUAL_E_INVOICE_BOOKING, purchaseInvoiceHref } from '@/lib/documents/flow-texts'
@@ -100,6 +100,27 @@ export default function AllDocumentsPage() {
       toast.success(`${FLOW_TEXTS.saved}: ${FLOW_STATUS_LABELS[status]}${targets.length > 1 ? ` (${j.updated ?? 0})` : ''}`)
       await load()
     } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ⋯ → „Przeanalizuj ponownie (AI)”: nowy odczyt pliku (rodzaj, kwoty; faktura → Zakupy)
+  const reanalyze = async (i: FlowItem) => {
+    setBusy(true)
+    const t = toast.loading(FLOW_TEXTS.reanalyzeBusy)
+    try {
+      const res = await fetch(`/api/documents/${i.id}/reanalyze`, { method: 'POST' })
+      const j = await res.json().catch(() => ({}))
+      toast.dismiss(t)
+      if (!res.ok || !j.success) throw new Error(j.error || FLOW_TEXTS.reanalyzeError)
+      if (j.read_failed) toast.error(FLOW_TEXTS.reanalyzeStillFailed, { duration: 10000 })
+      else toast.success(j.message || FLOW_TEXTS.reanalyzeDone, { duration: 9000 })
+      if (j.warning) toast.warning(j.warning, { duration: 12000 })
+      await load()
+    } catch (e) {
+      toast.dismiss(t)
       toast.error((e as Error).message)
     } finally {
       setBusy(false)
@@ -227,7 +248,11 @@ export default function AllDocumentsPage() {
       ) : (
         <Card>
           <CardContent className="p-0">
-            <Table>
+            {/* Lista przewija się w swoim oknie: poziomy pasek przewijania zawsze na dole ekranu, nagłówek na górze */}
+            <Table
+              containerClassName="max-h-[calc(100dvh-9rem)] overflow-auto overscroll-contain"
+              className="[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-card"
+            >
               <TableHeader>
                 <TableRow>
                   {reviewer && (
@@ -310,6 +335,11 @@ export default function AllDocumentsPage() {
                             {i.kind === 'document' && (
                               <DropdownMenuItem asChild>
                                 <Link href={`/client/documents?doc=${i.id}`}>{FLOW_TEXTS.open}</Link>
+                              </DropdownMenuItem>
+                            )}
+                            {i.kind === 'document' && i.file_url && (
+                              <DropdownMenuItem disabled={busy} onClick={() => reanalyze(i)}>
+                                <Sparkles className="mr-2 h-4 w-4" /> {FLOW_TEXTS.reanalyze}
                               </DropdownMenuItem>
                             )}
                             {i.ksef_invoice_id && (

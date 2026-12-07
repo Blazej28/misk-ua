@@ -49,7 +49,7 @@ export type PromoteResult =
   | { ok: true; invoiceId: string; reading: PurchaseReading; payment: SpotMethod | null; refund: string | null; toDescribe: boolean; /** odczyt pewny: od razu zaksięgowany */ approved?: boolean }
   | { ok: false; error: string; skipped?: boolean }
 
-async function fileBytes(doc: { file_path: string | null; file_url: string | null }): Promise<{ bytes: Uint8Array; mime: string } | null> {
+export async function documentFileBytes(doc: { file_path: string | null; file_url: string | null }): Promise<{ bytes: Uint8Array; mime: string } | null> {
   const path = doc.file_path || (doc.file_url?.startsWith('/api/files/') ? doc.file_url.slice('/api/files/'.length) : null)
   if (path) {
     const f = await get(path, { access: 'private' }).catch(() => null)
@@ -163,7 +163,7 @@ export async function promotePhotoPurchase(
     supabase.from('invoice_categories').select('id, name').eq('company_id', doc.company_id).is('archived_at', null).limit(200),
     supabase.from('projects').select('id, name, buyer_name, status').eq('company_id', doc.company_id).eq('status', 'active').limit(150),
   ])
-  const file = await fileBytes(doc)
+  const file = await documentFileBytes(doc)
   if (!file) return fail('Nie udało się pobrać pliku dokumentu')
   const mime = FILE_TYPES.includes(doc.mime_type ?? '') ? (doc.mime_type as string) : file.mime
   const reading = await readPurchase({
