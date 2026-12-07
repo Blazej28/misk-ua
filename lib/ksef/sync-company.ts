@@ -243,6 +243,7 @@ export async function syncCompanyInvoices(
   let created = 0
   // Nowe faktury zakupu (Subject2) – powiadomienie dla księgowej
   let newPurchases = 0
+  let newSales = 0
   const errors: string[] = []
   let rateLimited: KsefRateLimitError | null = null
   let noPermission = false
@@ -282,6 +283,7 @@ export async function syncCompanyInvoices(
               else {
                 created += fresh.length
                 if (subjectType === 'Subject2') newPurchases += fresh.length
+                if (subjectType === 'Subject1') newSales += fresh.length
               }
             }
           }
@@ -318,6 +320,12 @@ export async function syncCompanyInvoices(
   if (newPurchases > 0 && mode !== 'range') {
     const { notifyAccountantsNewDocuments } = await import('@/lib/documents/flow-server')
     await notifyAccountantsNewDocuments({ companyId, actorId: opts.userId ?? null, source: 'ksef', count: newPurchases })
+  }
+
+  // Nowe faktury sprzedaży z KSeF: kontrola ciągłości numeracji (luki, duplikaty) z powiadomieniem właściciela i księgowej
+  if (newSales > 0) {
+    const { runNumberingCheckQuietly } = await import('@/lib/invoicing/numbering-check-server')
+    await runNumberingCheckQuietly({ companyId, trigger: 'ksef', actorId: opts.userId ?? null })
   }
 
   // Nowe faktury z KSeF: zdjęcia tych samych faktur (WhatsApp, „Moje dokumenty”) wiążą się z nimi – wersja z KSeF jest ważniejsza

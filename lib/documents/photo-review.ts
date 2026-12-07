@@ -352,6 +352,9 @@ export async function draftPhotoSale(documentId: string, opts: { force?: boolean
     issued = r.ok
     if (!r.ok) await sb.from('documents').update({ photo_doubts: [r.error] }).eq('id', doc.id)
   }
+  // Wgrany plik faktury sprzedaży: kontrola ciągłości numeracji (luki, duplikaty) z powiadomieniem
+  const { runNumberingCheckQuietly } = await import('@/lib/invoicing/numbering-check-server')
+  await runNumberingCheckQuietly({ companyId: String(doc.company_id), trigger: 'file', actorId: (doc.uploaded_by as string | null) ?? null })
   return { ok: true, invoiceId: draft.invoiceId, issued, doubts }
 }
 

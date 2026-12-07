@@ -31,6 +31,7 @@ const chunks = <T,>(list: T[], size = 200): T[][] => {
 /**
  * POST /api/invoicing/import — import danych z innego programu (Fakturownia, fakturowo.pl…).
  * body: { company_id, dataset: 'invoices'|'contractors'|'products', items: [...], dry_run?, batch_id?, source_format?, file_name? }
+ * check_numbering=true (ostatnia paczka): po zapisie kontrola ciągłości numeracji faktur sprzedaży.
  * dry_run=true: tylko sprawdza, co jest nowe, a co już jest w aplikacji (KSeF, wystawione, wcześniejszy import).
  */
 export async function POST(request: NextRequest) {
@@ -50,7 +51,17 @@ export async function POST(request: NextRequest) {
   const ctx = { supabase, companyId: companyId!, userId: g.user.id, dryRun, batchId, fileName, format }
 
   try {
-    if (body.dataset === 'invoices') return NextResponse.json(await importInvoices(ctx, items))
+    if (body.dataset === 'invoices') {
+      const result = await importInvoices(ctx, items)
+      // Po imporcie faktur (ostatnia paczka z pliku): kontrola ciągłości numeracji z powiadomieniem właściciela i księgowej
+      if (!dryRun && body.check_numbering === true) {
+        const { runNumberingCheckQuietly } = await import('@/lib/invoicing/numbering-check-server')
+        const { missingCount } = await import('@/lib/invoicing/numbering-check')
+        const check = await runNumberingCheckQuietly({ companyId: companyId!, trigger: 'import', actorId: g.user.id })
+        if (check) return NextResponse.json({ ...result, numbering: { gaps: missingCount(check), duplicates: check.duplicates.length, possible: check.possible.length } })
+      }
+      return NextResponse.json(result)
+    }
     if (body.dataset === 'contractors') return NextResponse.json(await importContractors(ctx, items))
     if (body.dataset === 'products') return NextResponse.json(await importProducts(ctx, items))
     return NextResponse.json({ error: 'Nieznany rodzaj danych' }, { status: 400 })

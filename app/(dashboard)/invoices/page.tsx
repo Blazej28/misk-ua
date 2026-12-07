@@ -16,6 +16,7 @@ import { PhotoInvoicesCard } from '@/components/invoicing/photo-invoices-card'
 import { PurchasesToDescribeCard } from '@/components/invoicing/purchase-describe'
 import { OtherSubjectInvoicesCard } from '@/components/invoicing/other-subject-invoices'
 import { MyApprovalsCard } from '@/components/approvals/my-approvals-card'
+import { NumberingCheckCard } from '@/components/invoicing/numbering-check-card'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
@@ -82,6 +83,7 @@ function InvoicesTabs() {
                   <>
                     <MyApprovalsCard key={`a-${activeCompany.id}`} companyId={activeCompany.id} kind="sale" />
                     <PhotoInvoicesCard key={`s-${activeCompany.id}`} companyId={activeCompany.id} kind="sales" />
+                    <NumberingCheckCard key={`n-${activeCompany.id}`} companyId={activeCompany.id} />
                   </>,
                 )}
               >
