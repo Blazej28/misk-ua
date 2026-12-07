@@ -1,9 +1,11 @@
 import { generateText } from '@/lib/ai/private'
+import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 
 /**
  * Wiadomości głosowe z WhatsAppa: Meta przysyła nagranie jako załącznik „audio” (zwykle OGG/Opus),
  * pobieramy je przez Graph API i zamieniamy na tekst modelem z wejściem audio (Vercel AI Gateway,
- * te same zasady prywatności co reszta AI). Tekst idzie dalej jak zwykła wiadomość – do MiSKI.
+ * te same zasady prywatności co reszta AI). Tekst idzie dalej jak zwykła wiadomość – przez router intencji.
+ * Język transkrypcji i teksty: lib/voice/voice-locale.ts (PL po polsku, SK po słowacku, UA po ukraińsku).
  */
 
 /** Model do transkrypcji (musi przyjmować pliki audio); WA_TRANSCRIBE_MODEL nadpisuje. */
@@ -12,7 +14,7 @@ export const TRANSCRIBE_MODEL = process.env.WA_TRANSCRIBE_MODEL || 'google/gemin
 /** Najdłuższe nagranie, które przepisujemy (ok. 10 minut głosówki WhatsApp). */
 export const MAX_VOICE_BYTES = 8 * 1024 * 1024
 
-export const VOICE_FAILED_TEXT = 'Nie udało się odsłuchać wiadomości głosowej. Spróbuj nagrać ją jeszcze raz albo napisz tekstem.'
+export const VOICE_FAILED_TEXT = VOICE_LOCALE.texts.failed
 
 /** Czy załącznik to nagranie głosowe (a nie np. plik muzyczny wysłany jako dokument – ten też przepisujemy). */
 export function isVoiceMedia(mimeType: string | null | undefined, metaType?: string): boolean {
@@ -24,7 +26,7 @@ export function cleanTranscript(raw: string): string {
   let t = String(raw ?? '').trim()
   t = t.replace(/^(transkrypcja|transcript(ion)?)\s*:\s*/i, '')
   t = t.replace(/^["„“”']+|["„“”']+$/g, '').trim()
-  if (/^\[?(cisza|brak mowy|niezrozumiałe|no speech)\]?\.?$/i.test(t)) return ''
+  if (/^\[?(cisza|brak mowy|niezrozumiałe|no speech)\]?\.?$/i.test(t) || VOICE_LOCALE.silence.test(t)) return ''
   return t.slice(0, 4000)
 }
 
@@ -51,8 +53,7 @@ export async function transcribeVoice(buffer: ArrayBuffer, mimeType: string): Pr
           content: [
             {
               type: 'text',
-              text:
-                'Przepisz dokładnie tę wiadomość głosową (zwykle po polsku). Zwróć wyłącznie przepisany tekst, z interpunkcją, bez komentarzy i bez tłumaczenia. Liczby, kwoty, daty i NIP zapisuj cyframi. Jeśli w nagraniu nie ma mowy, zwróć [cisza].',
+              text: VOICE_LOCALE.transcribePrompt,
             },
             { type: 'file', data: new Uint8Array(buffer), mediaType: mimeType.split(';')[0].trim() || 'audio/ogg' },
           ],
