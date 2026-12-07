@@ -3,7 +3,8 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { mockUsers } from './mock-data'
-import { canUseAccountantMode, readViewMode, writeViewMode } from './view-mode'
+import { readViewMode, writeViewMode } from './view-mode'
+import { defaultViewMode } from './auth/landing'
 import { pickActiveCompany, readActiveCompanyId, writeActiveCompanyId } from './active-company'
 import { takeCompanyFromUrl } from './company-link'
 import { useDataStore } from './store'
@@ -27,7 +28,8 @@ interface AppContextType {
   
   // View mode (for demo switching between accountant and client view)
   viewMode: 'accountant' | 'client'
-  setViewMode: (mode: 'accountant' | 'client') => void
+  /** persist: false = tylko na teraz (np. wejście na /client z linku), bez zmiany zapamiętanego trybu. */
+  setViewMode: (mode: 'accountant' | 'client', opts?: { persist?: boolean }) => void
   
   // User switching (for demo purposes)
   switchUser: (userId: string) => void
@@ -208,13 +210,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       // Real user from database
       console.log('[v0] Context: Setting user from auth:', authUser.email, 'userType:', userType)
       setCurrentUser(authUser)
-      // Tryb wybrany wcześniej przełącznikiem trybów; tryb księgowej tylko dla ról, które mają do niego prawo
-      const preferred = readViewMode()
-      const canAccountant = canUseAccountantMode(authUser.role, authUser.company_accountant)
-      // Bez zapamiętanego wyboru: tryb księgowej domyślnie tylko dla kont księgowych. Klient, który jest też
-      // księgową w jednej firmie, po zalogowaniu ląduje w Panelu klienta (/client) i ma go od razu widzieć.
-      const accountantAccount = ['accountant', 'accountant_admin', 'super_admin'].includes(authUser.role)
-      setViewModeState(!canAccountant ? 'client' : preferred ?? (accountantAccount ? 'accountant' : 'client'))
+      // Tryb wybrany wcześniej przełącznikiem trybów (zapamiętany osobno dla tego konta), a bez wyboru:
+      // księgowa → Panel księgowej, klient → Panel klienta. Księgowa bez własnej firmy zawsze w trybie księgowej
+      // (BUG-003: wcześniej wspólny zapis trybu w przeglądarce dawał jej Panel klienta). Reguły: lib/auth/landing.ts
+      setViewModeState(defaultViewMode(authUser, readViewMode(authUser.id)))
     } else if (initialUserId) {
       // Mock user for demo
       const mockUser = mockUsers.find(u => u.id === initialUserId) || mockUsers[0]
@@ -327,9 +326,9 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // Wejście superadmina w firmę, której nie jest członkiem: dziennik z powodem zapisuje okno
   // components/nimda/support-access-dialog.tsx (regulamin § 10a).
 
-  const setViewMode = useCallback((mode: 'accountant' | 'client') => {
+  const setViewMode = useCallback((mode: 'accountant' | 'client', opts?: { persist?: boolean }) => {
     setViewModeState(mode)
-    writeViewMode(mode)
+    if (opts?.persist !== false) writeViewMode(mode)
   }, [])
 
   const setActiveCompany = useCallback((company: Company) => {

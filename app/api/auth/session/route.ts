@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSession, getSessionUser } from '@/lib/session'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { accountantCompanyIds } from '@/lib/auth/company-access'
+import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-access'
 import { touchDemoUser } from '@/lib/demo/server'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 
@@ -28,7 +28,7 @@ export async function GET() {
   // Protokolant (sporządza protokoły dla innej firmy, bez dostępu do jej danych)
   const protocolWriter = await isProtocolWriter(user.id, user.email).catch(() => false)
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, preview_by: user.previewBy ?? null },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, client_companies: await hasClientCompanies(user.id), has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, preview_by: user.previewBy ?? null },
     expiresAt: session.exp,
   })
 }

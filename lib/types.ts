@@ -54,6 +54,8 @@ export interface User {
   has_companies?: boolean
   /** Ma rolę księgowej w co najmniej jednej firmie (company_users), nawet gdy konto ma rolę „client”. */
   company_accountant?: boolean
+  /** Ma w którejś firmie rolę inną niż księgowa (właściciel, administrator, pracownik…). */
+  client_companies?: boolean
   /** Ma konto prywatne do rozliczania własnych podatków (bez firmy). */
   has_personal?: boolean
   /** Protokolant: sporządza protokoły odbioru robót dla innej firmy (panel /protokolant) */
