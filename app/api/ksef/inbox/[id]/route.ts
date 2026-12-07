@@ -48,7 +48,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   // Faktura sprzedaży wystawiona w aplikacji i pobrana z powrotem z KSeF: otwieramy oryginał z aplikacji
   // (ten sam szablon, logo i PDF co przy wystawianiu), a nie uproszczoną wizualizację XML
   const app_invoice_id = invoice.subject_type === 'Subject1' ? await appInvoiceIdFor(invoice, user) : null
-  return NextResponse.json({ invoice, photo, describe, app_invoice_id })
+  // Logo firmy na podglądzie jej własnej faktury sprzedaży (szablon jak w aplikacji); zakup – bez logo
+  let seller_logo: string | null = null
+  if (invoice.subject_type === 'Subject1' && !app_invoice_id) {
+    const { data: st } = await createServiceRoleClient().from('invoice_settings').select('logo_data').eq('company_id', invoice.company_id).maybeSingle()
+    seller_logo = (st?.logo_data as string | null | undefined) ?? null
+  }
+  return NextResponse.json({ invoice, photo, describe, app_invoice_id, seller_logo })
 }
 
 async function appInvoiceIdFor(invoice: { company_id: string; ksef_number?: string | null }, user: { id: string; role?: string }): Promise<string | null> {

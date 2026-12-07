@@ -2,7 +2,7 @@
 
 import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
-import { use, useEffect, useMemo, useState } from 'react'
+import { use, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Camera, Copy, Download, FileText, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
@@ -18,6 +18,9 @@ import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo
 import { DescribeBanner, type DescribeInfo } from '@/components/invoicing/purchase-describe'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
+import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
+import { InvoicePreview } from '@/components/invoicing/invoice-preview'
+import { faToPreview } from '@/lib/ksef/fa-preview'
 import { useFollowCompany } from '@/lib/use-follow-company'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 
@@ -46,6 +49,7 @@ interface Meta {
   gross_amount?: number | string | null
   currency?: string | null
   payment_status?: string | null
+  paid_amount?: number | string | null
   payment_method?: string | null
   refund_status?: string | null
   ai_description?: string | null
@@ -120,6 +124,9 @@ export default function KsefInvoicePreviewPage({
   const [xml, setXml] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [appInvoiceId, setAppInvoiceId] = useState<string | null>(null)
+  const [sellerLogo, setSellerLogo] = useState<string | null>(null)
+  const docRef = useRef<HTMLDivElement>(null)
+  const showAppFooter = useModuleEnabled(meta?.company_id, 'app_footer')
 
   useEffect(() => {
     let cancelled = false
@@ -128,7 +135,7 @@ export default function KsefInvoicePreviewPage({
         const m = await fetch(`/api/ksef/inbox/${id}`, { cache: 'no-store' }).then(async r => {
           const j = await r.json()
           if (!r.ok) throw new Error(j.error)
-          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null; app_invoice_id?: string | null }
+          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null; app_invoice_id?: string | null; seller_logo?: string | null }
         })
         if (cancelled) return
         // Faktura wystawiona w aplikacji (wróciła z KSeF): pokazujemy oryginał z aplikacji, ten sam wygląd i PDF
@@ -138,6 +145,7 @@ export default function KsefInvoicePreviewPage({
           return
         }
         setMeta(m.invoice)
+        setSellerLogo(m.seller_logo ?? null)
         setPhoto(m.photo ?? null)
         setDescribeInfo(m.describe ?? null)
         const r = await fetch(`/api/ksef/inbox/${id}/xml`, { cache: 'no-store' })
@@ -164,6 +172,26 @@ export default function KsefInvoicePreviewPage({
 
   const fromPhoto = meta?.origin === 'photo'
   const verifyUrl = meta && !fromPhoto ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+  // Faktura sprzedaży firmy (wystawiona poza aplikacją): ten sam szablon premium co faktury z aplikacji
+  // (podgląd, druk, „Pobierz PDF”) z kodem QR KSeF. Faktury zakupowe zostają w widoku KSeF.
+  const preview = useMemo(
+    () =>
+      fa && meta && meta.subject_type === 'Subject1'
+        ? faToPreview(fa, {
+            id: meta.id,
+            company_id: meta.company_id,
+            ksef_number: meta.ksef_number,
+            invoice_number: meta.invoice_number,
+            issue_date: meta.issue_date,
+            payment_status: meta.payment_status,
+            paid_amount: meta.paid_amount,
+            // Kod QR KSeF tylko w wersji polskiej (KSeF to system PL)
+            ksef_qr_url: null,
+            seller_logo: sellerLogo,
+          })
+        : null,
+    [fa, meta, sellerLogo],
+  )
 
   // Dokument innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy go
   if (mismatch) return <p className="text-sm text-muted-foreground">Przełączam firmę…</p>
@@ -192,9 +220,13 @@ export default function KsefInvoicePreviewPage({
               </a>
             </Button>
           )}
-          <Button onClick={() => printWithFileName(invoiceFileName(fa?.number ?? meta?.invoice_number, meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name))} disabled={!fa}>
-            <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
-          </Button>
+          {preview ? (
+            <PrintPdfButtons target={docRef} fileName={invoiceFileName(fa?.number ?? meta?.invoice_number, fa?.buyer.name)} primary="print" />
+          ) : (
+            <Button onClick={() => printWithFileName(invoiceFileName(fa?.number ?? meta?.invoice_number, meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name))} disabled={!fa}>
+              <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
+            </Button>
+          )}
         </div>
       </div>
 
@@ -212,7 +244,31 @@ export default function KsefInvoicePreviewPage({
       {!error && !fa && <p className="text-sm text-muted-foreground">Pobieram fakturę z KSeF…</p>}
       {xml && !fa && !error && <p className="text-sm text-destructive">Nie udało się odczytać pliku XML.</p>}
 
-      {fa && meta && (
+      {fa && meta && preview && (
+        <>
+          <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-3 text-xs text-muted-foreground print:hidden">
+            <p className="flex items-center gap-1">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {fromPhoto
+                ? 'Рахунок, доданий фото, показано в шаблоні MiSK.'
+                : 'Рахунок продажу в шаблоні MiSK.'}
+            </p>
+            {fa.correction && (
+              <p>
+                Korekta faktury {fa.correction.originalNumbers.join(', ') || '—'}
+                {fa.correction.reason ? ` · przyczyna: ${fa.correction.reason}` : ''}
+              </p>
+            )}
+          </div>
+          <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
+            <div ref={docRef}>
+              <InvoicePreview invoice={preview.invoice} items={preview.items} showAppFooter={showAppFooter} />
+            </div>
+          </div>
+        </>
+      )}
+
+      {fa && meta && !preview && (
         <article className="ksef-print mx-auto max-w-4xl rounded-lg border bg-card p-6 text-card-foreground shadow-sm sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
           <header className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row">
             <div className="flex items-start gap-4">
