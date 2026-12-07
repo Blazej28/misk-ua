@@ -43,7 +43,7 @@ export const projectCostAction: WhatsAppAction = {
       title,
       amount,
       expense_date: new Date().toISOString().slice(0, 10),
-      notes: ctx.voice ? 'WhatsApp (голосове повідомлення)' : 'WhatsApp',
+      notes: ctx.channel === 'app' ? 'MiSKA в застосунку' : ctx.voice ? 'WhatsApp (голосове повідомлення)' : 'WhatsApp',
     })
     if (error) {
       console.error('[whatsapp/project-cost]', error.code, error.message?.slice(0, 160))

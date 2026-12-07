@@ -16,6 +16,7 @@ import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
 import { answerTaxQuestion, memberCompanies, taxIntentOf } from '@/lib/si-msk/tax-answer'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
+import { runMiskaCommand } from '@/lib/si-msk/commands'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
@@ -77,6 +78,41 @@ export async function POST(request: NextRequest) {
   const { access } = g
   const question = hist.messages[hist.messages.length - 1].content
   const supabase = createServiceRoleClient()
+
+  // Polecenia (jak przez WhatsApp): „бухгалтеру: …”, „додай витрату … до проєкту …”, „допомога” / „що ти вмієш?”.
+  // MiSKA wykonuje je od razu, bez modelu i bez liczenia do dziennego limitu pytań.
+  {
+    const started = Date.now()
+    const cmd = await runMiskaCommand({ companyId: companyId!, access, question }).catch(e => {
+      console.error('[si-msk] polecenie:', (e as Error).message?.slice(0, 200))
+      return { intent: 'polecenie (błąd)', reply: 'Не вдалося виконати команду. Спробуйте ще раз за хвилину.' }
+    })
+    if (cmd) {
+      const { data: cur } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()
+      const answerId = await saveAnswer(supabase, {
+        company_id: companyId!,
+        user_id: access.user.id,
+        role: access.isSuperAdmin ? 'super_admin' : access.role,
+        question,
+        answer: cmd.reply,
+        flag_reason: null,
+        flag_detail: null,
+      })
+      await logMiskaConversation({
+        channel: 'app',
+        company_id: companyId!,
+        company_name: (cur?.name as string | undefined) ?? '',
+        user_id: access.user.id,
+        user_name: access.user.name || access.user.email,
+        question,
+        answer: cmd.reply,
+        route: 'akcja',
+        intent: cmd.intent,
+        response_ms: Date.now() - started,
+      })
+      return NextResponse.json({ success: true, answer: cmd.reply, answerId, command: cmd.intent }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+  }
 
   // Pytania o podatki i składki („ZUS”, „Ile mam VAT?”): zestawienie z rozliczeń od księgowej, bez modelu
   // (krótkie „ZUS” nie daje powitania, a „Ile VAT?” nie trafia do księgowej, gdy dane są w aplikacji)

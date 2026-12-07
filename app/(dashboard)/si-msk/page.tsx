@@ -13,6 +13,7 @@ import { useQueuedSend } from '@/lib/use-queued-send'
 import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
+import { addDocumentFromChat, CHAT_FILE_ACCEPT, chatFileTarget } from '@/components/si-msk/miska-chat-file'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
@@ -37,9 +38,8 @@ interface Status {
   maxQuestionChars: number
 }
 
-const OFFER_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
-
 const SUGGESTIONS = [
+  'Що ти вмієш зробити?',
   'Przygotuj ofertę z zapytania klienta',
   'Jakie mam najbliższe terminy podatkowe?',
   'Ile faktur jest po terminie płatności?',
@@ -91,6 +91,23 @@ export default function SiMskPage() {
     }
   }
 
+  /** Файл скріпкою без прохання про пропозицію: документ фірми в «Мої документи» (як файл, надісланий у WhatsApp). */
+  const addDocument = async (q: string, f: File) => {
+    if (!companyId) return
+    const next: ChatMessage[] = [...messages, { role: 'user', content: `📎 ${f.name}${q ? `\n${q}` : ''}` }]
+    setMessages(next)
+    setInput('')
+    setFile(null)
+    setBusy(true)
+    try {
+      setMessages([...next, { role: 'assistant', content: await addDocumentFromChat(companyId, f, q) }])
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: `Не вдалося додати документ: ${(e as Error).message}` }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   useEffect(() => {
     setForbidden(null)
     if (!companyId) return
@@ -128,7 +145,8 @@ export default function SiMskPage() {
       if (queueIfBusy(q)) setInput('')
       return
     }
-    if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
+    if (file) return chatFileTarget(q, offersOn, file.name) === 'offer' ? prepareOffer(q, file) : addDocument(q, file)
+    if (offersOn && looksLikeOfferRequest(normalizeSearchText(q))) return prepareOffer(q, null)
     if (!q) return
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
     setMessages(next)
@@ -293,9 +311,8 @@ export default function SiMskPage() {
                 ask(input)
               }}
             >
-              {offersOn && (
-                <>
-                  <input ref={fileRef} type="file" accept={OFFER_ACCEPT} className="hidden" onChange={e => {
+              <>
+                  <input ref={fileRef} type="file" accept={CHAT_FILE_ACCEPT} className="hidden" onChange={e => {
                     setFile(e.target.files?.[0] ?? null)
                     e.target.value = ''
                   }} />
@@ -303,14 +320,13 @@ export default function SiMskPage() {
                     type="button"
                     variant="outline"
                     disabled={busy}
-                    aria-label="Dodaj zapytanie ofertowe (plik)"
-                    title="Dodaj zapytanie ofertowe: MiSKA przygotuje szkic oferty"
+                    aria-label="Додати файл (документ або запит на пропозицію)"
+                    title="Додати файл: документ потрапить у «Мої документи», а з приміткою «przygotuj ofertę» MiSKA підготує чернетку пропозиції"
                     onClick={() => fileRef.current?.click()}
                   >
                     <Paperclip className="h-4 w-4" />
                   </Button>
-                </>
-              )}
+              </>
               <Textarea
                 value={input}
                 onChange={e => setInput(e.target.value)}
