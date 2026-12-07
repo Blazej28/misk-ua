@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, getTeamAccess } from '@/lib/team-server'
 import { effectivePermissions } from '@/lib/team'
+import { missingShareColumns } from '@/lib/accountant-share'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +17,20 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = createServiceRoleClient()
-  const { data: rows, error: e1 } = await supabase
+  const MEMBER_COLS = 'id, user_id, role, permissions, created_at, users:user_id (id, name, email, phone, last_login_at)'
+  let { data: rows, error: e1 }: { data: unknown[] | null; error: { message: string; code?: string } | null } = await supabase
     .from('company_users')
-    .select('id, user_id, role, permissions, created_at, users:user_id (id, name, email, phone, last_login_at)')
+    .select(`${MEMBER_COLS}, shared_by, share_status`)
     .eq('company_id', access.company.id)
     .order('created_at', { ascending: true })
+  // Przed migracją 183 (udostępnianie przez księgową) nie ma kolumn shared_by/share_status
+  if (missingShareColumns(e1)) {
+    ;({ data: rows, error: e1 } = await supabase
+      .from('company_users')
+      .select(MEMBER_COLS)
+      .eq('company_id', access.company.id)
+      .order('created_at', { ascending: true }))
+  }
   if (e1) return NextResponse.json({ success: false, error: e1.message }, { status: 500 })
 
   type Row = {
@@ -29,9 +39,13 @@ export async function GET(request: NextRequest) {
     role: string
     permissions: string[] | null
     created_at: string
+    shared_by?: string | null
+    share_status?: string | null
     users: { id: string; name: string; email: string; phone: string | null; last_login_at: string | null } | null
   }
-  const members = ((rows ?? []) as unknown as Row[]).map(r => ({
+  const typed = (rows ?? []) as unknown as Row[]
+  const nameById = new Map(typed.map(r => [r.user_id, r.users?.name ?? '']))
+  const members = typed.map(r => ({
     id: r.id,
     user_id: r.user_id,
     name: r.users?.name ?? 'Nieznany użytkownik',
@@ -42,17 +56,30 @@ export async function GET(request: NextRequest) {
     permissions: effectivePermissions(r.role, r.permissions),
     created_at: r.created_at,
     is_me: r.user_id === access.user.id,
+    // Udostępnione przez główną księgową („Udostępnij innej księgowej”)
+    shared_by_name: r.shared_by ? nameById.get(r.shared_by) || '—' : null,
+    share_status: r.shared_by ? (r.share_status === 'confirmed' ? 'confirmed' : 'pending') : null,
   }))
 
   let invitations: unknown[] = []
   let requests: unknown[] = []
   if (access.canManage) {
-    const { data: inv } = await supabase
+    const INV_COLS =
+      'id, kind, email, user_id, role, permissions, message, status, token, created_at, expires_at, requester_name, requester_phone, requester_position, users:user_id (name, email, phone)'
+    let { data: inv, error: invErr }: { data: unknown[] | null; error: { message: string; code?: string } | null } = await supabase
       .from('company_invitations')
-      .select('id, kind, email, user_id, role, permissions, message, status, token, created_at, expires_at, requester_name, requester_phone, requester_position, users:user_id (name, email, phone)')
+      .select(`${INV_COLS}, shared_by`)
       .eq('company_id', access.company.id)
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
+    if (missingShareColumns(invErr)) {
+      ;({ data: inv } = await supabase
+        .from('company_invitations')
+        .select(INV_COLS)
+        .eq('company_id', access.company.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }))
+    }
     type InvRow = {
       id: string
       kind: 'invite' | 'request'
@@ -67,6 +94,7 @@ export async function GET(request: NextRequest) {
       requester_name: string | null
       requester_phone: string | null
       requester_position: string | null
+      shared_by?: string | null
       users: { name: string; email: string; phone: string | null } | null
     }
     const list = (inv ?? []) as unknown as InvRow[]
@@ -81,6 +109,7 @@ export async function GET(request: NextRequest) {
         expires_at: i.expires_at,
         expired: !!i.expires_at && new Date(i.expires_at) < new Date(),
         link: i.token ? `${appUrl()}/join/${i.token}` : null,
+        shared_by_name: i.shared_by ? nameById.get(i.shared_by) || '—' : null,
       }))
     requests = list
       .filter(i => i.kind === 'request')

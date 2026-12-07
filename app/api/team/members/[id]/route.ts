@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, isTeamRole } from '@/lib/team'
+import { removeSharedByAccountant } from '@/lib/accountant-share'
 
 async function loadMember(id: string) {
   const supabase = createServiceRoleClient()
@@ -98,5 +99,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const supabase = createServiceRoleClient()
   const { error: delErr } = await supabase.from('company_users').delete().eq('id', id)
   if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  // Główna księgowa traci dostęp → tracą go też księgowe, którym go udostępniła
+  if (member.role === 'accountant') await removeSharedByAccountant(member.company_id, member.user_id, access.user.id)
   return NextResponse.json({ success: true })
 }

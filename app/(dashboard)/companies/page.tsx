@@ -62,6 +62,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { DeleteCompanyButton } from '@/components/company/delete-company-button'
 import { TeamManager } from '@/components/team/team-manager'
+import { AccountantShare } from '@/components/team/accountant-share'
 import { ServiceFeeDialog } from '@/components/invoicing/service-fee-dialog'
 import {
   Select,
@@ -889,6 +890,8 @@ export default function CompaniesPage() {
         />
 
         {/* Użytkownicy wybranej firmy z bazy (zapraszanie, role, usuwanie) */}
+        {/* Księgowa tej firmy: „Udostępnij innej księgowej” (tylko główna księgowa, zaproszona przez właściciela) */}
+        <AccountantShare key={`share-${selectedCompany.id}`} companyId={selectedCompany.id} />
         <TeamManager key={selectedCompany.id} companyId={selectedCompany.id} />
 
         {/* Edit Company Dialog */}
