@@ -147,6 +147,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  // Historia logowań: dopóki aplikacja jest otwarta i widoczna, co 2 min odświeżamy czas sesji
+  const heartbeatUserId = currentUser?.id ?? null
+  useEffect(() => {
+    if (!heartbeatUserId || readStored(LS_SOURCE) === 'mock') return
+    let last = 0
+    const beat = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 60_000) return
+      last = Date.now()
+      fetch('/api/auth/heartbeat', { method: 'POST', cache: 'no-store' }).catch(() => undefined)
+    }
+    beat()
+    const timer = window.setInterval(beat, 120_000)
+    document.addEventListener('visibilitychange', beat)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', beat)
+    }
+  }, [heartbeatUserId])
+
   // Typ konta do diagnostyki: tryb startowy bez zapamiętanego wyboru (lib/auth/landing.ts)
   const userType = currentUser ? defaultViewMode(currentUser, null) : null
 

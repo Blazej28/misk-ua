@@ -150,7 +150,18 @@ export function useReadAnswerAloud(messages: Array<{ role: string; content: stri
  * Dyktowanie po polsku. `getText`/`setText` to pole pytania (tekst doklejamy do tego, co już jest),
  * `onDone` dostaje cały tekst po zakończeniu mówienia (wtedy wysyłamy pytanie).
  */
-export function useDictation({ getText, setText, onDone }: { getText: () => string; setText: (t: string) => void; onDone: (t: string) => void }) {
+export function useDictation({
+  getText,
+  setText,
+  onDone,
+  lang = 'pl-PL',
+}: {
+  getText: () => string
+  setText: (t: string) => void
+  onDone: (t: string) => void
+  /** Język rozpoznawania mowy (np. 'sk-SK' w onboardingu). */
+  lang?: string
+}) {
   const [supported, setSupported] = useState(false)
   const [listening, setListening] = useState(false)
   const rec = useRef<any>(null)
@@ -186,7 +197,7 @@ export function useDictation({ getText, setText, onDone }: { getText: () => stri
     let interim = ''
     let failed = false
     const r = new SR()
-    r.lang = 'pl-PL'
+    r.lang = lang
     // bez „continuous”: przeglądarka sama kończy po chwili ciszy (pewniejsze na Androidzie i iPhonie)
     r.continuous = false
     r.interimResults = true
@@ -229,7 +240,7 @@ export function useDictation({ getText, setText, onDone }: { getText: () => stri
     } catch {
       setListening(false)
     }
-  }, [])
+  }, [lang])
 
   const toggle = useCallback(() => (listening ? stop() : start()), [listening, start, stop])
 

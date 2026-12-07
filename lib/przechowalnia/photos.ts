@@ -8,10 +8,10 @@ import { T } from './texts'
  */
 export const PHOTO_BUCKET = 'tire-photos'
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heic' }
+export const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heic' }
 
 let ready = false
-async function ensureBucket() {
+export async function ensureBucket() {
   if (ready) return
   const d = db()
   const { data } = await d.storage.getBucket(PHOTO_BUCKET)

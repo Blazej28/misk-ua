@@ -15,7 +15,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
-import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
+import { PAID_ROW } from '@/components/invoicing/paid-pill'
+import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
 import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
@@ -76,6 +77,8 @@ interface InvoiceTableProps {
   fixedSubjectType?: 'Subject1' | 'Subject2'
   /** Gdy podane: kolumna Płatność (klik zmienia zapłacona / do zapłaty) zamiast Status */
   onTogglePaid?: (invoice: KsefImportedInvoice) => void
+  /** Ustawienie statusu z menu przy znaczku (z „Cofnij”); bez tego używa onTogglePaid. */
+  onSetPaid?: (invoice: KsefImportedInvoice, paid: boolean) => void
   /** „Zapłacono częściowo…” – okno z kwotą */
   onPartialPaid?: (invoice: KsefImportedInvoice) => void
   /** Karta bez pokrycia na wyciągu: „zwrócono” / „do zwrotu” */
@@ -148,6 +151,7 @@ export function InvoiceTable({
   isLoading = false,
   fixedSubjectType,
   onTogglePaid,
+  onSetPaid,
   onPartialPaid,
   onRefundChange,
   refundPeople,
@@ -466,14 +470,11 @@ export function InvoiceTable({
       {showType && <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>}
       {onTogglePaid ? (
         <TableCell onClick={e => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={() => onTogglePaid(invoice)}
-            title="Kliknij, aby zmienić"
-            className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(invoice.payment_status)}`}
-          >
-            <PaidPillContent status={invoice.payment_status} />
-          </button>
+          <PaidStatusMenu
+            status={invoice.payment_status}
+            onSetPaid={paid => (onSetPaid ? onSetPaid(invoice, paid) : paid !== (invoice.payment_status === 'paid') && onTogglePaid(invoice))}
+            onPartial={onPartialPaid ? () => onPartialPaid(invoice) : undefined}
+          />
           {invoice.payment_status === 'partial' && invoice.paid_amount != null && (
             <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground" title="Zapłacono / kwota faktury">
               {formatCurrency(Number(invoice.paid_amount))} z {formatCurrency(Number(invoice.gross_amount))} zł

@@ -48,6 +48,11 @@ export const MODULES = [
     hint: 'Видаткові накладні для покупців: друк з цінами або без, рахунок за однією чи кількома накладними. Працює незалежно від комерційних пропозицій.',
   },
   {
+    key: 'wz_received',
+    label: 'Накладні від постачальників',
+    hint: 'Накладні, отримані від постачальників: фото або файл, опис позицій, прив’язка до проєкту, зв’язок з рахунком постачальника. Працює незалежно від видаткових накладних і від Проєктів. Збережені накладні залишаються після вимкнення.',
+  },
+  {
     key: 'tire_storage',
     label: TIRES_T.module,
     hint: TIRES_T.moduleHint,
@@ -67,6 +72,16 @@ export const MODULES = [
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
   { key: 'si_msk', label: 'MiSKA', hint: 'Osobista asystentka Twojej firmy (SI), odpowiada na pytania o dane firmy.' },
   { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
+  {
+    key: 'leases',
+    label: 'Leasingi',
+    hint: 'Umowy leasingowe, harmonogram rat, wykup i przypomnienia. Zapisane leasingi zostają po wyłączeniu.',
+  },
+  {
+    key: 'contracts',
+    label: 'Umowy firmy',
+    hint: 'Umowy z klientami i dostawcami z terminami i przypomnieniami (Dokumenty → Umowy). Zapisane umowy zostają po wyłączeniu.',
+  },
   {
     key: 'app_footer',
     label: 'Informacja o aplikacji na dokumentach',
@@ -110,7 +125,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/recurring(\/|$)/, 'recurring'],
   [/^\/invoices\/projects\/pracownicy(\/|$)/, 'site_workers'],
   [/^\/invoices\/projects(\/|$)/, 'projects'],
-  [/^\/invoices\/wz-od-dostawcow(\/|$)/, 'projects'],
+  [/^\/invoices\/wz-od-dostawcow(\/|$)/, 'wz_received'],
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/invoices\/wz(\/|$)/, 'wz'],
@@ -122,6 +137,8 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],
   [/^\/si-msk(\/|$)/, 'si_msk'],
   [/^\/(client\/)?(vehicles|pojazdy)(\/|$)/, 'vehicles'],
+  [/^\/client\/leases(\/|$)/, 'leases'],
+  [/^\/client\/contracts(\/|$)/, 'contracts'],
 ]
 
 export function moduleForPath(pathname: string): ModuleKey | null {
