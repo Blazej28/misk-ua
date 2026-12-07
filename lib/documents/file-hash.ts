@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
  * Odcisk pliku (SHA-256 zawartości) – ten sam plik wysłany drugi raz (WhatsApp, e-mail, „Dodaj dokument”)
- * nie tworzy drugiego dokumentu w firmie. Kolumna documents.file_sha256 (skrypt 170).
+ * nie tworzy drugiego dokumentu w firmie. Kolumna documents.file_sha256 (skrypt 174).
  */
 export function fileSha256(bytes: Uint8Array | ArrayBuffer): string {
   return crypto.createHash('sha256').update(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).digest('hex')

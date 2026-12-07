@@ -1,4 +1,4 @@
--- ROLLBACK 170: usuwa odcisk pliku dokumentu (aplikacja wraca do sprawdzania dubli po nazwie i rozmiarze)
+-- ROLLBACK 174: usuwa odcisk pliku dokumentu (aplikacja wraca do sprawdzania dubli po nazwie i rozmiarze)
 BEGIN;
 
 DROP INDEX IF EXISTS public.documents_company_file_sha256_idx;
