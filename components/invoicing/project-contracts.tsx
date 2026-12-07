@@ -260,7 +260,7 @@ export function ProjectContracts({
       <p className="text-xs text-muted-foreground">
         Wszystkie umowy firmy, także te z projektów, są w{' '}
         <Link href="/client/contracts" className="text-primary hover:underline">
-          Dokumenty i księgowość → Umowy
+          Moje dokumenty → Umowy
         </Link>
         .
       </p>

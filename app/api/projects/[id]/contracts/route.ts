@@ -32,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('project_contracts').select('*').eq('project_id', id).order('created_at', { ascending: false })
   if (error) return dbError(error.message)
-  // Inne umowy przypięte do projektu w Dokumenty i księgowość → Umowy (bez tabeli przed migracją 138: pusta lista)
+  // Inne umowy przypięte do projektu w Moje dokumenty → Umowy (bez tabeli przed migracją 138: pusta lista)
   const linked = await supabase
     .from('company_contracts')
     .select('id, category, title, counterparty_name, contract_number, valid_to, file_name, storage_path')

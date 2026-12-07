@@ -80,7 +80,7 @@ export const MODULES = [
   {
     key: 'contracts',
     label: 'Umowy firmy',
-    hint: 'Umowy z klientami i dostawcami z terminami i przypomnieniami (Dokumenty → Umowy). Zapisane umowy zostają po wyłączeniu.',
+    hint: 'Umowy z klientami i dostawcami z terminami i przypomnieniami (Moje dokumenty → Umowy). Zapisane umowy zostają po wyłączeniu.',
   },
   {
     key: 'app_footer',

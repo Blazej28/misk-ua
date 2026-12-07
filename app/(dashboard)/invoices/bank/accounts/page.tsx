@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Plus, Save, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Plus, Save, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { api } from '@/components/invoicing/api'
 import { AccountMoney } from '@/components/bank/account-money'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
+import { BankPageTabs } from '@/components/nav/page-tabs'
 
 interface Stats {
   count: number
@@ -195,12 +196,8 @@ function BankAccounts() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
+      <BankPageTabs />
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/invoices/bank" aria-label="Wyciągi bankowe">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
         <div>
           <h1 className="text-2xl font-semibold">Rachunki firmy <InfoTip icon="help" label="Co tu widać?">Rachunek z nowego wyciągu dodaje się sam. Nadaj rachunkom nazwy robocze i wskaż, który jest główny, dodatkowy, a który jest rachunkiem VAT. Przelewy między nimi (także w różnych bankach) nie są przychodem ani kosztem.</InfoTip></h1>
         </div>

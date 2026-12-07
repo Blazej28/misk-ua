@@ -1,0 +1,77 @@
+'use client'
+
+// Zakładki u góry strony, które łączą kilka ekranów w jedną pozycję menu
+// (np. „Rachunki firmy” | „Wyciągi bankowe”, „Dokumenty” | „Umowy”).
+// Każda zakładka to osobny adres, więc stare linki i zakładki w przeglądarce dalej działają.
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useApp } from '@/lib/context'
+import { useCompanyAccess } from '@/lib/use-company-access'
+
+export type PageTab = { href: string; label: string; icon?: LucideIcon; hidden?: boolean }
+
+export function PageTabs({ tabs, label, className }: { tabs: PageTab[]; label: string; className?: string }) {
+  const pathname = usePathname() ?? ''
+  const shown = tabs.filter(t => !t.hidden)
+  if (shown.length < 2) return null
+  // Aktywna zakładka: najdłuższy adres pasujący do bieżącej strony
+  const active = shown
+    .map(t => t.href)
+    .filter(h => pathname === h || pathname.startsWith(h + '/'))
+    .sort((a, b) => b.length - a.length)[0]
+  return (
+    <nav aria-label={label} className={cn('-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] print:hidden', className)}>
+      {shown.map(t => {
+        const on = t.href === active
+        const Icon = t.icon
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={on ? 'page' : undefined}
+            className={cn(
+              'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors',
+              on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            {Icon && <Icon className="h-3.5 w-3.5" />}
+            {t.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** „Rachunki firmy” | „Wyciągi bankowe” – w menu jest jedna pozycja „Rachunki firmy”. */
+export function BankPageTabs({ className }: { className?: string }) {
+  return (
+    <PageTabs
+      label="Rachunki firmy"
+      className={className}
+      tabs={[
+        { href: '/invoices/bank/accounts', label: 'Rachunki firmy', icon: Wallet },
+        { href: '/invoices/bank', label: 'Wyciągi bankowe', icon: Landmark },
+      ]}
+    />
+  )
+}
+
+/** „Moje dokumenty” | „Umowy” – umowy są w menu pod „Moje dokumenty”. Pracownik (tylko swoje dokumenty) nie ma Umów. */
+export function DocumentsPageTabs({ className }: { className?: string }) {
+  const { activeCompany, viewMode } = useApp()
+  const access = useCompanyAccess(activeCompany?.id)
+  const accountant = viewMode === 'accountant'
+  return (
+    <PageTabs
+      label="Dokumenty"
+      className={className}
+      tabs={[
+        { href: '/client/documents', label: accountant ? 'Dokumenty firmy' : 'Moje dokumenty', icon: FolderOpen },
+        { href: '/client/contracts', label: 'Umowy', icon: FileSignature, hidden: !access || !!access.ownOnly },
+      ]}
+    />
+  )
+}

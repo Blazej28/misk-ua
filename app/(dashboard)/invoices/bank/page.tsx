@@ -20,6 +20,7 @@ import type { PurchaseCandidate } from '@/lib/bank/purchase-rank'
 import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPreview } from '@/components/bank/statement-import'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
+import { BankPageTabs } from '@/components/nav/page-tabs'
 import { PrepaidDialog, PrepaidPanel, settledToast } from '@/components/bank/prepaid'
 
 type AnyCandidate = Candidate | PurchaseCandidate
@@ -322,6 +323,7 @@ function BankStatements() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
+      <BankPageTabs />
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon" asChild>
           <Link href="/invoices?tab=sales">
@@ -331,11 +333,6 @@ function BankStatements() {
         <div>
           <h1 className="text-2xl font-semibold">Wyciągi bankowe <InfoTip icon="help" label="Co tu widać?">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</InfoTip></h1>
         </div>
-        <Button variant="outline" className="ml-auto" asChild>
-          <Link href="/invoices/bank/accounts">
-            <Wallet className="mr-2 h-4 w-4" /> Rachunki firmy
-          </Link>
-        </Button>
       </div>
 
       <Card>

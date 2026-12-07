@@ -1,5 +1,5 @@
 /**
- * Umowy firmy (Dokumenty i księgowość → Umowy): kategorie i wspólne typy dla ekranu i API.
+ * Umowy firmy (Moje dokumenty → Umowy): kategorie i wspólne typy dla ekranu i API.
  * Wpisy z „Umowy” są w tabeli company_contracts; umowy z projektów, z Kadr i leasingi
  * pokazujemy z ich własnych tabel (bez kopiowania), z linkiem do miejsca, gdzie się je edytuje.
  */

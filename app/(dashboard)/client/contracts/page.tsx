@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowUpRight, Download, FileSignature, Loader2, Paperclip, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
+import { DocumentsPageTabs } from '@/components/nav/page-tabs'
 import { createClient } from '@/lib/supabase/client'
 import { api } from '@/components/invoicing/api'
 import { InfoTip } from '@/components/personal/info-tip'
@@ -97,7 +98,7 @@ const toForm = (c: ContractRow): FormState => ({
   notes: c.notes ?? '',
 })
 
-/** Dokumenty i księgowość → Umowy: wszystkie umowy firmy w jednym miejscu, z kategoriami. */
+/** Moje dokumenty → Umowy: wszystkie umowy firmy w jednym miejscu, z kategoriami. */
 export default function ContractsPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
@@ -180,6 +181,7 @@ export default function ContractsPage() {
 
   return (
     <div className="space-y-5">
+      <DocumentsPageTabs />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <FileSignature className="h-6 w-6" /> Umowy
