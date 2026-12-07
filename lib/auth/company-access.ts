@@ -150,6 +150,19 @@ export async function accountantCompanyIds(userId: string): Promise<string[]> {
 }
 
 /**
+ * Czy osoba ma w którejś (nieusuniętej) firmie rolę inną niż księgowa (właściciel, administrator, pracownik…).
+ * false = jest wyłącznie księgową swoich klientów: po zalogowaniu zawsze Panel księgowej (lib/auth/landing.ts).
+ */
+export async function hasClientCompanies(userId: string): Promise<boolean> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('role, companies!inner(deleted_at)')
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
+  return ((data ?? []) as { role: string }[]).some(r => !COMPANY_ACCOUNTANT_ROLES.includes(r.role))
+}
+
+/**
  * Panel księgowej (pulpit, kalendarz terminów): konto księgowe/superadmin widzi swoje firmy jak dotąd,
  * a osoba z kontem „client”, która jest księgową w którejś firmie, widzi tylko te firmy.
  * scope = null oznacza wszystkie firmy (superadmin).

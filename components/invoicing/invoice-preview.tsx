@@ -10,6 +10,7 @@ import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 import { transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
+import { invoicePrintTemplate } from '@/lib/invoicing/print-template'
 
 type Lang = SecondLanguage | null
 
@@ -141,7 +142,8 @@ function ItemsTable({
 }
 
 function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
-  const [src, setSrc] = useState<string | null>(null)
+  // undefined = kod jeszcze się rysuje (PDF czeka), null = nie udało się
+  const [src, setSrc] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     // qrcode ładowany dopiero przy rysowaniu kodu (mniejszy JavaScript stron bez podglądu faktury)
     import('qrcode')
@@ -149,6 +151,7 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [url])
+  if (src === undefined) return <span data-render-pending className="block h-[100px] w-[100px] shrink-0" />
   if (!src) return null
   return (
     <a href={url} target="_blank" rel="noreferrer" className="flex shrink-0 flex-col items-center text-center">
@@ -164,7 +167,7 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
  * albo, gdy go nie da się zrobić (waluta, zagraniczne konto), kod QR z adresem strony płatności.
  */
 function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: Lang }) {
-  const [src, setSrc] = useState<string | null>(null)
+  const [src, setSrc] = useState<string | null | undefined>(undefined)
   const bankQr = zbpQrPayload(inv)
   useEffect(() => {
     import('qrcode')
@@ -176,6 +179,7 @@ function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: 
     <div className={`flex items-center gap-3 rounded-md border ${HAIR} ${PANEL} p-3 text-[11px]`} data-payment-link>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="Kod QR do zapłaty" width={96} height={96} className="inv-qr shrink-0 rounded bg-white p-1" />}
+      {src === undefined && <span data-render-pending className="block h-[96px] w-[96px] shrink-0" />}
       <div className="min-w-0 space-y-1">
         <p className={`text-[12px] font-bold ${INK}`}>{biLabel('Zapłać szybko', lang)}</p>
         <p className="text-neutral-700">
@@ -285,6 +289,9 @@ export function InvoicePreview({
   const payLabel = isKor ? (gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : inv.payment_status === 'paid' ? 'Zapłacono' : 'Do zapłaty'
   const payAmount = Math.abs(inv.payment_status === 'paid' || isKor ? gross : due)
   const sheetRef = useAutoDensity()
+  // Szablon zapisany przy fakturze (stare faktury: szablon z wdrożenia). Jest jeden wygląd – 'premium-1';
+  // kolejny szablon dostanie własny klucz i gałąź tutaj, a faktury wystawione wcześniej zostaną przy swoim.
+  const template = invoicePrintTemplate(inv)
 
   return (
     <div
@@ -292,6 +299,7 @@ export function InvoicePreview({
       translate="no"
       data-no-i18n
       lang="pl"
+      data-print-template={template}
       className={`invoice-sheet ksef-print relative mx-auto max-w-[210mm] overflow-hidden bg-white px-8 pb-6 pt-0 text-[12px] leading-snug text-neutral-800 shadow-sm print:max-w-none print:p-0 print:shadow-none`}
     >
       {/* Wydruk: A4 z marginesem 24 pt jak w „Pobierz PDF”, więc szerokość treści na kartce = w podglądzie i ściśnięcie liczy się tak samo */}

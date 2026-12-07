@@ -4,6 +4,7 @@ import { sha256b64 } from './invoice-xml'
 import { getCompanyModules } from '@/lib/modules/server'
 import type { SiteProtocol } from './site-protocols'
 import { appBaseUrl } from './invoice-email'
+import { logoForInvoice } from './print-snapshot'
 import { paymentPageUrl, showPaymentLink, type PaymentInvoice } from './payment-link'
 
 /**
@@ -41,7 +42,8 @@ export async function publicInvoicePayload(inv: Record<string, unknown> & { id: 
       .order('position'),
     // Dopisek o aplikacji: wyłączany w Ustawieniach programu firmy (moduł app_footer)
     getCompanyModules(String(inv.company_id)),
-    supabase.from('invoice_settings').select('logo_data').eq('company_id', inv.company_id).maybeSingle(),
+    // Logo zapisane przy wystawieniu (szablon faktury z dnia wystawienia)
+    logoForInvoice(inv),
     // Protokoły z programu (od protokolantów), z których powstała faktura
     supabase.from('site_protocols').select('*').eq('invoice_id', inv.id).order('protocol_date'),
     // Protokoły dołączone jako pliki (np. podpisany skan z maila)
@@ -68,7 +70,7 @@ export async function publicInvoicePayload(inv: Record<string, unknown> & { id: 
     ...pub
   } = inv
   return {
-    invoice: { ...pub, ksef_qr_url: qr, payment_url, has_xml: !!inv.xml_content, seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null },
+    invoice: { ...pub, ksef_qr_url: qr, payment_url, has_xml: !!inv.xml_content, seller_logo: logo },
     items: items ?? [],
     app_footer: modules.app_footer,
     protocols: ((protocols ?? []) as SiteProtocol[]).map(p => publicSiteProtocol({ ...p, net_total: Number(p.net_total ?? 0) })),

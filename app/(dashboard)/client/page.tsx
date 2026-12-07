@@ -193,9 +193,10 @@ export default function ClientDashboard() {
   }, [access, router])
 
   // Panel klienta otwarty w trybie księgowej (np. zapamiętany tryb z innego konta na tym telefonie):
-  // ten adres to zawsze widok klienta, więc przełączamy tryb sam, bez ekranu „Przełącz na widok klienta”
+  // ten adres to zawsze widok klienta, więc przełączamy tryb sam, bez ekranu „Przełącz na widok klienta”.
+  // Bez zapisu: wejście tu z linku nie może sprawić, że księgowa po następnym logowaniu dostanie Panel klienta (BUG-003).
   useEffect(() => {
-    if (viewMode === 'accountant') setViewMode('client')
+    if (viewMode === 'accountant') setViewMode('client', { persist: false })
   }, [viewMode, setViewMode])
 
   if (viewMode === 'accountant') {

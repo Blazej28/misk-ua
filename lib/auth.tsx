@@ -6,6 +6,8 @@ import { mockUsers, getUserCompanies } from './mock-data'
 import type { User } from './types'
 import { disablePush } from './push/client'
 import { installSessionExpiryHandler, isPublicPage, loginUrlFor } from './auth/session-expiry'
+import { bindViewModeUser } from './view-mode'
+import { defaultViewMode } from './auth/landing'
 
 /**
  * Logowanie SuperKsięgowej.
@@ -40,10 +42,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
-function isAccountantRole(role: string): boolean {
-  return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
-}
-
 function storage(remember: RememberOption): Storage {
   return remember === 'session' ? window.sessionStorage : window.localStorage
 }
@@ -72,6 +70,7 @@ function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_com
   return {
     has_companies: u.has_companies,
     company_accountant: u.company_accountant,
+    client_companies: u.client_companies,
     has_personal: u.has_personal,
     is_demo: u.is_demo,
     protocol_writer: u.protocol_writer,
@@ -99,7 +98,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (source === 'mock' && savedId && DEMO_MODE && (!expires || expires > Date.now())) {
         const user = mockUsers.find(u => u.id === savedId)
-        if (user) setCurrentUser(user)
+        if (user) {
+          bindViewModeUser(user.id)
+          setCurrentUser(user)
+        }
         setIsLoading(false)
         return
       }
@@ -110,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (res.ok) {
           const { user } = await res.json()
           if (user) {
+            bindViewModeUser(user.id)
             setCurrentUser(toUser(user))
             setIsLoading(false)
             return
@@ -144,9 +147,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  const userType = currentUser
-    ? isAccountantRole(currentUser.role) || currentUser.company_accountant ? 'accountant' : 'client'
-    : null
+  // Typ konta do diagnostyki: tryb startowy bez zapamiętanego wyboru (lib/auth/landing.ts)
+  const userType = currentUser ? defaultViewMode(currentUser, null) : null
 
   const login = useCallback(
     async (email: string, password: string, remember: RememberOption = 'session') => {
@@ -167,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           s.setItem(LS_USER, user.id)
           s.setItem(LS_SOURCE, 'database')
           s.setItem(LS_EXPIRES, String(data.expiresAt ?? ''))
+          bindViewModeUser(user.id)
           setCurrentUser(user)
           return { success: true }
         }
@@ -191,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           s.setItem(LS_SOURCE, 'mock')
           const ttl = remember === '30d' ? 30 : remember === '1d' ? 1 : 0.5
           s.setItem(LS_EXPIRES, String(Date.now() + ttl * 86400000))
+          bindViewModeUser(mockUser.id)
           setCurrentUser(mockUser)
           return { success: true }
         }
@@ -211,10 +215,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { user } = await res.json()
       if (!user) return
       const fresh = toUser(user)
+      bindViewModeUser(fresh.id)
       setCurrentUser(prev =>
         prev &&
         prev.id === fresh.id &&
         prev.company_accountant === fresh.company_accountant &&
+        prev.client_companies === fresh.client_companies &&
         prev.has_companies === fresh.has_companies &&
         prev.protocol_writer === fresh.protocol_writer &&
         prev.role === fresh.role
@@ -228,6 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     setCurrentUser(null)
+    bindViewModeUser(null)
     clearStored()
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
   }, [])
@@ -235,6 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     // najpierw odpinamy powiadomienia tej przeglądarki (potrzebna jeszcze sesja), potem wylogowanie
     setCurrentUser(null)
+    bindViewModeUser(null)
     clearStored()
     disablePush()
       .catch(() => undefined)

@@ -5,6 +5,7 @@
  */
 
 const STOP = new Set([
+  'тов', 'фоп', 'пп', 'ат', 'пат', 'прат', 'компанія', 'компанії', 'фірма', 'фірми', 'підприємство', 'україна', 'україни',
   'spolka', 'spolki', 'spolce', 'ograniczona', 'ograniczonej', 'odpowiedzialnoscia', 'odpowiedzialnosci', 'jawna', 'komandytowa',
   'akcyjna', 'cywilna', 'firma', 'firmy', 'firmie', 'zoo', 'sp', 'oo', 'z', 'i', 'w', 'na', 'dla', 'grupa', 'group', 'polska', 'poland',
   'uslugi', 'handel', 'przedsiebiorstwo', 'zaklad',
@@ -16,7 +17,7 @@ export function plainWords(s: string): string[] {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/ł/g, 'l')
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 }
 
