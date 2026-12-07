@@ -12,6 +12,7 @@ import {
   type InvoiceInput,
 } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from './shared'
+import { logoForInvoice } from '@/lib/invoicing/print-snapshot'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
 import { sha256b64 } from '@/lib/invoicing/invoice-xml'
@@ -35,7 +36,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .select('id, number, issue_date, status, gross_total, ksef_status')
       .eq('corrected_invoice_id', id)
       .order('created_at'),
-    supabase.from('invoice_settings').select('logo_data').eq('company_id', inv.company_id).maybeSingle(),
+    // Logo zapisane przy wystawieniu (albo bieżące dla szkicu i starych faktur)
+    logoForInvoice(inv),
   ])
   const { xml_content, ksef_upo, ...rest } = inv
   const [authors] = await withAuthorNames([{ created_by: inv.created_by as string | null, issued_by: (inv.issued_by as string | null | undefined) ?? null }])
@@ -60,7 +62,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       has_upo: !!ksef_upo,
       ksef_qr_url: qr,
       payment_url: paymentUrl,
-      seller_logo: (logo.data?.logo_data as string | null | undefined) ?? null,
+      seller_logo: logo,
     },
     items: items.data ?? [],
     corrections: corrections.data ?? [],

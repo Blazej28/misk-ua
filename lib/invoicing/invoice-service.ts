@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { snapshotInvoicePrint } from './print-snapshot'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
 import { formatInvoiceNumber, issueDateConflict, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
@@ -508,6 +509,8 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
     })
     .eq('id', invoiceId)
   if (error) return { error: error.message }
+  // Szablon i logo z chwili wystawienia: faktura z historii wygląda tak samo jak dziś
+  await snapshotInvoicePrint(invoiceId, String(inv.company_id))
   return { number }
 }
 

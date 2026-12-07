@@ -45,7 +45,24 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     ])
     describe = { submitted_by_name: (who?.name as string | undefined) ?? null, suggested_project: (proj as { id: string; name: string } | null) ?? null, can_describe: canDescribe }
   }
-  return NextResponse.json({ invoice, photo, describe })
+  // Faktura sprzedaży wystawiona w aplikacji i pobrana z powrotem z KSeF: otwieramy oryginał z aplikacji
+  // (ten sam szablon, logo i PDF co przy wystawianiu), a nie uproszczoną wizualizację XML
+  const app_invoice_id = invoice.subject_type === 'Subject1' ? await appInvoiceIdFor(invoice, user) : null
+  return NextResponse.json({ invoice, photo, describe, app_invoice_id })
+}
+
+async function appInvoiceIdFor(invoice: { company_id: string; ksef_number?: string | null }, user: { id: string; role?: string }): Promise<string | null> {
+  if (!invoice.ksef_number) return null
+  if (!(await hasCompanyAccess(user.id, invoice.company_id, user.role, 'invoices'))) return null
+  const { data } = await createServiceRoleClient()
+    .from('sales_invoices')
+    .select('id')
+    .eq('company_id', invoice.company_id)
+    .eq('ksef_number', invoice.ksef_number)
+    .neq('status', 'draft')
+    .limit(1)
+    .maybeSingle()
+  return (data?.id as string | undefined) ?? null
 }
 
 /**
