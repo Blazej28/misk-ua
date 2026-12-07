@@ -174,7 +174,7 @@ export function DocumentFolderDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Dokument pokaże się w oknie tej umowy w Dokumenty i księgowość → Umowy.</p>
+              <p className="text-xs text-muted-foreground">Dokument pokaże się w oknie tej umowy w Moje dokumenty → Umowy.</p>
             </div>
           )}
           <div className="space-y-1">
@@ -246,7 +246,7 @@ export function ManageFoldersDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Własne teczki</DialogTitle>
-          <DialogDescription>Teczki firmy obok stałych (umowy, polisy, faktury). Widać je też w Dokumenty i księgowość → Umowy.</DialogDescription>
+          <DialogDescription>Teczki firmy obok stałych (umowy, polisy, faktury). Widać je też w Moje dokumenty → Umowy.</DialogDescription>
         </DialogHeader>
         <ul className="space-y-1">
           {folders.length === 0 && <li className="text-sm text-muted-foreground">Nie ma jeszcze własnych teczek.</li>}

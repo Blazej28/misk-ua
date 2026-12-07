@@ -83,6 +83,7 @@ import { withEffectiveMime } from '@/lib/files/mime'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { CashierCard } from '@/components/invoicing/cashier-card'
 import { useCompanyAccess } from '@/lib/use-company-access'
+import { DocumentsPageTabs } from '@/components/nav/page-tabs'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
 import { appendUploadFile, tooBigMessage } from '@/lib/storage/staged-upload'
@@ -1000,6 +1001,7 @@ export default function ClientDocumentsPage() {
 
   return (
     <div className="space-y-6">
+      <DocumentsPageTabs />
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

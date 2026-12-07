@@ -263,7 +263,7 @@ export function useNavModel() {
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
-  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean }
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean; also?: string[] }
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
@@ -312,13 +312,12 @@ export function useNavModel() {
       title: 'Dokumenty i księgowość',
       icon: FolderOpen,
       items: [
-        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents' },
+        // Umowy firmy (/client/contracts) to zakładka „Umowy” u góry Moich dokumentów – bez osobnej pozycji w menu
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents', also: ['/client/contracts'] },
         // WZ od dostawców: każdy członek firmy (pracownik widzi tylko swoje); moduł Projekty
         { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
-        // Wszystkie umowy firmy: najem, klienci (też z projektów), dostawcy i media, pracownicy (z Kadr), dokumenty własne
-        { title: 'Umowy', icon: FileSignature, href: '/client/contracts', area: 'documents' },
-        { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank', area: 'bank' },
-        { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank' },
+        // Rachunki firmy z zakładką „Wyciągi bankowe” (/invoices/bank) u góry strony – bez osobnej pozycji w menu
+        { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank', also: ['/invoices/bank'] },
         { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
         { title: 'Środki trwałe i wyposażenie', icon: Building, href: '/ksiegi/srodki-trwale', area: 'finance' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
@@ -450,10 +449,11 @@ export function useNavModel() {
   })
   
   // Podświetlamy tylko jedną pozycję: najdłuższy adres pasujący do bieżącej strony
+  // (`also` – ekrany bez własnej pozycji, np. Wyciągi bankowe w Rachunkach firmy, Umowy w Moich dokumentach)
   const activeClientHref = clientNavItems
-    .map(item => item.href)
-    .filter(href => pathname === href || pathname.startsWith(href + '/'))
-    .sort((a, b) => b.length - a.length)[0]
+    .flatMap(item => [item.href, ...(item.also ?? [])].map(path => ({ path, href: item.href })))
+    .filter(({ path }) => pathname === path || pathname.startsWith(path + '/'))
+    .sort((a, b) => b.path.length - a.path.length)[0]?.href
   const activeClientGroupId = clientNavGroups.find(group =>
     group.items.some(item => item.href === activeClientHref),
   )?.id

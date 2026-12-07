@@ -103,6 +103,7 @@ const dict: Record<string, string> = {
   "Miesiąc": "Monat",
   "Moi klienci": "Meine Mandanten",
   "Moje dokumenty": "Meine Dokumente",
+  "Moje dokumenty → Umowy": "Meine Dokumente → Verträge",
   "Moje polisy": "Meine Policen",
   "Motyw testowy": "Testdesign",
   "Na wspólnym komputerze wybierz „Tylko teraz” i wyloguj się po pracy": "Wählen Sie an einem gemeinsamen Computer „Nur jetzt“ und melden Sie sich nach der Arbeit ab",
