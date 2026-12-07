@@ -78,7 +78,9 @@ type MonthSummary = {
     recent: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; gross_total: number; currency: string; source: 'app' | 'ksef' }[]
     /** Sprzedaż z kasy fiskalnej w tym miesiącu (wliczona w net / vat / gross) */
     cash?: { reports: number; receipts: number; net: number; vat: number; gross: number; toVerify: number }
-    list?: { id: string; number: string | null; status: string; issue_date: string; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
+    list?: { id: string; number: string | null; status: string; issue_date: string; sale_date?: string | null; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
+    /** Faktury do VAT należnego – wg daty wystawienia (list jest wg daty sprzedaży) */
+    vatList?: { id: string; number: string | null; status: string; issue_date: string; sale_date?: string | null; buyer_name: string | null; net: number; vat: number; gross_total: number; gross_pln?: number; currency: string; source: 'app' | 'ksef'; payment_status?: string | null }[]
   }
   incomeTax?: { label: string; rate: number; base: 'income' | 'revenue' | 'none'; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } | null
   purchases: {
@@ -824,7 +826,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
           <div className="min-w-0">
             <CardTitle className="text-lg">{isSales ? 'Sprzedaż' : 'Zakupy'}</CardTitle>
             <CardDescription>
-              {isSales ? 'Faktury sprzedaży (aplikacja i KSeF)' : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
+              {isSales ? 'Faktury sprzedaży (aplikacja i KSeF) wg daty sprzedaży' : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -871,7 +873,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="px-6 py-2 font-medium">{isSales ? 'Nabywca' : 'Dostawca'}</th>
                   <th className="px-3 py-2 font-medium">Numer</th>
-                  <th className="px-3 py-2 font-medium">Data</th>
+                  <th className="px-3 py-2 font-medium">{isSales ? 'Data sprzedaży' : 'Data'}</th>
                   <th className="hidden px-3 py-2 font-medium md:table-cell">Źródło</th>
                   <th className="px-3 py-2 font-medium">Płatność</th>
                   <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Netto</th>
@@ -886,7 +888,10 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                         <tr key={`${inv.source}-${inv.id}`} tabIndex={0} className={`${ROW} ${inv.status === 'issued' && inv.payment_status === 'paid' ? PAID_ROW : ''}`} onClick={() => go(href)} onKeyDown={keyGo(href)}>
                           <td className="max-w-[18rem] truncate px-6 py-2.5 font-medium">{inv.buyer_name ?? '-'}</td>
                           <td className="whitespace-nowrap px-3 py-2.5">{inv.number ?? 'Szkic'}</td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{plDate(inv.issue_date)}</td>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground" title={inv.sale_date && inv.sale_date !== inv.issue_date ? `Wystawiona ${plDate(inv.issue_date)}` : undefined}>
+                            {plDate(inv.sale_date || inv.issue_date)}
+                            {inv.sale_date && inv.sale_date !== inv.issue_date && <span className="block text-[11px]">wyst. {plDate(inv.issue_date)}</span>}
+                          </td>
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.source === 'ksef' ? 'KSeF' : 'aplikacja'}</td>
                           {payCell(inv.payment_status, inv.status === 'issued')}
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
@@ -923,6 +928,8 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
 /** Lista faktur pod kafelkiem „Sprzedaż” / „Zakupy” / „VAT (szacunek)” na pulpicie. */
 function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purchases' | 'vat' | 'tax'; month: string; data: MonthSummary | null; onClose: () => void }) {
   const sales = data?.sales.list ?? []
+  // VAT należny wg daty wystawienia
+  const vatSales = data?.sales.vatList ?? sales
   const purchases = data?.purchases.list ?? []
   const t = data?.incomeTax
   const title = kind === 'sales' ? 'Faktury sprzedaży' : kind === 'purchases' ? 'Faktury zakupowe' : kind === 'vat' ? 'Zestawienie VAT' : `${t?.label ?? 'Podatek'} (szacunek)`
@@ -943,7 +950,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
       >
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-white/90">{inv.buyer_name ?? '-'}</span>
-          <span className="block truncate text-xs text-white/50">{inv.number ?? 'Szkic'} · {plDate(inv.issue_date)}{inv.source === 'ksef' ? ' · KSeF' : ''}</span>
+          <span className="block truncate text-xs text-white/50">{inv.number ?? 'Szkic'} · {showVat || !inv.sale_date || inv.sale_date === inv.issue_date ? plDate(inv.issue_date) : `sprzedaż ${plDate(inv.sale_date)}`}{inv.source === 'ksef' ? ' · KSeF' : ''}</span>
         </span>
         <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
           {showVat ? pln(inv.vat) : pln(inv.gross_total, inv.currency || 'PLN')}
@@ -1002,7 +1009,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
         {kind === 'vat' && (
           <>
             <p className="px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">VAT należny (sprzedaż)</p>
-            {sales.length ? <ul>{sales.filter(i => i.status === 'issued').map(i => saleRow(i, true))}</ul> : empty('Brak faktur sprzedaży')}
+            {vatSales.length ? <ul>{vatSales.filter(i => i.status === 'issued').map(i => saleRow(i, true))}</ul> : empty('Brak faktur sprzedaży')}
             {data?.sales.cash?.reports ? (
               <p className="flex justify-between gap-3 px-2.5 py-2 text-sm text-white/80"><span>Kasa fiskalna ({data.sales.cash.reports} rap.)</span><span className="font-semibold tabular-nums">{pln(data.sales.cash.vat)}</span></p>
             ) : null}
