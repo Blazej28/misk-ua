@@ -2,7 +2,7 @@
 
 import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
@@ -17,8 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from './month-picker'
 import { api, authorshipShort, INVOICE_STATUS, KSEF_STATUS, ksefStatusOf, type SalesInvoiceListRow } from './api'
-import { CollapsibleStats } from './collapsible-stats'
-import { ListHeader, ListHero, StatCard, StatGrid } from './list-layout'
+import { ListHeader, ListHero } from './list-layout'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import { createCompanyProject } from './purchase-project-picker'
 import { useModuleEnabled, useOptInModuleOn } from '@/lib/use-company-access'
@@ -51,7 +50,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const [month, setMonth] = useState(currentMonth())
   const [unpaid, setUnpaid] = useState(false)
   // Sprzedaż z kasy fiskalnej w wybranym miesiącu (wliczana do sprzedaży netto i VAT)
-  const [cash, setCash] = useState<CashTotals>({ count: 0, receipts: 0, net: 0, vat: 0, gross: 0 })
+  const [, setCash] = useState<CashTotals>({ count: 0, receipts: 0, net: 0, vat: 0, gross: 0 })
   // „Bez projektu” — faktury do ręcznego przypisania (link z powiadomienia: ?bez_projektu=1)
   const [noProject, setNoProject] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -111,35 +110,6 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       throw e
     }
   }
-
-  const stats = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    const real = rows.filter(r => r.status === 'issued' && r.kind !== 'PRO')
-    const isPln = (r: SalesInvoiceListRow) => (r.currency || 'PLN') === 'PLN'
-    // Faktury walutowe liczymy w PLN (kurs NBP z dnia roboczego przed wystawieniem); bez kursu pomijamy
-    const pln = real.filter(r => isPln(r) || r.gross_pln != null)
-    const r2 = (n: number) => Math.round(n * 100) / 100
-    const val = (r: SalesInvoiceListRow, k: 'net' | 'vat' | 'gross') => Number((isPln(r) ? r[`${k}_total`] : r[`${k}_pln`]) ?? 0)
-    // Do zapłaty w walucie × kurs faktury
-    const left = (r: SalesInvoiceListRow) => {
-      if (r.payment_status === 'paid' || !r.payment_status) return 0
-      const l = Math.max(0, Number(r.gross_total) - Number(r.paid_amount ?? 0))
-      return isPln(r) || !Number(r.gross_total) ? l : (l * Number(r.gross_pln ?? 0)) / Number(r.gross_total)
-    }
-    const overdue = pln.filter(r => left(r) > 0 && r.due_date && r.due_date < today)
-    return {
-      count: real.length,
-      drafts: rows.filter(r => r.status === 'draft').length,
-      foreign: real.length - pln.length,
-      converted: pln.filter(r => !isPln(r)).length,
-      net: r2(pln.reduce((s, r) => s + val(r, 'net'), 0)),
-      vat: r2(pln.reduce((s, r) => s + val(r, 'vat'), 0)),
-      gross: r2(pln.reduce((s, r) => s + val(r, 'gross'), 0)),
-      due: r2(pln.reduce((s, r) => s + left(r), 0)),
-      overdue: r2(overdue.reduce((s, r) => s + left(r), 0)),
-      overdueCount: overdue.length,
-    }
-  }, [rows])
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
@@ -317,38 +287,6 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           )}
         </div>
 
-        <CollapsibleStats
-          storageKey="sales"
-          summary={`${stats.count} faktur${cash.count ? ' + kasa' : ''} · ${money(stats.net + cash.net, 'PLN')} netto · do zapłaty ${money(stats.due, 'PLN')}`}
-        >
-          <StatGrid>
-            <StatCard
-              label="Faktury"
-              value={String(stats.count)}
-              hint={[stats.drafts ? `+ ${stats.drafts} szkic(e)` : null, cash.count ? `kasa: ${cash.receipts ? `${cash.receipts} paragonów` : `${cash.count} raport(y)`}` : null].filter(Boolean).join(' · ') || undefined}
-            />
-            <StatCard
-              label="Sprzedaż netto"
-              value={money(Math.round((stats.net + cash.net) * 100) / 100, 'PLN')}
-              hint={cash.count ? `w tym z kasy ${money(cash.net, 'PLN')}` : `brutto ${money(stats.gross, 'PLN')}`}
-            />
-            <StatCard label="VAT należny" value={money(Math.round((stats.vat + cash.vat) * 100) / 100, 'PLN')} hint={cash.count ? `w tym z kasy ${money(cash.vat, 'PLN')}` : undefined} />
-            <StatCard
-              label="Do zapłaty"
-              value={money(stats.due, 'PLN')}
-              hint={stats.overdueCount ? `po terminie: ${money(stats.overdue, 'PLN')} (${stats.overdueCount})` : 'nic po terminie'}
-              danger={stats.overdueCount > 0}
-            />
-          </StatGrid>
-          {stats.converted > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Faktury w walutach obcych ({stats.converted}) są w sumach przeliczone na PLN po średnim kursie NBP z ostatniego dnia roboczego przed datą wystawienia.
-            </p>
-          )}
-          {stats.foreign > 0 && (
-            <p className="text-xs text-muted-foreground">Bez przeliczenia (brak kursu): {stats.foreign} faktur w innych walutach.</p>
-          )}
-        </CollapsibleStats>
 
         {cashOn && <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />}
       </ListHero>
