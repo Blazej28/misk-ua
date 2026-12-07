@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AudioLines, Loader2, Square } from 'lucide-react'
+import { Loader2, Mic, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { PANEL_VOICE_MAX_SECONDS } from '@/lib/voice/voice-core'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils'
  * - „zapytaj księgową…” → nagranie i transkrypcja od razu do księgowej (Wiadomości),
  * - polecenie z kwotą, numerem, kontrahentem albo inną firmą → transkrypcja w polu pytania do sprawdzenia,
  * - reszta → wysyłane jak zwykłe pytanie.
- * Inaczej niż dyktowanie (mikrofon obok) działa w każdej przeglądarce z mikrofonem, także w Firefoksie.
+ * To jedyny przycisk głosowy w czacie MiSKI (zastąpił osobne dyktowanie, które myliło się z nagraniem).
+ * Działa w każdej przeglądarce z mikrofonem, także w Firefoksie.
  */
 
 export interface VoiceNoteResult {
@@ -41,12 +42,15 @@ export function VoiceNoteButton({
   onAsk,
   onDraft,
   onInfo,
+  onVoiceQuestion,
   className,
 }: {
   companyId: string
   disabled?: boolean
   /** Transkrypcja bez wątpliwości – wyślij jako pytanie */
   onAsk: (text: string) => void
+  /** Wywoływane przed onAsk – odpowiedź na pytanie zadane głosem MiSKA czyta na głos */
+  onVoiceQuestion?: () => void
   /** Transkrypcja do sprawdzenia – wstaw do pola pytania, `hint` pokaż jako odpowiedź MiSKI */
   onDraft: (text: string, hint: string | null) => void
   /** Informacja do czatu (np. przekazano księgowej): pytanie (transkrypcja) i odpowiedź */
@@ -59,8 +63,8 @@ export function VoiceNoteButton({
   const rec = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const cb = useRef({ onAsk, onDraft, onInfo })
-  cb.current = { onAsk, onDraft, onInfo }
+  const cb = useRef({ onAsk, onDraft, onInfo, onVoiceQuestion })
+  cb.current = { onAsk, onDraft, onInfo, onVoiceQuestion }
 
   useEffect(() => {
     setSupported(voiceNoteSupported())
@@ -90,6 +94,7 @@ export function VoiceNoteButton({
         } else if (res.needsConfirmation) {
           cb.current.onDraft(res.transcript, res.hint)
         } else {
+          cb.current.onVoiceQuestion?.()
           cb.current.onAsk(res.transcript)
         }
       } catch (e) {
@@ -143,21 +148,21 @@ export function VoiceNoteButton({
 
   if (!supported) return null
   const recording = state === 'recording'
-  const label = recording ? 'Завершити запис і надіслати' : 'Записати голосове повідомлення'
+  const label = recording ? 'Завершити і надіслати' : 'Скажіть питання або доручення'
   return (
     <button
       type="button"
       onClick={() => (recording ? stop() : start())}
       disabled={state === 'sending' || (disabled && !recording)}
       aria-label={label}
-      title={recording ? label : 'Записати голосове повідомлення (запис зберігається, його можна передати бухгалтеру)'}
+      title={recording ? label : 'Скажіть питання або доручення (напр. „перевір ПДВ”, „виставити рахунок…”, „запитай бухгалтера…”). Натисніть ще раз, щоб надіслати.'}
       className={cn(
         'relative flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40',
         recording && 'bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950/40',
         className,
       )}
     >
-      {state === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : recording ? <Square className="h-3.5 w-3.5 fill-current" /> : <AudioLines className="h-4 w-4" />}
+      {state === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : recording ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
       {recording && <span className="text-[11px] tabular-nums">{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</span>}
     </button>
   )

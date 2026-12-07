@@ -1,4 +1,4 @@
--- ROLLBACK 177 (UA, baza misk-ua): usuwa tabele kontroli numeracji faktur (historia kontroli i wyjaśnione pozycje).
+-- ROLLBACK 185 (UA, baza misk-ua): usuwa tabele kontroli numeracji faktur (historia kontroli i wyjaśnione pozycje).
 -- Kod działa bez tabel (kontrola bez historii i bez „Wyjaśnione”), więc kolejność wycofania jest dowolna.
 BEGIN;
 

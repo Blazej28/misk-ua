@@ -3,6 +3,7 @@ import { applyInvoiceProject } from '@/lib/invoicing/projects'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { linkSourceDocs, sourceDocIds } from '@/lib/invoicing/offer-store'
+import { linkChargesToInvoice } from '@/lib/przechowalnia/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
@@ -235,10 +236,14 @@ export async function POST(request: NextRequest) {
   }
   // Rachunek z oferty albo z jednej lub kilku видаткових накладних: powiązanie przy pierwszym zapisie
   await linkSourceDocs(body.company_id, data.id, sourceDocIds((body as { source_doc_ids?: unknown }).source_doc_ids)).catch(() => {})
+  // Faktura z opłat Przechowalni opon: opłaty dostają powiązanie z fakturą (także szkicem; usunięcie szkicu je zwalnia)
+  const tireCharges = (body as { tire_charge_ids?: unknown }).tire_charge_ids
   if (body.issue) {
     const r = await issueInvoice(data.id, g.user.id)
+    if (tireCharges) await linkChargesToInvoice(body.company_id, data.id, tireCharges).catch(() => {})
     if ('error' in r) return NextResponse.json({ id: data.id, error: `Zapisano szkic, ale nie wystawiono: ${r.error}` }, { status: 409 })
     return NextResponse.json({ id: data.id, number: r.number })
   }
+  if (tireCharges) await linkChargesToInvoice(body.company_id, data.id, tireCharges).catch(() => {})
   return NextResponse.json({ id: data.id })
 }

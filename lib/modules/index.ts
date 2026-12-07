@@ -1,3 +1,5 @@
+import { T as TIRES_T } from '@/lib/przechowalnia/texts'
+
 /**
  * Moduły dodatkowe programu, które właściciel firmy może wyłączyć w Ustawieniach programu.
  *
@@ -44,6 +46,11 @@ export const MODULES = [
     key: 'wz',
     label: 'Видаткові накладні',
     hint: 'Видаткові накладні для покупців: друк з цінами або без, рахунок за однією чи кількома накладними. Працює незалежно від комерційних пропозицій.',
+  },
+  {
+    key: 'tire_storage',
+    label: TIRES_T.module,
+    hint: TIRES_T.moduleHint,
   },
   {
     key: 'hr',
@@ -108,6 +115,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/invoices\/wz(\/|$)/, 'wz'],
   [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
+  [/^\/przechowalnia(\/|$)/, 'tire_storage'],
   [/^\/hr\/legalizacja(\/|$)/, 'legalization'],
   [/^\/hr(\/|$)/, 'hr'],
   [/^\/client\/reports(\/|$)/, 'reports'],

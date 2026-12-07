@@ -1,9 +1,9 @@
--- UA · baza misk-ua · migracja 177 · kontrola ciągłości numeracji faktur sprzedaży (port PL 183)
+-- UA · baza misk-ua · migracja 185 · kontrola ciągłości numeracji faktur sprzedaży (port PL 185)
 -- invoice_numbering_checks: historia kontroli (po imporcie z innego programu, wgranym pliku,
 --   ręcznie) z wynikiem; finding_keys służy do powiadamiania tylko o NOWYCH lukach i duplikatach.
 -- invoice_numbering_dismissed: pozycje oznaczone jako wyjaśnione (np. numer anulowany).
 -- Dostęp tylko przez serwer (RLS bez polityk). Nic nie jest kasowane. Można uruchomić wielokrotnie.
--- Wycofanie: 177-kontrola-numeracji-faktur-ROLLBACK.sql
+-- Wycofanie: 185-kontrola-numeracji-faktur-ROLLBACK.sql
 BEGIN;
 
 DO $$

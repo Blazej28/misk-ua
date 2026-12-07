@@ -229,7 +229,7 @@ export async function setDismissed(opts: { companyId: string; key: string; dismi
     const { error } = await supabase
       .from('invoice_numbering_dismissed')
       .upsert({ company_id: opts.companyId, item_key: opts.key, note: opts.note?.slice(0, 500) ?? null, created_by: opts.userId }, { onConflict: 'company_id,item_key' })
-    if (error) throw new Error(missingTable(error.message) ? 'Немає таблиці invoice_numbering_dismissed (міграція scripts/177)' : error.message)
+    if (error) throw new Error(missingTable(error.message) ? 'Немає таблиці invoice_numbering_dismissed (міграція scripts/185)' : error.message)
   } else {
     const { error } = await supabase.from('invoice_numbering_dismissed').delete().eq('company_id', opts.companyId).eq('item_key', opts.key)
     if (error) throw new Error(error.message)

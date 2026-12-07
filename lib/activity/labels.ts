@@ -1,4 +1,7 @@
+import { T as TIRES_T } from '@/lib/przechowalnia/texts'
 /** Polskie nazwy paneli do statystyk aktywności (adres → nazwa z menu). */
+const TIRES = TIRES_T.module
+
 const LABELS: Record<string, string> = {
   '/': 'Pulpit / Panel księgowej',
   '/activity': 'Historia działań',
@@ -70,6 +73,16 @@ const LABELS: Record<string, string> = {
   '/invoices/offers/:id': 'Oferta',
   '/invoices/offers/:id/druk': 'Wydruk oferty',
   '/invoices/wz': 'Видаткові накладні',
+  '/przechowalnia': TIRES,
+  '/przechowalnia/klienci': TIRES,
+  '/przechowalnia/klienci/:id': TIRES,
+  '/przechowalnia/komplety/nowy': TIRES,
+  '/przechowalnia/komplety/:id': TIRES,
+  '/przechowalnia/komplety/:id/druk': TIRES,
+  '/przechowalnia/magazyn': TIRES,
+  '/przechowalnia/rozliczenia': TIRES,
+  '/przechowalnia/kalendarz': TIRES,
+  '/przechowalnia/ustawienia': TIRES,
   '/invoices/wz/:id': 'Видаткові накладні',
   '/invoices/wz/:id/druk': 'Видаткові накладні',
   '/invoices/warehouse/products': 'Towary magazynowe',
