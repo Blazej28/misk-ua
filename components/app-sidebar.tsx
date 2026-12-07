@@ -2,6 +2,7 @@
 
 // AppSidebar v2 - with dynamic badges from data store
 import Image from 'next/image'
+import { MiskLogo } from '@/components/brand/misk-logo'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
@@ -123,24 +124,16 @@ export function AppSidebar() {
     <Sidebar className="border-r-0 dashboard-sidebar">
       <SidebarHeader className="px-4 pt-5 pb-5">
         <Link href={isPersonalPath(pathname) ? '/prywatne' : viewMode === 'client' ? '/client' : '/'} className="flex items-center gap-3 group">
-          <div className="relative h-11 w-11 shrink-0 rounded-2xl p-[2px] bg-[linear-gradient(140deg,oklch(0.82_0.11_85),oklch(0.70_0.14_166)_55%,oklch(0.45_0.12_262))] shadow-[0_8px_24px_-8px_oklch(0.70_0.14_166/0.55)] transition-transform duration-300 group-hover:scale-[1.04]">
-            <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-white">
-              <Image
-                src="/images/logo.webp"
-                alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
-                fill
-                className="object-cover"
-              />
-            </div>
+          {/* Zwinięte menu (same ikony): sama twarz MiSKI; rozwinięte: logo MiSK w wersji na ciemne tło */}
+          <div className="relative hidden h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-white group-data-[collapsible=icon]:block">
+            <Image
+              src="/images/logo.webp"
+              alt="MiSKA – Моя Інтерактивна Супер Бухгалтерка AI"
+              fill
+              className="object-cover"
+            />
           </div>
-          <div className="flex flex-col sidebar-brand-text">
-            <span data-no-i18n className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/55 leading-tight">
-              Моя Інтерактивна
-            </span>
-            <span className="text-[19px] font-bold leading-tight tracking-tight sidebar-brand-accent bg-[linear-gradient(90deg,oklch(0.86_0.13_166),oklch(0.80_0.12_150)_45%,oklch(0.86_0.10_85))] bg-clip-text text-transparent" data-no-i18n>
-              Супер Бухгалтерка
-            </span>
-          </div>
+          <MiskLogo tone="dark" priority className="sidebar-brand-text w-full max-w-[13rem] group-data-[collapsible=icon]:hidden transition-transform duration-300 group-hover:scale-[1.02]" />
         </Link>
         {/* Na koncie prywatnym nic nie przypomina firmy: bez logo firmy i bez przełącznika trybów */}
         {!isPersonalPath(pathname) && <CompanyLogoBadge companyId={activeCompany?.id} companyName={activeCompany?.name} />}

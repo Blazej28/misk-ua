@@ -1,8 +1,8 @@
 'use client'
 
+import { MiskLogo } from '@/components/brand/misk-logo'
 import { useEffect } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { Building2, LogOut, PlayCircle } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -40,7 +40,7 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
           <Link href="/protokolant" className="flex items-center gap-2 font-semibold">
-            <Image src="/images/logo.webp" alt="" width={28} height={28} className="rounded" />
+            <MiskLogo tone="auto" subtitle={false} className="w-24" />
             <span>Protokoły</span>
           </Link>
           <span className="hidden text-sm text-muted-foreground sm:inline">· {currentUser?.name}</span>
