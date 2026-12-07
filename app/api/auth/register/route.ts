@@ -1,6 +1,7 @@
 import { normalizePhone } from '@/lib/phone'
 import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
+import { markOnboardingRequired } from '@/lib/onboarding/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -246,6 +247,8 @@ export async function POST(request: NextRequest) {
       if (!companyError && newCompany) {
         companyId = newCompany.id
         const createdId = newCompany.id as string
+        // Nowa firma klienta (nie biuro): obowiązkowy onboarding przed korzystaniem z panelu (MISK-005)
+        if (!isOffice) await markOnboardingRequired(createdId)
         // PKD z rejestru, potem kategorie kosztów dopasowane do branży
         after(() => refreshCompanyPkd(createdId).catch(() => undefined).then(() => ensureIndustryCategories(createdId)).catch(() => undefined))
 

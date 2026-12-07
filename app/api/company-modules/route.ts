@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { noteModulesChanged } from '@/lib/onboarding/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { cleanDisabledModules, moduleFlags, MODULE_KEYS } from '@/lib/modules'
 import { getCompanyModules } from '@/lib/modules/server'
@@ -52,5 +53,7 @@ export async function PUT(request: NextRequest) {
     const missing = /disabled_modules|schema cache|column/i.test(error.message)
     return jsonError(500, missing ? 'Brak kolumny w bazie. Uruchom skrypt scripts/040-moduly-firmy.sql.' : 'Nie udało się zapisać ustawień')
   }
+  // Profil działalności (onboarding) pamięta aktualny wybór i kto go zmienił
+  await noteModulesChanged(companyId!, g.access.user.id, next)
   return NextResponse.json({ success: true, modules: moduleFlags(disabled) }, { headers: { 'Cache-Control': 'no-store' } })
 }
