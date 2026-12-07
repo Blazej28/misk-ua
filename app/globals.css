@@ -205,6 +205,31 @@
   .dark [contenteditable="true"] {
     caret-color: hsl(var(--foreground));
   }
+
+  /* Natywne listy rozwijane (<select>), kalendarze i paski przewijania
+     w ciemnym trybie: przeglądarka rysuje je ciemno zamiast białego okna */
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  .dark select {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  .dark select option,
+  .dark select optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+  .dark select option:checked {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .dark select option:disabled {
+    color: var(--muted-foreground);
+  }
 }
 
 /* Wydruk wizualizacji faktury KSeF: sam dokument na białym tle */
