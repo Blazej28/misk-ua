@@ -11,6 +11,7 @@ import { useQueuedSend } from '@/lib/use-queued-send'
 import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
+import { addDocumentFromChat, CHAT_FILE_ACCEPT, chatFileTarget } from '@/components/si-msk/miska-chat-file'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
@@ -42,8 +43,7 @@ interface Status {
   maxQuestionChars: number
 }
 
-const OFFER_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.html'
-const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Jak wystawić fakturę korygującą w KSeF?', 'Przygotuj ofertę z zapytania klienta']
+const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Що ти вмієш зробити?', 'Przygotuj ofertę z zapytania klienta']
 /** Strony z własnym czatem MiSKI: tam ikonka byłaby zdublowana. */
 const HIDDEN_ON = ['/si-msk', '/prywatne']
 
@@ -136,13 +136,30 @@ export function MiskaFloatingChat() {
     }
   }
 
+  // Файл скріпкою без прохання про пропозицію: документ фірми (як файл, надісланий у WhatsApp)
+  const addDocument = async (q: string, f: File) => {
+    const next: ChatMessage[] = [...messages, { role: 'user', content: `📎 ${f.name}${q ? `\n${q}` : ''}` }]
+    setMessages(next)
+    setInput('')
+    setFile(null)
+    setBusy(true)
+    try {
+      setMessages([...next, { role: 'assistant', content: await addDocumentFromChat(companyId, f, q) }])
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: `Не вдалося додати документ: ${(e as Error).message}`, error: true }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const ask = async (text: string) => {
     const q = text.trim()
     if (busy) {
       if (queueIfBusy(q)) setInput('')
       return
     }
-    if (offersOn && (file || looksLikeOfferRequest(normalizeSearchText(q)))) return prepareOffer(q, file)
+    if (file) return chatFileTarget(q, offersOn, file.name) === 'offer' ? prepareOffer(q, file) : addDocument(q, file)
+    if (offersOn && looksLikeOfferRequest(normalizeSearchText(q))) return prepareOffer(q, null)
     if (!q) return
     const history = recentForModel(messages)
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
@@ -323,12 +340,11 @@ export function MiskaFloatingChat() {
                   }}
                   className="flex items-end gap-1.5"
                 >
-                  {offersOn && (
-                    <>
+                  <>
                       <input
                         ref={fileRef}
                         type="file"
-                        accept={OFFER_ACCEPT}
+                        accept={CHAT_FILE_ACCEPT}
                         className="hidden"
                         onChange={e => {
                           setFile(e.target.files?.[0] ?? null)
@@ -339,14 +355,13 @@ export function MiskaFloatingChat() {
                         type="button"
                         disabled={busy}
                         onClick={() => fileRef.current?.click()}
-                        aria-label="Dodaj zapytanie ofertowe (plik)"
-                        title="Dodaj zapytanie ofertowe: MiSKA przygotuje szkic oferty"
+                        aria-label="Додати файл (документ або запит на пропозицію)"
+                        title="Додати файл: документ потрапить у «Мої документи», а з приміткою «przygotuj ofertę» MiSKA підготує чернетку пропозиції"
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
                       >
                         <Paperclip className="h-4 w-4" />
                       </button>
-                    </>
-                  )}
+                  </>
                   <textarea
                     ref={inputRef}
                     value={input}

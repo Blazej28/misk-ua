@@ -1,0 +1,65 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import type { CompanyAccess } from '@/lib/auth/company-access'
+import { addMessage } from '@/lib/messages/service'
+import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
+import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
+import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
+import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
+
+/**
+ * Команди в чаті MiSKA в застосунку – ті самі, що через WhatsApp (без телефону і без відповіді ТАК/НІ):
+ * витрата до проєкту, повідомлення бухгалтеру, список команд. Документ (файл скріпкою) додається у вікні чату
+ * через /api/documents/upload, пропозиція із запиту і чернетка рахунку працюють як раніше. Повертає null, коли повідомлення не команда.
+ */
+export interface MiskaCommandResult {
+  reply: string
+  /** Назва команди для журналу розмов MiSKA */
+  intent: string
+}
+
+/** Розмова з бухгалтером для повідомлень із чату MiSKA («MiSKA: <особа>»). */
+export const MISKA_THREAD_PREFIX = 'MiSKA'
+
+export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string }): Promise<MiskaCommandResult | null> {
+  const { companyId, access } = input
+  const text = input.question.trim()
+  const normalized = normalizeText(text)
+  if (!text) return null
+
+  if (isHelpCommand(normalized)) return { intent: 'polecenie: pomoc', reply: panelHelpText() }
+
+  if (hasMessagePrefix(normalized)) {
+    const body = stripMessagePrefix(text, normalized)
+    if (!body) return { intent: 'polecenie: do księgowej', reply: 'Напишіть текст після «бухгалтеру:», напр. «бухгалтеру: чи можу я віднести ноутбук до витрат?»' }
+    const threadId = await accountantThreadFor(companyId, { id: access.user.id, name: access.user.name || access.user.email }, MISKA_THREAD_PREFIX)
+    if (!threadId) return { intent: 'polecenie: do księgowej', reply: 'У цій фірмі ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.' }
+    const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true })
+    if ('error' in res) return { intent: 'polecenie: do księgowej', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.' }
+    return { intent: 'polecenie: do księgowej', reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
+  }
+
+  const ctx = await panelContext(companyId, access, text, normalized)
+  if (await projectCostAction.match(ctx)) {
+    const r = await projectCostAction.handle(ctx)
+    if (r) return { intent: 'polecenie: koszt projektu', reply: r.reply }
+  }
+  return null
+}
+
+/** Контекст як для повідомлення з WhatsApp, але з чату в застосунку (фірма і права з сесії, а не з телефону). */
+async function panelContext(companyId: string, access: CompanyAccess, text: string, normalized: string): Promise<WaContext> {
+  const { data: company } = await createServiceRoleClient().from('companies').select('id, name, nip').eq('id', companyId).maybeSingle()
+  return {
+    text,
+    normalized,
+    media: [],
+    phone: '',
+    messageId: null,
+    user: { id: access.user.id, name: access.user.name, email: access.user.email },
+    company: company ? { id: company.id as string, name: (company.name as string) ?? '', nip: (company.nip as string | null) ?? null } : { id: companyId, name: '', nip: null },
+    role: access.isSuperAdmin ? 'company_owner' : access.role,
+    permissions: access.permissions,
+    companies: [],
+    channel: 'app',
+  }
+}

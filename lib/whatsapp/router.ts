@@ -37,6 +37,8 @@ export interface WaContext {
   companies: { id: string; name: string; role?: string; permissions?: Permission[] }[]
   /** Wiadomość głosowa: id nagrań (voice_messages), tekst to ich transkrypcja; confirmed = osoba potwierdziła TAK */
   voice?: { ids: string[]; confirmed: boolean }
+  /** Skąd polecenie: WhatsApp (domyślnie) albo czat MiSKI w aplikacji (wtedy bez telefonu i bez odpowiedzi TAK/NIE) */
+  channel?: 'whatsapp' | 'app'
 }
 
 export interface WaResult {
