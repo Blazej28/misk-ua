@@ -141,6 +141,7 @@ export function useNavModel() {
     { title: 'ZUS klientów', icon: Shield, href: '/companies/zus' },
     { title: 'Czas pracy i rentowność', icon: Timer, href: '/companies/czas-pracy' },
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
+    { title: 'Fakturowanie biura', icon: Receipt, href: '/biuro/faktury' },
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },

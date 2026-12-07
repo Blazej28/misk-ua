@@ -41,6 +41,7 @@ const dict: Record<string, string> = {
   "Faktura kosztowa (zakup": "Вхідний рахунок (закупівля",
   "Faktura kosztowa i paragon trafią do opisu w Faktury → Zakupy, faktura sprzedaży – jako szkic do Faktury → Sprzedaż": "Вхідний рахунок і чек потраплять на опис у Рахунки → Закупівлі, вихідний рахунок – чернеткою в Рахунки → Продажі",
   "Faktura sprzedaży": "Вихідний рахунок",
+  "Fakturowanie biura": "Рахунки бюро",
   "Faktury": "Рахунки-фактури",
   "Faktury cykliczne": "Регулярні рахунки",
   "Faktury i podatki": "Рахунки і податки",

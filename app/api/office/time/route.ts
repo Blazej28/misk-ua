@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { monthRange } from '@/lib/months'
 import { inScope, officeCompanies, officeStaff } from '@/lib/office/server'
-import { isOfficeOwner, userMemberships } from '@/lib/office/time-server'
+import { officeContext } from '@/lib/office/time-server'
 import {
   DEFAULT_MIN_HOURLY_RATE,
   MAX_ENTRY_MINUTES,
@@ -60,10 +60,13 @@ export async function GET(request: NextRequest) {
   const view = request.nextUrl.searchParams.get('view') ?? 'mine'
   const { from, to } = monthRange(month)
   const supabase = createServiceRoleClient()
-  const [allCompanies, owner, memberships] = await Promise.all([officeCompanies(u.scope).catch(() => []), isOfficeOwner(u.user, u.scope), userMemberships(u.user.id)])
-  // Własna firma biura (osoba jest w niej Właścicielem / Administratorem) to nie klient: nie liczy się do czasu ani rentowności
-  const own = new Set(memberships.filter(m => m.role === 'company_owner' || m.role === 'company_admin').map(m => m.company_id))
-  const companies = allCompanies.filter(c => !own.has(c.id))
+  const [allCompanies, { owner, office, memberships }] = await Promise.all([
+    officeCompanies(u.scope).catch(() => []),
+    officeContext(u.user, u.scope, request.nextUrl.searchParams.get('office')),
+  ])
+  // Firma biura (wybrana przez osobę, ?office=) to nie klient: nie liczy się do czasu ani rentowności.
+  // Inne firmy Właściciela zostają (księgowa, która dodała klienta, jest też Właścicielem firmy klienta).
+  const companies = allCompanies.filter(c => c.id !== office)
   const ids = companies.map(c => c.id)
   const inIds = ids.length ? ids : ['__none__']
   const companyList = companies.map(c => ({ id: c.id, name: c.name, nip: c.nip }))
@@ -132,7 +135,7 @@ export async function GET(request: NextRequest) {
       can_report: owner,
       companies: companyList,
       entries: entries.filter(e => !isRunning(e)),
-      auto: ((autoRows.data ?? []) as { company_id: string; work_date: string; seconds: number }[]).filter(r => r.seconds > 0 && !own.has(r.company_id)),
+      auto: ((autoRows.data ?? []) as { company_id: string; work_date: string; seconds: number }[]).filter(r => r.seconds > 0 && r.company_id !== office),
       tracked_companies: ids.filter(id => tracked.has(id)),
     },
     { headers: NO_STORE },
@@ -156,8 +159,8 @@ export async function POST(request: NextRequest) {
     case 'add': {
       const companyId = String(body.company_id ?? '')
       if (!inScope(u.scope, companyId)) return err(403, 'Brak dostępu do firmy')
-      if ((await userMemberships(u.user.id)).some(m => m.company_id === companyId && (m.role === 'company_owner' || m.role === 'company_admin'))) {
-        return err(400, 'To Twoja własna firma, nie klient biura')
+      if ((await officeContext(u.user, u.scope, typeof body.office === 'string' ? body.office : null)).office === companyId) {
+        return err(400, 'Це компанія вашого бюро, а не клієнт бюро')
       }
       const workDate = String(body.work_date ?? '')
       const minutes = parseDuration(body.duration ?? body.minutes)
@@ -208,7 +211,7 @@ export async function POST(request: NextRequest) {
     case 'fee':
     case 'rate':
     case 'min_rate': {
-      if (!(await isOfficeOwner(u.user, u.scope))) return err(403, 'Tylko właściciel albo administrator biura')
+      if (!(await officeContext(u.user, u.scope, typeof body.office === 'string' ? body.office : null)).owner) return err(403, 'Tylko właściciel albo administrator biura')
       if (body.action === 'fee') {
         const companyId = String(body.company_id ?? '')
         if (!inScope(u.scope, companyId)) return err(403, 'Brak dostępu do firmy')

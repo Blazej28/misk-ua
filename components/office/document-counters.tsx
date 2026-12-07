@@ -44,7 +44,7 @@ function csvDownload(name: string, rows: (string | number | null)[][]) {
 }
 
 /** Zakładka „Liczniki dokumentów”: ile faktur, zapisów, pracowników i deklaracji miał każdy klient w miesiącu. */
-export function DocumentCounters({ month }: { month: string }) {
+export function DocumentCounters({ month, officeId = '' }: { month: string; officeId?: string }) {
   const [data, setData] = useState<CountersData | null>(null)
   const [hidden, setHidden] = useState<CounterKey[]>([])
   const [query, setQuery] = useState('')
@@ -52,13 +52,13 @@ export function DocumentCounters({ month }: { month: string }) {
   const load = useCallback(async () => {
     setData(null)
     try {
-      const d = await api<CountersData>(`/api/office/counters?month=${month}`)
+      const d = await api<CountersData>(`/api/office/counters?month=${month}&office=${encodeURIComponent(officeId)}`)
       setData(d)
       setHidden(d.hidden)
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [month])
+  }, [month, officeId])
   useEffect(() => {
     load()
   }, [load])

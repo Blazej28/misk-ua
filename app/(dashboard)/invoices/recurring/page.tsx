@@ -1,5 +1,6 @@
 'use client'
 
+import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Coins, Gauge, Loader2, Play, Repeat, Trash2 } from 'lucide-react'
@@ -121,6 +122,7 @@ function RecurringInvoices() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <InvoicingContextBanner />
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
           <Link href="/invoices">

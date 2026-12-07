@@ -39,7 +39,10 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Czas pracy i rentowność', icon: Timer, href: '/companies/czas-pracy' },
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Składki i podatki klientów', icon: Send, href: '/tax-obligations/klienci' },
-    { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents' },
+    // Dokumenty wszystkich klientów (nie tylko firmy wybranej w „Pracujesz w firmie”)
+    { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents?scope=mine' },
+    // Faktury biura dla klientów i faktury cykliczne za obsługę (wystawca: firma biura) – /biuro/faktury
+    { title: 'Fakturowanie biura', icon: Receipt, href: '/biuro/faktury' },
     { title: 'Protokoły przekazania dokumentów', icon: ClipboardList, href: '/companies/protokoly-przekazania' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
   ]

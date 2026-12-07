@@ -15,6 +15,7 @@ import { api } from '@/components/invoicing/api'
 import { InfoTip } from '@/components/personal/info-tip'
 import { DocumentCounters } from '@/components/office/document-counters'
 import { useApp } from '@/lib/context'
+import { OfficeCompanyBar, useOfficeCompany } from '@/lib/office/use-office-company'
 import { currentMonth, monthLabelLower, recentMonths } from '@/lib/months'
 import { WARN_FACTOR, formatMinutes, warsawDate, type PricingStatus } from '@/lib/office/time-core'
 
@@ -139,25 +140,34 @@ export default function OfficeTimePage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [manual, setManual] = useState({ company_id: '', work_date: warsawDate(), duration: '', note: '', source: 'meeting' as Entry['source'] })
   const [editing, setEditing] = useState<{ id: string; duration: string; note: string; source: Entry['source'] } | null>(null)
+  // Firma biura nie liczy się jako klient (inne firmy, w których osoba jest Właścicielem, zostają klientami)
+  const officeState = useOfficeCompany()
+  const officeId = officeState.office?.id ?? ''
+  const officeReady = !officeState.loading
+  // ?tab=counters – link z Panelu księgowej prosto do „Liczników dokumentów”
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t && ['mine', 'counters', 'profit', 'staff'].includes(t)) setTab(t)
+  }, [])
 
   const loadMine = useCallback(async () => {
     try {
-      setMine(await api<MineData>(`/api/office/time?month=${month}`))
+      setMine(await api<MineData>(`/api/office/time?month=${month}&office=${encodeURIComponent(officeId)}`))
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [month])
+  }, [month, officeId])
   const loadReport = useCallback(async () => {
     try {
-      setReport(await api<ReportData>(`/api/office/time?view=report&month=${month}`))
+      setReport(await api<ReportData>(`/api/office/time?view=report&month=${month}&office=${encodeURIComponent(officeId)}`))
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [month])
+  }, [month, officeId])
 
   useEffect(() => {
-    loadMine()
-  }, [loadMine])
+    if (officeReady) loadMine()
+  }, [loadMine, officeReady])
   useEffect(() => {
     if (mine?.can_report && (tab === 'profit' || tab === 'staff')) loadReport()
   }, [mine?.can_report, tab, loadReport])
@@ -192,7 +202,7 @@ export default function OfficeTimePage() {
   const post = async (key: string, body: Record<string, unknown>, ok?: string) => {
     setBusy(key)
     try {
-      const r = await api<Record<string, unknown>>('/api/office/time', { method: 'POST', body: JSON.stringify(body) })
+      const r = await api<Record<string, unknown>>('/api/office/time', { method: 'POST', body: JSON.stringify({ ...body, office: officeId || null }) })
       if (ok) toast.success(ok)
       return r
     } catch (e) {
@@ -595,6 +605,8 @@ export default function OfficeTimePage() {
         </div>
       </div>
 
+      <OfficeCompanyBar state={officeState} hint="не рахується клієнтом у робочому часі, рентабельності й лічильниках." />
+
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="mine">Mój czas</TabsTrigger>
@@ -602,11 +614,16 @@ export default function OfficeTimePage() {
           {mine?.can_report && <TabsTrigger value="profit">Rentowność klientów</TabsTrigger>}
           {mine?.can_report && <TabsTrigger value="staff">Pracownicy</TabsTrigger>}
         </TabsList>
+        {mine && !mine.can_report && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Рентабельність клієнтів і час працівників бачить власник або адміністратор бюро. Працівник бюро бачить свій час і лічильники документів.
+          </p>
+        )}
         <TabsContent value="mine" className="mt-4">
           {myTime}
         </TabsContent>
         <TabsContent value="counters" className="mt-4">
-          {tab === 'counters' && <DocumentCounters month={month} />}
+          {tab === 'counters' && officeReady && <DocumentCounters month={month} officeId={officeId} />}
         </TabsContent>
         {mine?.can_report && (
           <TabsContent value="profit" className="mt-4">

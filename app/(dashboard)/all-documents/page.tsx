@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,9 +33,10 @@ const money = (v: number | null, cur: string | null) =>
  * „Wszystkie dokumenty” (panel księgowej): dokumenty klientów z panelu WWW, WhatsApp, e-maila i faktury
  * zakupu z KSeF z jednym statusem: Otrzymany → Do weryfikacji → (Wymaga wyjaśnienia) → Zatwierdzony → Zaksięgowany.
  */
-export default function AllDocumentsPage() {
+function AllDocumentsView() {
   const { viewMode, activeCompany } = useApp()
   const activeCompanyId = activeCompany?.id ?? null
+  const fromOffice = useSearchParams()?.get('scope') === 'mine'
   const [scope, setScope] = useState<'company' | 'mine'>('company')
   const [filter, setFilter] = useState<Filter>('open')
   const [source, setSource] = useState<string>('all')
@@ -50,9 +52,9 @@ export default function AllDocumentsPage() {
   const [clarifyNote, setClarifyNote] = useState('')
 
   useEffect(() => {
-    // Bez wybranej firmy (panel biura) od razu wszystkie firmy księgowej
-    setScope(activeCompanyId ? 'company' : 'mine')
-  }, [activeCompanyId])
+    // Bez wybranej firmy albo z Panelu biura (?scope=mine) od razu wszystkie firmy księgowej
+    setScope(activeCompanyId && !fromOffice ? 'company' : 'mine')
+  }, [activeCompanyId, fromOffice])
 
   const load = useCallback(async () => {
     if (scope === 'company' && !activeCompanyId) {
@@ -388,5 +390,13 @@ export default function AllDocumentsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+export default function AllDocumentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AllDocumentsView />
+    </Suspense>
   )
 }
