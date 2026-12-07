@@ -11,6 +11,7 @@ import {
   fromMetaWaId,
   isValidMetaSignature,
   metaDownloadMedia,
+  metaFetchMedia,
   metaFromNumber,
   metaMarkRead,
   metaSendText,
@@ -157,14 +158,19 @@ async function processMessage(msg: MetaIncomingMessage) {
       fileName: md.fileName || `document-${i}`,
       bytes: null,
     }
+    item.originalName = md.fileName || null
     try {
-      const file = await metaDownloadMedia(md.id, MAX_MEDIA_BYTES)
-      if (file) {
-        const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i })
+      const file = await metaFetchMedia(md.id, MAX_MEDIA_BYTES)
+      if ('error' in file) {
+        item.error = file.error
+        console.error(`[whatsapp/meta-webhook] załącznik ${i} (${md.mimeType}): ${file.error} – ${file.detail}`)
+      } else {
+        const stored = await storeIncomingMedia({ buffer: file.buffer, contentType: file.contentType, messageSid: m.id, index: i, originalName: md.fileName })
         Object.assign(item, stored, { contentType: file.contentType, originalName: md.fileName || null })
       }
     } catch (e) {
-      console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd pobierania`, (e as Error).message)
+      item.error = 'download'
+      console.error(`[whatsapp/meta-webhook] załącznik ${i}: błąd zapisu`, (e as Error).message)
     }
     mediaFiles.push(item)
   }
