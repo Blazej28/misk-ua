@@ -65,8 +65,17 @@ export function getFileExtension(contentType: string | null): string {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
     'application/vnd.ms-excel': 'xls',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'image/heif': 'heif',
+    'application/xml': 'xml',
+    'text/xml': 'xml',
+    'text/csv': 'csv',
+    'text/plain': 'txt',
+    'application/zip': 'zip',
+    'application/vnd.oasis.opendocument.spreadsheet': 'ods',
+    'application/vnd.oasis.opendocument.text': 'odt',
+    'application/rtf': 'rtf',
   }
-  return mimeToExt[contentType || ''] || 'bin'
+  return mimeToExt[(contentType || '').toLowerCase().split(';')[0].trim()] || 'bin'
 }
 
 export interface IncomingMedia {
@@ -77,6 +86,8 @@ export interface IncomingMedia {
   bytes: Uint8Array | null
   /** Nazwa pliku nadana przez wysyłającego (np. „RCA 10.2026 Andrii Demchuk.pdf”) */
   originalName?: string | null
+  /** Plik nie dotarł: za duży albo błąd pobierania (bytes = null) */
+  error?: 'too_large' | 'download' | null
 }
 
 export interface IncomingWhatsApp {
@@ -113,9 +124,13 @@ export async function storeIncomingMedia(opts: {
   contentType: string | null
   messageSid: string
   index: number
+  /** Nazwa od wysyłającego – rozszerzenie, gdy typ jest ogólny (application/octet-stream) */
+  originalName?: string | null
 }): Promise<{ storedUrl: string; fileName: string; bytes: Uint8Array }> {
   if (opts.buffer.byteLength > MAX_MEDIA_BYTES) throw new Error('Załącznik za duży')
-  const extension = getFileExtension(opts.contentType)
+  const byType = getFileExtension(opts.contentType)
+  const byName = (String(opts.originalName ?? '').toLowerCase().match(/\.([a-z0-9]{1,5})$/) ?? [])[1]
+  const extension = byType === 'bin' && byName ? byName : byType
   const safeSid = opts.messageSid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80)
   const fileName = `whatsapp-${safeSid}-${opts.index}-${Date.now()}.${extension}`
   const blob = await putPrivateFile(`whatsapp/${fileName}`, opts.buffer, opts.contentType || 'application/octet-stream')
@@ -142,7 +157,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   const siteWorker = await prepareSiteWorker({
     phone: phoneNumber,
     text: body,
-    media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
+    media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null, error: m.error ?? null })),
     isUser: !!user,
   }).catch(e => {
     console.error('[whatsapp/site-worker]', (e as Error).message)
@@ -186,6 +201,12 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     .single()
   
   if (dbError) {
+    // Ta sama wiadomość przetwarzana równolegle (Meta ponowiła webhook, zanim skończyliśmy pobierać plik):
+    // unikalny message_sid – drugi raz nic nie robimy, żeby nie powstał dubel dokumentu i drugiej odpowiedzi
+    if (dbError.code === '23505') {
+      console.warn('[whatsapp/incoming] pominięto powtórzoną wiadomość', messageSid)
+      return { reply: '', background: null, company: null, userName: user?.name ?? null, action: null, topic: () => null }
+    }
     console.error('[v0] Error saving message:', dbError)
   }
   
@@ -216,7 +237,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     const routed = await routeWhatsApp({
       text: body.trim(),
       normalized: normalizeForRouter(body),
-      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null })),
+      media: mediaFiles.map<WaMedia>(m => ({ bytes: m.bytes, contentType: m.contentType, fileName: m.fileName, storedUrl: m.storedUrl, originalName: m.originalName ?? null, error: m.error ?? null })),
       phone: phoneNumber,
       messageId: savedMessage?.id ?? null,
       user: { id: user.id, name: user.name, email: user.email },
