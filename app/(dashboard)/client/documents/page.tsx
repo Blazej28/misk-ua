@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { StickyXScroll } from '@/components/ui/sticky-x-scroll'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -249,13 +250,6 @@ function rowToDocument(r: DocumentRow): Document {
     },
   }
 }
-
-/**
- * Długa lista przewija się w swoim oknie (wysokość ekranu), więc poziomy pasek przewijania jest zawsze
- * widoczny na dole ekranu, a nie dopiero pod setnym dokumentem; nagłówek tabeli zostaje na górze.
- */
-const DOC_TABLE_SCROLL = 'max-h-[calc(100dvh-9rem)] overflow-auto overscroll-contain rounded-md border'
-const DOC_TABLE_STICKY_HEAD = '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-card'
 
 /** „Przeanalizuj ponownie (AI)” – teksty wersji kraju. */
 const REANALYZE_TEXTS = {
@@ -1224,7 +1218,8 @@ export default function ClientDocumentsPage() {
               </Button>
             </div>
           ) : (
-            <Table containerClassName={DOC_TABLE_SCROLL} className={DOC_TABLE_STICKY_HEAD}>
+            <StickyXScroll>
+            <Table containerClassName="overflow-visible">
               <TableHeader>
                 <TableRow>
                   <TableHead>Źródło</TableHead>
@@ -1513,6 +1508,7 @@ export default function ClientDocumentsPage() {
                 ))}
               </TableBody>
             </Table>
+            </StickyXScroll>
           )}
         </CardContent>
       </Card>
