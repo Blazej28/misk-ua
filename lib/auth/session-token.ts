@@ -13,6 +13,8 @@ export interface SessionPayload {
   exp: number // unix ms
   /** Konto demo: nic nie wychodzi na zewnątrz (e-mail, SMS, WhatsApp, KSeF), patrz lib/demo/guard.ts */
   demo?: boolean
+  /** Id wiersza w user_login_events (historia logowań, lib/auth/login-history.ts) */
+  sid?: string
 }
 
 export function getSessionSecret(): string {

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { SupportAccessLog } from '@/components/team/support-access-log'
+import { LoginHistory } from '@/components/team/login-history'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -634,6 +635,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
           </CardContent>
         </Card>
       )}
+
+      {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <LoginHistory companyId={companyId} />}
 
       {data.canManage && <SupportAccessLog companyId={companyId} />}
 

@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-access'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
+import { recordLogin } from '@/lib/auth/login-history'
 import {
   SESSION_COOKIE,
   signSession,
@@ -122,7 +123,15 @@ export async function POST(request: NextRequest) {
 
   const maxAge = rememberToMs(remember)
   const isDemo = dbUser.is_demo === true
-  const token = signSession({ uid: dbUser.id, role: dbUser.role, exp: Date.now() + maxAge, ...(isDemo ? { demo: true } : {}) })
+  // Historia logowań (Firma → Dostępy firmy): id wpisu w tokenie, żeby liczyć czas sesji
+  const sid = await recordLogin(dbUser.id, request.headers.get('user-agent'))
+  const token = signSession({
+    uid: dbUser.id,
+    role: dbUser.role,
+    exp: Date.now() + maxAge,
+    ...(isDemo ? { demo: true } : {}),
+    ...(sid ? { sid } : {}),
+  })
 
   const user = {
     id: dbUser.id,
