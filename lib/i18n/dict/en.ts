@@ -456,6 +456,8 @@ const dict: Record<string, string> = {
   "Підтверджено": "Confirmed",
   "Рахунки перевірено": "Invoices checked",
   "Рахунок": "Invoice",
+  "Рахунок продажу в шаблоні MiSK": "Sales invoice in the MiSK template",
+  "Рахунок, доданий фото, показано в шаблоні MiSK": "Invoice added from a photo, shown in the MiSK template",
   "Скажіть питання або доручення": "Say a question or a task",
   "Скажіть питання або доручення (напр. „перевір ПДВ”, „виставити рахунок…”, „запитай бухгалтера…”). Натисніть ще раз, щоб надіслати": "Say a question or a task (e.g. “check VAT”, “issue an invoice…”, “ask the accountant…”). Click again to send",
   "Скасовано": "Cancelled",

@@ -84,7 +84,7 @@ function linePrice(l: FaLine, mode: 'net' | 'gross'): string {
 }
 
 /** „00-950 Warszawa” albo „ul. Długa 1, 00-950 Warszawa” → kod i miasto. */
-function splitAddress(a1?: string, a2?: string) {
+export function splitAddress(a1?: string, a2?: string) {
   const postal = /(\d{2}-\d{3})\s+(.+)$/
   const m2 = (a2 ?? '').trim().match(postal)
   if (m2) return { address: (a1 ?? '').trim() || null, postal_code: m2[1], city: m2[2].trim() }
