@@ -7,6 +7,7 @@ import { Info, PowerOff } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath, moduleLabel } from '@/lib/modules'
+import { isCompanyAccountantRole, isOwnerToolPath } from '@/lib/auth/accountant-hidden'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { accountingScope, companyFormSummary, scopeForPath, type AccountingScope } from '@/lib/tax-forms'
@@ -64,7 +65,32 @@ export function ModuleGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { activeCompany } = useApp()
   const module = moduleForPath(pathname ?? '')
-  const access = useCompanyAccess(module ? activeCompany?.id : null)
+  const ownerTool = isOwnerToolPath(pathname ?? '')
+  const access = useCompanyAccess(module || ownerTool ? activeCompany?.id : null)
+  // Księgowa w firmie klienta: moduły użytkowe właściciela są dla niej zamknięte (serwer też odmawia)
+  if (ownerTool && access && !access.isSuperAdmin && isCompanyAccountantRole(access.role)) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card>
+          <CardContent className="flex items-start gap-4 p-6">
+            <div className="rounded-xl bg-muted p-2.5">
+              <Info className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="space-y-2">
+              <p className="font-semibold">Це інструмент власника фірми</p>
+              <p className="text-sm text-muted-foreground">
+                Пропозиції, прайс-лист, працівники на будовах, протоколісти та зберігання шин фірми{' '}
+                {activeCompany?.name ?? ''} доступні власнику та його команді. Бухгалтер їх не бачить.
+              </p>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/invoices">Назад до рахунків</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
   if (!module || moduleOn(access, module)) return <ScopeGate>{children}</ScopeGate>
 
   const canEdit = !!access && (access.isSuperAdmin || access.role === 'company_owner')

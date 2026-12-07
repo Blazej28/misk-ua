@@ -4,6 +4,7 @@ import { getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, isOwnOnlyRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { ACCOUNTANT_HIDDEN_MESSAGE, accountantBlockedModule } from '@/lib/auth/accountant-hidden'
 
 /**
  * Wspólne sprawdzenie dostępu do firmy dla tras API.
@@ -104,6 +105,8 @@ async function memberAccess(
   if (opts.view && !canView(m.role, permissions, opts.view)) {
     return { error: jsonError(403, 'Nie masz dostępu do tej części aplikacji') }
   }
+  // Moduły użytkowe właściciela (Oferty, Pracownicy na budowach, protokolanci, opony): Księgowa nie ma dostępu
+  if (accountantBlockedModule(m.role, opts.module)) return { error: jsonError(403, ACCOUNTANT_HIDDEN_MESSAGE) }
   if (opts.module) {
     const off = await moduleDisabledMessage(companyId, opts.module)
     if (off) return { error: jsonError(403, off) }

@@ -1,3 +1,4 @@
+import { ACCOUNTANT_HIDDEN_MESSAGE, accountantBlockedModule } from '@/lib/auth/accountant-hidden'
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
@@ -136,6 +137,7 @@ export async function requireCompanyProtocol(id: string, write = false): Promise
   const disabled = await moduleDisabledMessage(protocol.company_id, 'site_protocols')
   const g = await requireCompanyAccess(protocol.company_id, write ? { permission: 'invoices' } : { view: 'invoices' })
   if (!g.error && disabled) return fail(403, disabled)
+  if (!g.error && accountantBlockedModule(g.access.role, 'site_protocols')) return fail(403, ACCOUNTANT_HIDDEN_MESSAGE)
   if (g.error) return fail(g.error.status === 401 ? 401 : 404, g.error.status === 401 ? 'Zaloguj się ponownie' : 'Nie znaleziono protokołu')
   return { userId: g.access.user.id, protocol }
 }
