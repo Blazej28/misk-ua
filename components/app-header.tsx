@@ -141,7 +141,7 @@ export function AppHeader() {
       )}
 
       {/* Czas pracy księgowej przy kliencie (liczy się sam, tylko w firmach klientów) */}
-      {!personal && <AutoTimePill />}
+      {!personal && viewMode === 'accountant' && <AutoTimePill />}
 
       {/* Język programu i motyw (na telefonie w menu pod avatarem) */}
       <LanguageSwitcher className="max-lg:hidden" />

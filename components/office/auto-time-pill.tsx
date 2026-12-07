@@ -19,6 +19,7 @@ function fmt(sec: number) {
 /**
  * Czas pracy księgowej przy kliencie, liczony sam: od przełączenia na firmę klienta (u góry),
  * gdy karta programu jest widoczna i był ruch myszy / klawiatury w ostatnich 5 minutach.
+ * Widoczny i liczony tylko w Trybie księgowej (w Trybie użytkownika, we własnej firmie, go nie ma – app-header.tsx).
  * Liczy się w każdej firmie, gdzie osoba jest księgową, poza firmą biura (własna księgowość biura się nie liczy;
  * firmę biura wybiera się w Panelu biura). Pokazuje czas dziś i w tym miesiącu przy tej firmie.
  */
