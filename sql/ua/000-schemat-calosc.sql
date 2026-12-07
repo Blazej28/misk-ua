@@ -7,7 +7,7 @@
 --   2. dostęp aplikacji przez Data API (jak sk/004),
 --   3. domyślną walutę UAH i kraj UA,
 --   4. kolumny documents.bundle_* (dzielenie pliku zbiorczego; są w bazie PL, używa ich lista dokumentów),
---   5. migracje z misk-ua/scripts: 150–163, 168–171, 173–177 (w tym 177 – zberigannia shyn), 182, 193 (szkice zdjęć opon).
+--   5. migracje z misk-ua/scripts: 150–163, 168–171, 173–177 (w tym 177 – zberigannia shyn), 182, 195 (szkice zdjęć opon).
 -- Sprawdzone 7.12.2026 na czystym PostgreSQL 16 z atrapami Supabase. Cofnięcie: 000-schemat-calosc-ROLLBACK.sql.
 
 begin;
@@ -6218,13 +6218,13 @@ revoke all on sequence public.onboarding_need_groups_id_seq from anon, authentic
 comment on table public.company_onboarding is 'Onboarding firmy (MISK-005): opis działalności, wywiad AI, analiza, moduły proponowane i wybrane, moduły „wkrótce”';
 comment on table public.onboarding_need_groups is 'Grupy AI potrzeb klientów z onboardingu i ankiety (raport superadmina)';
 
--- ===== 5. scripts/193-przechowalnia-szkice-zdjec.sql =====
--- 193: Przechowalnia opon – szkice przyjęcia ze zdjęć (WhatsApp i „Rozpoznaj ze zdjęcia”)
+-- ===== 5. scripts/195-przechowalnia-szkice-zdjec.sql =====
+-- 195: Przechowalnia opon – szkice przyjęcia ze zdjęć (WhatsApp i „Rozpoznaj ze zdjęcia”)
 --   tire_intake_drafts – zdjęcia opon wysłane MiSCE na WhatsAppie: odczyt AI (producent, model, rozmiar, DOT,
 --                        sezon, bieżnik, stan, felgi), podpis, numer telefonu, dopasowany klient. Pracownik kończy
 --                        przyjęcie w panelu (Przechowalnia → Przyjmij komplet → szkic), zdjęcia przechodzą do kompletu.
 --   Pliki w prywatnym magazynie „tire-photos” (folder drafts/), dostęp tylko przez serwer.
--- Nic nie jest kasowane. Można uruchomić wielokrotnie. Wycofanie: 193-przechowalnia-szkice-zdjec-ROLLBACK.sql
+-- Nic nie jest kasowane. Można uruchomić wielokrotnie. Wycofanie: 195-przechowalnia-szkice-zdjec-ROLLBACK.sql
 
 CREATE TABLE IF NOT EXISTS public.tire_intake_drafts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
