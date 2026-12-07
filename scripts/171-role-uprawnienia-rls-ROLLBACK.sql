@@ -1,4 +1,4 @@
--- UA · baza misk-ua · ROLLBACK migracji 170 · BUG-003
+-- UA · baza misk-ua · ROLLBACK migracji 171 · BUG-003
 -- Przywraca domyślne prawa Supabase dla ról anon i authenticated w schemacie public.
 -- RLS zostaje włączone (było włączone na wszystkich tabelach aplikacji już przed zmianą).
 begin;

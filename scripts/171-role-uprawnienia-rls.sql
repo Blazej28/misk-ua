@@ -1,4 +1,4 @@
--- UA · baza misk-ua · migracja 170 · BUG-003 ролі та доступи
+-- UA · baza misk-ua · migracja 171 · BUG-003 ролі та доступи
 -- Cel: baza jako druga linia obrony. Aplikacja czyta i zapisuje dane wyłącznie przez serwer
 -- (klucz service_role, sprawdzanie firmy i roli w lib/auth/company-access.ts). Przeglądarka używa
 -- klucza anon tylko do wysyłki plików przez podpisane linki Storage (schemat storage, nie public).
