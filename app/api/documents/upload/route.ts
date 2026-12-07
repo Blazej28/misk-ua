@@ -22,6 +22,7 @@ import { readCashReport, type CashReportReading } from '@/lib/cash-register/anal
 import { saveCashReports } from '@/lib/cash-register/server'
 import { canWriteCash, cashScope } from '@/app/api/invoicing/cash-reports/shared'
 import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
+import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 120
@@ -353,6 +354,11 @@ export async function POST(request: NextRequest) {
       console.log('[documents] database insert success', {
         documentId: insertedDocument?.id
       })
+
+      // Księgowa firmy dostaje powiadomienie o nowym dokumencie (status „Otrzymany” w „Wszystkie dokumenty”)
+      after(() =>
+        notifyAccountantsNewDocuments({ companyId: companyId!, actorId: __g.access.user.id, source: 'upload', name: String(insertedDocument?.file_name ?? '') || null }),
+      )
 
       // Faktura, która już jest w KSeF: od razu wiążemy zdjęcie z wersją z KSeF (nie liczy się drugi raz)
       if (insertedDocument?.ai_invoice_number && ['invoice', 'cost_invoice', 'sales_invoice'].includes(documentType)) {

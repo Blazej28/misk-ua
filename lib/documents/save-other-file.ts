@@ -62,6 +62,9 @@ export async function saveOtherFile(o: {
       .single()
     if (error || !data) throw new Error(error?.message ?? 'brak dokumentu')
     await setFileSha256(String(data.id), sha)
+    // Księgowa firmy: powiadomienie o nowym dokumencie (BUG-004)
+    const { notifyAccountantsNewDocuments } = await import('@/lib/documents/flow-server')
+    await notifyAccountantsNewDocuments({ companyId: o.companyId, actorId: o.userId, source: o.source, name: o.fileName })
     const line = summary
       ? `✅ Додано файл: ${o.fileName}. Опис AI: ${summary}`
       : `✅ Додано файл: ${o.fileName}${SPREADSHEET_MIME.includes(o.contentType) || /excel/.test(o.contentType) ? ' (AI не прочитав таблицю – напр. старий Excel .xls)' : ' (без читання AI)'}.`

@@ -216,7 +216,7 @@ export default function AccountantDashboard() {
               href="/companies/zus"
             />
             <Tile
-              title="Nowe dokumenty (7 dni)"
+              title="Документи на перевірку"
               value={t.new_documents}
               hint={t.hr_open ? `pisma kadrowe do obsługi: ${t.hr_open} (np. zajęcia komornicze)` : undefined}
               icon={FolderOpen}
@@ -249,7 +249,7 @@ export default function AccountantDashboard() {
                       <TableHead>Firma</TableHead>
                       <TableHead>Forma</TableHead>
                       <TableHead className="text-center">KSeF nowe</TableHead>
-                      <TableHead className="text-center">Nowe dokumenty</TableHead>
+                      <TableHead className="text-center">Документи на перевірку</TableHead>
                       <TableHead>Miesiąc</TableHead>
                       <TableHead className="text-center">Zmiany po zamknięciu</TableHead>
                       <TableHead className="text-right">Do zapłaty</TableHead>

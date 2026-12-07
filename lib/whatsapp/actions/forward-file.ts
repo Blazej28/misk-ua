@@ -121,6 +121,8 @@ async function saveFile(ctx: WaContext, m: WaMedia, person: Person, fileName: st
     is_test_data: false,
   })
   if (error) return { error: error.message }
+  const { notifyAccountantsNewDocuments } = await import('@/lib/documents/flow-server')
+  await notifyAccountantsNewDocuments({ companyId: person.companyId, actorId: ctx.user!.id, source: 'whatsapp', name: fileName })
   return { where: 'w Dokumentach firmy (jako dokument „inne”, bez kwot)', storagePath }
 }
 
