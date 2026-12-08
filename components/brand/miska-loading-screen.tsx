@@ -99,9 +99,9 @@ function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
         </div>
 
         <div className="flex min-w-0 max-w-xl flex-col gap-[clamp(0.6rem,2.2dvh,1.75rem)]">
-          <div className="relative aspect-[720/289] w-[clamp(9.5rem,30vw,20rem)]">
+          <div className="relative aspect-[717/272] w-[clamp(9.5rem,30vw,20rem)]">
             <Image
-              src="/images/misk-napis.webp"
+              src="/images/misk-napis-kontur.webp"
               alt={TEXTS.logoAlt}
               fill
               priority
