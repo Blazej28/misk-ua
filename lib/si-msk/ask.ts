@@ -1,3 +1,5 @@
+import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
+import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { addressForm } from './address-form'
 import { generateText } from '@/lib/ai/private'
 import type { MiskaUsage } from '@/lib/si-msk/conversation-log'
@@ -177,9 +179,9 @@ export async function askSiMsk(opts: {
     if (aiNotice) reviewed.text = `${reviewed.text}\n\n_${AI_NOTICE_TEXT}_`
 
     const now = new Date().toISOString()
-    const { data: saved, error: saveErr } = await supabase
-      .from('ai_assistant_answers')
-      .insert({
+    const { id: savedId, error: saveErr } = await insertAiAnswer(
+      supabase,
+      {
         company_id: opts.companyId,
         user_id: opts.userId,
         role,
@@ -200,13 +202,13 @@ export async function askSiMsk(opts: {
               proposal: target === 'accountant' ? (marks.proposal || stripHints(modelAnswer)).slice(0, 4000) : null,
             }
           : {}),
-      })
-      .select('id')
-      .single()
+      },
+      qualityFields({ question, source: 'model', forwarded: target !== 'none', tools: used, topic }),
+    )
     if (saveErr) console.error('[si-msk/ask] zapis odpowiedzi:', saveErr.code)
     if (target === 'accountant') {
       await notifyAccountants(accountants, {
-        answerId: (saved?.id as string | undefined) ?? null,
+        answerId: savedId,
         companyId: opts.companyId,
         companyName: data.companyName,
         question,

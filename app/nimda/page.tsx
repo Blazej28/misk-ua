@@ -38,6 +38,7 @@ function companyRolesLabel(user: { role: string; company_users?: { role: string 
 }
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
+import { AQ_UI } from '@/lib/si-msk/answer-quality-texts'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
 import { NipAttemptsPanel } from '@/components/nimda/nip-attempts-panel'
@@ -1226,6 +1227,22 @@ export default function NimdaPage() {
                 <div className="min-w-0 break-words">
                   <p className="text-base sm:text-lg font-bold text-white leading-tight">MiSKA</p>
                   <p className="text-xs sm:text-sm text-zinc-400">Pytania do administracji, oceny i zgłoszenia</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/nimda/skutecznosc-miski">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
+                  <Brain className="h-6 w-6 text-emerald-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">{AQ_UI.statsTitle}</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">{AQ_UI.statsTile}</p>
                 </div>
               </div>
             </CardContent>

@@ -22,6 +22,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { AQ_UI } from '@/lib/si-msk/answer-quality-texts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -226,6 +227,12 @@ export default function AICenterPage() {
             <Link href="/ai-center/pytania">
               <MessageSquare className="h-4 w-4 mr-2" />
               Pytania do księgowej{questionsCount > 0 ? ` (${questionsCount})` : ''}
+            </Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/ai-center/weryfikacja">
+              <CheckCircle2 className="h-4 w-4 mr-2" />
+              {AQ_UI.reviewButton}
             </Link>
           </Button>
           {pendingApprovalCount > 0 && (
