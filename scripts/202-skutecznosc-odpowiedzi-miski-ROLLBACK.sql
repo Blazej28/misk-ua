@@ -1,4 +1,4 @@
--- ROLLBACK 199: usuwa rejestr weryfikacji odpowiedzi MiSKI (oceny, korekty i propozycje wiedzy przepadną)
+-- ROLLBACK 202: usuwa rejestr weryfikacji odpowiedzi MiSKI (oceny, korekty i propozycje wiedzy przepadną)
 delete from public.miska_knowledge where status in ('proposed','rejected');
 drop index if exists public.miska_knowledge_status_idx;
 alter table public.miska_knowledge drop constraint if exists miska_knowledge_status_chk;

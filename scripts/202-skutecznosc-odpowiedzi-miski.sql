@@ -1,6 +1,6 @@
--- 199: Skuteczność odpowiedzi MiSKI (zadanie 22)
+-- 202: Skuteczność odpowiedzi MiSKI (zadanie 22)
 -- Rejestr odpowiedzi AI z weryfikacją księgowych, historia korekt i propozycje do bazy wiedzy.
--- Bezpieczne do ponownego uruchomienia. Cofnięcie: 199-skutecznosc-odpowiedzi-miski-ROLLBACK.sql
+-- Bezpieczne do ponownego uruchomienia. Cofnięcie: 202-skutecznosc-odpowiedzi-miski-ROLLBACK.sql
 
 -- 1. Odpowiedź MiSKI: źródło (kod/model), kategoria pytania, status weryfikacji, korekta i przyczyna błędu
 alter table public.ai_assistant_answers
