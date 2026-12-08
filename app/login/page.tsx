@@ -156,7 +156,7 @@ function LoginInner() {
   }
 
   if (isAuthenticated) {
-    return <MiskaLoadingScreen message="Otwieram panel…" />
+    return <MiskaLoadingScreen />
   }
 
   return (

@@ -10,6 +10,7 @@ import { PublicBackButton } from '@/components/pwa/back-button'
 import { InstallPromptCatcher } from '@/components/pwa/install-prompt-catcher'
 import { DesktopModeNotice } from '@/components/pwa/desktop-mode-notice'
 import { UI_SCALE_INIT_SCRIPT } from '@/lib/ui-scale'
+import { MiskaSplashHost } from '@/components/brand/miska-loading-screen'
 import './globals.css'
 
 const inter = Inter({ 
@@ -55,6 +56,7 @@ export default function RootLayout({
               <LanguageProvider>
                 <DesktopModeNotice />
                 {children}
+                <MiskaSplashHost />
                 <PublicBackButton />
                 <InstallPromptCatcher />
                 <Toaster richColors position="top-right" />
