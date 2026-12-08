@@ -5,7 +5,8 @@ import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { MONTHS_PL, defaultIssueDate, parsePeriod } from '@/lib/hr/attendance/calendar'
 import { billNumber } from '@/lib/hr/attendance/types'
-import { KINDS, RETAINED_KINDS, canDeleteDocument, RETENTION_YEARS } from '@/lib/hr/documents/kinds'
+import { KINDS, RETAINED_KINDS, canDeleteDocument, RETENTION_YEARS, isExtraKind } from '@/lib/hr/documents/kinds'
+import { proposalOf, sanitizeReading } from '@/lib/hr/documents/privacy'
 import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { readHrDocument } from '@/lib/hr/contracts/ai'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
@@ -18,7 +19,7 @@ export const maxDuration = 60
 /** Pliki zleceniobiorców leżą w tym samym prywatnym magazynie co załączniki faktur, pod hr/<firma>/<osoba>/. */
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
-const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at, title, doc_number, issued_on, valid_until, replaced_by'
+const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at, title, doc_number, issued_on, valid_until, replaced_by, notes, review_status, reviewed_at, ai_proposal, source'
 
 function safeName(name: string) {
   const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
@@ -165,6 +166,7 @@ export async function POST(request: NextRequest) {
         size_bytes: size || null,
         signed: body.signed === true,
         created_by: g.userId,
+        source: 'panel',
         ...extra,
       })
       .select(DOC_COLUMNS)
@@ -179,7 +181,11 @@ export async function POST(request: NextRequest) {
         .neq('id', data.id)
     if (auto) {
       const file = await analyzeStored(data as Record<string, unknown>, path, g.companyId, workerId!, extra)
-      const synced = await syncWorkerDate({ ...(file as { kind: string; valid_until: string | null; issued_on: string | null }), worker_id: workerId! })
+      // odczyt AI badań, szkoleń i uprawnień czeka na zatwierdzenie – dopiero wtedy data trafia do kartoteki osoby
+      const synced =
+        (file as { review_status?: string }).review_status === 'pending'
+          ? null
+          : await syncWorkerDate({ ...(file as { kind: string; valid_until: string | null; issued_on: string | null }), worker_id: workerId! })
       return NextResponse.json({ file, synced })
     }
     const synced = await syncWorkerDate({ worker_id: workerId!, kind, valid_until: extra.valid_until ?? null, issued_on: extra.issued_on ?? null })
@@ -217,11 +223,18 @@ async function analyzeStored(doc: Record<string, unknown>, path: string, company
     companyId,
   })
   if (!r.ok) return { ...doc, ai_summary: r.note }
+  // badania: bez streszczenia i kroków (tylko ważność); L4: bez kodów chorób i rozpoznań
+  const clean = sanitizeReading(r.doc_kind, r)
+  // dokumenty dodatkowe (badania, BHP, uprawnienia…) odczytane przez AI czekają na zatwierdzenie przez osobę z Kadr,
+  // chyba że wszystkie dane wpisano ręcznie
+  const typedAll = ['issued_on', 'valid_until'].every(k => typed[k])
+  const review = isExtraKind(r.doc_kind) && !typedAll ? { review_status: 'pending', ai_proposal: proposalOf(r) } : {}
   const patch = {
     kind: r.doc_kind,
     signed: r.doc_kind === 'contract' && r.signed_by_both,
-    ai_summary: r.summary,
-    ai_actions: r.actions.length ? r.actions : null,
+    ai_summary: clean.summary,
+    ai_actions: clean.actions.length ? clean.actions : null,
+    ...review,
     ai_deadline: r.deadline,
     important: r.important,
     // to, co wpisano ręcznie, ma pierwszeństwo przed odczytem
@@ -237,8 +250,8 @@ async function analyzeStored(doc: Record<string, unknown>, path: string, company
       documentId: doc.id as string,
       workerName: worker ? `${worker.first_name} ${worker.last_name}` : 'pracownik',
       kind: r.doc_kind,
-      summary: r.summary,
-      actions: r.actions,
+      summary: clean.summary,
+      actions: clean.actions,
       deadline: r.deadline,
     })
   }
@@ -246,8 +259,9 @@ async function analyzeStored(doc: Record<string, unknown>, path: string, company
 }
 
 /**
- * PATCH { id, handled?: boolean, kind?: string, title?, doc_number?, issued_on?, valid_until? }
- * → oznacz pismo jako załatwione, popraw rodzaj albo dane dokumentu (nazwa, numer, daty ważności).
+ * PATCH { id, handled?: boolean, kind?: string, title?, doc_number?, issued_on?, valid_until?, notes?, review?: 'approve' | 'reject' }
+ * → oznacz pismo jako załatwione, popraw rodzaj albo dane dokumentu (nazwa, numer, daty ważności, uwagi),
+ *   zatwierdź albo odrzuć dane odczytane przez AI (osoba z uprawnieniem „Kadry i płace”).
  */
 export async function PATCH(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -271,11 +285,14 @@ export async function PATCH(request: NextRequest) {
   Object.assign(patch, extra)
   // nowa data ważności = przypomnienia liczone od nowa
   if ('valid_until' in extra && extra.valid_until !== g.doc.valid_until)
-    Object.assign(patch, { expiry_reminder_month_sent_at: null, expiry_reminder_week_sent_at: null })
+    Object.assign(patch, { expiry_reminder_month_sent_at: null, expiry_reminder_2w_sent_at: null, expiry_reminder_week_sent_at: null })
+  if (body.review === 'approve' || body.review === 'reject')
+    Object.assign(patch, { review_status: body.review === 'approve' ? 'approved' : 'rejected', reviewed_by: auth.access.user.id, reviewed_at: new Date().toISOString() })
   if (!Object.keys(patch).length) return jsonError(400, 'Brak zmian')
   const { data, error } = await createServiceRoleClient().from('attendance_worker_documents').update(patch).eq('id', g.doc.id).select(DOC_COLUMNS).single()
   if (error) return jsonError(500, 'Nie udało się zapisać zmian')
-  const synced = data.replaced_by ? null : await syncWorkerDate(data as { worker_id: string; kind: string; valid_until: string | null; issued_on: string | null })
+  // niezatwierdzony albo odrzucony odczyt AI nie zmienia dat w kartotece osoby
+  const synced = data.replaced_by || data.review_status !== 'approved' ? null : await syncWorkerDate(data as { worker_id: string; kind: string; valid_until: string | null; issued_on: string | null })
   return NextResponse.json({ file: data, synced })
 }
 

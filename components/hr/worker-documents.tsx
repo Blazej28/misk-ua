@@ -26,6 +26,8 @@ interface FileRow {
   issued_on?: string | null
   valid_until?: string | null
   replaced_by?: string | null
+  notes?: string | null
+  review_status?: string | null
 }
 export type WorkerFileRow = FileRow
 interface Generated {
@@ -40,7 +42,7 @@ export async function uploadWorkerFile(
   file: File,
   kind: string,
   signed?: boolean,
-  extra?: { title?: string | null; doc_number?: string | null; issued_on?: string | null; valid_until?: string | null; replaces?: string | null },
+  extra?: { title?: string | null; doc_number?: string | null; issued_on?: string | null; valid_until?: string | null; notes?: string | null; replaces?: string | null },
 ): Promise<FileRow & { synced?: WorkerDateField | null }> {
   if (file.size > 20 * 1024 * 1024) throw new Error('Plik może mieć najwyżej 20 MB')
   const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents', {

@@ -8,7 +8,7 @@ import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 import { settleAllPrepaid } from '@/lib/bank/prepaid'
 import { promotePendingPhotoPurchases } from '@/lib/documents/photo-purchase'
-import { runContractReminders, runDocumentExpiryReminders, runLegalReminders, runMedicalReminders, runSignatureReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runDocumentExpiryReminders, runLegalReminders, runMedicalReminders, runMissingDocumentsDigest, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const legalization = await runLegalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const hrDocuments = await runDocumentExpiryReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  // Brakujące i przeterminowane dokumenty pracowników (BHP, badania, uprawnienia) – zbiorczo na firmę
+  const hrMissing = await runMissingDocumentsDigest(deadline).catch(e => ({ error: (e as Error).message }))
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const leases = await runLeaseJobs(deadline).catch(e => ({ error: (e as Error).message }))

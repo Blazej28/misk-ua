@@ -7,6 +7,7 @@ import {
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
   Mail, MessageSquare, CircleDot, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
   type LucideIcon,
+  ShieldCheck,
 } from 'lucide-react'
 import type { AccountingScope } from '@/lib/tax-forms'
 import { T as TIRES_T } from '@/lib/przechowalnia/texts'
@@ -133,6 +134,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
         { title: 'Autozapis do PPK 2027', icon: Repeat, href: '/hr/ppk-autozapis' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
+        { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],
     },

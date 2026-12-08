@@ -14,6 +14,7 @@ const LABELS: Record<string, string> = {
   '/hr/urlopy': 'Urlopy',
   '/hr/payroll': 'Płace',
   '/hr/documents': 'Dokumenty kadrowe',
+  '/hr/dokumentacja': 'Dokumentacja BHP i badania',
   '/hr/deadlines': 'Terminy',
   '/hr/legalizacja': 'Legalizacja pobytu',
   '/hr/delegacje': 'Delegacje',
