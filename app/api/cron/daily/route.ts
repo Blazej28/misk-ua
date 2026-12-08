@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { syncReferralCommissions } from '@/lib/referral-program/server'
+import { syncOfficeCommissions } from '@/lib/office-commission/server'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaymentReminders } from '@/lib/invoicing/reminders'
 import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
@@ -43,6 +44,8 @@ export async function GET(request: NextRequest) {
   const ksefCatchup = startCronJob('/api/cron/ksef-sync?catchup=1', secret)
   // Program polecający: prowizje od opłaconych faktur MiSK, zanim faktury cykliczne odliczą saldo
   const referral = await syncReferralCommissions(Date.now() + 8_000).catch(e => ({ error: (e as Error).message }))
+  // Prowizja MiSK od faktur biur: zaległe, ponowienia błędów, anulowane faktury biur
+  const officeCommission = await syncOfficeCommissions(Date.now() + 8_000).catch(e => ({ error: (e as Error).message }))
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   // Nagrania głosowe starsze niż okres przechowywania (90 dni): plik usuwany, transkrypcja zostaje
   const voice = await purgeExpiredVoice(Math.min(deadline, Date.now() + 8_000)).catch(e => ({ error: (e as Error).message }))
@@ -81,5 +84,5 @@ export async function GET(request: NextRequest) {
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
   const tires = await tireReminders
-  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

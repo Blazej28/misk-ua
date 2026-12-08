@@ -419,6 +419,16 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
       .eq('sales_invoice_id', invoiceId)
       .is('superseded_at', null)
     if (error && !/sales_invoice_id|superseded_at/.test(error.message)) console.error('[issueInvoice] dokument ze zdjęcia:', error.message)
+    // Prowizja MiSK od faktury biura dla obsługiwanego klienta (gdy program włączony i biuro objęte); cron ponawia błędy
+    if (issuedBy !== 'office-commission') {
+      try {
+        const { processOfficeInvoice } = await import('@/lib/office-commission/server')
+        const oc = await processOfficeInvoice(invoiceId)
+        if (oc.error) console.error('[issueInvoice] prowizja biura:', oc.error)
+      } catch (e) {
+        console.error('[issueInvoice] prowizja biura:', (e as Error).message)
+      }
+    }
   }
   return r
 }
