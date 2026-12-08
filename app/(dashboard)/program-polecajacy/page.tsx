@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { REF_LOCALE, REF_TEXTS as T, fmtMoney } from '@/lib/referral-program/texts'
+import { shortCompanyName } from '@/lib/email/signature'
 
 interface Summary {
   settings: { enabled: boolean; l1Pct: number; l2Pct: number; l3Pct: number; discountPct: number }
@@ -172,8 +173,8 @@ export default function ReferralProgramPage() {
                   <TableRow>
                     <TableHead>{T.colName}</TableHead>
                     <TableHead>{T.colKind}</TableHead>
-                    <TableHead>{T.colSince}</TableHead>
-                    <TableHead>{T.colStatus}</TableHead>
+                    <TableHead className="w-0">{T.colSince}</TableHead>
+                    <TableHead className="w-0">{T.colStatus}</TableHead>
                     <TableHead className="text-right">{T.colLastMonth}</TableHead>
                     <TableHead className="text-right">{T.colAmount}</TableHead>
                   </TableRow>
@@ -181,7 +182,7 @@ export default function ReferralProgramPage() {
                 <TableBody>
                   {data.level1.map((r, i) => (
                     <TableRow key={i}>
-                      <TableCell className="font-medium">{r.name}</TableCell>
+                      <TableCell className="min-w-[10rem] whitespace-normal break-words font-medium" title={r.name}>{shortCompanyName(r.name)}</TableCell>
                       <TableCell>{kindLabel(r.kind)}</TableCell>
                       <TableCell>{date(r.since)}</TableCell>
                       <TableCell>

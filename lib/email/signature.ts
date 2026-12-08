@@ -33,6 +33,11 @@ const LEGAL_FORMS: [RegExp, string][] = [
   [/\s*SP[OÓ]ŁKA AKCYJNA\s*$/i, ' S.A.'],
   [/\s*SP[OÓ]ŁKA KOMANDYTOWA\s*$/i, ' Sp.k.'],
   [/\s*SP[OÓ]ŁKA JAWNA\s*$/i, ' Sp.j.'],
+  [/\s*SP[OÓ]ŁKA CYWILNA\s*$/i, ' s.c.'],
+  [/,?\s*SPOLO[CČ]NOS[TŤ] S RU[CČ]EN[IÍ]M OBMEDZEN[YÝ]M\s*$/i, ' s.r.o.'],
+  [/,?\s*AKCIOV[AÁ] SPOLO[CČ]NOS[TŤ]\s*$/i, ' a.s.'],
+  [/^\s*ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ\s*/i, 'ТОВ '],
+  [/^\s*ФІЗИЧНА ОСОБА[\s-–]+ПІДПРИЄМЕЦЬ\s*/i, 'ФОП '],
 ]
 
 /** „FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ” → „FACHOWCY Sp. z o.o.” */

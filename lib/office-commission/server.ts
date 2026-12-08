@@ -455,3 +455,81 @@ export async function adminSetOffice(input: { companyId?: string; nip?: string; 
   const { error } = await db.from('office_commission_offices').upsert(row, { onConflict: 'company_id' })
   return error?.message ?? null
 }
+
+/**
+ * Kontrola dla superadmina: klienci biur objętych prowizją, u których biuro w danym miesiącu pracowało
+ * (dokumenty klienta w aplikacji), a nie wystawiło im faktury – bez faktury nie ma prowizji MiSK.
+ * Za miesiąc M liczy się faktura biura wystawiona od 1. dnia M do końca M+1 (biura fakturują zwykle w kolejnym miesiącu).
+ */
+export async function officeClientsWithoutInvoice(month?: string) {
+  const db = createServiceRoleClient()
+  const now = todayWarsaw()
+  const prev = addDays(now.slice(0, 7) + '-01', -1).slice(0, 7)
+  const m = month && /^\d{4}-\d{2}$/.test(month) ? month : prev
+  const from = m + '-01'
+  const monthStart = (d: string) => d.slice(0, 7) + '-01'
+  const nextStart = monthStart(addDays(from, 31))
+  const to = addDays(nextStart, -1)
+  const windowEnd = addDays(monthStart(addDays(nextStart, 31)), -1)
+  const { data: offices } = await db.from('office_commission_offices').select('company_id').eq('enabled', true)
+  const officeIds = (offices ?? []).map(o => String(o.company_id))
+  const { data: names } = officeIds.length
+    ? await db.from('companies').select('id, name').in('id', officeIds)
+    : { data: [] as { id: string; name: string }[] }
+  const officeName = new Map((names ?? []).map(c => [String(c.id), String(c.name ?? '')]))
+  const rows: {
+    officeId: string
+    office: string
+    clientId: string
+    client: string
+    nip: string
+    documents: number
+    lastInvoice: { number: string | null; date: string | null } | null
+  }[] = []
+  for (const officeId of officeIds) {
+    const clients = await officeClients(db, officeId)
+    if (!clients.size) continue
+    const { data: invs } = await db
+      .from('sales_invoices')
+      .select('number, issue_date, buyer_nip, status, kind')
+      .eq('company_id', officeId)
+      .neq('status', 'draft')
+      .neq('status', 'cancelled')
+      .lte('issue_date', windowEnd)
+      .order('issue_date', { ascending: false })
+      .limit(5000)
+    const invoiced = new Set<string>()
+    const last = new Map<string, { number: string | null; date: string | null }>()
+    for (const i of invs ?? []) {
+      if (!COMMISSION_KINDS.includes(String(i.kind).toUpperCase())) continue
+      const nip = cleanNipDigits(i.buyer_nip)
+      if (!nip) continue
+      if (!last.has(nip)) last.set(nip, { number: (i.number as string | null) ?? null, date: (i.issue_date as string | null) ?? null })
+      if (i.issue_date && String(i.issue_date) >= from && String(i.kind).toUpperCase() !== 'KOR') invoiced.add(nip)
+    }
+    const missing = [...clients.entries()].filter(([nip]) => !invoiced.has(nip))
+    if (!missing.length) continue
+    const { data: counters } = await db.rpc('office_document_counters', {
+      company_ids: missing.map(([, c]) => c.id),
+      d_from: from,
+      d_to: to,
+    })
+    const docs = new Map<string, number>()
+    for (const c of (counters ?? []) as { company_id: string; n: number }[]) {
+      docs.set(String(c.company_id), (docs.get(String(c.company_id)) ?? 0) + Number(c.n ?? 0))
+    }
+    for (const [nip, c] of missing) {
+      rows.push({
+        officeId,
+        office: officeName.get(officeId) ?? '—',
+        clientId: c.id,
+        client: c.name,
+        nip,
+        documents: docs.get(c.id) ?? 0,
+        lastInvoice: last.get(nip) ?? null,
+      })
+    }
+  }
+  rows.sort((a, b) => b.documents - a.documents || a.office.localeCompare(b.office) || a.client.localeCompare(b.client))
+  return { month: m, from, to, invoiceWindowEnd: windowEnd, rows }
+}
