@@ -16,6 +16,10 @@ export async function GET(request: NextRequest) {
   const limit = Number(sp.get('limit')) || 5
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
+  // Menu konta (avatar) potrzebuje tylko adresu – bez listy maili i zablokowanych nadawców
+  if (sp.get('only') === 'address') {
+    return NextResponse.json({ address: await companyInboxAddress(companyId!) }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   const [address, recent, blocked] = await Promise.all([companyInboxAddress(companyId!), recentInboxLog(companyId!, limit), blockedSenders(companyId!)])
   return NextResponse.json(
     {

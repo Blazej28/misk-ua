@@ -1347,6 +1347,22 @@ export default function NimdaPage() {
           </Card>
     
 
+        <Link href="/nimda/komunikacja-klientow">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
+                  <MessagesSquare className="h-6 w-6 text-emerald-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Numery firm do klientów</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Prośby o numer od MiSK (WhatsApp / SMS firm do ich klientów)</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link href="/nimda/prowizja-biur">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="p-4 sm:p-6">
