@@ -70,3 +70,17 @@ describe('program polecający – obliczenia', () => {
     expect('error' in (cleanSettings({ l1Pct: 80, l2Pct: 1, startDate: '2026-12-01' }) as object)).toBe(true)
   })
 })
+
+describe('program polecający – trzeci poziom', () => {
+  it('poziom 3 domyślnie wyłączony, ustawiany przez superadmina', () => {
+    expect(parseSettings(null).l3Pct).toBe(0)
+    expect(parseSettings({ l1Pct: 5, l2Pct: 3.5, l3Pct: 1.5 }).l3Pct).toBe(1.5)
+    const s = cleanSettings({ l1Pct: '5', l2Pct: '3,5', l3Pct: '1,5', startDate: '2026-12-01' })
+    expect('error' in s ? null : [s.l1Pct, s.l2Pct, s.l3Pct]).toEqual([5, 3.5, 1.5])
+    expect(cleanSettings({ l1Pct: 5, l2Pct: 1, l3Pct: 60, startDate: '2026-12-01' })).toHaveProperty('error')
+  })
+
+  it('drzewko 100 zł: 5% + 3,5% + 1,5% = najwyżej 10 zł od jednej faktury', () => {
+    expect(commissionAmount(100, 5) + commissionAmount(100, 3.5) + commissionAmount(100, 1.5)).toBe(10)
+  })
+})
