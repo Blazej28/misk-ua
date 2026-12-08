@@ -13,6 +13,7 @@ interface Settings {
   enabled: boolean
   l1Pct: number
   l2Pct: number
+  l3Pct: number
   discountPct: number
   startDate: string
 }
@@ -20,13 +21,19 @@ interface Person {
   name: string
   email: string
 }
+/** Właściciel linku: osoba (link prywatny) albo firma (link firmy). */
+interface Owner {
+  kind: 'private' | 'company'
+  name: string
+  detail: string | null
+}
 interface CodeRow {
-  userId: string
-  user: Person | null
+  id: string
+  owner: Owner | null
   code: string
-  creditCompany: string | null
   l1Pct: number | null
   l2Pct: number | null
+  l3Pct: number | null
   blocked: boolean
   note: string | null
   referrals: number
@@ -37,8 +44,10 @@ interface CodeRow {
 interface RefRow {
   id: string
   createdAt: string
-  referrer: Person | null
-  level2: Person | null
+  source: 'link' | 'admin'
+  referrer: Owner | null
+  level2: Owner | null
+  level3: Owner | null
   referredUser: Person | null
   referredCompany: { name: string; nip: string | null } | null
   nip: string | null
@@ -47,8 +56,10 @@ interface RefRow {
   blockReason: string | null
   l1: number
   l2: number
+  l3: number
 }
 
+const ownerLabel = (o: Owner | null) => (o ? `${o.name}${o.kind === 'private' ? ' (prywatnie)' : ''}` : '—')
 const reasonLabel = (r: string | null) => (r ? (BLOCK_REASON_LABEL as Record<string, string>)[r] ?? r : '')
 
 /** Panel superadmina → „Program polecający”: stawki, indywidualne stawki, salda, blokady nadużyć. */
@@ -60,6 +71,7 @@ export default function NimdaReferralPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
+  const [assign, setAssign] = useState({ referrer: '', referredNip: '' })
 
   const load = useCallback(async () => {
     setError(null)
@@ -78,25 +90,29 @@ export default function NimdaReferralPage() {
     void load()
   }, [load])
 
-  const call = async (method: string, body?: unknown, ok = 'Zapisano') => {
+  const call = async (method: string, body?: unknown, ok = 'Zapisano', query = '') => {
     setBusy(true)
-    const r = await fetch('/api/nimda/program-polecajacy', {
+    const r = await fetch(`/api/nimda/program-polecajacy${query}`, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     })
     const d = await r.json().catch(() => ({}))
     setBusy(false)
-    if (!r.ok) return toast.error(d?.error || 'Nie udało się zapisać')
-    toast.success(method === 'POST' ? `Przeliczono: ${d.added ?? 0} nowych, ${d.changed ?? 0} zmienionych` : ok)
+    if (!r.ok) {
+      toast.error(d?.error || 'Nie udało się zapisać')
+      return false
+    }
+    toast.success(method === 'POST' && !body ? `Przeliczono: ${d.added ?? 0} nowych, ${d.changed ?? 0} zmienionych` : ok)
     void load()
+    return true
   }
 
   const s = q.trim().toLowerCase()
   const match = (...v: (string | null | undefined)[]) => !s || v.some(x => (x ?? '').toLowerCase().includes(s))
-  const codeList = useMemo(() => codes.filter(c => match(c.user?.name, c.user?.email, c.code, c.creditCompany)), [codes, s]) // eslint-disable-line react-hooks/exhaustive-deps
+  const codeList = useMemo(() => codes.filter(c => match(c.owner?.name, c.owner?.detail, c.code)), [codes, s]) // eslint-disable-line react-hooks/exhaustive-deps
   const refList = useMemo(
-    () => refs.filter(r => match(r.referrer?.name, r.referrer?.email, r.referredUser?.name, r.referredUser?.email, r.referredCompany?.name, r.nip)),
+    () => refs.filter(r => match(r.referrer?.name, r.referrer?.detail, r.level2?.name, r.level3?.name, r.referredUser?.name, r.referredUser?.email, r.referredCompany?.name, r.nip)),
     [refs, s], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const blockedCount = refs.filter(r => r.status === 'blocked').length
@@ -112,7 +128,7 @@ export default function NimdaReferralPage() {
           </Button>
           <div>
             <h1 className="text-xl font-semibold text-white">Program polecający</h1>
-            <p className="text-sm text-zinc-400">Prowizje od faktur MiSK poleconych firm: poziom 1 i 2, odliczanie od faktur, blokady nadużyć</p>
+            <p className="text-sm text-zinc-400">Prowizje od faktur MiSK poleconych firm: poziomy 1–3, linki osób i firm, odliczanie od faktur, blokady nadużyć</p>
           </div>
         </div>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void call('POST')}>
@@ -125,7 +141,7 @@ export default function NimdaReferralPage() {
       {settings ? (
         <div className="rounded-lg border border-zinc-800 p-4">
           <p className="mb-3 font-medium text-white">Ustawienia ogólne</p>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-5">
             <label className="space-y-1 text-sm text-zinc-300">
               Poziom 1 (%)
               <Input type="number" step="0.1" value={settings.l1Pct} onChange={e => setSettings({ ...settings, l1Pct: Number(e.target.value) })} />
@@ -133,6 +149,10 @@ export default function NimdaReferralPage() {
             <label className="space-y-1 text-sm text-zinc-300">
               Poziom 2 (%)
               <Input type="number" step="0.1" value={settings.l2Pct} onChange={e => setSettings({ ...settings, l2Pct: Number(e.target.value) })} />
+            </label>
+            <label className="space-y-1 text-sm text-zinc-300">
+              Poziom 3 (%, 0 = brak)
+              <Input type="number" step="0.1" value={settings.l3Pct} onChange={e => setSettings({ ...settings, l3Pct: Number(e.target.value) })} />
             </label>
             <label className="space-y-1 text-sm text-zinc-300">
               Liczymy faktury od
@@ -144,7 +164,7 @@ export default function NimdaReferralPage() {
             </label>
           </div>
           <p className="mt-2 text-xs text-zinc-500">
-            Prowizja od pełnej kwoty netto opłaconej faktury MiSK poleconej firmy. Najpierw pomniejsza fakturę polecającego (pozycja na fakturze cyklicznej), nadwyżka zostaje w saldzie. Wypłaty salda – do ustalenia z księgową.
+            Prowizja od pełnej kwoty netto opłaconej faktury MiSK poleconej firmy. Prowizja należy do linku: link firmy pomniejsza fakturę MiSK tej firmy (pozycja na fakturze cyklicznej), link prywatny zbiera saldo osoby. Nadwyżka zostaje w saldzie. Wypłaty salda – do ustalenia z księgową.
           </p>
           <Button className="mt-3" size="sm" disabled={busy} onClick={() => void call('PUT', settings)}>
             Zapisz ustawienia
@@ -153,6 +173,32 @@ export default function NimdaReferralPage() {
       ) : (
         !error && <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
       )}
+
+      <div className="rounded-lg border border-zinc-800 p-4">
+        <p className="mb-1 font-medium text-white">Przypisz polecenie ręcznie</p>
+        <p className="mb-3 text-xs text-zinc-500">
+          Np. firma przyszła z polecenia przed startem programu. Polecający: kod firmy (ЄДРПОУ/РНОКПП) (link firmy) albo e-mail osoby (link prywatny). Prowizje liczą się od faktur od daty startu programu.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="space-y-1 text-sm text-zinc-300">
+            Polecający (kod firmy (ЄДРПОУ/РНОКПП) albo e-mail)
+            <Input className="w-64" value={assign.referrer} onChange={e => setAssign({ ...assign, referrer: e.target.value })} />
+          </label>
+          <label className="space-y-1 text-sm text-zinc-300">
+            Polecona firma (kod ЄДРПОУ/РНОКПП)
+            <Input className="w-48" value={assign.referredNip} onChange={e => setAssign({ ...assign, referredNip: e.target.value })} />
+          </label>
+          <Button
+            size="sm"
+            disabled={busy || !assign.referrer.trim() || !assign.referredNip.trim()}
+            onClick={async () => {
+              if (await call('POST', { type: 'assign', ...assign }, 'Przypisano polecenie')) setAssign({ referrer: '', referredNip: '' })
+            }}
+          >
+            Przypisz
+          </Button>
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1 rounded-lg border border-zinc-800 p-1" role="tablist">
@@ -172,11 +218,10 @@ export default function NimdaReferralPage() {
           <table className="w-full text-sm text-zinc-300">
             <thead className="text-left text-xs text-zinc-500">
               <tr>
-                <th className="p-2">Osoba</th>
+                <th className="p-2">Link (firma / osoba)</th>
                 <th className="p-2">Kod</th>
-                <th className="p-2">Odliczanie od firmy</th>
                 <th className="p-2">Poleceń</th>
-                <th className="p-2">Stawka 1 / 2 (%)</th>
+                <th className="p-2">Stawka 1 / 2 / 3 (%)</th>
                 <th className="p-2 text-right">Naliczone</th>
                 <th className="p-2 text-right">Odliczone</th>
                 <th className="p-2 text-right">Saldo</th>
@@ -185,11 +230,11 @@ export default function NimdaReferralPage() {
             </thead>
             <tbody>
               {codeList.map(c => (
-                <CodeLine key={c.userId} row={c} settings={settings} busy={busy} onSave={b => void call('PATCH', { type: 'code', userId: c.userId, ...b })} />
+                <CodeLine key={c.id} row={c} settings={settings} busy={busy} onSave={b => void call('PATCH', { type: 'code', codeId: c.id, ...b })} />
               ))}
               {!codeList.length && (
                 <tr>
-                  <td colSpan={9} className="p-4 text-center text-zinc-500">
+                  <td colSpan={8} className="p-4 text-center text-zinc-500">
                     Brak linków polecających
                   </td>
                 </tr>
@@ -204,10 +249,10 @@ export default function NimdaReferralPage() {
               <tr>
                 <th className="p-2">Data</th>
                 <th className="p-2">Polecający (poz. 1)</th>
-                <th className="p-2">Poziom 2</th>
+                <th className="p-2">Poziom 2 / 3</th>
                 <th className="p-2">Polecona firma / osoba</th>
                 <th className="p-2">Rodzaj</th>
-                <th className="p-2 text-right">Prowizja 1 / 2</th>
+                <th className="p-2 text-right">Prowizja 1 / 2 / 3</th>
                 <th className="p-2">Status</th>
                 <th className="p-2" />
               </tr>
@@ -215,16 +260,22 @@ export default function NimdaReferralPage() {
             <tbody>
               {refList.map(r => (
                 <tr key={r.id} className="border-t border-zinc-800">
-                  <td className="p-2 whitespace-nowrap">{r.createdAt.slice(0, 10)}</td>
-                  <td className="p-2">{r.referrer?.name ?? '—'}<div className="text-xs text-zinc-500">{r.referrer?.email}</div></td>
-                  <td className="p-2">{r.level2?.name ?? '—'}</td>
+                  <td className="p-2 whitespace-nowrap">
+                    {r.createdAt.slice(0, 10)}
+                    {r.source === 'admin' && <div className="text-xs text-zinc-500">ręcznie</div>}
+                  </td>
+                  <td className="p-2">{ownerLabel(r.referrer)}<div className="text-xs text-zinc-500">{r.referrer?.detail}</div></td>
+                  <td className="p-2">
+                    {ownerLabel(r.level2)}
+                    {r.level3 && <div className="text-xs text-zinc-500">{ownerLabel(r.level3)}</div>}
+                  </td>
                   <td className="p-2">
                     {r.referredCompany?.name ?? r.referredUser?.name ?? '—'}
                     <div className="text-xs text-zinc-500">{[r.nip && `Kod ${r.nip}`, r.referredUser?.email].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td className="p-2">{r.kind === 'office' ? 'Biuro' : 'Firma'}</td>
                   <td className="p-2 text-right whitespace-nowrap">
-                    {fmtMoney(r.l1)} / {fmtMoney(r.l2)}
+                    {fmtMoney(r.l1)} / {fmtMoney(r.l2)} / {fmtMoney(r.l3)}
                   </td>
                   <td className="p-2">
                     {r.status === 'active' ? <Badge variant="secondary">Aktywne</Badge> : <Badge variant="destructive">Zablokowane</Badge>}
@@ -239,6 +290,17 @@ export default function NimdaReferralPage() {
                     >
                       {r.status === 'active' ? 'Zablokuj' : 'Odblokuj'}
                     </Button>
+                    {r.source === 'admin' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="ml-1 text-red-400"
+                        disabled={busy}
+                        onClick={() => void call('DELETE', undefined, 'Usunięto polecenie', `?id=${encodeURIComponent(r.id)}`)}
+                      >
+                        Usuń
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -260,23 +322,25 @@ export default function NimdaReferralPage() {
 function CodeLine({ row, settings, busy, onSave }: { row: CodeRow; settings: Settings | null; busy: boolean; onSave: (b: Record<string, unknown>) => void }) {
   const [l1, setL1] = useState(row.l1Pct === null ? '' : String(row.l1Pct))
   const [l2, setL2] = useState(row.l2Pct === null ? '' : String(row.l2Pct))
-  const dirty = l1 !== (row.l1Pct === null ? '' : String(row.l1Pct)) || l2 !== (row.l2Pct === null ? '' : String(row.l2Pct))
+  const [l3, setL3] = useState(row.l3Pct === null ? '' : String(row.l3Pct))
+  const str = (v: number | null) => (v === null ? '' : String(v))
+  const dirty = l1 !== str(row.l1Pct) || l2 !== str(row.l2Pct) || l3 !== str(row.l3Pct)
   return (
     <tr className="border-t border-zinc-800">
       <td className="p-2">
-        {row.user?.name ?? '—'}
-        <div className="text-xs text-zinc-500">{row.user?.email}</div>
+        {ownerLabel(row.owner)}
+        <div className="text-xs text-zinc-500">{row.owner?.kind === 'company' && row.owner.detail ? `Kod ${row.owner.detail}` : row.owner?.detail}</div>
         {row.blocked && <Badge variant="destructive">Link zablokowany</Badge>}
       </td>
       <td className="p-2 font-mono">{row.code}</td>
-      <td className="p-2">{row.creditCompany ?? '—'}</td>
       <td className="p-2">{row.referrals}</td>
       <td className="p-2">
         <div className="flex items-center gap-1">
           <Input className="h-8 w-16" placeholder={String(settings?.l1Pct ?? '')} value={l1} onChange={e => setL1(e.target.value)} />
           <Input className="h-8 w-16" placeholder={String(settings?.l2Pct ?? '')} value={l2} onChange={e => setL2(e.target.value)} />
+          <Input className="h-8 w-16" placeholder={String(settings?.l3Pct ?? '')} value={l3} onChange={e => setL3(e.target.value)} />
           {dirty && (
-            <Button size="sm" className="h-8" disabled={busy} onClick={() => onSave({ l1Pct: l1, l2Pct: l2 })}>
+            <Button size="sm" className="h-8" disabled={busy} onClick={() => onSave({ l1Pct: l1, l2Pct: l2, l3Pct: l3 })}>
               Zapisz
             </Button>
           )}

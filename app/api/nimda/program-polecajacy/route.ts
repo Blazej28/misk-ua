@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { cleanOptionalPct, cleanSettings } from '@/lib/referral-program/core'
 import {
+  adminAssignReferral,
+  adminDeleteReferral,
   adminSetReferralStatus,
   adminUpdateCode,
   getReferralSettings,
@@ -24,7 +26,7 @@ export async function GET() {
   }
 }
 
-/** PUT – ustawienia ogólne (procenty poziomu 1 i 2, data startu, włączony). */
+/** PUT – ustawienia ogólne (procenty poziomu 1, 2 i 3, data startu, włączony). */
 export async function PUT(request: NextRequest) {
   const a = await requireSuperAdminUser()
   if (a.error) return a.error
@@ -38,16 +40,16 @@ export async function PUT(request: NextRequest) {
 }
 
 /**
- * PATCH { type: 'code', userId, l1Pct, l2Pct, blocked, note } – indywidualne stawki / blokada linku;
+ * PATCH { type: 'code', codeId, l1Pct, l2Pct, l3Pct, blocked, note } – indywidualne stawki / blokada linku (osoby albo firmy);
  * PATCH { type: 'referral', id, status, reason } – blokada polecenia (cofa naliczone prowizje) albo odblokowanie.
  */
 export async function PATCH(request: NextRequest) {
   const a = await requireSuperAdminUser()
   if (a.error) return a.error
   const b = await request.json().catch(() => ({}))
-  if (b?.type === 'code' && typeof b.userId === 'string') {
+  if (b?.type === 'code' && typeof b.codeId === 'string') {
     const patch: Parameters<typeof adminUpdateCode>[1] = {}
-    for (const k of ['l1Pct', 'l2Pct'] as const) {
+    for (const k of ['l1Pct', 'l2Pct', 'l3Pct'] as const) {
       if (!(k in b)) continue
       const v = cleanOptionalPct(b[k])
       if (v !== null && typeof v === 'object') return NextResponse.json({ error: v.error }, { status: 400 })
@@ -55,7 +57,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof b.blocked === 'boolean') patch.blocked = b.blocked
     if ('note' in b) patch.note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 500) : null
-    const err = await adminUpdateCode(b.userId, patch)
+    const err = await adminUpdateCode(b.codeId, patch)
     if (err) return NextResponse.json({ error: err }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
@@ -67,11 +69,33 @@ export async function PATCH(request: NextRequest) {
   return NextResponse.json({ error: 'Nieprawidłowe dane' }, { status: 400 })
 }
 
-/** POST – przelicz prowizje teraz (to samo robi codzienny cron). */
-export async function POST() {
+/**
+ * POST {} – przelicz prowizje teraz (to samo robi codzienny cron);
+ * POST { type: 'assign', referrer: e-mail osoby albo kod firmy, referredNip } – ręczne przypisanie polecenia.
+ */
+export async function POST(request: NextRequest) {
   const a = await requireSuperAdminUser()
   if (a.error) return a.error
+  const b = await request.json().catch(() => ({}))
+  if (b?.type === 'assign') {
+    if (typeof b.referrer !== 'string' || typeof b.referredNip !== 'string') return NextResponse.json({ error: 'Nieprawidłowe dane' }, { status: 400 })
+    const res = await adminAssignReferral({ referrer: b.referrer, referredNip: b.referredNip })
+    if (res.error) return NextResponse.json(res, { status: 400 })
+    await syncReferralCommissions(Date.now() + 30_000)
+    return NextResponse.json(res)
+  }
   const r = await syncReferralCommissions(Date.now() + 45_000)
   if (r.error) return NextResponse.json(r, { status: 500 })
   return NextResponse.json(r)
+}
+
+/** DELETE ?id= – usunięcie błędnie przypisanego polecenia (z jego prowizjami). */
+export async function DELETE(request: NextRequest) {
+  const a = await requireSuperAdminUser()
+  if (a.error) return a.error
+  const id = new URL(request.url).searchParams.get('id')
+  if (!id) return NextResponse.json({ error: 'Brak id' }, { status: 400 })
+  const err = await adminDeleteReferral(id)
+  if (err) return NextResponse.json({ error: err }, { status: 500 })
+  return NextResponse.json({ ok: true })
 }

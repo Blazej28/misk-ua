@@ -11,40 +11,42 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { REF_LOCALE, REF_TEXTS as T, fmtMoney } from '@/lib/referral-program/texts'
 
 interface Summary {
-  settings: { enabled: boolean; l1Pct: number; l2Pct: number; discountPct: number }
+  settings: { enabled: boolean; l1Pct: number; l2Pct: number; l3Pct: number; discountPct: number }
   code: string
   link: string
   blocked: boolean
-  creditCompanyId: string | null
-  companies: { id: string; name: string }[]
+  isCompany: boolean
+  as: string
+  identities: { key: string; label: string; isCompany: boolean }[]
   balance: { earned: number; used: number; balance: number }
   currency: string
   level1: { name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
   level2: { kind: 'company' | 'office'; amount: number }[]
-  months: { month: string; l1: number; l2: number; used: number }[]
+  level3: { kind: 'company' | 'office'; amount: number }[]
+  months: { month: string; l1: number; l2: number; l3: number; used: number }[]
 }
 
 const kindLabel = (k: string) => (k === 'office' ? T.kindOffice : T.kindCompany)
 const date = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(REF_LOCALE)
 const monthLabel = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString(REF_LOCALE, { month: 'long', year: 'numeric' })
 
-/** Zakładka „Program polecający”: link, saldo prowizji, polecone firmy (poziom 1) i anonimowy poziom 2. */
+/** Zakładka „Program polecający”: „Polecam jako”, link, saldo prowizji, polecone firmy (poziom 1) i anonimowe poziomy 2–3. */
 export default function ReferralProgramPage() {
   const [data, setData] = useState<Summary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [as, setAs] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/api/referral-program', { cache: 'no-store' })
+      const r = await fetch(`/api/referral-program${as ? `?as=${encodeURIComponent(as)}` : ''}`, { cache: 'no-store' })
       const d = await r.json()
       if (!r.ok) throw new Error(d?.error || T.loadError)
       setData(d)
     } catch (e) {
       setError((e as Error).message || T.loadError)
     }
-  }, [])
+  }, [as])
   useEffect(() => {
     void load()
   }, [load])
@@ -59,19 +61,6 @@ export default function ReferralProgramPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  const setCredit = async (id: string) => {
-    setSaving(true)
-    const r = await fetch('/api/referral-program', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ creditCompanyId: id || null }),
-    })
-    setSaving(false)
-    if (!r.ok) return toast.error((await r.json().catch(() => null))?.error || T.saveError)
-    toast.success(T.saved)
-    void load()
-  }
-
   if (error) return <div className="p-6 text-sm text-destructive">{error}</div>
   if (!data)
     return (
@@ -79,6 +68,8 @@ export default function ReferralProgramPage() {
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     )
+
+  const showL3 = data.settings.l3Pct > 0 || data.months.some(m => m.l3 > 0)
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
@@ -94,6 +85,29 @@ export default function ReferralProgramPage() {
 
       {!data.settings.enabled && <p className="rounded-md border p-3 text-sm text-muted-foreground">{T.disabled}</p>}
       {data.blocked && <p className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">{T.codeBlocked}</p>}
+
+      {data.identities.length > 1 && (
+        <Card>
+          <CardContent className="flex flex-col gap-2 pt-6 sm:flex-row sm:items-center">
+            <label className="shrink-0 text-sm font-medium" htmlFor="ref-as">
+              {T.asTitle}
+            </label>
+            <select
+              id="ref-as"
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm sm:max-w-sm"
+              value={data.as}
+              onChange={e => setAs(e.target.value)}
+            >
+              {data.identities.map(i => (
+                <option key={i.key} value={i.key}>
+                  {i.isCompany ? i.label : `${i.label} ${T.privateSuffix}`}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">{T.asHint}</p>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -113,7 +127,8 @@ export default function ReferralProgramPage() {
               <p className="font-medium">{T.rulesTitle}</p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>{T.rule1(data.settings.l1Pct)}</li>
-                <li>{T.rule2(data.settings.l2Pct)}</li>
+                <li>{T.rule2(data.settings.l2Pct, !(data.settings.l3Pct > 0))}</li>
+                {data.settings.l3Pct > 0 && <li>{T.rule3level(data.settings.l3Pct)}</li>}
                 <li>{T.rule3}</li>
                 <li>{T.rule4}</li>
               </ul>
@@ -124,7 +139,7 @@ export default function ReferralProgramPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{T.balanceTitle}</CardTitle>
-            <CardDescription>{T.balanceHint}</CardDescription>
+            <CardDescription>{data.isCompany ? T.balanceHintCompany : T.balanceHintPrivate}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -140,29 +155,6 @@ export default function ReferralProgramPage() {
                 <p className="text-xs text-muted-foreground">{T.balance}</p>
                 <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.balance.balance)}</p>
               </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-sm font-medium" htmlFor="credit-company">
-                {T.creditCompany}
-              </label>
-              {data.companies.length ? (
-                <select
-                  id="credit-company"
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                  value={data.creditCompanyId ?? ''}
-                  disabled={saving}
-                  onChange={e => void setCredit(e.target.value)}
-                >
-                  <option value="">—</option>
-                  {data.companies.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p className="text-sm text-muted-foreground">{T.creditCompanyNone}</p>
-              )}
             </div>
           </CardContent>
         </Card>
@@ -216,17 +208,19 @@ export default function ReferralProgramPage() {
           <CardDescription>{T.level2Hint}</CardDescription>
         </CardHeader>
         <CardContent>
-          {data.level2.length ? (
+          {data.level2.length + data.level3.length ? (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>{T.colLevel}</TableHead>
                   <TableHead>{T.colKind}</TableHead>
                   <TableHead className="text-right">{T.colAmount}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.level2.map((r, i) => (
+                {[...data.level2.map(r => ({ ...r, level: 2 })), ...data.level3.map(r => ({ ...r, level: 3 }))].map((r, i) => (
                   <TableRow key={i}>
+                    <TableCell>{r.level}</TableCell>
                     <TableCell>{kindLabel(r.kind)}</TableCell>
                     <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
                   </TableRow>
@@ -251,6 +245,7 @@ export default function ReferralProgramPage() {
                   <TableHead>{T.colMonth}</TableHead>
                   <TableHead className="text-right">{T.colL1}</TableHead>
                   <TableHead className="text-right">{T.colL2}</TableHead>
+                  {showL3 && <TableHead className="text-right">{T.colL3}</TableHead>}
                   <TableHead className="text-right">{T.colUsed}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -260,6 +255,7 @@ export default function ReferralProgramPage() {
                     <TableCell className="capitalize">{monthLabel(m.month)}</TableCell>
                     <TableCell className="text-right">{money(m.l1)}</TableCell>
                     <TableCell className="text-right">{money(m.l2)}</TableCell>
+                    {showL3 && <TableCell className="text-right">{money(m.l3)}</TableCell>}
                     <TableCell className="text-right">{money(m.used)}</TableCell>
                   </TableRow>
                 ))}

@@ -3,7 +3,8 @@
  *
  * Zasady:
  * - poziom 1: polecający dostaje l1Pct (domyślnie 7%) od każdej opłaconej faktury abonamentowej poleconej firmy,
- * - poziom 2: polecający poleconego dostaje l2Pct (domyślnie 1%) – dalej łańcuch nie idzie,
+ * - poziom 2: polecający poleconego dostaje l2Pct (domyślnie 1%), poziom 3 (l3Pct, 0 = wyłączony) – dalej łańcuch nie idzie,
+ * - polecającym jest link: prywatny osoby albo link firmy (Właściciel / Administrator); prowizja należy do linku,
  * - podstawa = pełna kwota netto faktury, czyli przed rabatem z programu i przed odliczeniem
  *   prowizji samego poleconego (nikt nie traci na tym, że jego polecony sam dużo poleca),
  * - prowizje najpierw pomniejszają fakturę polecającego za MiSK (najwyżej do zera), nadwyżka czeka w saldzie.
@@ -13,6 +14,8 @@ export interface ReferralSettings {
   enabled: boolean
   l1Pct: number
   l2Pct: number
+  /** Poziom 3 (polecający polecającego polecającego); 0 = brak trzeciego poziomu. */
+  l3Pct: number
   /** Rabat dla nowej, poleconej firmy (% od jej faktur za MiSK); 0 = bez rabatu (decyzja 8.12.2026: bez rabatu). */
   discountPct: number
   /** Od której daty wystawienia liczymy faktury (YYYY-MM-DD). */
@@ -23,6 +26,7 @@ export const DEFAULT_SETTINGS: ReferralSettings = {
   enabled: true,
   l1Pct: 7,
   l2Pct: 1,
+  l3Pct: 0,
   discountPct: 0,
   startDate: '2026-12-01',
 }
@@ -51,6 +55,7 @@ export function parseSettings(raw: unknown): ReferralSettings {
     enabled: o.enabled === undefined ? DEFAULT_SETTINGS.enabled : o.enabled === true,
     l1Pct: pct(o.l1Pct, DEFAULT_SETTINGS.l1Pct),
     l2Pct: pct(o.l2Pct, DEFAULT_SETTINGS.l2Pct),
+    l3Pct: pct(o.l3Pct, DEFAULT_SETTINGS.l3Pct),
     discountPct: pct(o.discountPct, DEFAULT_SETTINGS.discountPct),
     startDate: typeof o.startDate === 'string' && DATE.test(o.startDate) ? o.startDate : DEFAULT_SETTINGS.startDate,
   }
@@ -59,8 +64,8 @@ export function parseSettings(raw: unknown): ReferralSettings {
 /** Walidacja ustawień z formularza superadmina. */
 export function cleanSettings(b: Record<string, unknown>): ReferralSettings | { error: string } {
   const num = (v: unknown) => (typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v))
-  for (const k of ['l1Pct', 'l2Pct', 'discountPct'] as const) {
-    const n = k === 'discountPct' && (b[k] === undefined || b[k] === '') ? 0 : num(b[k])
+  for (const k of ['l1Pct', 'l2Pct', 'l3Pct', 'discountPct'] as const) {
+    const n = (k === 'discountPct' || k === 'l3Pct') && (b[k] === undefined || b[k] === '') ? 0 : num(b[k])
     if (!Number.isFinite(n) || n < 0 || n > 50) return { error: 'Procent musi być liczbą od 0 do 50' }
   }
   if (typeof b.startDate !== 'string' || !DATE.test(b.startDate)) return { error: 'Podaj datę startu (RRRR-MM-DD)' }
@@ -68,6 +73,7 @@ export function cleanSettings(b: Record<string, unknown>): ReferralSettings | { 
     enabled: b.enabled !== false,
     l1Pct: round2(num(b.l1Pct)),
     l2Pct: round2(num(b.l2Pct)),
+    l3Pct: b.l3Pct === undefined || b.l3Pct === '' ? 0 : round2(num(b.l3Pct)),
     discountPct: b.discountPct === undefined || b.discountPct === '' ? 0 : round2(num(b.discountPct)),
     startDate: b.startDate,
   }
@@ -150,13 +156,16 @@ export function commissionStatusFor(inv: { status: string | null; payment_status
   return inv.payment_status === 'paid' ? 'accrued' : 'reversed'
 }
 
+/** Kto może polecać jako firma: Właściciel i Administrator firmy. */
+export const COMPANY_LINK_ROLES = ['company_owner', 'company_admin']
+
 export interface LevelTwoRow {
   kind: 'company' | 'office'
   amount: number
 }
 
 /**
- * Poziom 2 dla polecającego: tylko typ (firma / biuro) i kwota prowizji. Bez nazw, dat, identyfikatorów
+ * Poziom 2 i 3 dla polecającego: tylko typ (firma / biuro) i kwota prowizji. Bez nazw, dat, identyfikatorów
  * i bez informacji, kto kogo polecił; kolejność wg kwoty, żeby nie dało się dopasować wierszy do poleconych.
  */
 export function anonymizeLevelTwo(rows: { kind: string; amount: number }[]): LevelTwoRow[] {

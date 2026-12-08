@@ -214,7 +214,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
   }
 
   // Program polecający (tylko faktury MiSK): rabat poleconej firmy i odliczenie prowizji polecającego, najwyżej do zera
-  const referralLines: { kind: 'discount' | 'credit'; userId: string | null; amountNet: number; currency: string }[] = []
+  const referralLines: { kind: 'discount' | 'credit'; codeId: string | null; amountNet: number; currency: string }[] = []
   try {
     const ded = await referralDeductionsFor(s.company_id, s.buyer_company_id ?? s.usage_company_id ?? null)
     if (ded) {
@@ -236,11 +236,11 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
       const currency = String(tpl.currency ?? HOME_CURRENCY)
       if (discount > 0) {
         templateItems.push(line(REF_TEXTS.discountLine(ded.discountPct), discount))
-        referralLines.push({ kind: 'discount', userId: null, amountNet: toNet(discount), currency })
+        referralLines.push({ kind: 'discount', codeId: null, amountNet: toNet(discount), currency })
       }
       if (ded.credit && creditAmount > 0) {
         templateItems.push(line(REF_TEXTS.creditLine, creditAmount))
-        referralLines.push({ kind: 'credit', userId: ded.credit.userId, amountNet: Math.min(toNet(creditAmount), ded.credit.balance), currency })
+        referralLines.push({ kind: 'credit', codeId: ded.credit.codeId, amountNet: Math.min(toNet(creditAmount), ded.credit.balance), currency })
       }
     }
   } catch (e) {
