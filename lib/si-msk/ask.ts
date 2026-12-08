@@ -221,7 +221,7 @@ export async function askSiMsk(opts: {
         user: { id: opts.userId, name: userName || 'Klient' },
         question,
         proposal: (marks.proposal || stripHints(modelAnswer)).slice(0, 4000),
-        answerId: (saved?.id as string | undefined) ?? null,
+        answerId: savedId ?? null,
       }).catch(e => console.error('[si-msk/ask] sprawa:', (e as Error).message))
     }
     return {
