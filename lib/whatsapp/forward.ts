@@ -5,7 +5,7 @@ import { CASE_WA } from '@/lib/messages/case-texts'
 
 /**
  * Odpowiedź w rozmowie z WhatsAppa (Wiadomości w aplikacji) wysyłamy na WhatsApp.
- * Sprawa (migracja 215): tylko odpowiedź księgowej i tylko do klienta tej sprawy – wiadomość klienta napisana
+ * Sprawa (migracja 203): tylko odpowiedź księgowej i tylko do klienta tej sprawy – wiadomość klienta napisana
  * w panelu nie wraca na jego WhatsApp, a inne księgowe nie dostają kopii.
  * Starsze rozmowy „WhatsApp: …” bez sprawy: jak wcześniej, do pozostałych uczestników z numerem.
  * Poza oknem 24 h idzie zatwierdzony szablon „masz wiadomość”, a treść czeka, aż osoba odpisze (zasada Meta).

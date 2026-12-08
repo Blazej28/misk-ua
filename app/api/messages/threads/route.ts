@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const me = g.access.user.id
   const supabase = createServiceRoleClient()
 
-  // Kolumny spraw (migracja 215) – bez nich lista jak wcześniej
+  // Kolumny spraw (migracja 203) – bez nich lista jak wcześniej
   const CASE = 'case_status, case_channel, client_user_id, assigned_to, taken_over_by, waiting_since'
   const select = (extra: string) => supabase
     .from('message_thread_members')

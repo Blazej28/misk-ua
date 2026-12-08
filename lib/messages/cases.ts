@@ -21,7 +21,7 @@ import { CASE_NOTIFY, CASE_STATUS_LABELS, CASE_SYSTEM, CASE_TIME_UNITS } from '@
 
 /**
  * Sprawy w Wiadomościach (serwer): status, przejęcie przez księgową, licznik oczekiwania, przypomnienia.
- * Sprawa = rozmowa (message_threads) z kolumnami case_* z migracji 215. Bez migracji wszystko działa
+ * Sprawa = rozmowa (message_threads) z kolumnami case_* z migracji 203. Bez migracji wszystko działa
  * jak wcześniej – funkcje po cichu nic nie robią.
  */
 
@@ -321,7 +321,7 @@ export async function runCaseAction(c: CaseRow, a: CaseAction, me: { id: string;
   let q = db.from('message_threads').update(patch).eq('id', c.id)
   if (a.action === 'take_over') q = c.taken_over_by ? q.eq('taken_over_by', c.taken_over_by) : q.is('taken_over_by', null)
   const { data, error } = await q.select('id')
-  if (error) return { ok: false, status: missingColumn(error) ? 503 : 500, error: missingColumn(error) ? 'Statusy spraw nie są jeszcze włączone w bazie (migracja 215)' : 'Błąd bazy' }
+  if (error) return { ok: false, status: missingColumn(error) ? 503 : 500, error: missingColumn(error) ? 'Statusy spraw nie są jeszcze włączone w bazie (migracja 203)' : 'Błąd bazy' }
   if (!data?.length) return { ok: false, status: 409, error: 'Ktoś właśnie zmienił tę rozmowę. Odśwież i spróbuj ponownie.' }
   if (note) await addMessage({ companyId: c.company_id, threadId: c.id, senderId: null, body: note, files: [], needsSignature: false, skipWhatsAppForward: true, authorKind: 'system', skipPush: true, skipCase: true })
   return { ok: true }

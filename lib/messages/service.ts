@@ -63,7 +63,7 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
   const base = { thread_id: input.threadId, company_id: input.companyId, sender_id: input.senderId, body: input.body }
   const { authorKindFor, applyMessageToCase } = await import('@/lib/messages/cases')
   const kind: AuthorKind = input.authorKind ?? (await authorKindFor(input.companyId, input.senderId))
-  // Kolumny spraw z migracji 215; bez nich zapisujemy wiadomość jak wcześniej
+  // Kolumny spraw z migracji 203; bez nich zapisujemy wiadomość jak wcześniej
   const caseCols = {
     author_kind: kind,
     channel: input.channel ?? 'app',
