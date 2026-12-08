@@ -4,7 +4,7 @@ import { SR } from '@/lib/hr/contracts/register-texts'
 import { SIGN_REMINDER_EVERY_DAYS, dueSignatureReminder, manualReminderAllowed, nextSignReminderAt } from '@/lib/hr/contracts/sign'
 
 /**
- * Przypomnienia o brakujących podpisanych umowach: wysyłanie (dzwonek + WhatsApp + historia), ponawianie co 21 dni,
+ * Przypomnienia o brakujących podpisanych umowach: wysyłanie (dzwonek + WhatsApp + historia), ponawianie co 7 dni,
  * zatrzymanie po skanie / „Nie pilnuj podpisu”, ręczne „Przypomnij teraz” i brak dubli przy dwóch cronach naraz.
  * Baza to prosta atrapa w pamięci (te same filtry, których używa kod: eq, in, or(is.null / lt), gte, update, insert).
  */
@@ -116,16 +116,16 @@ function seed() {
   wa.mockClear()
 }
 
-describe('harmonogram 21 dni (czyste funkcje)', () => {
-  it('pierwsze po 21 dniach od przygotowania, potem co 21 dni', () => {
-    expect(SIGN_REMINDER_EVERY_DAYS).toBe(21)
+describe('harmonogram 7 dni (czyste funkcje)', () => {
+  it('pierwsze po 7 dniach od przygotowania, potem co 7 dni', () => {
+    expect(SIGN_REMINDER_EVERY_DAYS).toBe(7)
     const w = { contract_sign_status: 'to_sign', contract_sign_since: new Date(T0).toISOString(), contract_sign_reminder_sent_at: null }
-    expect(dueSignatureReminder(w, T0 + 20 * DAY)).toBe(false)
-    expect(dueSignatureReminder(w, T0 + 21 * DAY)).toBe(true)
-    expect(nextSignReminderAt(w, T0)).toBe(new Date(T0 + 21 * DAY).toISOString())
-    const after = { ...w, contract_sign_reminder_sent_at: new Date(T0 + 21 * DAY).toISOString() }
-    expect(dueSignatureReminder(after, T0 + 30 * DAY)).toBe(false)
-    expect(dueSignatureReminder(after, T0 + 42 * DAY)).toBe(true)
+    expect(dueSignatureReminder(w, T0 + 6 * DAY)).toBe(false)
+    expect(dueSignatureReminder(w, T0 + 7 * DAY)).toBe(true)
+    expect(nextSignReminderAt(w, T0)).toBe(new Date(T0 + 7 * DAY).toISOString())
+    const after = { ...w, contract_sign_reminder_sent_at: new Date(T0 + 7 * DAY).toISOString() }
+    expect(dueSignatureReminder(after, T0 + 10 * DAY)).toBe(false)
+    expect(dueSignatureReminder(after, T0 + 14 * DAY)).toBe(true)
   })
   it('stop po skanie i po „Nie pilnuj podpisu”', () => {
     expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: new Date(T0).toISOString() }, T0 + 100 * DAY)).toBe(false)
@@ -142,15 +142,15 @@ describe('harmonogram 21 dni (czyste funkcje)', () => {
 describe('wysyłanie, ponawianie i zatrzymywanie (cron + atrapa bazy)', () => {
   beforeEach(seed)
 
-  it('przed 21 dniem nic nie wychodzi', async () => {
-    const r = await runSignReminders(undefined, T0 + 20 * DAY)
+  it('przed 7 dniem nic nie wychodzi', async () => {
+    const r = await runSignReminders(undefined, T0 + 6 * DAY)
     expect(r.sent).toBe(0)
     expect(db.client_notifications).toHaveLength(0)
     expect(wa).not.toHaveBeenCalled()
   })
 
-  it('21. dzień: dzwonek + WhatsApp do właściciela (nie do fakturzystki) + wpis w historii', async () => {
-    const r = await runSignReminders(undefined, T0 + 21 * DAY)
+  it('7. dzień: dzwonek + WhatsApp do właściciela (nie do fakturzystki) + wpis w historii', async () => {
+    const r = await runSignReminders(undefined, T0 + 7 * DAY)
     expect(r.sent).toBe(1)
     expect(db.client_notifications).toHaveLength(1)
     expect(wa).toHaveBeenCalledTimes(1)
@@ -163,37 +163,37 @@ describe('wysyłanie, ponawianie i zatrzymywanie (cron + atrapa bazy)', () => {
   })
 
   it('bez dubli: drugi cron tego samego dnia i kilka dni później nic nie wysyła', async () => {
-    await runSignReminders(undefined, T0 + 21 * DAY)
-    const again = await runSignReminders(undefined, T0 + 21 * DAY + 60_000)
-    const later = await runSignReminders(undefined, T0 + 30 * DAY)
+    await runSignReminders(undefined, T0 + 7 * DAY)
+    const again = await runSignReminders(undefined, T0 + 7 * DAY + 60_000)
+    const later = await runSignReminders(undefined, T0 + 10 * DAY)
     expect(again.sent + later.sent).toBe(0)
     expect(wa).toHaveBeenCalledTimes(1)
     expect(db.hr_contract_sign_reminders).toHaveLength(1)
   })
 
-  it('ponawianie co 21 dni, dopóki nie ma skanu', async () => {
+  it('ponawianie co 7 dni, dopóki nie ma skanu', async () => {
+    await runSignReminders(undefined, T0 + 7 * DAY)
+    await runSignReminders(undefined, T0 + 14 * DAY)
     await runSignReminders(undefined, T0 + 21 * DAY)
-    await runSignReminders(undefined, T0 + 42 * DAY)
-    await runSignReminders(undefined, T0 + 63 * DAY)
     expect(wa).toHaveBeenCalledTimes(3)
     expect(db.hr_contract_sign_reminders.filter(h => h.kind === 'auto')).toHaveLength(3)
   })
 
   it('zatrzymanie: skan (scanned) i „Nie pilnuj podpisu” (null) kończą przypomnienia', async () => {
-    await runSignReminders(undefined, T0 + 21 * DAY)
+    await runSignReminders(undefined, T0 + 7 * DAY)
     db.attendance_workers[0].contract_sign_status = 'scanned'
-    expect((await runSignReminders(undefined, T0 + 42 * DAY)).sent).toBe(0)
+    expect((await runSignReminders(undefined, T0 + 14 * DAY)).sent).toBe(0)
     db.attendance_workers[0].contract_sign_status = null
-    expect((await runSignReminders(undefined, T0 + 84 * DAY)).sent).toBe(0)
+    expect((await runSignReminders(undefined, T0 + 28 * DAY)).sent).toBe(0)
     expect(wa).toHaveBeenCalledTimes(1)
   })
 
   it('wyłączony moduł Kadry w firmie: brak przypomnień', async () => {
-    const r = await runSignReminders(undefined, T0 + 21 * DAY, new Set([C]))
+    const r = await runSignReminders(undefined, T0 + 7 * DAY, new Set([C]))
     expect(r.sent).toBe(0)
   })
 
-  it('„Przypomnij teraz”: wysyła od razu, blokuje dubel przez 10 minut, następne automatyczne 21 dni później', async () => {
+  it('„Przypomnij teraz”: wysyła od razu, blokuje dubel przez 10 minut, następne automatyczne 7 dni później', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 3 * DAY)
     const first = await remindNow(C, ['w1'], 'u1', T0 + 3 * DAY)
@@ -202,11 +202,11 @@ describe('wysyłanie, ponawianie i zatrzymywanie (cron + atrapa bazy)', () => {
     expect(dub).toMatchObject({ workers: 0, tooSoon: true })
     expect(db.hr_contract_sign_reminders).toHaveLength(1)
     expect(db.hr_contract_sign_reminders[0]).toMatchObject({ kind: 'manual', sent_by: 'u1' })
-    // cron w 21. dniu od przygotowania: od ręcznego minęło 18 dni – jeszcze nie
-    expect((await runSignReminders(undefined, T0 + 21 * DAY)).sent).toBe(0)
-    expect((await runSignReminders(undefined, T0 + 24 * DAY)).sent).toBe(1)
-    const ov = await signReminderOverview(C, T0 + 24 * DAY)
-    expect(ov).toMatchObject({ count: 1, last: new Date(T0 + 24 * DAY).toISOString(), next: new Date(T0 + 45 * DAY).toISOString() })
+    // cron w 7. dniu od przygotowania: od ręcznego minęło 4 dni – jeszcze nie
+    expect((await runSignReminders(undefined, T0 + 7 * DAY)).sent).toBe(0)
+    expect((await runSignReminders(undefined, T0 + 10 * DAY)).sent).toBe(1)
+    const ov = await signReminderOverview(C, T0 + 10 * DAY)
+    expect(ov).toMatchObject({ count: 1, last: new Date(T0 + 10 * DAY).toISOString(), next: new Date(T0 + 17 * DAY).toISOString() })
     expect(ov.workers[0]).toMatchObject({ count: 2, canRemind: false })
     vi.useRealTimers()
   })

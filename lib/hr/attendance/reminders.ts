@@ -232,7 +232,7 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
 }
 
 /**
- * Przypomnienia o brakujących podpisanych umowach: pierwsze po 21 dniach, potem co 21 dni, dopóki nie ma skanu
+ * Przypomnienia o brakujących podpisanych umowach: pierwsze po 7 dniach, potem co 7 dni, dopóki nie ma skanu
  * albo ktoś nie wyłączy pilnowania. Dzwonek + e-mail + WhatsApp do osób z „hr”, historia – lib/hr/contracts/sign-reminders.ts.
  */
 export async function runSignatureReminders(deadline?: number, now = Date.now()) {

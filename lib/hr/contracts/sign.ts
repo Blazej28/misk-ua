@@ -8,7 +8,7 @@ import { SR } from '@/lib/hr/contracts/register-texts'
  *  - signed: obie strony podpisały, trzeba jeszcze wgrać skan podpisanej umowy,
  *  - scanned: skan podpisanej umowy jest w programie (koniec),
  *  - null: nie śledzimy (np. stare umowy).
- * Przypomnienia idą co SIGN_REMINDER_EVERY_DAYS (21) dni (pierwsze po tylu dniach od przygotowania), dopóki nie ma skanu
+ * Przypomnienia idą co SIGN_REMINDER_EVERY_DAYS (7) dni (pierwsze po tylu dniach od przygotowania), dopóki nie ma skanu
  * albo ktoś z uprawnieniem Kadry nie wyłączy pilnowania („Nie pilnuj podpisu”). Wysyłkę i historię robi sign-reminders.ts.
  */
 
