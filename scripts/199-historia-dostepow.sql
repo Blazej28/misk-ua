@@ -1,12 +1,12 @@
 -- ============================================================
--- 198: Historia dostępów firmy (Firma → Dostępy firmy → karta „Historia dostępów”)
+-- 199: Historia dostępów firmy (Firma → Dostępy firmy → karta „Historia dostępów”)
 --   company_access_events – jeden wpis = jedna zmiana dostępu: zaproszenie, anulowanie zaproszenia,
 --   nadanie dostępu, zmiana roli/uprawnień, odebranie dostępu, potwierdzenie udostępnienia.
 --   Kto (actor), komu (target), rola i uprawnienia po zmianie; w details m.in. stan przed zmianą.
 -- Wpisy dopisuje wyłącznie serwer (klucz serwisowy). Wpisów się nie zmienia ani nie usuwa.
 -- Na start przenosi historię z company_invitations (zaproszenia i prośby o dostęp).
 -- RLS włączony, bez praw dla anon/authenticated.
--- Idempotentny. Wycofanie: 198-historia-dostepow-ROLLBACK.sql
+-- Idempotentny. Wycofanie: 199-historia-dostepow-ROLLBACK.sql
 -- ============================================================
 BEGIN;
 

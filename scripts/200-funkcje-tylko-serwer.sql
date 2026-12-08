@@ -1,10 +1,10 @@
 -- ============================================================
--- 199: funkcje SECURITY DEFINER bez prawa wywołania przez anon/authenticated (audyt zadanie 21)
+-- 200: funkcje SECURITY DEFINER bez prawa wywołania przez anon/authenticated (audyt zadanie 21)
 --   Aplikacja woła je wyłącznie kluczem serwisowym (service_role). Do tej pory klucz publiczny (anon)
 --   mógł je wywołać przez /rest/v1/rpc, np. podbić licznik numeracji faktur dowolnej firmy
 --   (next_invoice_number) albo odczytać zajętość miejsca firmy (company_storage_bytes).
 --   Tak samo jest już w bazie PL (TSK-Database).
--- Idempotentny. Wycofanie: 199-funkcje-tylko-serwer-ROLLBACK.sql
+-- Idempotentny. Wycofanie: 200-funkcje-tylko-serwer-ROLLBACK.sql
 -- ============================================================
 BEGIN;
 DO $$

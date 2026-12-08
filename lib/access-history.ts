@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
- * Historia nadawania i odbierania dostępu do firmy (tabela company_access_events, migracja scripts/198).
+ * Historia nadawania i odbierania dostępu do firmy (tabela company_access_events, migracja scripts/199).
  * Każda zmiana w zespole firmy zostawia wpis: kto, komu, co (rola, uprawnienia przed i po) i kiedy.
  * Zapis nigdy nie blokuje samej operacji – bez tabeli (migracja nieuruchomiona) tylko log w konsoli.
  */

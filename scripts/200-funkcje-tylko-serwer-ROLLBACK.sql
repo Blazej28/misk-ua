@@ -1,4 +1,4 @@
--- ROLLBACK 199: przywraca domyślne prawo wywołania funkcji (PUBLIC, anon, authenticated).
+-- ROLLBACK 200: przywraca domyślne prawo wywołania funkcji (PUBLIC, anon, authenticated).
 BEGIN;
 DO $$
 DECLARE f text;
