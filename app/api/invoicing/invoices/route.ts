@@ -7,6 +7,7 @@ import { linkChargesToInvoice } from '@/lib/przechowalnia/server'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { buildInvoice, issueInvoice, resolveAdvances, saveItems, type InvoiceInput } from '@/lib/invoicing/invoice-service'
+import { prepareInvoiceInput, requestClassificationConfirm } from '@/lib/invoicing/classification-server'
 import { invoiceSearchOr } from '@/lib/invoicing/search-filter'
 
 export const dynamic = 'force-dynamic'
@@ -190,9 +191,12 @@ export async function GET(request: NextRequest) {
  * body: InvoiceInput + { issue: boolean } (issue=true: od razu wystaw i nadaj numer).
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean }
-  const g = await guardCompany(body.company_id, 'invoices')
+  const raw = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean; classification_confirm?: boolean; classification_request?: boolean }
+  const g = await guardCompany(raw.company_id, 'invoices')
   if (g.error) return g.error
+  // Rodzaj pozycji z cennika, kurs korekty z faktury pierwotnej, potwierdzenie klasyfikacji (sprzedaż zagraniczna)
+  const prepared = await prepareInvoiceInput(raw, { userId: g.user.id, confirm: !!raw.classification_confirm })
+  const body = Object.assign(prepared.input, { issue: raw.issue }) as InvoiceInput & { issue?: boolean }
 
   if (body.kind === 'ROZ') {
     const refs = await resolveAdvances(body.company_id, body.advance_invoice_ids)
@@ -220,7 +224,7 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', created_by: g.user.id, created_via: 'app' })
+    .insert({ ...built.row, ...(prepared.confirmPatch ?? {}), status: 'draft', created_by: g.user.id, created_via: 'app' })
     .select('id')
     .single()
   if (error) return dbError(error.message)
@@ -245,5 +249,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ id: data.id, number: r.number })
   }
   if (tireCharges) await linkChargesToInvoice(body.company_id, data.id, tireCharges).catch(() => {})
+  if (raw.classification_request) await requestClassificationConfirm(data.id, body, g.user.id).catch(() => {})
   return NextResponse.json({ id: data.id })
 }

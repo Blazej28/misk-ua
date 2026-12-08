@@ -12,6 +12,7 @@ import {
   type InvoiceInput,
 } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from './shared'
+import { prepareInvoiceInput, requestClassificationConfirm } from '@/lib/invoicing/classification-server'
 import { logoForInvoice } from '@/lib/invoicing/print-snapshot'
 import { withAuthorNames } from '@/lib/invoicing/authorship'
 import { ksefVerificationUrl } from '@/lib/ksef/send-invoices'
@@ -85,7 +86,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     )
   }
 
-  const body = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean }
+  const raw = (await request.json().catch(() => ({}))) as InvoiceInput & { issue?: boolean; classification_confirm?: boolean; classification_request?: boolean }
+  // Rodzaj pozycji z cennika, kurs korekty z faktury pierwotnej, potwierdzenie klasyfikacji (sprzedaż zagraniczna)
+  const prepared = await prepareInvoiceInput(
+    { ...raw, company_id: inv.company_id, kind: (raw.kind ?? inv.kind) as InvoiceInput['kind'], corrected_invoice_id: inv.corrected_invoice_id as string | null },
+    { stored: inv, userId: g.user.id, confirm: !!raw.classification_confirm },
+  )
+  const body = Object.assign(prepared.input, { issue: raw.issue }) as InvoiceInput & { issue?: boolean }
   const forIssue = !!body.issue || inv.status === 'issued'
   // Rodzaj można zmienić tylko w szkicu (i nigdy z/na korektę)
   const kind = (
@@ -115,6 +122,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     .from('sales_invoices')
     .update({
       ...built.row,
+      ...(prepared.confirmPatch ?? {}),
       // XML i błąd wysyłki tracą ważność po zmianie danych
       xml_content: null,
       xml_hash: null,
@@ -138,6 +146,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if ('error' in r) return NextResponse.json({ id, error: r.error }, { status: 409 })
     return NextResponse.json({ id, number: r.number })
   }
+  if (raw.classification_request) await requestClassificationConfirm(id, body, g.user.id).catch(() => {})
   return NextResponse.json({ id })
 }
 

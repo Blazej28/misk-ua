@@ -5,11 +5,13 @@ import { INVOICE_KIND_LABEL } from '@/components/invoicing/api'
 import { VAT_RATES } from '@/lib/invoicing/vat'
 
 describe('faktura dwujęzyczna', () => {
-  it('język faktury: pl, pl-de, pl-en albo pl-cs', () => {
+  it('język faktury: pl, en, de, pl-de, pl-en albo pl-cs', () => {
     expect(cleanInvoiceLanguage('pl-de')).toBe('pl-de')
     expect(cleanInvoiceLanguage('pl-en')).toBe('pl-en')
     expect(cleanInvoiceLanguage('pl-cs')).toBe('pl-cs')
-    expect(cleanInvoiceLanguage('de')).toBe('pl')
+    expect(cleanInvoiceLanguage('de')).toBe('de')
+    expect(cleanInvoiceLanguage('fr')).toBe('pl')
+    expect(secondLanguage('de')).toBeNull()
     expect(cleanInvoiceLanguage('pl-fr')).toBe('pl')
     expect(secondLanguage('pl-de')).toBe('de')
     expect(secondLanguage('pl-en')).toBe('en')

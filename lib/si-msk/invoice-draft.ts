@@ -116,6 +116,21 @@ export function invoiceDraftTool(opts: {
       .nullable()
       .describe('Nazwa budowy / inwestycji TEJ faktury, jeśli podana (np. „HOSSA Chwarzno Wiczlino”, „Bastion Lew”). Nie zgaduj.'),
     uwagi: z.string().max(500).optional().nullable().describe('Dodatkowa uwaga na fakturze, tylko jeśli użytkownik o nią prosi'),
+    waluta: z.string().max(3).optional().nullable().describe('Kod waluty ISO, gdy inna niż krajowa („w euro” = EUR, „w dolarach” = USD). Puste = waluta krajowa'),
+    jezyk_faktury: z
+      .enum(['pl', 'en', 'de', 'pl-en', 'pl-de'])
+      .optional()
+      .nullable()
+      .describe('Język wydruku, tylko gdy użytkownik o niego prosi: en = po angielsku, de = po niemiecku, pl-en / pl-de = dwujęzyczna (pl = język kraju)'),
+    nabywca_kraj: z.string().max(2).optional().nullable().describe('Kod kraju nabywcy ISO (DE, FR, US, GB…), gdy nabywca jest z zagranicy'),
+    nabywca_vat_ue: z.string().max(20).optional().nullable().describe('Numer VAT UE nabywcy z prefiksem kraju, np. DE123456789 – tylko jeśli podany'),
+    rodzaj_transakcji: z
+      .enum(['domestic', 'wdt', 'export', 'services_eu', 'services_non_eu'])
+      .optional()
+      .nullable()
+      .describe(
+        'Tylko gdy użytkownik to wprost powiedział: wdt = dostawa towarów do firmy z UE, export = eksport towarów poza UE, services_eu = usługa dla firmy z UE, services_non_eu = usługa dla firmy spoza UE. Nie zgaduj – stawki 0% nie ustawiaj sam.',
+      ),
   })
   return tool({
     description:
@@ -158,6 +173,16 @@ export function invoiceDraftTool(opts: {
             saleDate: requestDate(input.data_sprzedazy),
             dueDays: dueDaysFrom(input),
             notes: [input.numer_umowy ? `Umowa nr ${input.numer_umowy}` : null, input.uwagi].filter(Boolean).join(', ') || null,
+            foreign:
+              input.waluta || input.jezyk_faktury || input.nabywca_kraj || input.nabywca_vat_ue || input.rodzaj_transakcji
+                ? {
+                    currency: input.waluta,
+                    docLanguage: input.jezyk_faktury,
+                    buyerCountry: input.nabywca_kraj,
+                    buyerVatUe: input.nabywca_vat_ue,
+                    transactionType: input.rodzaj_transakcji,
+                  }
+                : null,
           },
         })
         if ('error' in draft) errors.push(`${IW_T.invoiceN(i + 1)}: ${draft.error}`)

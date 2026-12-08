@@ -35,6 +35,8 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
+import { ForeignTradePanel, type ForeignTradeValues } from './foreign-trade-panel'
+import { FT_RATE_SOURCE, FT_UI } from '@/lib/invoicing/foreign-trade-country'
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 interface Settings {
@@ -85,6 +87,15 @@ type Form = {
   exchange_rate: string
   exchange_rate_date: string
   exchange_rate_table: string
+  /** Skąd kurs: 'nbp' (pobrany), 'manual' (wpisany), 'original' (korekta) */
+  exchange_rate_source: string
+  /** Sprzedaż zagraniczna: rodzaj transakcji i wynik VIES (foreign-trade-panel.tsx) */
+  transaction_type: string
+  vies_status: string
+  vies_checked_at: string
+  vies_request_id: string
+  vies_name: string
+  vies_address: string
   calc_from: CalcFrom
   buyer_id_type: 'NIP' | 'UE' | 'OTHER' | 'NONE'
   buyer_nip: string
@@ -111,7 +122,7 @@ type Form = {
   correction_reason: string
   /** Seria numeracji (wzór); pusty = główna */
   number_pattern: string
-  /** Język faktury: 'pl' albo dwujęzyczna 'pl-de' / 'pl-en' / 'pl-cs' */
+  /** Język faktury: 'pl', 'en', 'de' albo dwujęzyczna 'pl-de' / 'pl-en' / 'pl-cs' */
   doc_language: string
 }
 
@@ -236,6 +247,13 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     exchange_rate: '',
     exchange_rate_date: '',
     exchange_rate_table: '',
+    exchange_rate_source: '',
+    transaction_type: '',
+    vies_status: '',
+    vies_checked_at: '',
+    vies_request_id: '',
+    vies_name: '',
+    vies_address: '',
     calc_from: 'net',
     buyer_id_type: 'NIP',
     buyer_nip: '',
@@ -376,6 +394,13 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           exchange_rate: s(inv.exchange_rate),
           exchange_rate_date: s(inv.exchange_rate_date),
           exchange_rate_table: s(inv.exchange_rate_table),
+          exchange_rate_source: s(inv.exchange_rate_source),
+          transaction_type: s(inv.transaction_type),
+          vies_status: s(inv.vies_status),
+          vies_checked_at: s(inv.vies_checked_at),
+          vies_request_id: s(inv.vies_request_id),
+          vies_name: s(inv.vies_name),
+          vies_address: s(inv.vies_address),
           calc_from: inv.calc_from,
           buyer_id_type: inv.buyer_id_type,
           buyer_nip: s(inv.buyer_nip),
@@ -764,11 +789,36 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       const r = await api<{ rate: number; date: string; table: string }>(
         `/api/invoicing/exchange-rate?currency=${currency}&date=${date}`,
       )
-      setF(p => ({ ...p, exchange_rate: String(r.rate), exchange_rate_date: r.date, exchange_rate_table: r.table }))
+      setF(p => ({ ...p, exchange_rate: String(r.rate), exchange_rate_date: r.date, exchange_rate_table: r.table, exchange_rate_source: FT_RATE_SOURCE.code }))
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
       setRateLoading(false)
+    }
+  }
+
+  // Sprzedaż zagraniczna: potwierdzenie klasyfikacji (księgowa) i prośba o nie (pozostali)
+  const [classConfirm, setClassConfirm] = useState(false)
+  const requestRef = useRef(false)
+  const productKinds = useMemo(() => new Map(products.map(p => [p.id, String((p as { kind?: string }).kind ?? '')])), [products])
+  const ftValues: ForeignTradeValues = {
+    buyer_country: f.buyer_country,
+    buyer_id_type: f.buyer_id_type,
+    buyer_eu_code: f.buyer_eu_code,
+    buyer_tax_id: f.buyer_tax_id,
+    transaction_type: f.transaction_type,
+    vies_status: f.vies_status,
+    vies_checked_at: f.vies_checked_at,
+    vies_request_id: f.vies_request_id,
+    vies_name: f.vies_name,
+    vies_address: f.vies_address,
+  }
+  const requestClassification = async () => {
+    requestRef.current = true
+    try {
+      await submit(false)
+    } finally {
+      requestRef.current = false
     }
   }
 
@@ -784,6 +834,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       advance_invoice_ids: isFinal ? advanceIds : [],
       corrected_invoice_id: correctId ?? existing?.corrected_invoice_id ?? null,
       exchange_rate: rateNum,
+      classification_confirm: classConfirm,
+      classification_request: requestRef.current,
       project_id: projectId || null,
       items: [...items, ...(isCorrection ? before.map(b => ({ ...b, is_before: true })) : [])],
       // Oferta / WZ, z których powstaje faktura: serwer wiąże je z fakturą przed wystawieniem
@@ -1166,7 +1218,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Faktura dwujęzyczna ma etykiety pól po polsku i w drugim języku (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”).
+                Język wydruku i PDF dla nabywcy – niezależny od języka aplikacji. Dwujęzyczna ma etykiety po polsku i w drugim języku („Sprzedawca / Seller”);
+                „tylko po angielsku / niemiecku” – cała faktura w tym języku, z kwotą słownie. Faktura w KSeF zawsze jest ustrukturyzowana po polsku.
               </p>
             </div>
             {items.some(i => i.vat_rate === 'marza') && (
@@ -1265,11 +1318,11 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <div className="grid grid-cols-[80px_1fr] gap-2">
                 <div className="space-y-1.5">
                   <Label>Kraj</Label>
-                  <Input value={f.buyer_eu_code} placeholder="DE" maxLength={2} onChange={e => set('buyer_eu_code', e.target.value.toUpperCase())} />
+                  <Input value={f.buyer_eu_code} placeholder="DE" maxLength={2} onChange={e => setF(p => ({ ...p, buyer_eu_code: e.target.value.toUpperCase(), vies_status: '' }))} />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Numer VAT UE</Label>
-                  <Input value={f.buyer_tax_id} onChange={e => set('buyer_tax_id', e.target.value)} />
+                  <Input value={f.buyer_tax_id} onChange={e => setF(p => ({ ...p, buyer_tax_id: e.target.value, vies_status: '' }))} />
                 </div>
               </div>
             )}
@@ -1319,6 +1372,27 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
         </Card>
       </div>
 
+      <ForeignTradePanel
+        companyId={companyId}
+        invoiceId={invoiceId}
+        values={ftValues}
+        items={items}
+        productKinds={productKinds}
+        stored={existing ?? null}
+        confirm={classConfirm}
+        onConfirm={setClassConfirm}
+        onChange={patch =>
+          setF(p => ({
+            ...p,
+            ...(patch as Partial<Form>),
+            // Inny numer VAT UE = wynik VIES nieaktualny
+            ...(patch.buyer_tax_id !== undefined || patch.buyer_eu_code !== undefined ? { vies_status: '', vies_checked_at: '', vies_request_id: '' } : {}),
+          }))
+        }
+        onRequest={requestClassification}
+        requesting={saving === 'draft'}
+      />
+
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4 space-y-0">
           <div>
@@ -1346,6 +1420,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Label className="text-xs">Waluta</Label>
               <Select
                 value={f.currency}
+                disabled={isCorrection}
                 onValueChange={v => {
                   setF(p => ({ ...p, currency: v, exchange_rate: v === 'UAH' ? '' : p.exchange_rate }))
                   if (v !== 'UAH') fetchRate(v)
@@ -1365,12 +1440,18 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             </div>
             {f.currency !== 'UAH' && (
               <div className="space-y-1.5">
-                <Label className="text-xs">
-                  Курс НБУ {f.exchange_rate_date ? `(${f.exchange_rate_date})` : ''}
+                <Label className="text-xs" title={isCorrection ? FT_UI.correctionRate : undefined}>
+                  {isCorrection ? FT_UI.rateSource.original : (FT_UI.rateSource[f.exchange_rate_source] ?? FT_UI.rateSource.nbu)}{' '}
+                  {f.exchange_rate_date ? `(${f.exchange_rate_date})` : ''}
                 </Label>
                 <div className="flex gap-1">
-                  <Input className="w-[110px]" value={f.exchange_rate} onChange={e => set('exchange_rate', e.target.value)} />
-                  <Button type="button" variant="outline" size="icon" onClick={() => fetchRate()} disabled={rateLoading} title="Завантажити курс НБУ на дату продажу">
+                  <Input
+                    className="w-[110px]"
+                    value={f.exchange_rate}
+                    disabled={isCorrection}
+                    onChange={e => setF(p => ({ ...p, exchange_rate: e.target.value, exchange_rate_source: 'manual', exchange_rate_table: '', exchange_rate_date: '' }))}
+                  />
+                  <Button type="button" variant="outline" size="icon" onClick={() => fetchRate()} disabled={rateLoading || isCorrection} title="Завантажити курс НБУ на дату продажу">
                     {rateLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                   </Button>
                 </div>

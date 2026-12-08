@@ -37,7 +37,7 @@ export function paymentPageUrl(base: string, token: string): string {
 
 /** Tytuł przelewu: numer faktury, a gdy faktura jest w KSeF także jej numer KSeF. */
 export function transferTitle(inv: PaymentInvoice): string {
-  const base = `Faktura ${inv.number ?? ''}`.trim()
+  const base = `Рахунок ${inv.number ?? ''}`.trim()
   return inv.ksef_number ? `${base}, KSeF ${inv.ksef_number}` : base
 }
 
