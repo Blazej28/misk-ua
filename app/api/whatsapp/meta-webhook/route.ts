@@ -7,6 +7,7 @@ import { isVoiceMedia, MAX_VOICE_BYTES, transcribeVoice, VOICE_FAILED_TEXT, type
 import { saveVoiceRecording } from '@/lib/voice/store'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 import { handleSuperAdminWhatsApp } from '@/lib/whatsapp/superadmin'
+import { applyProviderStatus, routeMetaToCompany } from '@/lib/client-comm/inbound'
 import { isSuperAdminCommand, SA_REDACTED_IN, SA_REDACTED_OUT } from '@/lib/whatsapp/superadmin-core'
 import {
   MAX_MEDIA_BYTES,
@@ -69,6 +70,14 @@ async function processMessage(msg: MetaIncomingMessage) {
   const startTime = Date.now()
   const supabase = createServiceRoleClient()
   if (!m.id || !m.from) return
+
+  // Wiadomość klienta na numer FIRMY (nie MiSKI): tylko do historii klienta tej firmy, nigdy do MiSKI AI ani księgowej
+  const toCompany = await routeMetaToCompany(m).catch(e => {
+    console.error('[whatsapp/meta-webhook] numer firmy:', (e as Error).message)
+    // Błąd bazy: wiadomości na inny numer niż MiSKI nie oddajemy MiSKI (mogłaby to być wiadomość klienta firmy)
+    return !!m.phoneNumberId && !!process.env.META_WA_PHONE_NUMBER_ID && m.phoneNumberId !== process.env.META_WA_PHONE_NUMBER_ID
+  })
+  if (toCompany) return
 
   // Idempotencja: Meta ponawia webhook, gdy nie dostanie 200 – tej samej wiadomości nie przetwarzamy drugi raz
   const { data: dup } = await supabase
@@ -277,5 +286,7 @@ async function saveStatuses(statuses: { id: string; status: string; errors: stri
       .eq('direction', 'outgoing')
       .then(({ error }) => error && console.error('[whatsapp/meta-webhook] status:', error.message))
     if (s.errors) console.warn('[whatsapp/meta-webhook] błąd dostarczenia', s.id, s.errors)
+    // Statusy wiadomości firm do ich klientów (numer firmy albo od MiSK)
+    await applyProviderStatus(s.id, s.status, s.errors).catch(() => undefined)
   }
 }

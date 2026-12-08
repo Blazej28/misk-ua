@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
 import type { ContractorRow } from '@/app/api/invoicing/contractors/route'
+import { CC_T } from '@/lib/client-comm/texts'
 
 const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
@@ -86,7 +87,7 @@ function ContractorsList() {
               {shown.slice(0, 500).map(r => (
                 <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <span className="font-medium">{r.name}</span>
+                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}`} className="font-medium hover:underline">{r.name}</Link>
                     <div className="text-xs text-muted-foreground">
                       {r.nip ? `NIP ${r.nip}` : r.tax_id ? `ID ${r.tax_id}` : 'bez NIP'}
                       {r.address || r.city ? ` · ${[r.address, r.city].filter(Boolean).join(' ')}` : ''}
@@ -97,6 +98,8 @@ function ContractorsList() {
                     {r.sales > 0 && <Badge variant="outline" className="font-normal">sprzedaż: {r.sales} fakt. · {zl(r.sales_gross)}</Badge>}
                     {r.purchases > 0 && <Badge variant="outline" className="font-normal">zakupy: {r.purchases} fakt. · {zl(r.purchases_gross)}</Badge>}
                     {r.last_date && <span>ostatnia {new Date(r.last_date).toLocaleDateString('pl-PL')}</span>}
+                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}?tab=komunikacja`} className="underline">{CC_T.card.tabComm}</Link>
+                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}?tab=komunikacja`} className="underline">{CC_T.card.tabComm}</Link>
                   </span>
                 </li>
               ))}

@@ -25,6 +25,7 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET', 'POST'], pattern: /^\/api\/public\/insurance-history\/[^/]+$/, why: 'historia ubezpieczeń od pracownika (losowy token, ważny 30 dni)' },
   { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie\/[^/]+$/, why: 'podgląd zaproszenia protokolanta po tokenie' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/whatsapp\/meta-webhook$/, why: 'Meta WhatsApp (hub.verify_token przy GET, podpis X-Hub-Signature-256 przy POST)' },
+  { methods: ['POST'], pattern: /^\/api\/client-comm\/twilio$/, why: 'Twilio: odpowiedzi klientów na numer firmy i statusy (podpis X-Twilio-Signature tokenem konta właściciela numeru)' },
   { methods: ['POST'], pattern: /^\/api\/email\/inbound$/, why: 'Resend: maile z fakturami na adres firmy (podpis Svix, RESEND_INBOUND_WEBHOOK_SECRET)' },
   { methods: ['GET'], pattern: /^\/api\/cron\/[a-z0-9-]+$/, why: 'Vercel Cron (CRON_SECRET)' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/public\/przechowalnia\/[0-9a-f]{20,64}$/, why: 'link klienta przechowalni opon: status kompletów i prośba o termin (losowy token klienta, najwyżej 3 otwarte prośby)' },
