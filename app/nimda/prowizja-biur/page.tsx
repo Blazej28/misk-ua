@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { OC_HOME_CURRENCY } from '@/lib/office-commission/texts'
+import { MissingOfficeInvoices } from './missing-invoices'
 
 interface Settings {
   enabled: boolean
@@ -181,6 +182,8 @@ export default function NimdaOfficeCommissionPage() {
           </tbody>
         </table>
       </div>
+
+      <MissingOfficeInvoices />
 
       <div className="overflow-x-auto rounded-lg border border-zinc-800">
         <p className="p-4 font-medium text-white">Ostatnie prowizje</p>
