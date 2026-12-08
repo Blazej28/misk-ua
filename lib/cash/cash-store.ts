@@ -44,7 +44,13 @@ const day = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 10) : null)
 export async function loadEntries(db: Db, companyId: string): Promise<CashEntry[]> {
   try {
     const rows = await all((f, t) =>
-      db.from('company_cash_entries').select('id, kind, entry_date, amount, description, ref_type, ref_id').eq('company_id', companyId).order('entry_date').range(f, t),
+      db
+        .from('company_cash_entries')
+        .select('id, kind, entry_date, amount, description, ref_type, ref_id')
+        .eq('company_id', companyId)
+        .is('deleted_at', null)
+        .order('entry_date')
+        .range(f, t),
     )
     return rows.map(r => ({ ...r, amount: Number(r.amount) })) as CashEntry[]
   } catch (e) {
@@ -301,4 +307,53 @@ export async function loadCash(companyId: string): Promise<CashResult> {
 
   const ledger = buildLedger(moves, entries, { opening: CASH_T.opening, in: CASH_T.manualIn, out: CASH_T.manualOut })
   return { ...ledger, currency: CASH_CURRENCY, suggestions: suggestions.slice(0, 50), otherCurrency }
+}
+
+export interface CashHistoryItem {
+  id: string
+  kind: CashEntry['kind']
+  entry_date: string
+  amount: number
+  description: string | null
+  /** nazwa pozycji, której dotyczy „Nie licz” / „Licz do kasy” */
+  ref_label: string | null
+  created_at: string
+  created_by_name: string | null
+  deleted_at: string | null
+  deleted_by_name: string | null
+}
+
+/**
+ * Historia kasy: każdy wpis użytkownika (także usunięty i zastąpiony) z tym, kto i kiedy go dodał lub usunął.
+ * Wpisy nigdy nie są kasowane z bazy — usunięcie ustawia deleted_at / deleted_by.
+ */
+export async function loadHistory(companyId: string, moves: CashMove[]): Promise<CashHistoryItem[]> {
+  const db = createServiceRoleClient()
+  const { data, error } = await db
+    .from('company_cash_entries')
+    .select('id, kind, entry_date, amount, description, ref_type, ref_id, created_at, created_by, deleted_at, deleted_by')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(500)
+  if (error) return []
+  const rows = (data ?? []) as Row[]
+  const ids = [...new Set(rows.flatMap(r => [r.created_by, r.deleted_by]).filter(Boolean))] as string[]
+  const names = new Map<string, string>()
+  if (ids.length) {
+    const { data: users } = await db.from('users').select('id, name, email').in('id', ids)
+    for (const u of (users ?? []) as Row[]) names.set(u.id, u.name || u.email || '')
+  }
+  const labels = new Map(moves.filter(m => m.ref_type && m.ref_id).map(m => [`${m.ref_type}:${m.ref_id}`, m.label]))
+  return rows.map(r => ({
+    id: r.id,
+    kind: r.kind,
+    entry_date: r.entry_date,
+    amount: Number(r.amount ?? 0),
+    description: r.description ?? null,
+    ref_label: r.ref_type && r.ref_id ? (labels.get(`${r.ref_type}:${r.ref_id}`) ?? null) : null,
+    created_at: r.created_at,
+    created_by_name: r.created_by ? (names.get(r.created_by) ?? null) : null,
+    deleted_at: r.deleted_at ?? null,
+    deleted_by_name: r.deleted_by ? (names.get(r.deleted_by) ?? null) : null,
+  }))
 }
