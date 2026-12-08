@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { KnowledgeProposals } from '@/components/si-msk/knowledge-proposals'
 
 interface Entry {
   id: string
@@ -17,6 +18,9 @@ interface Entry {
   company_id: string | null
   active: boolean
   created_at: string
+  /** published | proposed (korekta księgowej czeka na sprawdzenie) | rejected; brak = baza bez migracji 214 */
+  status?: string
+  proposed_at?: string | null
   companies?: { name: string | null } | null
 }
 
@@ -105,8 +109,10 @@ export default function MiskaKnowledgePage() {
     }
   }
 
+  const proposals = items.filter(i => i.status === 'proposed')
+  const published = items.filter(i => !i.status || i.status === 'published')
   const needle = q.trim().toLowerCase()
-  const shown = needle ? items.filter(i => `${i.question} ${i.answer} ${i.companies?.name ?? ''}`.toLowerCase().includes(needle)) : items
+  const shown = needle ? published.filter(i => `${i.question} ${i.answer} ${i.companies?.name ?? ''}`.toLowerCase().includes(needle)) : published
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 text-zinc-100 md:p-8">
@@ -132,6 +138,8 @@ export default function MiskaKnowledgePage() {
           </div>
         </CardContent>
       </Card>
+
+      <KnowledgeProposals items={proposals} onChanged={load} />
 
       <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Szukaj w wiedzy…" className="max-w-sm border-zinc-700 bg-zinc-900" />
 
