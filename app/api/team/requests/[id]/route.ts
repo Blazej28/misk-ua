@@ -14,6 +14,7 @@ import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
 import { sendPushToUser } from '@/lib/push/send'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
+import { logAccessEvent } from '@/lib/access-history'
 
 /**
  * POST /api/team/requests/[id]
@@ -109,6 +110,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         permissions,
       })
       if (insErr) return NextResponse.json({ success: false, error: insErr.message }, { status: 500 })
+      await logAccessEvent({
+        companyId: req.company_id,
+        action: 'granted',
+        actor: { id: access.user.id, name: access.user.name },
+        target: { userId, name: person.name || null, email: person.email || null },
+        role,
+        permissions,
+        details: { source: 'join_request', request_id: id },
+      })
     }
   } else {
     if (!person.email) return NextResponse.json({ success: false, error: 'Prośba bez adresu e-mail' }, { status: 400 })
@@ -135,6 +145,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
     })
     if (invErr) return NextResponse.json({ success: false, error: invErr.message }, { status: 500 })
+    await logAccessEvent({
+      companyId: req.company_id,
+      action: 'invited',
+      actor: { id: access.user.id, name: access.user.name },
+      target: { email: person.email, name: person.name || null },
+      role,
+      permissions,
+      details: { source: 'join_request', request_id: id },
+    })
     loginUrl = `${appUrl()}/join/${token}`
     firstLogin = true
   }

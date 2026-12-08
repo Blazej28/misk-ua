@@ -1,3 +1,5 @@
+import { SR } from '@/lib/hr/contracts/register-texts'
+
 /**
  * Podpisy umów w Kadrach i dopasowanie wgranych plików umów do osób z kartoteki.
  *
@@ -6,7 +8,8 @@
  *  - signed: obie strony podpisały, trzeba jeszcze wgrać skan podpisanej umowy,
  *  - scanned: skan podpisanej umowy jest w programie (koniec),
  *  - null: nie śledzimy (np. stare umowy).
- * Przypomnienia idą co SIGN_REMINDER_EVERY_DAYS dni (pierwsze po tylu dniach od wgrania), dopóki nie ma skanu.
+ * Przypomnienia idą co SIGN_REMINDER_EVERY_DAYS (7) dni (pierwsze po tylu dniach od przygotowania), dopóki nie ma skanu
+ * albo ktoś z uprawnieniem Kadry nie wyłączy pilnowania („Nie pilnuj podpisu”). Wysyłkę i historię robi sign-reminders.ts.
  */
 
 export const SIGN_STATUSES = ['to_sign', 'signed', 'scanned'] as const
@@ -18,40 +21,55 @@ export const SIGN_LABELS: Record<SignStatus, string> = {
   scanned: 'Skan podpisanej wgrany',
 }
 
-export const SIGN_REMINDER_EVERY_DAYS = 3
+/** Co ile dni przypomnienie o brakującej podpisanej umowie (pierwsze po tylu dniach od przygotowania umowy). */
+export const SIGN_REMINDER_EVERY_DAYS = SR.everyDays
+/** Ręczne „Przypomnij teraz” – blokada podwójnego kliknięcia / dubli z cronem. */
+export const MANUAL_REMINDER_GAP_MS = 10 * 60_000
 
 export const isSignPending = (s: string | null | undefined): s is 'to_sign' | 'signed' => s === 'to_sign' || s === 'signed'
 
+type SignState = { contract_sign_status?: string | null; contract_sign_since?: string | null; contract_sign_reminder_sent_at?: string | null }
+const EVERY_MS = () => SIGN_REMINDER_EVERY_DAYS * 86_400_000
+const SLACK_MS = 3_600_000 // godzina luzu na przesunięcia crona
+
 /** Czy dziś wysłać przypomnienie o podpisie / skanie tej umowy. */
-export function dueSignatureReminder(
-  w: { contract_sign_status?: string | null; contract_sign_since?: string | null; contract_sign_reminder_sent_at?: string | null },
-  now = Date.now(),
-): boolean {
+export function dueSignatureReminder(w: SignState, now = Date.now()): boolean {
   if (!isSignPending(w.contract_sign_status)) return false
-  const every = SIGN_REMINDER_EVERY_DAYS * 86_400_000 - 3_600_000 // godzina luzu na przesunięcia crona
   const last = w.contract_sign_reminder_sent_at ?? w.contract_sign_since
   if (!last) return true
-  return now - Date.parse(last) >= every
+  return now - Date.parse(last) >= EVERY_MS() - SLACK_MS
 }
 
-const plural = (n: number, one: string, few: string, many: string) => {
-  if (n === 1) return one
-  const d = n % 10
-  const t = n % 100
-  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many
+/** Kiedy przyjdzie kolejne automatyczne przypomnienie (null = umowa nie czeka na podpis). */
+export function nextSignReminderAt(w: SignState, now = Date.now()): string | null {
+  if (!isSignPending(w.contract_sign_status)) return null
+  const last = w.contract_sign_reminder_sent_at ?? w.contract_sign_since
+  const t = last ? Date.parse(last) + EVERY_MS() : now
+  return new Date(Math.max(t, now)).toISOString()
 }
 
-/** Jedno zbiorcze przypomnienie dla firmy: kto czeka na podpis, a czyj skan trzeba wgrać. */
-export function signatureReminderMessage(people: { first_name: string; last_name: string; contract_sign_status: string | null }[]) {
-  const toSign = people.filter(p => p.contract_sign_status === 'to_sign').map(p => `${p.first_name} ${p.last_name}`)
-  const noScan = people.filter(p => p.contract_sign_status === 'signed').map(p => `${p.first_name} ${p.last_name}`)
-  const n = toSign.length + noScan.length
-  const title = `${n} ${plural(n, 'umowa czeka', 'umowy czekają', 'umów czeka')} na podpis lub skan`
-  const lines: string[] = []
-  if (toSign.length) lines.push(`Do podpisu przez pracownika i właściciela: ${toSign.join(', ')}.`)
-  if (noScan.length) lines.push(`Podpisane, ale bez skanu w programie: ${noScan.join(', ')}.`)
-  lines.push('Po podpisaniu wgraj skan podpisanej umowy na stronie Kadry → Umowy. Przypomnienie wróci za 3 dni.')
-  return { title, body: lines.join('\n') }
+/** Czy ręczne „Przypomnij teraz” jest dozwolone (bez dubli: ostatnie co najmniej 10 minut temu). */
+export function manualReminderAllowed(w: SignState, now = Date.now()): boolean {
+  if (!isSignPending(w.contract_sign_status)) return false
+  const last = w.contract_sign_reminder_sent_at
+  return !last || now - Date.parse(last) >= MANUAL_REMINDER_GAP_MS
+}
+
+/** Przypomnienie dla firmy: „nadal brakuje podpisanej umowy pracownika … w firmie …”. */
+export function signatureReminderMessage(
+  people: { first_name: string; last_name: string; contract_sign_status: string | null }[],
+  companyName = '',
+) {
+  const names = people.map(p => `${p.first_name} ${p.last_name}`.trim())
+  const company = companyName.trim() || '—'
+  const text = SR.message(names, company)
+  return {
+    title: SR.notifTitle(names.length),
+    /** dzwonek i e-mail */
+    body: `${text}\n${SR.panelTail}`,
+    /** WhatsApp – odpowiedź zdjęciem trafia do właściwej osoby */
+    whatsapp: `${text} ${SR.whatsappTail(names.length)}`,
+  }
 }
 
 // ---------- dopasowanie pliku umowy do osoby z kartoteki ----------

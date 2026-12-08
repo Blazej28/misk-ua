@@ -156,7 +156,7 @@ export interface ChatFile {
  * albo z dopisku), zapisuje plik w jej dokumentach i przypina do umowy czekającej na podpis.
  * Zwraca odpowiedź albo null, gdy nie rozpoznano osoby (wtedy plik idzie zwykłą drogą do „Moje dokumenty”).
  */
-export async function handleContractScan(u: ChatUser, file: ChatFile, caption: string): Promise<string | null> {
+export async function handleContractScan(u: ChatUser, file: ChatFile, caption: string, opts: { onlyContracts?: boolean } = {}): Promise<string | null> {
   if (!u.canHr) return null
   if (!HR_CONTRACT_TYPES.includes(file.contentType)) return RT.chat.scanUnsupported
   const db = createServiceRoleClient()
@@ -167,6 +167,8 @@ export async function handleContractScan(u: ChatUser, file: ChatFile, caption: s
   ])
   if (!workers.length) return null
   const reading = await readHrDocument({ bytes: file.bytes, mime: file.contentType, company: (company?.name as string) || 'firma', companyId: u.companyId })
+  // zdjęcie bez opisu (odpowiedź na przypomnienie): tylko gdy AI widzi umowę – inaczej to zwykły dokument
+  if (opts.onlyContracts && !reading.is_contract) return null
   const key = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
   const byNumber = reading.contract_number ? (pending ?? []).filter(p => key(p.number as string) === key(reading.contract_number)) : []
   let worker: WorkerRow | null = null

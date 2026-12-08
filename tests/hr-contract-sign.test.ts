@@ -57,23 +57,30 @@ describe('dane umowy do kartoteki', () => {
 
 describe('przypomnienia o podpisie', () => {
   const now = Date.parse('2026-11-24T07:00:00Z')
-  it('co 3 dni, dopóki nie ma skanu', () => {
-    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: '2026-11-23T07:00:00Z' }, now)).toBe(false)
-    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: '2026-11-21T07:30:00Z' }, now)).toBe(true)
-    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: '2026-11-01T00:00:00Z', contract_sign_reminder_sent_at: '2026-11-22T07:00:00Z' }, now)).toBe(false)
-    expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: '2026-11-01T00:00:00Z' }, now)).toBe(false)
+  const ago = (d: number) => new Date(now - d * 86_400_000).toISOString()
+  it('co 7 dni, dopóki nie ma skanu', () => {
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(6) }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(7) }, now)).toBe(true)
+    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: ago(60), contract_sign_reminder_sent_at: ago(3) }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: ago(60) }, now)).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: null }, now)).toBe(false)
   })
-  it('treść zbiorcza z podziałem na „do podpisu” i „bez skanu”', () => {
-    const m = signatureReminderMessage([
-      { first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' },
-      { first_name: 'Anna', last_name: 'Kowalska', contract_sign_status: 'to_sign' },
-      { first_name: 'Ewa', last_name: 'Nowak', contract_sign_status: 'signed' },
-    ])
-    expect(m.title).toBe('3 umowy czekają na podpis lub skan')
-    expect(m.body).toContain('Do podpisu przez pracownika i właściciela: Jan Kowalski, Anna Kowalska.')
-    expect(m.body).toContain('bez skanu w programie: Ewa Nowak.')
-    expect(signatureReminderMessage(Array(5).fill({ first_name: 'A', last_name: 'B', contract_sign_status: 'to_sign' })).title).toBe('5 umów czeka na podpis lub skan')
+  it('treść w języku wersji: pracownik i firma, odpowiedź zdjęciem', async () => {
+    const { SR } = await import('@/lib/hr/contracts/register-texts')
+    const one = signatureReminderMessage([{ first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' }], 'Firma Testowa')
+    expect(one.title).toBe(SR.notifTitle(1))
+    expect(one.whatsapp).toBe(`${SR.message(['Jan Kowalski'], 'Firma Testowa')} ${SR.whatsappTail(1)}`)
+    expect(one.body).toContain(SR.panelTail)
+    expect(one.whatsapp).not.toMatch(/Przypominam|umowy pracownika/)
+    const many = signatureReminderMessage(
+      [
+        { first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' },
+        { first_name: 'Ewa', last_name: 'Nowak', contract_sign_status: 'signed' },
+      ],
+      'Firma Testowa',
+    )
+    expect(many.title).toBe(SR.notifTitle(2))
+    expect(many.whatsapp).toContain('Jan Kowalski, Ewa Nowak')
   })
 })
 
