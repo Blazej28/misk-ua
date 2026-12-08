@@ -1,4 +1,8 @@
 import { demoCompanySet } from '@/lib/demo/guard'
+import { referralDeductionsFor, recordInvoiceLines } from '@/lib/referral-program/server'
+import { invoiceDeductions } from '@/lib/referral-program/core'
+import { REF_TEXTS } from '@/lib/referral-program/texts'
+import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { emailConfigured } from '@/lib/email/send'
@@ -209,6 +213,40 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     }
   }
 
+  // Program polecający (tylko faktury MiSK): rabat poleconej firmy i odliczenie prowizji polecającego, najwyżej do zera
+  const referralLines: { kind: 'discount' | 'credit'; userId: string | null; amountNet: number; currency: string }[] = []
+  try {
+    const ded = await referralDeductionsFor(s.company_id, s.buyer_company_id ?? s.usage_company_id ?? null)
+    if (ded) {
+      const vat = String(templateItems[0]?.vat_rate ?? '20')
+      const gross = tpl.calc_from === 'gross'
+      const toNet = (v: number) => (gross ? Math.round((v / (1 + getVatRate(vat).percent / 100)) * 100) / 100 : v)
+      const subtotal = templateItems.reduce(
+        (sum, i) => sum + Number(i.quantity) * Number(i.unit_price) * (1 - Number(i.discount_pct ?? 0) / 100),
+        0,
+      )
+      const { discount, credit } = invoiceDeductions(subtotal, ded.discountPct, gross ? Infinity : ded.credit?.balance ?? 0)
+      // Saldo jest netto: przy fakturze od brutto przeliczamy je na brutto, żeby odjąć tyle samo netto
+      const creditAmount = gross && ded.credit
+        ? Math.min(Math.round(ded.credit.balance * (1 + getVatRate(vat).percent / 100) * 100) / 100, Math.round((subtotal - discount) * 100) / 100)
+        : credit
+      const line = (name: string, amount: number) => ({
+        product_id: null, name, pkwiu: null, gtu: null, unit: 'посл.', quantity: 1, unit_price: -amount, discount_pct: 0, vat_rate: vat,
+      })
+      const currency = String(tpl.currency ?? HOME_CURRENCY)
+      if (discount > 0) {
+        templateItems.push(line(REF_TEXTS.discountLine(ded.discountPct), discount))
+        referralLines.push({ kind: 'discount', userId: null, amountNet: toNet(discount), currency })
+      }
+      if (ded.credit && creditAmount > 0) {
+        templateItems.push(line(REF_TEXTS.creditLine, creditAmount))
+        referralLines.push({ kind: 'credit', userId: ded.credit.userId, amountNet: Math.min(toNet(creditAmount), ded.credit.balance), currency })
+      }
+    }
+  } catch (e) {
+    usageNote = [usageNote, `Program polecający: ${(e as Error).message}`].filter(Boolean).join('; ')
+  }
+
   const input: InvoiceInput = {
     ...(tpl as unknown as InvoiceInput),
     company_id: s.company_id,
@@ -236,6 +274,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     await supabase.from('sales_invoices').delete().eq('id', created.id)
     return fail(itemsErr)
   }
+  if (referralLines.length) await recordInvoiceLines(created.id, referralLines)
 
   let number: string | undefined
   let note: string | null = usageNote

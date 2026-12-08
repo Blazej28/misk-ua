@@ -1,5 +1,6 @@
 'use client'
 
+import { REF_TEXTS } from '@/lib/referral-program/texts'
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -27,6 +28,8 @@ function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const refCode = searchParams.get('ref')
+  // Program polecający: link /p/KOD prowadzi tu z ?pol=KOD (kod zapisany też w ciasteczku)
+  const programCode = searchParams.get('pol')
   // Rejestracja z zaproszenia: po założeniu konta wracamy na stronę zaproszenia
   const nextParam = searchParams.get('next')
   // Dołączanie do firmy (zaproszenie) albo zaproszenie protokolanta: konto bez zakładania własnej firmy
@@ -174,6 +177,7 @@ function RegisterForm() {
       const payload = {
         ...formData,
         referralCode: refCode,
+        programCode: programCode ?? undefined,
         inviteToken: inviteToken ?? undefined,
         legalForm: taxForm.legal_form,
         taxForm: taxForm.tax_form,
@@ -501,6 +505,9 @@ function RegisterForm() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {programCode && !inviteToken && (
+              <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm">{REF_TEXTS.registerBannerSimple}</p>
+            )}
             <div className="grid gap-4">
               {/* Personal Info */}
               <div className="grid gap-2">

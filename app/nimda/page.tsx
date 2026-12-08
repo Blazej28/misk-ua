@@ -11,6 +11,7 @@ import {
   Receipt, MousePointerClick, MessageSquareHeart, MessagesSquare, Sparkles,
   UserCheck,
   ShieldAlert,
+  Gift,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -1323,6 +1324,22 @@ export default function NimdaPage() {
                 <div className="min-w-0 break-words">
                   <p className="text-base sm:text-lg font-bold text-white leading-tight">Rozliczenia aplikacji</p>
                   <p className="text-xs sm:text-sm text-zinc-400">Zużycie firm, cennik, faktury VTask</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/nimda/program-polecajacy">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
+                  <Gift className="h-6 w-6 text-emerald-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Program polecający</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Prowizje 7% / 1%, stawki, salda, blokady</p>
                 </div>
               </div>
             </CardContent>

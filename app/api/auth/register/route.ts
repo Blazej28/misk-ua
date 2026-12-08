@@ -1,4 +1,5 @@
 import { normalizePhone } from '@/lib/phone'
+import { REF_COOKIE, registerReferral } from '@/lib/referral-program/server'
 import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { markOnboardingRequired } from '@/lib/onboarding/server'
@@ -335,6 +336,19 @@ export async function POST(request: NextRequest) {
         if (!res.success) console.error('[register] przyjęcie zaproszenia:', res.error)
         else companyId = res.companyId
       }
+    }
+
+    // Program polecający: konto z linku /p/KOD (kod z formularza albo z ciasteczka) – polecenie na stałe
+    const programCode = (typeof body.programCode === 'string' && body.programCode) || request.cookies.get(REF_COOKIE)?.value
+    if (programCode && !inviteToken) {
+      const r = await registerReferral({
+        code: programCode,
+        referredUserId: newUser.id,
+        referredCompanyId: createsCompany ? companyId : null,
+        referredNip: createsCompany ? (nip ?? null) : null,
+        isOffice: isOffice && createsCompany,
+      }).catch(e => ({ error: (e as Error).message }))
+      if (r.error && r.error !== 'unknown_code' && r.error !== 'bad_code') console.error('[register] program polecający:', r.error)
     }
 
     // Podany NIP należy do firmy z systemu: tylko prośba do właściciela, bez dostępu do danych

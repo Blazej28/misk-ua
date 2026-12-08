@@ -172,6 +172,7 @@ const dict: Record<string, string> = {
   "Powiadomienia": "Уведомления",
   "Pracownicy": "Сотрудники",
   "Produkty i usługi": "Товары и услуги",
+  "Program polecający": "Реферальная программа",
   "Projekty": "Проекты",
   "Przeanalizuj ponownie (AI": "Проанализировать снова (ИИ",
   "Przeniesienie z innego programu": "Перенос из другой программы",
