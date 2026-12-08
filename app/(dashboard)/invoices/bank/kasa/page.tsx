@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Banknote, Loader2, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Banknote, History, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
 import { CASH_LOCALE, CASH_T as T } from '@/lib/cash/cash-texts'
 import type { CashMove } from '@/lib/cash/cash-core'
+import type { CashHistoryItem } from '@/lib/cash/cash-store'
 
 interface CashData {
   balance: number
@@ -26,6 +27,7 @@ interface CashData {
   lastDate: string | null
   suggestions: { id: string; date: string; amount: number; title: string | null; counterparty: string | null }[]
   otherCurrency: number
+  history: CashHistoryItem[]
 }
 
 type Filter = 'all' | 'in' | 'out' | 'excluded'
@@ -40,13 +42,14 @@ export default function CashPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [limit, setLimit] = useState(100)
   const [opening, setOpening] = useState({ date: '', amount: '' })
-  const [form, setForm] = useState({ kind: 'in' as 'in' | 'out', date: today(), amount: '', description: '' })
+  const [form, setForm] = useState({ kind: 'count' as 'count' | 'in' | 'out', date: today(), amount: '', description: '' })
 
   const money = useCallback(
     (v: number) => `${v.toLocaleString(CASH_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${data?.currency ?? ''}`.trim(),
     [data?.currency],
   )
   const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(CASH_LOCALE)
+  const stamp = (iso: string) => new Date(iso).toLocaleString(CASH_LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   const load = useCallback(async () => {
     if (!cid) return
@@ -173,21 +176,22 @@ export default function CashPage() {
                 <CardTitle className="text-base">{T.addTitle}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                <div className="flex gap-1.5">
-                  {(['in', 'out'] as const).map(k => (
+                <div className="flex flex-wrap gap-1.5">
+                  {(['count', 'in', 'out'] as const).map(k => (
                     <Button key={k} size="sm" variant={form.kind === k ? 'default' : 'outline'} onClick={() => setForm(f => ({ ...f, kind: k }))}>
-                      {k === 'in' ? T.addIn : T.addOut}
+                      {k === 'count' ? T.addCount : k === 'in' ? T.addIn : T.addOut}
                     </Button>
                   ))}
                 </div>
+                {form.kind === 'count' && <p className="text-xs text-muted-foreground">{T.countHelp}</p>}
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs">{T.date}</Label>
                     <Input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} className="w-40" />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">{T.amount}</Label>
-                    <Input inputMode="decimal" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className="w-32" />
+                    <Label className="text-xs">{form.kind === 'count' ? T.countAmount : T.amount}</Label>
+                    <Input inputMode="decimal" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className="w-40" />
                   </div>
                 </div>
                 <Input placeholder={T.descriptionPh} aria-label={T.description} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
@@ -196,7 +200,8 @@ export default function CashPage() {
                   disabled={busy === 'add'}
                   onClick={() =>
                     run('add', async () => {
-                      await post({ kind: form.kind, entry_date: form.date, amount: form.amount, description: form.description })
+                      const r = (await post({ kind: form.kind, entry_date: form.date, amount: form.amount, description: form.description })) as { diff?: number }
+                      if (r?.diff === 0) toast.info(T.countSame)
                       setForm(f => ({ ...f, amount: '', description: '' }))
                     })
                   }
@@ -265,7 +270,7 @@ export default function CashPage() {
                       </span>
                       <span className="w-20 text-right">
                         {m.source === 'manual' && m.entry_id ? (
-                          <Button size="sm" variant="ghost" disabled={busy === m.key} onClick={() => run(m.key, () => del(`id=${m.entry_id}`), T.removed)} aria-label={T.remove}>
+                          <Button size="sm" variant="ghost" disabled={busy === m.key} onClick={() => window.confirm(T.confirmRemove) && run(m.key, () => del(`id=${m.entry_id}`), T.removed)} aria-label={T.remove}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         ) : m.ref_type && m.ref_id ? (
@@ -283,6 +288,45 @@ export default function CashPage() {
                       </Button>
                     </div>
                   )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="h-4 w-4" /> {T.historyTitle} <InfoTip>{T.historyHelp}</InfoTip>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {(data.history ?? []).length === 0 ? (
+                <p className="p-4 text-sm text-muted-foreground">{T.historyEmpty}</p>
+              ) : (
+                <div className="divide-y">
+                  {data.history.map(h => (
+                    <div key={h.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm ${h.deleted_at ? 'opacity-60' : ''}`}>
+                      <span className="w-36 shrink-0 tabular-nums text-muted-foreground">{stamp(h.created_at)}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className={h.deleted_at ? 'line-through' : ''}>
+                          <span className="font-medium">{T.historyKind[h.kind] ?? h.kind}</span>
+                          {h.ref_label && <span> – {h.ref_label}</span>}
+                          {h.description && <span className="text-muted-foreground"> · {h.description}</span>}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {T.historyBy(h.created_by_name)}
+                          {(h.kind === 'in' || h.kind === 'out' || h.kind === 'opening') && <> · {T.date.toLowerCase()} {day(h.entry_date)}</>}
+                          {h.deleted_at && <> · {T.historyDeleted(stamp(h.deleted_at), h.deleted_by_name)}</>}
+                        </div>
+                      </div>
+                      {(h.kind === 'in' || h.kind === 'out' || h.kind === 'opening') && (
+                        <span className={`w-32 text-right font-semibold tabular-nums ${h.kind === 'out' ? 'text-destructive' : ''}`}>
+                          {h.kind === 'out' ? '−' : h.kind === 'in' ? '+' : ''}
+                          {money(h.amount)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </CardContent>

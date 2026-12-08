@@ -1,6 +1,7 @@
 'use client'
 
 import { ClientLimitsCard } from '@/components/office/limits-card'
+import { CashSummaryCard } from '@/components/bank/cash-summary-card'
 import { LIMITS_CARD_ENABLED } from '@/lib/office/limits-flag'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import {
@@ -676,6 +677,9 @@ export default function ClientDashboard() {
 
       </>
       )}
+
+      {/* Stan kasy (gotówka w firmie) – widzą osoby z dostępem do rachunków (właściciel, księgowa) */}
+      <CashSummaryCard key={`cash-${activeCompany.id}`} companyId={activeCompany.id} />
 
       {/* Limity roczne: zwolnienie z VAT, ryczałt, KPiR → pełne księgi (tylko gdy dotyczą firmy) */}
       {LIMITS_CARD_ENABLED && view.invoices && <ClientLimitsCard key={`limits-${activeCompany.id}`} companyId={activeCompany.id} />}
