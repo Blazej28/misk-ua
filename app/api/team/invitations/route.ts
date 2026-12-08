@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { addSelfAsAccountant, appUrl, exactILike, forbidden, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
+import { logAccessEvent } from '@/lib/access-history'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -87,6 +88,15 @@ export async function POST(request: NextRequest) {
     .select('id')
     .single()
   if (insErr) return NextResponse.json({ success: false, error: insErr.message }, { status: 500 })
+  await logAccessEvent({
+    companyId: access.company.id,
+    action: 'invited',
+    actor: { id: access.user.id, name: access.user.name },
+    target: { userId: existingUser?.id ?? null, email },
+    role,
+    permissions,
+    details: { invitation_id: inv.id, ...((access as { chiefOnly?: boolean }).chiefOnly ? { shared_by: access.user.id } : {}) },
+  })
 
   const link = `${appUrl()}/join/${token}`
   const emailSent = await trySendEmail(

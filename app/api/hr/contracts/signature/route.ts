@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
+import { isSignPending } from '@/lib/hr/contracts/sign'
+import { logSignEvent } from '@/lib/hr/contracts/sign-reminders'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +20,7 @@ export async function PATCH(request: NextRequest) {
   const status = (body.status ?? null) as (typeof MANUAL)[number]
   if (!MANUAL.includes(status)) return jsonError(400, 'Nieznany stan podpisu')
   const supabase = createServiceRoleClient()
-  const { data: w } = await supabase.from('attendance_workers').select('id, company_id').eq('id', workerId).maybeSingle()
+  const { data: w } = await supabase.from('attendance_workers').select('id, company_id, contract_sign_status').eq('id', workerId).maybeSingle()
   if (!w) return jsonError(404, 'Nie znaleziono osoby')
   const auth = await requireHrAccess(w.company_id as string)
   if (auth.error) return auth.error
@@ -34,5 +36,10 @@ export async function PATCH(request: NextRequest) {
     .eq('id', workerId)
     .eq('company_id', w.company_id)
   if (error) return jsonError(500, 'Nie udało się zapisać stanu podpisu')
+  // historia przypomnień: „Nie pilnuj podpisu” albo skan = koniec przypomnień
+  const prev = w.contract_sign_status as string | null
+  if (isSignPending(prev) && (status === null || status === 'scanned')) {
+    await logSignEvent(supabase, { companyId: w.company_id as string, workerId, kind: status === null ? 'cancelled' : 'done', userId: auth.access.user.id, prevStatus: prev })
+  }
   return NextResponse.json({ success: true })
 }

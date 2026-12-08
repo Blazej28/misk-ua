@@ -18,6 +18,7 @@ import {
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
 import { isTeamRole, TEAM_ROLES } from '@/lib/team'
+import { logAccessEvent, personOf } from '@/lib/access-history'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
 import { isLegalForm, legalFormFromGus } from '@/lib/tax-forms'
 
@@ -154,6 +155,15 @@ export async function POST(request: NextRequest) {
   const guard = await requireSuperAdmin()
   if (guard.error) return guard.error
   const admin = guard.user
+  // Historia dostępów firmy: zmiany zespołu robione przez obsługę MiSK też zostawiają wpis
+  const logNimda = async (action: 'granted' | 'changed' | 'removed', companyId: string | null | undefined, userId: string | null | undefined, role: string | null, details: Record<string, unknown> = {}) => {
+    if (!companyId) return
+    await logAccessEvent({ companyId, action, actor: { id: admin.id, name: admin.name }, target: await personOf(userId), role, details: { source: 'superadmin', ...details } })
+  }
+  const memberRow = async (companyUserId: string) => {
+    const { data } = await (await import('@/lib/supabase/server')).createServiceRoleClient().from('company_users').select('company_id, user_id, role').eq('id', companyUserId).maybeSingle()
+    return data as { company_id: string; user_id: string; role: string } | null
+  }
   try {
     const body = await request.json()
     const { action } = body
@@ -225,25 +235,31 @@ export async function POST(request: NextRequest) {
         }
         
         const result = await addCompanyUser(companyId, userId, role)
+        if (result.success) await logNimda('granted', companyId, userId, role)
         return NextResponse.json(result)
       }
       
       case 'remove-company-user': {
         const { companyUserId } = body
+        const before = companyUserId ? await memberRow(companyUserId) : null
         const result = await removeCompanyUser(companyUserId)
+        if (result.success && before) await logNimda('removed', before.company_id, before.user_id, before.role)
         return NextResponse.json(result)
       }
       
       case 'remove-accountant': {
         const { companyId, userId } = body
         const result = await removeAccountantFromCompany(companyId, userId)
+        if (result.success) await logNimda('removed', companyId, userId, 'accountant')
         return NextResponse.json(result)
       }
       
       case 'update-company-user-role': {
         const { companyUserId, newRole } = body
         if (!isTeamRole(newRole)) return badRole()
+        const before = companyUserId ? await memberRow(companyUserId) : null
         const result = await updateCompanyUserRole(companyUserId, newRole)
+        if (result.success && before) await logNimda('changed', before.company_id, before.user_id, newRole, { role_before: before.role })
         return NextResponse.json(result)
       }
       
@@ -266,6 +282,7 @@ export async function POST(request: NextRequest) {
         }
         
         console.log('[nimda-api] remove-user-role success')
+        await logNimda('removed', companyId, userId, role ?? null)
         return NextResponse.json({ success: true })
       }
       
@@ -309,6 +326,8 @@ export async function POST(request: NextRequest) {
           }
         }
         
+        for (const r of results.removed as string[]) await logNimda('removed', companyId, userId, r)
+        for (const r of results.added as string[]) await logNimda('granted', companyId, userId, r)
         console.log('[nimda-api] bulk-update-user-roles result', results)
         return NextResponse.json({ 
           success: results.errors.length === 0, 
@@ -658,6 +677,7 @@ export async function POST(request: NextRequest) {
           console.error('[nimda-api] assign-accountant-to-companies-without-one error:', error)
           return NextResponse.json({ success: false, error: error.message })
         }
+        for (const c of companiesWithoutAccountant) await logNimda('granted', c.id, accountantId, 'accountant')
         
         return NextResponse.json({ 
           success: true, 

@@ -331,7 +331,7 @@ export async function POST(request: NextRequest) {
           email: newUser.email,
           name: newUser.name,
           role: newUser.role,
-        } as unknown as SessionUser).catch(e => ({ success: false as const, error: (e as Error).message, status: 500 }))
+        } as unknown as SessionUser, { viaToken: true }).catch(e => ({ success: false as const, error: (e as Error).message, status: 500 }))
         if (!res.success) console.error('[register] przyjęcie zaproszenia:', res.error)
         else companyId = res.companyId
       }
