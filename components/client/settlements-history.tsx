@@ -22,7 +22,7 @@ type Row = {
   purchases_count: number
 }
 
-const pln = (v: number) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(v || 0)
+const pln = (v: number) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'UAH' }).format(v || 0)
 
 function StatusBadge({ row }: { row: Row }) {
   if (row.taxes_overdue) return <Badge className="border-0 bg-red-100 text-red-700">Podatki po terminie</Badge>

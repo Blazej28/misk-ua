@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
         seller: (r.seller_name as string | null) ?? null,
         issue_date: (r.issue_date as string | null) ?? null,
         due_date: (r.due_date as string | null) ?? null,
-        currency: (r.currency as string | null) || 'PLN',
+        currency: (r.currency as string | null) || 'UAH',
         gross,
         remaining,
         remaining_pln: round2(remaining * fx),

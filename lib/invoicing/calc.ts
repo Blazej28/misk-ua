@@ -1,3 +1,4 @@
+import { amountInWordsUa } from '@/lib/country/ua/words-uah'
 import { getVatRate, type VatRateDef } from './vat'
 
 /**
@@ -110,7 +111,7 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
   }
 
   // Kolejność jak na fakturze: od najwyższej stawki
-  const order = ['23', '22', '8', '7', '5', '4', '3', '0 KR', '0 WDT', '0 EX', 'zw', 'np I', 'np II', 'oo']
+  const order = ['20', '14', '23', '22', '8', '7', '5', '4', '3', '0', 'bez', '0 KR', '0 WDT', '0 EX', 'zw', 'np I', 'np II', 'oo']
   // Stawki OSS (np. 'OSS 19') na końcu, od najwyższej
   const pos = (r: VatBreakdownRow) => (order.includes(r.rate) ? order.indexOf(r.rate) : order.length + 100 - getVatRate(r.rate).percent)
   breakdown.sort((a, b) => pos(a) - pos(b))
@@ -174,7 +175,7 @@ export function sumBreakdown(rows: VatBreakdownRow[]) {
   }
 }
 
-export function formatMoney(v: number, currency = 'PLN'): string {
+export function formatMoney(v: number, currency = 'UAH'): string {
   return (
     new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + ' ' + currency
   )
@@ -240,10 +241,7 @@ export function numberToWordsPl(n: number): string {
   return out.join(' ')
 }
 
-/** Np. „sto dwadzieścia trzy PLN 45/100” */
-export function amountInWords(v: number, currency = 'PLN'): string {
-  const abs = Math.abs(round2(v))
-  const whole = Math.floor(abs)
-  const cents = Math.round((abs - whole) * 100)
-  return `${v < 0 ? 'minus ' : ''}${numberToWordsPl(whole)} ${currency} ${String(cents).padStart(2, '0')}/100`
+/** MiSK Україна: сума прописом, np. „сто двадцять три гривні 45 копійок”. */
+export function amountInWords(v: number, currency = 'UAH'): string {
+  return amountInWordsUa(round2(v), currency)
 }

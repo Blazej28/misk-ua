@@ -152,7 +152,7 @@ async function matchPurchase(tx: BankTx, raw: { source: string; id: string; amou
     }
     const inv = await loadPurchase(tx.company_id, p.id)
     if (!inv) return NextResponse.json({ error: 'Faktura zakupowa nie należy do tej firmy' }, { status: 400 })
-    if ((inv.currency || 'PLN') !== (tx.currency || 'PLN')) return NextResponse.json({ error: 'Waluta faktury różni się od waluty operacji' }, { status: 400 })
+    if ((inv.currency || 'UAH') !== (tx.currency || 'UAH')) return NextResponse.json({ error: 'Waluta faktury różni się od waluty operacji' }, { status: 400 })
     warnings.push(...purchaseMatchWarnings(tx, inv))
     const split = !!mpp || (inv.vat > 0 && Math.abs(amount - (inv.gross - inv.vat)) < 0.01)
     parts.push({ id: inv.id, amount, split_payment: split, vat_amount: split ? (mpp?.vat ?? inv.vat) : null })

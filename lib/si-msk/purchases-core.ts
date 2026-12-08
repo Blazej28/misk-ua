@@ -94,7 +94,7 @@ export function selectPurchases(invoices: PurchaseInvoice[], f: PurchaseFilter):
   return out
 }
 
-export function pln(n: number, cur = 'zł') {
+export function pln(n: number, cur = 'грн') {
   return `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 }
 
@@ -127,10 +127,10 @@ export function describePurchases(
     labels.category ? `Kategoria: ${labels.category}` : null,
     labels.project ? `Projekt: ${labels.project}` : null,
   ].filter(Boolean) as string[]
-  if (!parts.length) return [...head, 'Wynik: brak faktur spełniających te warunki (0 faktur, 0,00 zł).'].join('\n')
+  if (!parts.length) return [...head, 'Wynik: brak faktur spełniających te warunki (0 faktur, 0,00 грн).'].join('\n')
 
-  const pl = parts.filter(p => !p.inv.currency || p.inv.currency === 'PLN')
-  const foreign = parts.filter(p => p.inv.currency && p.inv.currency !== 'PLN')
+  const pl = parts.filter(p => !p.inv.currency || p.inv.currency === 'UAH')
+  const foreign = parts.filter(p => p.inv.currency && p.inv.currency !== 'UAH')
   const ids = new Set(pl.map(p => p.inv.id))
   const sum = (k: 'net' | 'vat' | 'gross' | 'left') => r2(pl.reduce((n, p) => n + p[k], 0))
   const split = parts.some(p => p.inv.lines?.length) && (f.categoryIds || f.projectIds)

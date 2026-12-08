@@ -5,6 +5,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { getVatRate, isVatRateCode } from '@/lib/invoicing/vat'
 import type { ServiceItem } from '@/lib/invoicing/recurring'
 import { loadSchedule, scheduleFields } from '../shared'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +36,7 @@ function cleanItems(raw: unknown): ServiceItem[] | { error: string } {
     const name = typeof o.name === 'string' ? o.name.trim().slice(0, 512) : ''
     const quantity = Number(String(o.quantity ?? 1).replace(',', '.'))
     const price = Number(String(o.unit_price ?? '').replace(',', '.'))
-    const vat = String(o.vat_rate ?? '23')
+    const vat = String(o.vat_rate ?? DEFAULT_VAT)
     if (!name) return { error: `Pozycja ${i + 1}: podaj nazwę usługi` }
     if (!Number.isFinite(quantity) || quantity <= 0) return { error: `Pozycja ${i + 1}: nieprawidłowa ilość` }
     if (!Number.isFinite(price) || price < 0) return { error: `Pozycja ${i + 1}: nieprawidłowa cena` }

@@ -11,7 +11,7 @@ type Row = Record<string, unknown>
 const MAX_ROWS = 60
 const s = (v: unknown) => escapeData(v ?? '').trim()
 const n = (v: unknown) => Number(v) || 0
-const money = (v: unknown, cur = 'PLN') => `${n(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || 'PLN'}`
+const money = (v: unknown, cur = 'UAH') => `${n(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || 'UAH'}`
 const date = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 10).split('-').reverse().join('.') : '—')
 const match = (q: string | null | undefined, ...fields: unknown[]) => {
   const t = (q ?? '').trim().toLowerCase()
@@ -116,7 +116,7 @@ async function unpaid(sb: SupabaseClient, companyId: string, q: string | null, k
       .limit(5000)
     if (error) throw new Error(error.message)
     for (const r of (data ?? []) as Row[])
-      out.push({ number: s(r.number), party: s(r.buyer_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_total) - n(r.paid_amount), leftPln: plnLeft(r.gross_total, r.gross_pln, r.paid_amount), currency: String(r.currency || 'PLN'), src: 'aplikacja' })
+      out.push({ number: s(r.number), party: s(r.buyer_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_total) - n(r.paid_amount), leftPln: plnLeft(r.gross_total, r.gross_pln, r.paid_amount), currency: String(r.currency || 'UAH'), src: 'aplikacja' })
   }
   const { data: k, error: kErr } = await sb
     .from('ksef_imported_invoices')
@@ -131,7 +131,7 @@ async function unpaid(sb: SupabaseClient, companyId: string, q: string | null, k
   for (const r of (k ?? []) as Row[]) {
     const number = s(r.invoice_number)
     if (known.has(number)) continue
-    out.push({ number, party: s(kind === 'sales' ? r.buyer_name : r.seller_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_amount) - n(r.paid_amount), leftPln: plnLeft(r.gross_amount, r.gross_pln, r.paid_amount), currency: String(r.currency || 'PLN'), src: 'KSeF' })
+    out.push({ number, party: s(kind === 'sales' ? r.buyer_name : r.seller_name), date: r.issue_date as string, due: r.due_date as string, left: n(r.gross_amount) - n(r.paid_amount), leftPln: plnLeft(r.gross_amount, r.gross_pln, r.paid_amount), currency: String(r.currency || 'UAH'), src: 'KSeF' })
   }
   const list = out.filter(i => i.left > 0.01 && match(q, i.party, i.number)).sort((a, b) => String(a.due ?? '9999').localeCompare(String(b.due ?? '9999')))
   if (!list.length) return kind === 'sales' ? 'Brak niezapłaconych faktur sprzedaży.' : 'Brak niezapłaconych faktur zakupowych.'

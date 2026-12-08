@@ -513,9 +513,9 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap text-right">
                       <div className="font-bold">{money(r.gross_total, r.currency)}</div>
                       <div className="text-xs text-muted-foreground @min-[76rem]:hidden">netto {money(r.net_total, r.currency)}</div>
-                      {(r.currency || 'PLN') !== 'PLN' && r.gross_pln != null && (
-                        <div className="text-xs text-muted-foreground" title="Po średnim kursie NBP z dnia roboczego przed wystawieniem">
-                          ≈ {money(Number(r.gross_pln), 'PLN')}
+                      {(r.currency || 'UAH') !== 'UAH' && r.gross_pln != null && (
+                        <div className="text-xs text-muted-foreground" title="За офіційним курсом НБУ на дату операції">
+                          ≈ {money(Number(r.gross_pln), 'UAH')}
                         </div>
                       )}
                     </TableCell>

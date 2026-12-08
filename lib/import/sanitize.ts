@@ -30,7 +30,7 @@ export const invoiceSchema = z.object({
   net_amount: money,
   vat_amount: money,
   gross_amount: money,
-  currency: z.string().trim().regex(/^[A-Z]{3}$/).catch('PLN'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).catch('UAH'),
   corrected_number: s(100),
   items: z.array(itemSchema).max(500).catch([]),
   ksef_number: s(60),
@@ -67,7 +67,7 @@ export const productSchema = z.object({
   unit: s(20),
   net_price: z.number().finite().min(0).max(1e10).nullable().optional().transform(v => v ?? null),
   vat_rate: s(10).transform(v => (v && isVatRateCode(v) ? v : null)),
-  currency: z.string().trim().regex(/^[A-Z]{3}$/).catch('PLN'),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).catch('UAH'),
   pkwiu: s(40),
 })
 

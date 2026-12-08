@@ -1300,7 +1300,7 @@ async function handleMonthlyPaymentsQuery(
       parts.push('💰 PODATKI I ZUS:')
       taxObligations.data.forEach((t: any) => {
         const dueDate = new Date(t.due_date).toLocaleDateString('pl-PL')
-        const amount = t.amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+        const amount = t.amount.toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
         parts.push(`  • ${t.tax_type}: ${amount} (termin: ${dueDate})`)
       })
     }
@@ -1311,7 +1311,7 @@ async function handleMonthlyPaymentsQuery(
         const endDate = new Date(p.end_date).toLocaleDateString('pl-PL')
         const isEndingThisMonth = p.end_date >= monthStart && p.end_date <= monthEnd
         if (p.next_payment_amount && p.next_payment_date) {
-          const amount = p.next_payment_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+          const amount = p.next_payment_amount.toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
           const date = new Date(p.next_payment_date).toLocaleDateString('pl-PL')
           parts.push(`  • ${p.policy_type} (${p.insurer_name}): ${amount} — płatność ${date}`)
         } else if (isEndingThisMonth) {

@@ -2,6 +2,7 @@ import { calcInvoice, num, round2 } from './calc'
 import { isVatRateCode } from './vat'
 import { calcCosting, cleanItemCosting, cleanOfferCosting, type ItemCosting, type OfferCosting } from './costing'
 import { cleanMatch, type OfferItemMatch } from './offer-match'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /** Pozycja oferty (zapisana w sales_offers.items). Cena zawsze netto. */
 export interface OfferItem {
@@ -154,7 +155,7 @@ export function cleanOfferItems(v: unknown): OfferItem[] | { error: string } {
     const disc = num(r.discount_pct as string)
     if (price < 0) return { error: `Ujemna cena w pozycji „${name}”` }
     if (disc < 0 || disc > 100) return { error: `Rabat w pozycji „${name}” musi być od 0 do 100%` }
-    const rate = String(r.vat_rate ?? '23')
+    const rate = String(r.vat_rate ?? DEFAULT_VAT)
     if (!isVatRateCode(rate)) return { error: `Nieznana stawka VAT w pozycji „${name}”` }
     out.push({
       product_id: typeof r.product_id === 'string' && r.product_id ? r.product_id : null,
@@ -241,7 +242,7 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
     row.status = body.status
   }
   if ('project_id' in body) row.project_id = typeof body.project_id === 'string' && body.project_id ? body.project_id : null
-  if ('currency' in body) row.currency = (str(body.currency, 3) ?? 'PLN').toUpperCase()
+  if ('currency' in body) row.currency = (str(body.currency, 3) ?? 'UAH').toUpperCase()
   if ('vehicle' in body) {
     const vehicle = cleanOfferVehicle(body.vehicle)
     if (vehicle && 'error' in vehicle) return vehicle
@@ -263,7 +264,7 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
 export function parsePriceLine(line: string): { name: string; unit: string; net_price: string; vat_rate: string; category: string } | null {
   const parts = line.split(/\t|;/).map(p => p.trim())
   if (parts.length < 3 || !parts[0]) return null
-  const price = parts[2].replace(/\s|zł|pln/gi, '').replace(',', '.')
+  const price = parts[2].replace(/\s|грн|₴|zł|pln|uah/gi, '').replace(',', '.')
   if (!/^\d+(\.\d+)?$/.test(price)) return null
   const vat = (parts[3] ?? '').replace('%', '').trim().toLowerCase()
   return {
@@ -294,7 +295,7 @@ export function inquiryDraftSummary(d: InquiryDraft): string {
   return [
     `📝 Szkic oferty ${d.number}${d.buyer ? ` dla: ${d.buyer}` : ''}`,
     `Pozycji: ${d.items} (z cennika: ${d.matched}${d.to_price ? `, do wyceny: ${d.to_price}` : ''})`,
-    `Razem: ${zl(d.net_total)} zł netto / ${zl(d.gross_total)} zł brutto${d.to_price ? ' (bez pozycji do wyceny)' : ''}`,
+    `Razem: ${zl(d.net_total)} грн netto / ${zl(d.gross_total)} грн brutto${d.to_price ? ' (bez pozycji do wyceny)' : ''}`,
     d.missing ? `Brakuje: ${d.missing}` : null,
     `Sprawdź i popraw przed wysłaniem klientowi: ${d.link}`,
   ]
@@ -333,7 +334,7 @@ export function mergeSourceDocs(docs: Pick<Offer, 'number' | 'buyer_nip' | 'buye
 } {
   if (!docs.length) return { items: [], error: 'Не вибрано жодного документа', alreadyInvoiced: [] }
   if (new Set(docs.map(docBuyerKey)).size > 1) return { items: [], error: 'Вибрані накладні мають різних покупців. Рахунок виставляється за накладними одного покупця.', alreadyInvoiced: [] }
-  if (new Set(docs.map(d => d.currency || 'PLN')).size > 1) return { items: [], error: 'Вибрані накладні в різних валютах.', alreadyInvoiced: [] }
+  if (new Set(docs.map(d => d.currency || 'UAH')).size > 1) return { items: [], error: 'Вибрані накладні в різних валютах.', alreadyInvoiced: [] }
   const out: OfferItem[] = []
   const byKey = new Map<string, OfferItem>()
   for (const d of docs) {

@@ -485,11 +485,11 @@ export default function MaterialsPage() {
                           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span>
-                                Mat. pomocniczy: <strong className="tabular-nums">{money(c.aux)} zł</strong>/{k.unit}
+                                Mat. pomocniczy: <strong className="tabular-nums">{money(c.aux)} грн</strong>/{k.unit}
                               </span>
                               {c.base > 0 && (
                                 <span>
-                                  Mat. podstawowy: <strong className="tabular-nums">{money(c.base)} zł</strong>/{k.unit}
+                                  Mat. podstawowy: <strong className="tabular-nums">{money(c.base)} грн</strong>/{k.unit}
                                 </span>
                               )}
                               {props > 0 && <ProposalBadge label={`${props} do sprawdzenia`} />}
@@ -546,7 +546,7 @@ export default function MaterialsPage() {
                           {m.pending_price != null && (
                             <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-2 py-1 text-xs dark:border-red-900 dark:bg-red-950/20">
                               <span className={cn('font-medium', red)}>
-                                Nowa cena z faktury: {money(Number(m.pending_price))} zł (było {money(m.price_net)} zł)
+                                Nowa cena z faktury: {money(Number(m.pending_price))} грн (było {money(m.price_net)} грн)
                               </span>
                               {m.pending_invoice_id ? (
                                 <Link href={`/ksef/${m.pending_invoice_id}`} className="text-muted-foreground underline underline-offset-2" title={m.pending_note ?? ''}>
@@ -562,13 +562,13 @@ export default function MaterialsPage() {
                             </div>
                           )}
                           <div className="mt-1 text-xs tabular-nums text-muted-foreground md:hidden">
-                            {qty(m.package_qty)} {m.unit} · <span className={cn(m.proposal && red)}>{money(m.price_net)} zł</span> · {money(materialUnitPrice(m))} zł/{m.unit}
+                            {qty(m.package_qty)} {m.unit} · <span className={cn(m.proposal && red)}>{money(m.price_net)} грн</span> · {money(materialUnitPrice(m))} грн/{m.unit}
                           </div>
                         </div>
                         <span className="hidden text-right tabular-nums text-muted-foreground md:block">
                           {qty(m.package_qty)} {m.unit}
                         </span>
-                        <span className={cn('hidden text-right font-medium tabular-nums md:block', m.proposal && red)}>{money(m.price_net)} zł</span>
+                        <span className={cn('hidden text-right font-medium tabular-nums md:block', m.proposal && red)}>{money(m.price_net)} грн</span>
                         <span className="hidden text-right tabular-nums text-muted-foreground md:block">
                           {money(materialUnitPrice(m))}/{m.unit}
                         </span>
@@ -683,7 +683,7 @@ export default function MaterialsPage() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Cena netto opakowania (zł)</Label>
+              <Label>Cena netto opakowania (грн)</Label>
               <Input inputMode="decimal" value={matForm.price_net} placeholder="0,00" onChange={e => setMatForm({ ...matForm, price_net: e.target.value })} />
             </div>
             <div className="col-span-2 space-y-1.5">
@@ -775,7 +775,7 @@ export default function MaterialsPage() {
                       </SelectItem>
                     </SelectContent>
                   </Select>
-                  <span className="self-center text-right text-xs tabular-nums">{money(c)} zł</span>
+                  <span className="self-center text-right text-xs tabular-nums">{money(c)} грн</span>
                   <Button size="sm" variant="ghost" className="h-8 px-1" aria-label="Usuń składnik" onClick={() => setKitForm(f => ({ ...f, items: f.items.filter((_, j) => j !== i) }))}>
                     <X className="h-4 w-4" />
                   </Button>
@@ -801,11 +801,11 @@ export default function MaterialsPage() {
           </div>
           <div className="flex flex-wrap gap-x-4 rounded-md bg-muted/40 px-3 py-2 text-sm">
             <span>
-              Mat. pomocniczy: <strong className="tabular-nums">{money(formCost.aux)} zł</strong>/{kitForm.unit}
+              Mat. pomocniczy: <strong className="tabular-nums">{money(formCost.aux)} грн</strong>/{kitForm.unit}
             </span>
             {formCost.base > 0 && (
               <span>
-                Mat. podstawowy: <strong className="tabular-nums">{money(formCost.base)} zł</strong>/{kitForm.unit}
+                Mat. podstawowy: <strong className="tabular-nums">{money(formCost.base)} грн</strong>/{kitForm.unit}
               </span>
             )}
           </div>
@@ -834,7 +834,7 @@ function PurchaseLink({ p }: { p: PurchaseSummary }) {
       </Link>
       {p.seller_name ? `, ${p.seller_name}` : ''}
       {p.issue_date ? `, ${p.issue_date}` : ''}
-      {p.count > 1 ? ` · zakupów: ${p.count}, ${money(p.min)}–${money(p.max)} zł` : ''}
+      {p.count > 1 ? ` · zakupów: ${p.count}, ${money(p.min)}–${money(p.max)} грн` : ''}
     </span>
   )
 }

@@ -36,7 +36,7 @@ export default async function PayInvoicePage({ params }: { params: Promise<{ tok
 
   const p = inv as PaymentInvoice & { split_payment?: boolean; due_date?: string | null }
   const due = amountDue(p)
-  const currency = String(p.currency ?? 'PLN')
+  const currency = String(p.currency ?? 'UAH')
   const seller = p.seller ?? {}
   const invoiceUrl = `/f/${encodeURIComponent(token)}`
   const qrText = due > 0 ? zbpQrPayload(p) : null

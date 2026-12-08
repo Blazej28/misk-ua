@@ -71,10 +71,10 @@ import { vehicleCosts } from '@/lib/vehicles/costs'
 describe('koszty auta', () => {
   it('nie liczy dwa razy faktury powiązanej z tankowaniem', () => {
     const r = vehicleCosts({
-      events: [{ id: 'e1', kind: 'fuel', status: 'done', event_date: '2026-11-02', amount: 300, currency: 'PLN', station: 'Orlen', notes: null, document_id: null, ksef_invoice_id: 'k1' }],
+      events: [{ id: 'e1', kind: 'fuel', status: 'done', event_date: '2026-11-02', amount: 300, currency: 'UAH', station: 'Orlen', notes: null, document_id: null, ksef_invoice_id: 'k1' }],
       ksef: [
-        { id: 'k1', issue_date: '2026-11-02', seller_name: 'ORLEN S.A.', invoice_number: 'F1', gross_amount: 300, currency: 'PLN' },
-        { id: 'k2', issue_date: '2026-11-05', seller_name: 'Wulkanizacja Kowalski', invoice_number: 'F2', gross_amount: 400, currency: 'PLN' },
+        { id: 'k1', issue_date: '2026-11-02', seller_name: 'ORLEN S.A.', invoice_number: 'F1', gross_amount: 300, currency: 'UAH' },
+        { id: 'k2', issue_date: '2026-11-05', seller_name: 'Wulkanizacja Kowalski', invoice_number: 'F2', gross_amount: 400, currency: 'UAH' },
       ],
       documents: [],
       policies: [{ id: 'p1', start_date: '2026-03-01', policy_number: 'OC1', insurer_name: 'PZU', premium_amount: 1200 }],

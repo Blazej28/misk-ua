@@ -35,7 +35,7 @@ interface UploadedDoc {
 type Result = { name: string; doc?: UploadedDoc; duplicate?: string; error?: string }
 
 const money = (v: number | string | null, c: string | null) =>
-  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'PLN')
+  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'UAH')
 const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
 
 /** Typ pliku: przeglądarka czasem podaje pusty (np. przeciągnięcie z niektórych folderów) — wtedy z rozszerzenia. */

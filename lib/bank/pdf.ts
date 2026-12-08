@@ -127,7 +127,7 @@ export function parseAiLines(text: string): ChunkResult {
       r.rows.push({
         booking_date: f[1] ?? '',
         amount: num(f[2]) ?? NaN,
-        currency: f[3] || 'PLN',
+        currency: f[3] || 'UAH',
         counterparty_name: f[4] || null,
         counterparty_account: f[5] || null,
         title: f[6] || null,
@@ -186,7 +186,7 @@ export function sanitizeTx(list: unknown[], max = PDF_MAX_TX): { transactions: P
     out.push({
       booking_date: d,
       amount,
-      currency: /^[A-Z]{3}$/.test(cur) ? cur : 'PLN',
+      currency: /^[A-Z]{3}$/.test(cur) ? cur : 'UAH',
       counterparty_name: clean(t.counterparty_name, 300),
       counterparty_account: clean(t.counterparty_account?.replace(/[\s-]/g, '').toUpperCase(), 40),
       title: clean(t.title, 1000),

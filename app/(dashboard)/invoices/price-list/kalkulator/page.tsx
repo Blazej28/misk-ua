@@ -201,7 +201,7 @@ export default function KitCalculatorPage() {
                               <td className="px-2 py-1.5 text-right tabular-nums">
                                 {l.packages ? `${l.packages} × ${qty(l.package_qty)} ${l.unit}` : '—'}
                               </td>
-                              <td className="px-2 py-1.5 text-right tabular-nums">{money(l.cost_packages)} zł</td>
+                              <td className="px-2 py-1.5 text-right tabular-nums">{money(l.cost_packages)} грн</td>
                             </tr>
                           ))}
                         </tbody>
@@ -213,19 +213,19 @@ export default function KitCalculatorPage() {
                       </p>
                     )}
                     <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                      <Sum label="Materiały wg zużycia" value={`${money(calc.cost)} zł`} />
-                      <Sum label="Materiały do kupienia (pełne opak.)" value={`${money(calc.cost_packages)} zł`} />
+                      <Sum label="Materiały wg zużycia" value={`${money(calc.cost)} грн`} />
+                      <Sum label="Materiały do kupienia (pełne opak.)" value={`${money(calc.cost_packages)} грн`} />
                       <Sum
                         label="Robocizna (koszt)"
-                        value={labor != null ? `${money(labor)} zł` : '—'}
+                        value={labor != null ? `${money(labor)} грн` : '—'}
                         hint={product?.cost_labor_proposal ? 'propozycja, sprawdź w cenniku' : !product ? 'system nie jest w cenniku' : undefined}
                         flag={!!product?.cost_labor_proposal}
                       />
-                      <Sum label="Cena dla klienta netto (z cennika)" value={price != null ? `${money(price)} zł` : '—'} strong />
+                      <Sum label="Cena dla klienta netto (z cennika)" value={price != null ? `${money(price)} грн` : '—'} strong />
                     </div>
                     {product ? (
                       <p className="text-xs text-muted-foreground print:hidden">
-                        Cena z cennika usług: {money(Number(product.net_price))} zł/{product.unit} netto (materiał z narzutem, robocizna, koszty stałe i zysk).{' '}
+                        Cena z cennika usług: {money(Number(product.net_price))} грн/{product.unit} netto (materiał z narzutem, robocizna, koszty stałe i zysk).{' '}
                         <Link href="/invoices/price-list" className="text-primary hover:underline">
                           Otwórz cennik
                         </Link>

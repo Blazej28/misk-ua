@@ -1,7 +1,6 @@
 /**
- * Kurs średni NBP (tabela A) z ostatniego dnia roboczego poprzedzającego datę
- * (art. 31a ustawy o VAT: dzień poprzedzający powstanie obowiązku podatkowego).
- * Wywoływać po stronie serwera.
+ * Tylko panel administratora (/nimda/koszt-miski): koszt AI operatora MiSK liczony w PLN (rozliczenia operatora).
+ * Faktury i kursy użytkowników wersji UA idą przez НБУ (lib/invoicing/nbu.ts).
  */
 
 export interface NbpRate {
@@ -35,4 +34,3 @@ export async function getNbpRateBefore(currency: string, date: string): Promise<
   return { currency: code, rate: last.mid, date: last.effectiveDate, table: last.no }
 }
 
-export const CURRENCIES = ['PLN', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'SEK', 'NOK', 'DKK', 'HUF', 'UAH', 'JPY', 'CAD', 'AUD']

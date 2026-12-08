@@ -29,7 +29,7 @@ type DueData = {
   invoices: DueInvoice[]
 }
 
-const money = (v: number, currency = 'PLN') => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency })
+const money = (v: number, currency = 'UAH') => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency })
 const plDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
 const daysTo = (d: string) => {
   const today = new Date()

@@ -422,7 +422,7 @@ export function ItemCostingFields({
             {kits.map(k => (
               <option key={k.id} value={k.id}>
                 {k.name} (pom. {fmt(k.aux)}
-                {k.hasBase ? ` · podst. ${fmt(k.base)}` : ''} zł/{k.unit})
+                {k.hasBase ? ` · podst. ${fmt(k.base)}` : ''} грн/{k.unit})
               </option>
             ))}
           </select>
@@ -433,7 +433,7 @@ export function ItemCostingFields({
               title="Wymiar płytki w nazwie pozycji pasuje do innego zestawu niż przypięty w cenniku"
               onClick={() => pickKit(better.id)}
             >
-              rozmiar płytki pasuje do „{better.name}” (pom. {fmt(better.aux)} zł) – wstaw
+              rozmiar płytki pasuje do „{better.name}” (pom. {fmt(better.aux)} грн) – wstaw
             </button>
           )}
           {kit && kit.proposals > 0 && (

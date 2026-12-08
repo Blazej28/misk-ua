@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
     const sPaid = paidBy(sPay as Record<string, unknown>[], 'invoice_id')
     const pPaid = paidBy(pPay as Record<string, unknown>[], 'ksef_invoice_id')
     const saleInv: BadDebtInvoice[] = (sales ?? []).map(s => {
-      const rate = s.currency && s.currency !== 'PLN' ? Number(s.exchange_rate) || 1 : 1
+      const rate = s.currency && s.currency !== 'UAH' ? Number(s.exchange_rate) || 1 : 1
       return {
         id: s.id,
         number: s.number,
@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       }
     })
     const purchInv: BadDebtInvoice[] = (purch ?? [])
-      .filter(p => p.vat_deduction !== '0' && (p.currency ?? 'PLN') === 'PLN')
+      .filter(p => p.vat_deduction !== '0' && (p.currency ?? 'UAH') === 'UAH')
       .map(p => {
         const share = p.vat_deduction === '50' ? 0.5 : 1
         const net = Number(p.net_amount) || 0

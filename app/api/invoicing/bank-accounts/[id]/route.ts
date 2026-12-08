@@ -35,7 +35,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if ('name' in body) upd.name = str(body.name)
   if ('bank_name' in body) upd.bank_name = str(body.bank_name)
   if ('swift' in body) upd.swift = str(body.swift)?.toUpperCase() ?? null
-  if ('currency' in body) upd.currency = (str(body.currency) ?? 'PLN').toUpperCase()
+  if ('currency' in body) upd.currency = (str(body.currency) ?? 'UAH').toUpperCase()
   if ('online_banking_url' in body) {
     const u = str(body.online_banking_url)
     if (u && !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(u)) return NextResponse.json({ error: 'Adres bankowości musi zaczynać się od https://' }, { status: 400 })

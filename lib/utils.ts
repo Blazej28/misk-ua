@@ -35,6 +35,6 @@ export function formatTime(date: string | Date): string {
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('pl-PL', {
     style: 'currency',
-    currency: 'PLN',
+    currency: 'UAH',
   }).format(amount)
 }

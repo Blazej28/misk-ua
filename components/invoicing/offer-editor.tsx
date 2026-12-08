@@ -29,6 +29,7 @@ import { OfferMatchPanel } from './offer-match-panel'
 import { OfferTenderCard } from './tender-files'
 import { PriceItemBuilder, type BuilderResult } from './price-item-builder'
 import { calcCosting, round2 as round2c, type ItemCosting, type ItemPriceHistory, type OfferCosting } from '@/lib/invoicing/costing'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (iso: string, n: number) => {
@@ -60,7 +61,7 @@ const fromProduct = (p: CatalogPickerProduct & { vat_rate?: string }): OfferItem
   quantity: '1',
   unit_price: String(p.net_price),
   discount_pct: '0',
-  vat_rate: p.vat_rate ?? '23',
+  vat_rate: p.vat_rate ?? DEFAULT_VAT,
 })
 
 type VehicleForm = { registration: string; vin: string; make: string; model: string; year: string; color: string; mileage: string }

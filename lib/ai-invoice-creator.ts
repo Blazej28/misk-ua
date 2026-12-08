@@ -67,7 +67,7 @@ export function detectInvoiceCreationIntent(message: string): {
  */
 export function extractInvoiceData(message: string): ExtractedInvoiceData {
   const data: ExtractedInvoiceData = {
-    currency: 'PLN',
+    currency: 'UAH',
     confidence: 0,
   }
   

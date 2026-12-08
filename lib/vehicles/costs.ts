@@ -75,23 +75,23 @@ export function vehicleCosts(i: CostInputs, range?: { from: string; to: string }
     // Faktura powiązana ze zdarzeniem z kwotą jest już policzona w zdarzeniu
     const ev = linkedKsef.get(k.id)
     if (amount === null || !inRange(date) || (ev && n(ev.amount) !== null && ev.status !== 'draft')) continue
-    lines.push({ id: k.id, source: 'ksef', group: i.leaseInvoiceIds?.has(k.id) ? 'leasing' : ev ? groupOfKind(ev.kind) : guessGroup(k.seller_name), date, title: [k.seller_name, k.invoice_number].filter(Boolean).join(' · '), amount, currency: k.currency ?? 'PLN', href: `/ksef/${k.id}` })
+    lines.push({ id: k.id, source: 'ksef', group: i.leaseInvoiceIds?.has(k.id) ? 'leasing' : ev ? groupOfKind(ev.kind) : guessGroup(k.seller_name), date, title: [k.seller_name, k.invoice_number].filter(Boolean).join(' · '), amount, currency: k.currency ?? 'UAH', href: `/ksef/${k.id}` })
   }
   for (const d of i.documents) {
     const amount = n(d.amount)
     const date = d.doc_date ?? d.created_at.slice(0, 10)
     const ev = linkedDocs.get(d.id)
     if (amount === null || !inRange(date) || (ev && n(ev.amount) !== null && ev.status !== 'draft')) continue
-    lines.push({ id: d.id, source: 'document', group: ev ? groupOfKind(ev.kind) : guessGroup(`${d.counterparty ?? ''} ${d.file_name ?? ''}`), date, title: d.counterparty ?? d.file_name ?? 'Dokument', amount, currency: d.currency ?? 'PLN', href: '/client/documents' })
+    lines.push({ id: d.id, source: 'document', group: ev ? groupOfKind(ev.kind) : guessGroup(`${d.counterparty ?? ''} ${d.file_name ?? ''}`), date, title: d.counterparty ?? d.file_name ?? 'Dokument', amount, currency: d.currency ?? 'UAH', href: '/client/documents' })
   }
   for (const p of i.policies) {
     const amount = n(p.premium_amount)
     if (amount === null || !inRange(p.start_date)) continue
-    lines.push({ id: p.id, source: 'policy', group: 'insurance', date: p.start_date, title: `Polisa ${p.policy_number}${p.insurer_name ? ` (${p.insurer_name})` : ''}`, amount, currency: 'PLN', href: '/client/insurance' })
+    lines.push({ id: p.id, source: 'policy', group: 'insurance', date: p.start_date, title: `Polisa ${p.policy_number}${p.insurer_name ? ` (${p.insurer_name})` : ''}`, amount, currency: 'UAH', href: '/client/insurance' })
   }
   lines.sort((a, b) => b.date.localeCompare(a.date))
   const totals: Record<CostGroup, number> = { fuel: 0, service: 0, tires: 0, insurance: 0, leasing: 0, other: 0 }
-  for (const l of lines) if (l.currency === 'PLN') totals[l.group] = Math.round((totals[l.group] + l.amount) * 100) / 100
+  for (const l of lines) if (l.currency === 'UAH') totals[l.group] = Math.round((totals[l.group] + l.amount) * 100) / 100
   const total = Math.round(Object.values(totals).reduce((s, x) => s + x, 0) * 100) / 100
   return { lines, totals, total }
 }

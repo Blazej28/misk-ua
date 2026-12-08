@@ -238,7 +238,7 @@ export default function PriceListPage() {
       if (editId) {
         await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) })
       } else {
-        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...payload, company_id: companyId, currency: 'PLN' }) })
+        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...payload, company_id: companyId, currency: 'UAH' }) })
       }
       toast.success(editId ? 'Zapisano zmiany' : 'Dodano do cennika')
       setOpen(false)
@@ -279,7 +279,7 @@ export default function PriceListPage() {
             vat_rate: row.vat_rate || pasteVat,
             category: row.category,
             kind: 'service',
-            currency: 'PLN',
+            currency: 'UAH',
           }),
         })
         done++
@@ -335,7 +335,7 @@ export default function PriceListPage() {
       const recompute = !!costing && hasCatalogCosts(p) && isLaborProposalNote(p.cost_labor_note)
       const price = recompute ? catalogPrice(p, costing!) : Number(p.net_price)
       await api(`/api/invoicing/products/${p.id}`, { method: 'PATCH', body: JSON.stringify({ cost_labor_proposal: false, cost_labor_note: null, net_price: String(price) }) })
-      toast.success(`Zatwierdzone, cena netto: ${money(price)} zł`)
+      toast.success(`Zatwierdzone, cena netto: ${money(price)} грн`)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -606,7 +606,7 @@ export default function PriceListPage() {
                           <SelectItem value="none">Bez zestawu (wpisuję ręcznie)</SelectItem>
                           {kitData.kits.map(k => (
                             <SelectItem key={k.id} value={k.id}>
-                              {k.name} ({money(kitCost(k, kitData.materials).aux)} zł/{k.unit})
+                              {k.name} ({money(kitCost(k, kitData.materials).aux)} грн/{k.unit})
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -662,7 +662,7 @@ export default function PriceListPage() {
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label>Cena netto (zł)</Label>
+                <Label>Cena netto (грн)</Label>
                 {formPrice !== null ? (
                   <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm font-medium tabular-nums">{money(formPrice)}</div>
                 ) : (
@@ -885,7 +885,7 @@ function PriceRows({
                 </>
               )}
               <div className="whitespace-nowrap text-right font-semibold tabular-nums">
-                {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
+                {money(p.net_price)} {p.currency === 'UAH' ? 'грн' : p.currency}
               </div>
               <div className="text-muted-foreground">{rate.label}</div>
               <div className="whitespace-nowrap text-right tabular-nums text-muted-foreground">{money(gross)}</div>
@@ -904,7 +904,7 @@ function PriceRows({
               </div>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="text-base font-semibold tabular-nums">
-                  {money(p.net_price)} {p.currency === 'PLN' ? 'zł' : p.currency}
+                  {money(p.net_price)} {p.currency === 'UAH' ? 'грн' : p.currency}
                   <span className="text-xs font-normal text-muted-foreground"> netto / {p.unit}</span>
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">

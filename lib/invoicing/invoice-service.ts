@@ -154,10 +154,10 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
   const dueDate = str(input.due_date)
   if (dueDate && !DATE.test(dueDate)) errors.push('Nieprawidłowy termin płatności')
 
-  const currency = (str(input.currency) ?? 'PLN').toUpperCase()
+  const currency = (str(input.currency) ?? 'UAH').toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency)) errors.push('Nieprawidłowa waluta')
-  const rate = currency === 'PLN' ? null : num(input.exchange_rate as string) || null
-  if (forIssue && currency !== 'PLN' && !rate) errors.push('Podaj kurs waluty (pobierz z NBP)')
+  const rate = currency === 'UAH' ? null : num(input.exchange_rate as string) || null
+  if (forIssue && currency !== 'UAH' && !rate) errors.push('Вкажіть курс валюти (курс НБУ на дату операції)')
 
   const calcFrom: CalcFrom = input.calc_from === 'gross' ? 'gross' : 'net'
   const idType = (['NIP', 'UE', 'OTHER', 'NONE'] as const).includes(input.buyer_id_type as 'NIP')

@@ -54,7 +54,7 @@ const HANDLED_LABEL: Record<string, string> = {
 }
 const COSTABLE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const pln = (v: number, c: string | null | undefined) =>
-  `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'PLN' ? 'zł' : c}`
+  `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
 
 const SPREADSHEETS = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
 

@@ -147,7 +147,7 @@ export function ProjectExpenses({
             </select>
           </div>
           <div className="space-y-1 sm:col-span-2">
-            <Label>Kwota (zł)</Label>
+            <Label>Kwota (грн)</Label>
             <Input required inputMode="decimal" value={form.amount} onChange={set('amount')} placeholder="np. 3980" />
           </div>
           <div className="space-y-1 sm:col-span-6">

@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   })
 
   const rateDate = ossRateDate(quarter)
-  const currencies = [...new Set(rows.map(r => (r.currency || 'PLN').toUpperCase()))].filter(c => c !== 'EUR')
+  const currencies = [...new Set(rows.map(r => (r.currency || 'UAH').toUpperCase()))].filter(c => c !== 'EUR')
   const rates: Record<string, number> = {}
   const rateInfo: { currency: string; rate: number | null; date: string | null; manual: boolean; error?: string }[] = []
   for (const c of currencies) {

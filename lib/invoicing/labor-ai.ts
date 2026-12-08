@@ -29,7 +29,7 @@ export function laborPrompt(items: LaborItem[], examples: { name: string; unit: 
     'Opieraj się na aktualnych stawkach rynkowych w Polsce (2026). Jeśli firma ma już stawki dla podobnych prac, trzymaj się ich poziomu.',
     '',
     'STAWKI FIRMY (dla porównania):',
-    ...(examples.length ? examples.slice(0, 40).map(e => `- ${e.name} [${e.unit}]: ${e.labor} zł`) : ['(brak)']),
+    ...(examples.length ? examples.slice(0, 40).map(e => `- ${e.name} [${e.unit}]: ${e.labor} грн`) : ['(brak)']),
     '',
     'POZYCJE DO WYCENY:',
     ...items.map(i => `- id=${i.id} | ${i.name} [${i.unit}]${i.category ? ` (${i.category})` : ''}`),

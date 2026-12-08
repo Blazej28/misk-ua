@@ -32,10 +32,11 @@ import { ApprovalPathsSettings } from '@/components/approvals/approval-paths-set
 import { formatInvoiceNumber } from '@/lib/invoicing/numbering'
 import { VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { formatAccount } from '@/lib/invoicing/validators'
-import { CURRENCIES } from '@/lib/invoicing/nbp'
+import { CURRENCIES } from '@/lib/invoicing/nbu'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { bdoRegistryUrl } from '@/lib/invoicing/bdo'
 import { INVOICE_LANGUAGES, cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 interface Settings {
   number_pattern: string
@@ -556,7 +557,7 @@ function NumberingTab({
 
 // ---------------- Konta bankowe ----------------
 
-const EMPTY_ACCOUNT = { name: '', account_number: '', bank_name: '', swift: '', currency: 'PLN', is_default: false }
+const EMPTY_ACCOUNT = { name: '', account_number: '', bank_name: '', swift: '', currency: 'UAH', is_default: false }
 
 function AccountsTab({
   companyId,
@@ -736,8 +737,8 @@ const EMPTY_PRODUCT = {
   kind: 'service' as 'product' | 'service',
   unit: 'szt.',
   net_price: '',
-  vat_rate: '23',
-  currency: 'PLN',
+  vat_rate: DEFAULT_VAT,
+  currency: 'UAH',
   pkwiu: '',
   gtu: '',
   active: true,

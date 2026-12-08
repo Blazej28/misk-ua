@@ -79,7 +79,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : ''
     const amount =
       doc.amount !== null && doc.amount !== undefined
-        ? ` · ${Number(doc.amount).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${doc.currency && doc.currency !== 'PLN' ? doc.currency : 'zł'}`
+        ? ` · ${Number(doc.amount).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${doc.currency && doc.currency !== 'UAH' ? doc.currency : 'zł'}`
         : ''
     const title = `${who} przekazuje Ci dokument: ${doc.counterparty || doc.file_name}`.slice(0, 200)
     const link = `/client/documents?doc=${id}`

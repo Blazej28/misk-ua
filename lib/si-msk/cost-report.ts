@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getNbpRateBefore } from '@/lib/invoicing/nbp'
+import { getNbpRateBefore } from '@/lib/si-msk/nbp-usd'
 import { costUsd, FALLBACK_USD_PLN, modelKey, modelLabel } from '@/lib/si-msk/pricing'
 
 /**

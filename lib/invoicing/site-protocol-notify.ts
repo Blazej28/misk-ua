@@ -26,7 +26,7 @@ export async function notifyProtocolSubmitted(opts: {
     const title = `${opts.corrected ? 'Poprawiony protokół' : 'Nowy protokół'} ${opts.number} od ${opts.writerName}`
     const body = [
       [opts.site ? `Budowa: ${opts.site}` : null, opts.clientName ? `zleceniodawca: ${opts.clientName}` : null].filter(Boolean).join(', '),
-      `Wartość netto: ${fmtMoney(opts.netTotal)} zł. Sprawdź i zatwierdź, a szkic faktury powstanie od razu.`,
+      `Wartość netto: ${fmtMoney(opts.netTotal)} грн. Sprawdź i zatwierdź, a szkic faktury powstanie od razu.`,
     ]
       .filter(Boolean)
       .join('\n')

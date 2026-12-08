@@ -14,6 +14,7 @@ import {
   sanitizeList,
   type Invalid,
 } from '@/lib/import/sanitize'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -356,7 +357,7 @@ async function importProducts(ctx: Ctx, raw: unknown[]): Promise<Result> {
           kind: p.kind,
           unit: p.unit ?? 'szt.',
           net_price: p.net_price ?? 0,
-          vat_rate: p.vat_rate ?? '23',
+          vat_rate: p.vat_rate ?? DEFAULT_VAT,
           currency: p.currency,
           pkwiu: p.pkwiu,
         })),

@@ -72,7 +72,7 @@ const DEADLINES = [
 const ALL = '__all'
 const dt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 const d = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pl-PL') : '—')
-const money = (v: number | null, cur?: string | null) => (v != null ? formatMoney(Number(v), cur || 'PLN') : null)
+const money = (v: number | null, cur?: string | null) => (v != null ? formatMoney(Number(v), cur || 'UAH') : null)
 
 function daysLeft(iso: string | null): number | null {
   if (!iso) return null

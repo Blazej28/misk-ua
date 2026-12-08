@@ -43,8 +43,8 @@ interface ImportResult {
 type Results = Partial<Record<ImportDataset, ImportResult>>
 
 const CHUNK = 200
-const fmtMoney = (n: number, cur = 'PLN') =>
-  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'PLN' ? ' zł' : ` ${cur}`)
+const fmtMoney = (n: number, cur = 'UAH') =>
+  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
 const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`

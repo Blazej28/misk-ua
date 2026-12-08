@@ -16,7 +16,7 @@ export interface PartialPaymentTarget {
 }
 
 const fmt = (n: number, c: string | null) =>
-  new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + ' ' + (c || 'PLN')
+  new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + ' ' + (c || 'UAH')
 
 /** „Zapłacono częściowo…”: ile już zapłacono za fakturę. Pełna kwota = zapłacona, 0 = niezapłacona. */
 export function PartialPaymentDialog({
@@ -50,7 +50,7 @@ export function PartialPaymentDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="partial-amount">Zapłacona kwota ({invoice?.currency || 'PLN'})</Label>
+          <Label htmlFor="partial-amount">Zapłacona kwota ({invoice?.currency || 'UAH'})</Label>
           <Input id="partial-amount" inputMode="decimal" autoFocus value={text} onChange={e => setText(e.target.value)} placeholder="0,00" />
           <p className="text-xs text-muted-foreground">
             {amount === null

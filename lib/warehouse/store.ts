@@ -223,7 +223,7 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
       try {
         if (inv.review_status === 'rejected' || inv.review_status === 'hidden') throw new Error('skip')
         const fa = parseFaXml(String(inv.xml_content))
-        if (/^KOR/.test(fa.kind ?? '') || (fa.currency || 'PLN') !== 'PLN') throw new Error('skip')
+        if (/^KOR/.test(fa.kind ?? '') || (fa.currency || 'UAH') !== 'UAH') throw new Error('skip')
         const date = (inv.issue_date as string | null) ?? fa.issueDate ?? new Date().toISOString().slice(0, 10)
         for (const l of fa.lines) {
           if (l.before || !l.name || !isWarehouseLine(l.name, l.unit)) continue

@@ -78,7 +78,7 @@ interface Overview {
   invalid_counterparty: number
 }
 
-const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const money = (v: number, c = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 const selectCls = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 const SOURCE_LABEL: Record<Account['source'], string> = { manual: 'dodany ręcznie', statement: 'dodany z wyciągu', detected: 'rozpoznany w operacjach' }
 const KINDS: AccountKind[] = ['main', 'additional', 'vat']

@@ -87,7 +87,7 @@ export async function scanPurchaseInvoices(companyId: string, limit = 150): Prom
         if (inv.review_status === 'rejected') throw new Error('skip')
         const fa = parseFaXml(String(inv.xml_content))
         // korekty mają w pozycjach różnice albo stan sprzed korekty — nie są ceną zakupu
-        if (!/^KOR/.test(fa.kind ?? '') && (fa.currency || 'PLN') === 'PLN') {
+        if (!/^KOR/.test(fa.kind ?? '') && (fa.currency || 'UAH') === 'UAH') {
           for (const l of fa.lines) {
             if (l.before || !l.name || !isMaterialLine(l.name, l.unit)) continue
             const unitNet = lineUnitNet(l)
@@ -175,8 +175,8 @@ export function purchaseNote(rows: PurchaseRow[], m?: Pick<MatRow, 'unit' | 'pac
   const min = Math.min(...prices)
   const max = Math.max(...prices)
   const parts = [
-    `Z faktury ${last.invoice_number ?? ''} (${last.seller_name ?? 'dostawca'}, ${last.issue_date ?? ''}): „${last.line_name}”, ${pl(Number(last.unit_net))} zł netto`,
-    rows.length > 1 ? `zakupów: ${rows.length}, ceny ${pl(min)}–${pl(max)} zł` : '',
+    `Z faktury ${last.invoice_number ?? ''} (${last.seller_name ?? 'dostawca'}, ${last.issue_date ?? ''}): „${last.line_name}”, ${pl(Number(last.unit_net))} грн netto`,
+    rows.length > 1 ? `zakupów: ${rows.length}, ceny ${pl(min)}–${pl(max)} грн` : '',
   ]
   return parts.filter(Boolean).join('; ').slice(0, 500)
 }

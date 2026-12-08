@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     const counterparty = text('counterparty', 300)
     const projectId = text('projectId', 64)
     const amount = parseAmount(formData.get('amount'))
-    const currency = (text('currency', 3) ?? 'PLN').toUpperCase()
+    const currency = (text('currency', 3) ?? 'UAH').toUpperCase()
     const docDate = parseDate(formData.get('docDate'))
 
     // Notatka może być bez pliku; pozostałe dokumenty wymagają pliku
@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
         companyRole: 'seller',
         authority: null,
         amount: t.gross || null,
-        currency: t.gross ? 'PLN' : null,
+        currency: t.gross ? 'UAH' : null,
         date: last,
         counterparty: null,
         counterpartyNip: null,
