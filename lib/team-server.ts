@@ -5,6 +5,7 @@ import { getSessionUser, type SessionUser } from '@/lib/session'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
 import { SHARE_TEXTS } from '@/lib/accountant-share-texts'
+import { logAccessEvent } from '@/lib/access-history'
 
 export const INVITE_TTL_DAYS = 14
 
@@ -129,12 +130,24 @@ export interface InvitationRow {
   permissions: string[]
   status: string
   expires_at: string | null
+  created_at?: string | null
 }
 
-/** Przyjęcie zaproszenia przez zalogowaną osobę (adres e-mail musi się zgadzać). */
+export const INVITE_LINK_REQUIRED =
+  'Щоб прийняти це запрошення, відкрийте посилання з листа із запрошенням – так ви підтвердите, що ця адреса електронної пошти належить вам.'
+
+/**
+ * Przyjęcie zaproszenia przez zalogowaną osobę (adres e-mail musi się zgadzać).
+ *
+ * viaToken: osoba weszła z linku z e-maila (/join/[token], rejestracja z linku) = ma dostęp do skrzynki.
+ * Bez linku (okno „Masz dostęp do firmy”, /join) adres konta nie jest niczym potwierdzony (rejestracja
+ * nie wysyła maila), więc wystarczy tylko konto, które istniało, zanim wysłano zaproszenie – właściciel
+ * zaprosił wtedy istniejące konto. Konto założone później na cudzy adres (albo konto demo) musi użyć linku.
+ */
 export async function acceptInvitation(
   inv: InvitationRow,
   user: SessionUser,
+  opts: { viaToken?: boolean } = {},
 ): Promise<{ success: true; companyId: string } | { success: false; error: string; status: number }> {
   if (inv.kind !== 'invite') return { success: false, error: 'To nie jest zaproszenie', status: 400 }
   if (inv.status !== 'pending') {
@@ -151,6 +164,16 @@ export async function acceptInvitation(
     }
   }
   const supabase = createServiceRoleClient()
+  if (!opts.viaToken) {
+    const [{ data: acc }, { data: invRow }] = await Promise.all([
+      supabase.from('users').select('created_at, is_demo').eq('id', user.id).maybeSingle(),
+      inv.created_at ? Promise.resolve({ data: { created_at: inv.created_at } }) : supabase.from('company_invitations').select('created_at').eq('id', inv.id).maybeSingle(),
+    ])
+    const a = acc as { created_at?: string | null; is_demo?: boolean | null } | null
+    const invCreated = (invRow as { created_at?: string | null } | null)?.created_at
+    const accountOlder = !!a?.created_at && !!invCreated && new Date(a.created_at).getTime() <= new Date(invCreated).getTime()
+    if (a?.is_demo === true || !accountOlder) return { success: false, error: INVITE_LINK_REQUIRED, status: 403 }
+  }
   const { data: company } = await supabase.from('companies').select('id, deleted_at').eq('id', inv.company_id).maybeSingle()
   if (!company || company.deleted_at) return { success: false, error: 'Firma już nie istnieje', status: 404 }
 
@@ -186,6 +209,15 @@ export async function acceptInvitation(
       ...(sharedBy ? { shared_by: sharedBy, share_status: 'pending' } : {}),
     })
     if (error) return { success: false, error: error.message, status: 500 }
+    await logAccessEvent({
+      companyId: inv.company_id,
+      action: 'granted',
+      actor: { id: user.id, name: user.name },
+      target: { userId: user.id, name: user.name, email: user.email },
+      role: inv.role,
+      permissions: inv.permissions,
+      details: { source: opts.viaToken ? 'invite_link' : 'invite_in_app', invitation_id: inv.id, ...(sharedBy ? { shared_by: sharedBy } : {}) },
+    })
     if (sharedBy) {
       const { notifyOwnersAboutJoinedShare } = await import('@/lib/accountant-share')
       await notifyOwnersAboutJoinedShare(inv.company_id, sharedBy, { name: user.name, email: user.email }).catch(e =>
@@ -229,6 +261,14 @@ export async function addSelfAsAccountant(
     permissions: null,
   })
   if (error) return { success: false, error: error.message, status: 500 }
+  await logAccessEvent({
+    companyId: access.company.id,
+    action: 'granted',
+    actor: { id: access.user.id, name: access.user.name },
+    target: { userId: access.user.id, name: access.user.name, email: access.user.email },
+    role: 'accountant',
+    details: { source: 'self_accountant' },
+  })
   return { success: true, already: false }
 }
 

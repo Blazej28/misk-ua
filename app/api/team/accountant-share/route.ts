@@ -4,6 +4,7 @@ import { appUrl, exactILike, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, try
 import { effectivePermissions } from '@/lib/team'
 import { accountantRowOf, missingShareColumns, notifyOwnersAboutShare } from '@/lib/accountant-share'
 import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
+import { logAccessEvent, personOf } from '@/lib/access-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -123,6 +124,15 @@ export async function POST(request: NextRequest) {
     .select('id')
     .single()
   if (insErr) return bad(insErr.message, 500)
+  await logAccessEvent({
+    companyId: access.company.id,
+    action: 'invited',
+    actor: { id: access.user.id, name: access.user.name },
+    target: { userId: existingUser?.id ?? null, email },
+    role: 'accountant',
+    permissions,
+    details: { invitation_id: inv.id, shared_by: access.user.id },
+  })
 
   const link = `${appUrl()}/join/${token}`
   const emailSent = await trySendEmail(
@@ -157,19 +167,28 @@ export async function DELETE(request: NextRequest) {
   if (body.memberId) {
     const { data: m } = await supabase
       .from('company_users')
-      .select('id, company_id, shared_by')
+      .select('id, company_id, user_id, role, permissions, shared_by')
       .eq('id', body.memberId)
       .maybeSingle()
     if (!m || m.company_id !== access.company.id) return bad(T.notFound, 404)
     if (m.shared_by !== access.user.id) return bad(T.notYours, 403)
     const { error: delErr } = await supabase.from('company_users').delete().eq('id', m.id)
     if (delErr) return bad(delErr.message, 500)
+    await logAccessEvent({
+      companyId: access.company.id,
+      action: 'removed',
+      actor: { id: access.user.id, name: access.user.name },
+      target: await personOf(m.user_id as string),
+      role: (m.role as string) ?? 'accountant',
+      permissions: (m.permissions as string[] | null) ?? null,
+      details: { member_id: m.id, shared_by: m.shared_by },
+    })
     return NextResponse.json({ success: true })
   }
   if (body.invitationId) {
     const { data: i } = await supabase
       .from('company_invitations')
-      .select('id, company_id, shared_by')
+      .select('id, company_id, shared_by, email, role')
       .eq('id', body.invitationId)
       .maybeSingle()
     if (!i || i.company_id !== access.company.id) return bad(T.notFound, 404)
@@ -178,6 +197,14 @@ export async function DELETE(request: NextRequest) {
       .from('company_invitations')
       .update({ status: 'revoked', decided_by: access.user.id, decided_at: new Date().toISOString() })
       .eq('id', i.id)
+    await logAccessEvent({
+      companyId: access.company.id,
+      action: 'invite_revoked',
+      actor: { id: access.user.id, name: access.user.name },
+      target: { email: i.email as string | null },
+      role: (i.role as string) ?? 'accountant',
+      details: { invitation_id: i.id, shared_by: i.shared_by },
+    })
     return NextResponse.json({ success: true })
   }
   return bad('Nieprawidłowe żądanie')
