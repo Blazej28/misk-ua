@@ -121,6 +121,7 @@ const dict: Record<string, string> = {
   "Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku": "Sie sind kein Mitglied dieser Firma. Sie sehen und bearbeiten sie als Superadmin, der Zugriff wird protokolliert",
   "Nie masz konta": "Noch kein Konto",
   "Nie pamiętasz hasła": "Passwort vergessen",
+  "Nie pilnuj podpisu": "Unterschrift nicht mehr verfolgen",
   "Nie podawaj hasła w odpowiedzi na e-mail ani SMS. Biuro nigdy o nie nie prosi": "Geben Sie Ihr Passwort nie als Antwort auf eine E-Mail oder SMS an. Das Büro fragt nie danach",
   "Nie udało się przeanalizować dokumentu": "Dokument konnte nicht analysiert werden",
   "Nie udało się zalogować": "Anmeldung fehlgeschlagen",

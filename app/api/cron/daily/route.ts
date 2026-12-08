@@ -22,7 +22,7 @@ import { purgeExpiredVoice } from '@/lib/voice/store'
  * faktury cykliczne, przypomnienia o płatności, o zwrocie kaucji, o kończących się polisach
  * i dzienne zestawienie faktur zakupowych do zapłaty (7 dni przed terminem i po terminie),
  * a także przypomnienia o kończących się umowach zlecenia (Kadry, 30 i 7 dni przed)
- * i o umowach czekających na podpis lub skan (co 3 dni)
+ * i o umowach czekających na podpis lub skan (co 21 dni, też WhatsApp)
  * oraz o przeglądach i wymianie oleju aut (Pojazdy), a także o końcu umów leasingu (Leasingi) z dopasowaniem faktur leasingowych do umów.
  * (Plan Hobby w Vercel: najwyżej 2 crony, więc codzienne zadania są w jednym.)
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.

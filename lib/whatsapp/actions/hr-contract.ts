@@ -1,6 +1,7 @@
 import { handleContractChat, handleContractScan, mayBeContractChat, type ChatUser } from '@/lib/hr/contracts/register-chat'
 import { isScanCaption } from '@/lib/hr/contracts/register'
-import { RT } from '@/lib/hr/contracts/register-texts'
+import { recentSignReminder } from '@/lib/hr/contracts/sign-reminders'
+import { RT, SR } from '@/lib/hr/contracts/register-texts'
 import type { WaContext, WhatsAppAction } from '../router'
 import { saveWhatsAppDocument } from './document'
 
@@ -26,6 +27,9 @@ export const hrContractAction: WhatsAppAction = {
   },
 }
 
+/** Zdjęcie bez opisu po przypomnieniu o brakującej umowie („możesz przesłać zdjęcie lub skan tutaj”). */
+const replyToReminder = async (ctx: WaContext) => !ctx.normalized.trim() && (await recentSignReminder(ctx.company!.id))
+
 /**
  * Zdjęcie / PDF z dopiskiem „podpisana umowa” (albo „umowa o pracę …”, „aneks …”): skan trafia do dokumentów
  * właściwej osoby i firmy, a umowa w rejestrze dostaje status „podpisana”. Nierozpoznany plik idzie do „Moje dokumenty”.
@@ -33,21 +37,25 @@ export const hrContractAction: WhatsAppAction = {
 export const hrContractScanAction: WhatsAppAction = {
   key: 'hr_contract_scan',
   priority: 41,
-  match: ctx => ctx.media.length > 0 && !!ctx.user && !!ctx.company && ctx.permissions.includes('hr') && isScanCaption(ctx.normalized),
+  match: async ctx =>
+    ctx.media.length > 0 && !!ctx.user && !!ctx.company && ctx.permissions.includes('hr') && (isScanCaption(ctx.normalized) || (await replyToReminder(ctx))),
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
     const files = ctx.media.filter(m => m.bytes).slice(0, 5)
     if (!files.length) return null
+    // bez opisu: odpowiedź na przypomnienie – nie-umowy idą dalej jak zwykły dokument
+    const onlyContracts = !isScanCaption(ctx.normalized)
     return {
       intent: 'hr_contract_scan',
-      reply: RT.chat.scanReading,
+      reply: onlyContracts ? SR.photoReading : RT.chat.scanReading,
       background: async () => {
         const lines: string[] = []
         for (let i = 0; i < files.length; i++) {
           const m = files[i]
           try {
-            const r = await handleContractScan(chatUser(ctx), { bytes: m.bytes!, contentType: m.contentType, name: m.originalName || m.fileName }, ctx.text)
+            const r = await handleContractScan(chatUser(ctx), { bytes: m.bytes!, contentType: m.contentType, name: m.originalName || m.fileName }, ctx.text, { onlyContracts })
             if (r) lines.push(r)
+            else if (onlyContracts && ctx.permissions.includes('documents')) lines.push(await saveWhatsAppDocument(ctx, m, i))
             else if (ctx.permissions.includes('documents')) lines.push(`${await saveWhatsAppDocument(ctx, m, i)}\n${RT.chat.scanUnknown}`)
             else lines.push(RT.chat.scanUnknown)
           } catch (e) {

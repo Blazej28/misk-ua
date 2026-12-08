@@ -12,7 +12,7 @@ import { CONTRACT_REMINDER_DAYS } from './reminder-days'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { contractLabel } from '@/lib/hr/contract-types'
 import { MEDICAL_REMINDER_DAYS, dueMedicalReminder, medicalReminderMessage } from './medical'
-import { dueSignatureReminder, signatureReminderMessage } from '@/lib/hr/contracts/sign'
+import { runSignReminders } from '@/lib/hr/contracts/sign-reminders'
 import { LEGAL_REMINDER_DAYS, dueLegalReminder, legalDeadline, legalReminderMessage } from '@/lib/hr/legalization/assess'
 import { withCompany } from '@/lib/company-link'
 import { EXPIRY_REMINDER_DAYS, dueExpiryReminder, expiryReminderMessage } from '@/lib/hr/documents/kinds'
@@ -232,60 +232,14 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
 }
 
 /**
- * Przypomnienia o podpisie umów: co 3 dni, dopóki umowa jest „do podpisu” albo „podpisana, bez skanu”.
- * Jedno zbiorcze powiadomienie na firmę (dzwonek + e-mail do osób z „hr”).
+ * Przypomnienia o brakujących podpisanych umowach: pierwsze po 21 dniach, potem co 21 dni, dopóki nie ma skanu
+ * albo ktoś nie wyłączy pilnowania. Dzwonek + e-mail + WhatsApp do osób z „hr”, historia – lib/hr/contracts/sign-reminders.ts.
  */
 export async function runSignatureReminders(deadline?: number, now = Date.now()) {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('attendance_workers')
-    .select('id, company_id, first_name, last_name, contract_sign_status, contract_sign_since, contract_sign_reminder_sent_at')
-    .eq('active', true)
-    .in('contract_sign_status', ['to_sign', 'signed'])
-    .order('last_name')
-    .limit(1000)
-  if (error) throw new Error(error.message)
-  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+  const { data } = await supabase.from('attendance_workers').select('company_id').eq('active', true).in('contract_sign_status', ['to_sign', 'signed']).limit(2000)
   const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'hr')
-  const byCompany = new Map<string, NonNullable<typeof data>>()
-  for (const w of data ?? []) {
-    if (moduleOff.has(w.company_id as string)) continue
-    byCompany.set(w.company_id as string, [...(byCompany.get(w.company_id as string) ?? []), w])
-  }
-  for (const [companyId, people] of byCompany) {
-    if (deadline && Date.now() > deadline) break
-    // przypominamy, gdy choć jedna umowa „dojrzała”; w treści są wszystkie czekające
-    if (!people.some(w => dueSignatureReminder(w, now))) continue
-    const { title, body } = signatureReminderMessage(people)
-    const link = '/hr/contracts?sign=pending'
-    const { error: insErr } = await supabase.from('client_notifications').insert({
-      company_id: companyId,
-      title,
-      body,
-      type: 'contract_reminder',
-      status: 'unread',
-      metadata: { kind: 'signature', worker_ids: people.map(p => p.id), link },
-    })
-    if (insErr) {
-      console.error('[signature-reminders] insert failed:', insErr.message)
-      continue
-    }
-    await supabase
-      .from('attendance_workers')
-      .update({ contract_sign_reminder_sent_at: new Date(now).toISOString() })
-      .in('id', people.map(p => p.id))
-    out.sent++
-    if (emailConfigured()) {
-      const to = await hrEmails(companyId)
-      if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz umowy', url: withCompany(`${baseUrl}${link}`, companyId) }) })
-        if ('error' in res) console.error('[signature-reminders] email failed:', res.error)
-        else out.emailed++
-      }
-    }
-  }
-  return out
+  return runSignReminders(deadline, now, moduleOff)
 }
 
 /**
