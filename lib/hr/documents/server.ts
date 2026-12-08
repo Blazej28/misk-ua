@@ -4,13 +4,14 @@ import { WORKER_DATE_FIELD } from './kinds'
 const isoOrNull = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
 const textOrNull = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) || null : null)
 
-/** Pola dokumentu dodatkowego z formularza albo odczytu AI (tylko te, które przyszły). */
+/** Pola dokumentu dodatkowego z formularza albo odczytu AI (tylko te, które przyszły). Uwagi: bez danych medycznych. */
 export function extraFields(src: Record<string, unknown>) {
   const out: Record<string, string | null> = {}
   if ('title' in src) out.title = textOrNull(src.title, 160)
   if ('doc_number' in src) out.doc_number = textOrNull(src.doc_number, 80)
   if ('issued_on' in src) out.issued_on = isoOrNull(src.issued_on)
   if ('valid_until' in src) out.valid_until = isoOrNull(src.valid_until)
+  if ('notes' in src) out.notes = textOrNull(src.notes, 500)
   if (out.valid_until && out.issued_on && out.valid_until < out.issued_on) out.valid_until = null
   return out
 }
@@ -30,10 +31,10 @@ export async function syncWorkerDate(doc: { worker_id: string; kind: string; val
   if (current && current >= doc.valid_until) return null
   const patch: Record<string, unknown> = { [field]: doc.valid_until, updated_at: new Date().toISOString() }
   if (field === 'medical_exam_valid_until') {
-    Object.assign(patch, { medical_reminder_month_sent_at: null, medical_reminder_week_sent_at: null })
+    Object.assign(patch, { medical_reminder_month_sent_at: null, medical_reminder_2w_sent_at: null, medical_reminder_week_sent_at: null })
     if (doc.issued_on) patch.medical_exam_date = doc.issued_on
   } else {
-    Object.assign(patch, { legal_reminder_month_sent_at: null, legal_reminder_week_sent_at: null })
+    Object.assign(patch, { legal_reminder_month_sent_at: null, legal_reminder_2w_sent_at: null, legal_reminder_week_sent_at: null })
   }
   const { error } = await supabase.from('attendance_workers').update(patch).eq('id', doc.worker_id)
   if (error) {

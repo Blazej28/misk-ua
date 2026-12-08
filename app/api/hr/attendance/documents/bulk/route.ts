@@ -9,6 +9,7 @@ import { KINDS } from '@/lib/hr/documents/kinds'
 import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 import { linkScanToRegister } from '@/lib/hr/contracts/register-server'
+import { sanitizeReading } from '@/lib/hr/documents/privacy'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -94,8 +95,11 @@ export async function POST(request: NextRequest) {
     const isContract = kind === 'contract'
     const signed = body.signed === true
     const a = (body.analysis ?? {}) as Record<string, unknown>
-    const actions = Array.isArray(a.actions) ? a.actions.filter((x): x is string => typeof x === 'string').map(x => x.slice(0, 300)).slice(0, 6) : []
-    const summary = typeof a.summary === 'string' ? a.summary.slice(0, 600) || null : null
+    // badania bez streszczenia, L4 bez kodów chorób (minimalizacja danych medycznych)
+    const { actions, summary } = sanitizeReading(kind, {
+      actions: Array.isArray(a.actions) ? a.actions.filter((x): x is string => typeof x === 'string').map(x => x.slice(0, 300)).slice(0, 6) : [],
+      summary: typeof a.summary === 'string' ? a.summary.slice(0, 600) || null : null,
+    })
     const f0 = (body.fields ?? {}) as Record<string, unknown>
     const { deadline, important } = docDeadline(kind, { deadline: isoOrNull(a.deadline), important: a.important === true, contract_end: isoOrNull(f0.contract_end) })
     const { data: doc, error: docErr } = await supabase
@@ -114,6 +118,10 @@ export async function POST(request: NextRequest) {
         ai_deadline: deadline,
         important,
         created_by: auth.access.user.id,
+        // dane sprawdziła i potwierdziła osoba wgrywająca (okno wgrywania zbiorczego)
+        source: 'bulk',
+        reviewed_by: auth.access.user.id,
+        reviewed_at: new Date().toISOString(),
         ...extraFields(a),
       })
       .select('id, kind, valid_until, issued_on')

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { Award, ChevronDown, ChevronRight, Download, Loader2, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { Award, Check, ChevronDown, ChevronRight, Download, Loader2, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +21,7 @@ import {
   expiryText,
   type ExpiryStatus,
 } from '@/lib/hr/documents/kinds'
+import { DT } from '@/lib/hr/documents/docs-texts'
 
 export type WorkerDateField = 'medical_exam_valid_until' | 'stay_valid_until' | 'work_valid_until'
 
@@ -58,15 +59,17 @@ interface FormState {
   doc_number: string
   issued_on: string
   valid_until: string
+  notes: string
   file: File | null
 }
 
-const EMPTY: FormState = { mode: 'add', kind: 'auto', title: '', doc_number: '', issued_on: '', valid_until: '', file: null }
+const EMPTY: FormState = { mode: 'add', kind: 'auto', title: '', doc_number: '', issued_on: '', valid_until: '', notes: '', file: null }
 
 /**
  * Kartoteka → „Dokumenty dodatkowe”: badania (medycyna pracy, wysokościowe, psychotechniczne, sanepid),
  * kwalifikacje (uprawnienia, certyfikaty, szkolenia, dyplomy) i dokumenty pobytowe (karta pobytu, zezwolenie, paszport).
- * Każdy ma numer, datę wydania i „ważny do”; program przypomina 30 i 7 dni przed wygaśnięciem.
+ * Każdy ma numer, datę wydania, „ważny do”, uwagi i status; program przypomina 30, 14 i 7 dni przed wygaśnięciem.
+ * Dane odczytane przez AI (OCR) czekają na zatwierdzenie (przycisk z ptaszkiem).
  * „Odnów” dodaje nowy dokument, a poprzedni zostaje w historii.
  */
 export function ExtraDocuments({
@@ -100,9 +103,23 @@ export function ExtraDocuments({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm(f => (f ? { ...f, [k]: v } : f))
 
   const startEdit = (f: WorkerFileRow) =>
-    setForm({ mode: 'edit', id: f.id, kind: f.kind, title: f.title ?? '', doc_number: f.doc_number ?? '', issued_on: f.issued_on ?? '', valid_until: f.valid_until ?? '', file: null })
+    setForm({ mode: 'edit', id: f.id, kind: f.kind, title: f.title ?? '', doc_number: f.doc_number ?? '', issued_on: f.issued_on ?? '', valid_until: f.valid_until ?? '', notes: f.notes ?? '', file: null })
   const startRenew = (f: WorkerFileRow) =>
-    setForm({ mode: 'renew', replaces: f.id, kind: f.kind, title: f.title ?? '', doc_number: '', issued_on: today, valid_until: TYPICAL_YEARS[f.kind] ? plusYears(today, TYPICAL_YEARS[f.kind]) : '', file: null })
+    setForm({ mode: 'renew', replaces: f.id, kind: f.kind, title: f.title ?? '', doc_number: '', issued_on: today, valid_until: TYPICAL_YEARS[f.kind] ? plusYears(today, TYPICAL_YEARS[f.kind]) : '', notes: f.notes ?? '', file: null })
+
+  const approve = async (f: WorkerFileRow) => {
+    try {
+      const r = await api<{ file: WorkerFileRow; synced?: WorkerDateField | null }>('/api/hr/attendance/documents', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: f.id, review: 'approve' }),
+      })
+      onSaved({ ...r.file, synced: r.synced })
+      toast.success(DT.review.approved)
+      await onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
 
   const save = async () => {
     if (!form) return
@@ -115,11 +132,13 @@ export function ExtraDocuments({
         doc_number: form.doc_number || null,
         issued_on: form.issued_on || null,
         valid_until: form.valid_until || null,
+        notes: form.notes || null,
       }
       if (form.mode === 'edit') {
         const r = await api<{ file: WorkerFileRow; synced?: WorkerDateField | null }>('/api/hr/attendance/documents', {
           method: 'PATCH',
-          body: JSON.stringify({ id: form.id, kind: form.kind, ...fields }),
+          // zapis poprawionych danych dokumentu „do zatwierdzenia” = zatwierdzenie odczytu AI
+          body: JSON.stringify({ id: form.id, kind: form.kind, ...fields, ...(files.find(x => x.id === form.id)?.review_status === 'pending' ? { review: 'approve' } : {}) }),
         })
         onSaved({ ...r.file, synced: r.synced })
         toast.success('Zapisano zmiany')
@@ -150,11 +169,27 @@ export function ExtraDocuments({
           <div className="text-xs text-muted-foreground">
             {[f.title ? KIND_LABELS[f.kind] : null, f.doc_number && `nr ${f.doc_number}`, f.issued_on && `wydany ${plDate(f.issued_on)}`].filter(Boolean).join(' · ')}
           </div>
+          {f.notes && <div className="text-xs italic text-muted-foreground">{f.notes}</div>}
         </button>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          {f.review_status === 'pending' && (
+            <Badge variant="outline" className="border-sky-400 text-sky-700 dark:text-sky-400">
+              {DT.review.pendingBadge}
+            </Badge>
+          )}
+          {f.review_status === 'rejected' && (
+            <Badge variant="outline" className="text-muted-foreground line-through">
+              {DT.review.reject}
+            </Badge>
+          )}
           <Badge variant="outline" className={BADGE[st.status]}>
             {expiryText(st, f.valid_until)}
           </Badge>
+          {!faded && f.review_status === 'pending' && (
+            <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={DT.review.approve} title={DT.review.approve} onClick={() => approve(f)}>
+              <Check className="h-4 w-4" />
+            </Button>
+          )}
           {!faded && (
             <>
               <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Odnów" title="Odnów: dodaj nowy dokument w miejsce tego" onClick={() => startRenew(f)}>
@@ -259,12 +294,17 @@ export function ExtraDocuments({
               </div>
               <p className="text-xs text-muted-foreground">
                 {kind === 'auto'
-                  ? 'Puste pola uzupełnię z pliku (rodzaj, numer, daty). Wpisane przez Ciebie zostają.'
+                  ? 'Puste pola uzupełnię z pliku (rodzaj, numer, daty). Wpisane przez Ciebie zostają, a odczytane trzeba zatwierdzić.'
                   : NO_EXPIRY_KINDS.includes(kind)
                     ? 'Dyplomy zwykle są bezterminowe.'
-                    : 'Przypomnienie w aplikacji i e-mailem przyjdzie 30 i 7 dni przed końcem ważności.'}
+                    : 'Przypomnienie w aplikacji i e-mailem przyjdzie 30, 14 i 7 dni przed końcem ważności.'}
                 {SYNC_LABEL[kind] && WORKER_DATE_FIELD[kind] ? ` Nowsza data trafi też do pola ${SYNC_LABEL[kind]}.` : ''}
               </p>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>{DT.form.notes}</Label>
+              <Input value={form.notes} placeholder={DT.form.notesPlaceholder} onChange={e => set('notes', e.target.value)} maxLength={500} />
+              <p className="text-xs text-muted-foreground">{DT.page.privacy}</p>
             </div>
             {form.mode !== 'edit' && (
               <div className="space-y-1 sm:col-span-2">
@@ -305,7 +345,7 @@ export function ExtraDocuments({
           )
         })
       ) : (
-        !form && <p className="text-sm text-muted-foreground">Brak dokumentów dodatkowych. Dodaj badania lekarskie, wysokościowe, uprawnienia, certyfikaty, dyplomy albo kartę pobytu.</p>
+        !form && <p className="text-sm text-muted-foreground">Brak dokumentów dodatkowych. Dodaj badania lekarskie, szkolenia BHP, uprawnienia, certyfikaty, dyplomy albo kartę pobytu.</p>
       )}
 
       {old.length > 0 && (

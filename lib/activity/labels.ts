@@ -39,6 +39,7 @@ const LABELS: Record<string, string> = {
   '/hr/deadlines': 'Terminy kadrowe',
   '/hr/deklaracje': 'Deklaracje PIT-11, PIT-4R',
   '/hr/documents': 'Dokumenty kadrowe',
+  '/hr/dokumentacja': 'Dokumentacja BHP i badania',
   '/hr/employees': 'Pracownicy',
   '/hr/employees/:id': 'Karta pracownika',
   '/hr/employees/new': 'Nowy pracownik',

@@ -1,11 +1,11 @@
-import { CONTRACT_REMINDER_DAYS } from './reminder-days'
+import { REMINDER_TIERS, dueTier, type ReminderTier } from '@/lib/hr/documents/tiers'
 
 /**
  * Badania lekarskie (medycyna pracy). Obowiązkowe przy umowie o pracę – tam brak badań też jest ostrzeżeniem.
  * Przy innych umowach pilnujemy ważności tylko wtedy, gdy ją wpisano.
- * Przypomnienia: 30 i 7 dni przed końcem ważności (te same progi co przy umowach).
+ * Przypomnienia: 30, 14 i 7 dni przed końcem ważności.
  */
-export const MEDICAL_REMINDER_DAYS = CONTRACT_REMINDER_DAYS
+export const MEDICAL_REMINDER_DAYS = REMINDER_TIERS
 
 export interface WithMedical {
   id: string
@@ -55,15 +55,20 @@ export function medicalText(s: { status: MedicalStatus; days: number | null }, u
 }
 
 export function dueMedicalReminder(
-  w: { medical_exam_valid_until: string | null; medical_reminder_month_sent_at?: string | null; medical_reminder_week_sent_at?: string | null },
+  w: {
+    medical_exam_valid_until: string | null
+    medical_reminder_month_sent_at?: string | null
+    medical_reminder_2w_sent_at?: string | null
+    medical_reminder_week_sent_at?: string | null
+  },
   today: string,
-): 'month' | 'week' | null {
+): ReminderTier | null {
   if (!w.medical_exam_valid_until) return null
-  const d = days(w.medical_exam_valid_until, today)
-  if (d < 0) return null
-  if (d <= MEDICAL_REMINDER_DAYS.week) return w.medical_reminder_week_sent_at ? null : 'week'
-  if (d <= MEDICAL_REMINDER_DAYS.month) return w.medical_reminder_month_sent_at ? null : 'month'
-  return null
+  return dueTier(days(w.medical_exam_valid_until, today), {
+    month: w.medical_reminder_month_sent_at,
+    two_weeks: w.medical_reminder_2w_sent_at,
+    week: w.medical_reminder_week_sent_at,
+  })
 }
 
 export function medicalReminderMessage(w: { first_name: string; last_name: string; medical_exam_valid_until: string }, today: string) {

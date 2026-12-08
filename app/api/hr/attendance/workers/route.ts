@@ -83,10 +83,10 @@ export async function PATCH(request: NextRequest) {
       // nowa data końca umowy = przypomnienia przyjdą od nowa
       ...((w.contract_end ?? null) !== g.contractEnd ? { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null } : {}),
       // nowa ważność badań = przypomnienia o badaniach od nowa
-      ...((w.medical_exam_valid_until ?? null) !== g.medicalUntil ? { medical_reminder_month_sent_at: null, medical_reminder_week_sent_at: null } : {}),
+      ...((w.medical_exam_valid_until ?? null) !== g.medicalUntil ? { medical_reminder_month_sent_at: null, medical_reminder_2w_sent_at: null, medical_reminder_week_sent_at: null } : {}),
       // nowa data końca pobytu lub prawa do pracy cudzoziemca = przypomnienia od nowa
       ...((w.stay_valid_until ?? null) !== g.stayUntil || (w.work_valid_until ?? null) !== g.workUntil
-        ? { legal_reminder_month_sent_at: null, legal_reminder_week_sent_at: null }
+        ? { legal_reminder_month_sent_at: null, legal_reminder_2w_sent_at: null, legal_reminder_week_sent_at: null }
         : {}),
       // przywrócenie osoby (Aktywna) zdejmuje znacznik archiwum
       ...(w.active ? { archived_at: null } : {}),

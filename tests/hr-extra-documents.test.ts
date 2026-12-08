@@ -51,7 +51,8 @@ describe('dokumenty dodatkowe: ważność', () => {
       expect(isExtraKind(k)).toBe(true)
     }
     expect(isExtraKind('contract')).toBe(false)
-    expect([...HR_DOC_KINDS].sort()).toEqual([...KINDS].sort())
+    // „Inny wymagany dokument” wybiera się tylko ręcznie (AI go nie proponuje)
+    expect([...HR_DOC_KINDS].sort()).toEqual(KINDS.filter(k => k !== 'required_other').sort())
   })
 })
 

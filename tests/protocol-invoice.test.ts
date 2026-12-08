@@ -87,10 +87,16 @@ describe('odczyt protokołu', () => {
 describe('odpowiedzi na WhatsAppie', () => {
   const p = (t: string) => parseProtocolReply(normalizeText(t))
   it('TAK wystawia i wysyła do KSeF, TAK BEZ KSEF tylko wystawia', () => {
-    expect(p('TAK')).toEqual({ kind: 'issue', ksef: true })
-    expect(p('Tak!')).toEqual({ kind: 'issue', ksef: true })
-    expect(p('wystaw')).toEqual({ kind: 'issue', ksef: true })
-    expect(p('tak bez KSeF')).toEqual({ kind: 'issue', ksef: false })
+    expect(p('TAK')).toEqual({ kind: 'issue', ksef: false })
+    expect(p('Tak!')).toEqual({ kind: 'issue', ksef: false })
+    expect(p('wystaw')).toEqual({ kind: 'issue', ksef: false })
+    // UA: KSeF тільки в PL – „ТАК” лише виставляє
+    expect(p('tak bez KSeF')).toBeNull()
+    expect(p('Так')).toEqual({ kind: 'issue', ksef: false })
+    expect(p('ні')).toEqual({ kind: 'cancel' })
+    expect(p('ПДВ 20')).toEqual({ kind: 'vat', rate: '20' })
+    expect(p('термін 30 днів')).toEqual({ kind: 'due', days: 30 })
+    expect(p('КОД 31 333 534')).toEqual({ kind: 'buyer_id', id: '31333534' })
   })
   it('NIE usuwa szkic', () => {
     expect(p('Nie')).toEqual({ kind: 'cancel' })
@@ -146,17 +152,18 @@ describe('podsumowanie szkicu', () => {
     }
     const t = formatDraftForWhatsApp(s)
     expect(t).toContain('42 650,00 zł')
-    expect(t).toContain('*Brutto 46 062,00 zł*')
-    expect(t).toContain('VAT 8%')
+    expect(t).toContain('*Брутто 46 062,00 zł*')
+    expect(t).toContain('ПДВ 8%')
     expect(t).toContain('19.11.2026')
-    expect(t).toContain('MPP')
+    expect(t).not.toContain(' · MPP')
+    expect(t).not.toContain('KSeF')
     expect(t).toContain('FMPP/96/11/2026')
-    expect(t).toContain('*TAK*')
-    expect(t).toContain('*NIE*')
-    expect(t).toContain('nie rozpoznałem – Twoje projekty: Leśna')
-    expect(t).toContain('*PROJEKT NOWY nazwa*')
-    expect(formatDraftForWhatsApp({ ...s, projectName: 'Central Park', projectHow: 'po numerze umowy 07/12/2025' })).toContain(
-      'Projekt: *Central Park* (rozpoznany po numerze umowy 07/12/2025)',
+    expect(t).toContain('*ТАК*')
+    expect(t).toContain('*НІ*')
+    expect(t).toContain('не розпізнала – ваші проєкти: Leśna')
+    expect(t).toContain('*ПРОЄКТ НОВИЙ назва*')
+    expect(formatDraftForWhatsApp({ ...s, projectName: 'Central Park', projectHow: 'за номером договору 07/12/2025' })).toContain(
+      'Проєкт: *Central Park* (розпізнано за номером договору 07/12/2025)',
     )
   })
   it('proponuje założenie projektu z budowy z protokołu', () => {
@@ -166,17 +173,17 @@ describe('podsumowanie szkicu', () => {
       net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: null, dueDate: null, dueDays: null, splitPayment: false,
       projectName: null, projectHow: null, projectOptions: ['Leśna'], projectSuggestion: 'Osiedle Zielone Wzgórze',
       nextNumber: null,
-      warnings: ['Nie znalazłem projektu „Osiedle Zielone Wzgórze” na liście projektów – możesz go założyć jednym kliknięciem i przypisać do niego tę fakturę.'],
+      warnings: ['Не знайшла проєкт «Osiedle Zielone Wzgórze» у списку проєктів – можна створити його одним кліком і призначити йому цей рахунок.'],
       link: 'https://example.test/x',
     }
     const t = formatDraftForWhatsApp(s)
-    expect(t).toContain('*PROJEKT NOWY Osiedle Zielone Wzgórze*')
-    expect(t).not.toContain('⚠️ Nie znalazłem projektu')
+    expect(t).toContain('*ПРОЄКТ НОВИЙ Osiedle Zielone Wzgórze*')
+    expect(t).not.toContain('⚠️ Не знайшла проєкт')
   })
   it('nazwa nowego projektu: budowa, potem adres, potem umowa', () => {
     expect(projectNameFromProtocol({ site: 'Budowa: „Central Park”', site_address: 'ul. Prosta 1' })).toBe('Central Park')
     expect(projectNameFromProtocol({ site: null, site_address: 'ul. Leśna 5, Gdańsk' })).toBe('ul. Leśna 5, Gdańsk')
-    expect(projectNameFromProtocol({ site: ' ', contract_number: '07/12/2025' })).toBe('Umowa 07/12/2025')
+    expect(projectNameFromProtocol({ site: ' ', contract_number: '07/12/2025' })).toBe('Договір 07/12/2025')
     expect(projectNameFromProtocol({})).toBeNull()
   })
   it('rozbija adres z Białej Listy', () => {
@@ -205,19 +212,19 @@ describe('sprawdzanie daty protokołu', () => {
     const w = protocolDateIssue({ protocol_date: '2026-10-28' }, today)!
     expect(w.startsWith(PROTOCOL_DATE_WARNING)).toBe(true)
     expect(w).toContain('28.10.2026')
-    expect(w).toContain('około miesiąc temu')
-    expect(w).toContain('Czy na pewno')
-    expect(protocolDateIssue({ protocol_date: '2026-11-15' }, today)).toContain('16 dni temu')
-    expect(protocolDateIssue({ protocol_date: '2025-11-28' }, today)).toContain('około 12 miesięcy temu')
-    expect(protocolDateIssue({ protocol_date: '2026-09-28' }, today)).toContain('około 2 miesiące temu')
+    expect(w).toContain('приблизно місяць тому')
+    expect(w).toContain('точно правильна')
+    expect(protocolDateIssue({ protocol_date: '2026-11-15' }, today)).toContain('16 днів тому')
+    expect(protocolDateIssue({ protocol_date: '2025-11-28' }, today)).toContain('приблизно 12 місяців тому')
+    expect(protocolDateIssue({ protocol_date: '2026-09-28' }, today)).toContain('приблизно 2 місяці тому')
   })
   it('bez daty protokołu sprawdza koniec okresu prac', () => {
-    expect(protocolDateIssue({ period_to: '2026-10-31' }, today)).toContain('Okres prac w protokole kończy się 31.10.2026')
+    expect(protocolDateIssue({ period_to: '2026-10-31' }, today)).toContain('Період робіт в акті закінчується 31.10.2026')
   })
   it('pyta o datę z przyszłości i o okres kończący się po dacie protokołu', () => {
-    expect(protocolDateIssue({ protocol_date: '2026-12-28' }, today)).toContain('z przyszłości')
+    expect(protocolDateIssue({ protocol_date: '2026-12-28' }, today)).toContain('в майбутньому')
     expect(protocolDateIssue({ protocol_date: '2026-12-02' }, today)).toBeNull()
-    expect(protocolDateIssue({ protocol_date: '2026-11-25', period_to: '2026-11-30' }, today)).toContain('okres prac kończy się później')
+    expect(protocolDateIssue({ protocol_date: '2026-11-25', period_to: '2026-11-30' }, today)).toContain('закінчується пізніше')
   })
   it('odpowiedź DATA poprawia datę', () => {
     const p = (t: string) => parseProtocolReply(normalizeText(t), today)
@@ -226,6 +233,8 @@ describe('sprawdzanie daty protokołu', () => {
     expect(p('Data 28.11')).toEqual({ kind: 'date', date: '2026-11-28' })
     expect(p('data 28.11.26')).toEqual({ kind: 'date', date: '2026-11-28' })
     expect(p('data dzisiaj')).toEqual({ kind: 'date', date: today })
+    expect(p('ДАТА 28.11.2026')).toEqual({ kind: 'date', date: '2026-11-28' })
+    expect(p('дата сьогодні')).toEqual({ kind: 'date', date: today })
     expect(p('data 31.02.2026')).toBeNull()
     expect(p('data jutro')).toBeNull()
   })
@@ -241,10 +250,10 @@ describe('sprawdzanie daty protokołu', () => {
     }
     const t = formatDraftForWhatsApp(s)
     const lines = t.split('\n')
-    expect(lines[1]).toContain('❓ *Sprawdź datę protokołu*: Protokół ma datę 28.10.2026')
-    expect(t).toContain('*DATA dd.mm.rrrr*')
-    expect(t).toContain('*TAK* – data jest dobra')
-    expect(t).not.toContain('⚠️ Sprawdź datę')
-    expect(formatDraftForWhatsApp({ ...s, warnings: [] })).not.toContain('DATA dd.mm')
+    expect(lines[1]).toContain('❓ *Перевірте дату акту*: Акт має дату 28.10.2026')
+    expect(t).toContain('*ДАТА дд.мм.рррр*')
+    expect(t).toContain('*ТАК* – дата правильна')
+    expect(t).not.toContain('⚠️ Перевірте дату')
+    expect(formatDraftForWhatsApp({ ...s, warnings: [] })).not.toContain('ДАТА дд.мм')
   })
 })

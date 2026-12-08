@@ -50,6 +50,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Plane,
   Truck,
   CircleDot,
+  ShieldCheck,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -216,6 +217,7 @@ export function useNavModel() {
         { title: 'Płace', icon: Receipt, href: '/hr/payroll' },
         { title: 'Deklaracje PIT-11, PIT-4R', icon: FileStack, href: '/hr/deklaracje' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
+        { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
       ],
     },
@@ -333,6 +335,7 @@ export function useNavModel() {
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', area: 'hr' },
         { title: 'Czas pracy', icon: CalendarClock, href: '/hr/timesheets', area: 'hr' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
+        { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja', area: 'hr' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
       ],
     },
