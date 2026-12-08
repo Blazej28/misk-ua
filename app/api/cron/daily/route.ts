@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { syncReferralCommissions } from '@/lib/referral-program/server'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaymentReminders } from '@/lib/invoicing/reminders'
 import { runRetentionReminders } from '@/lib/invoicing/retention-reminders'
@@ -40,6 +41,8 @@ export async function GET(request: NextRequest) {
   const pkd = startCronJob('/api/cron/pkd-check', secret)
   // Zabezpieczenie: dobierz firmy, których poranne pobieranie z KSeF nie obsłużyło (gdy nie ma takich, nic nie robi)
   const ksefCatchup = startCronJob('/api/cron/ksef-sync?catchup=1', secret)
+  // Program polecający: prowizje od opłaconych faktur MiSK, zanim faktury cykliczne odliczą saldo
+  const referral = await syncReferralCommissions(Date.now() + 8_000).catch(e => ({ error: (e as Error).message }))
   const recurring = await runRecurringInvoices(Date.now() + 30_000).catch(e => ({ error: (e as Error).message }))
   // Nagrania głosowe starsze niż okres przechowywania (90 dni): plik usuwany, transkrypcja zostaje
   const voice = await purgeExpiredVoice(Math.min(deadline, Date.now() + 8_000)).catch(e => ({ error: (e as Error).message }))
@@ -78,5 +81,5 @@ export async function GET(request: NextRequest) {
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
   const tires = await tireReminders
-  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

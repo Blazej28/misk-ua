@@ -1,0 +1,72 @@
+import { describe, it, expect } from 'vitest'
+import {
+  anonymizeLevelTwo,
+  cleanSettings,
+  commissionAmount,
+  commissionBase,
+  commissionStatusFor,
+  detectAbuse,
+  invoiceDeductions,
+  normalizeCode,
+  parseSettings,
+  randomCode,
+} from '@/lib/referral-program/core'
+
+describe('program polecający – obliczenia', () => {
+  it('domyślnie 7% / 1%, bez rabatu dla poleconego', () => {
+    const s = parseSettings(null)
+    expect(s.l1Pct).toBe(7)
+    expect(s.l2Pct).toBe(1)
+    expect(s.discountPct).toBe(0)
+  })
+
+  it('prowizja od pełnej kwoty, przed odliczeniem własnych prowizji poleconego', () => {
+    // Faktura 1000 zł netto, polecony odliczył 300 zł swoich prowizji → na fakturze 700 netto
+    const base = commissionBase(700, 300)
+    expect(base).toBe(1000)
+    expect(commissionAmount(base, 7)).toBe(70)
+    expect(commissionAmount(base, 1)).toBe(10)
+  })
+
+  it('odliczenie z salda najwyżej do zera, nadwyżka zostaje', () => {
+    expect(invoiceDeductions(200, 0, 350)).toEqual({ discount: 0, credit: 200 })
+    expect(invoiceDeductions(200, 0, 50)).toEqual({ discount: 0, credit: 50 })
+    expect(invoiceDeductions(200, 0, 0)).toEqual({ discount: 0, credit: 0 })
+  })
+
+  it('prowizja tylko od opłaconej, nieanulowanej faktury', () => {
+    expect(commissionStatusFor({ status: 'issued', payment_status: 'paid' })).toBe('accrued')
+    expect(commissionStatusFor({ status: 'issued', payment_status: 'partial' })).toBe('reversed')
+    expect(commissionStatusFor({ status: 'cancelled', payment_status: 'paid' })).toBe('reversed')
+    expect(commissionStatusFor({ status: 'draft', payment_status: 'paid' })).toBeNull()
+  })
+
+  it('blokada nadużyć: samopolecenie, ten sam NIP, NIP już polecony', () => {
+    const base = { referrerUserId: 'u1', referredUserId: 'u2', referredNip: '123-456-32-18', referrerNips: [], alreadyReferredNip: false, codeBlocked: false }
+    expect(detectAbuse(base)).toBeNull()
+    expect(detectAbuse({ ...base, referredUserId: 'u1' })).toBe('self')
+    expect(detectAbuse({ ...base, referrerNips: ['1234563218'] })).toBe('same_nip')
+    expect(detectAbuse({ ...base, alreadyReferredNip: true })).toBe('nip_already_referred')
+    expect(detectAbuse({ ...base, codeBlocked: true })).toBe('code_blocked')
+  })
+
+  it('poziom 2 bez danych: tylko rodzaj i kwota, bez innych pól', () => {
+    const rows = anonymizeLevelTwo([
+      { kind: 'company', amount: 5 },
+      { kind: 'office', amount: 12.345 },
+    ] as { kind: string; amount: number }[])
+    expect(rows).toEqual([
+      { kind: 'office', amount: 12.35 },
+      { kind: 'company', amount: 5 },
+    ])
+    expect(Object.keys(rows[0]).sort()).toEqual(['amount', 'kind'])
+  })
+
+  it('kody i ustawienia', () => {
+    expect(normalizeCode(' ab3k9mxz ')).toBe('AB3K9MXZ')
+    expect(normalizeCode('x')).toBeNull()
+    expect(randomCode()).toMatch(/^[A-Z2-9]{8}$/)
+    expect(cleanSettings({ l1Pct: '7', l2Pct: '1', startDate: '2026-12-01' })).toMatchObject({ l1Pct: 7, l2Pct: 1, discountPct: 0 })
+    expect('error' in (cleanSettings({ l1Pct: 80, l2Pct: 1, startDate: '2026-12-01' }) as object)).toBe(true)
+  })
+})

@@ -1,0 +1,275 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { Check, Copy, Gift, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { REF_LOCALE, REF_TEXTS as T, fmtMoney } from '@/lib/referral-program/texts'
+
+interface Summary {
+  settings: { enabled: boolean; l1Pct: number; l2Pct: number; discountPct: number }
+  code: string
+  link: string
+  blocked: boolean
+  creditCompanyId: string | null
+  companies: { id: string; name: string }[]
+  balance: { earned: number; used: number; balance: number }
+  currency: string
+  level1: { name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
+  level2: { kind: 'company' | 'office'; amount: number }[]
+  months: { month: string; l1: number; l2: number; used: number }[]
+}
+
+const kindLabel = (k: string) => (k === 'office' ? T.kindOffice : T.kindCompany)
+const date = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(REF_LOCALE)
+const monthLabel = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString(REF_LOCALE, { month: 'long', year: 'numeric' })
+
+/** Zakładka „Program polecający”: link, saldo prowizji, polecone firmy (poziom 1) i anonimowy poziom 2. */
+export default function ReferralProgramPage() {
+  const [data, setData] = useState<Summary | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/referral-program', { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d?.error || T.loadError)
+      setData(d)
+    } catch (e) {
+      setError((e as Error).message || T.loadError)
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const money = (n: number) => fmtMoney(n, data?.currency || undefined)
+
+  const copy = async () => {
+    if (!data) return
+    await navigator.clipboard.writeText(data.link).catch(() => undefined)
+    setCopied(true)
+    toast.success(T.copied)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const setCredit = async (id: string) => {
+    setSaving(true)
+    const r = await fetch('/api/referral-program', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ creditCompanyId: id || null }),
+    })
+    setSaving(false)
+    if (!r.ok) return toast.error((await r.json().catch(() => null))?.error || T.saveError)
+    toast.success(T.saved)
+    void load()
+  }
+
+  if (error) return <div className="p-6 text-sm text-destructive">{error}</div>
+  if (!data)
+    return (
+      <div className="flex justify-center p-10">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <div className="flex items-center gap-3">
+        <div className="rounded-full bg-emerald-500/15 p-2">
+          <Gift className="h-5 w-5 text-emerald-600" />
+        </div>
+        <div>
+          <h1 className="text-xl font-semibold">{T.title}</h1>
+          <p className="text-sm text-muted-foreground">{T.subtitle}</p>
+        </div>
+      </div>
+
+      {!data.settings.enabled && <p className="rounded-md border p-3 text-sm text-muted-foreground">{T.disabled}</p>}
+      {data.blocked && <p className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">{T.codeBlocked}</p>}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{T.linkTitle}</CardTitle>
+            <CardDescription>{T.linkHint}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex gap-2">
+              <Input readOnly value={data.link} onFocus={e => e.currentTarget.select()} />
+              <Button onClick={copy} variant="outline" className="shrink-0">
+                {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
+                {T.copy}
+              </Button>
+            </div>
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{T.rulesTitle}</p>
+              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                <li>{T.rule1(data.settings.l1Pct)}</li>
+                <li>{T.rule2(data.settings.l2Pct)}</li>
+                <li>{T.rule3}</li>
+                <li>{T.rule4}</li>
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{T.balanceTitle}</CardTitle>
+            <CardDescription>{T.balanceHint}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-md border p-2">
+                <p className="text-xs text-muted-foreground">{T.earned}</p>
+                <p className="font-semibold">{money(data.balance.earned)}</p>
+              </div>
+              <div className="rounded-md border p-2">
+                <p className="text-xs text-muted-foreground">{T.used}</p>
+                <p className="font-semibold">{money(data.balance.used)}</p>
+              </div>
+              <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2">
+                <p className="text-xs text-muted-foreground">{T.balance}</p>
+                <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.balance.balance)}</p>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-sm font-medium" htmlFor="credit-company">
+                {T.creditCompany}
+              </label>
+              {data.companies.length ? (
+                <select
+                  id="credit-company"
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  value={data.creditCompanyId ?? ''}
+                  disabled={saving}
+                  onChange={e => void setCredit(e.target.value)}
+                >
+                  <option value="">—</option>
+                  {data.companies.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-sm text-muted-foreground">{T.creditCompanyNone}</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{T.level1Title}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {data.level1.length ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{T.colName}</TableHead>
+                    <TableHead>{T.colKind}</TableHead>
+                    <TableHead>{T.colSince}</TableHead>
+                    <TableHead>{T.colStatus}</TableHead>
+                    <TableHead className="text-right">{T.colLastMonth}</TableHead>
+                    <TableHead className="text-right">{T.colAmount}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.level1.map((r, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="font-medium">{r.name}</TableCell>
+                      <TableCell>{kindLabel(r.kind)}</TableCell>
+                      <TableCell>{date(r.since)}</TableCell>
+                      <TableCell>
+                        <Badge variant={r.status === 'active' ? 'secondary' : 'destructive'}>
+                          {r.status === 'active' ? T.statusActive : T.statusBlocked}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">{money(r.lastMonth)}</TableCell>
+                      <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{T.level1Empty}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{T.level2Title}</CardTitle>
+          <CardDescription>{T.level2Hint}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.level2.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{T.colKind}</TableHead>
+                  <TableHead className="text-right">{T.colAmount}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.level2.map((r, i) => (
+                  <TableRow key={i}>
+                    <TableCell>{kindLabel(r.kind)}</TableCell>
+                    <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-sm text-muted-foreground">{T.level2Empty}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{T.historyTitle}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {data.months.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{T.colMonth}</TableHead>
+                  <TableHead className="text-right">{T.colL1}</TableHead>
+                  <TableHead className="text-right">{T.colL2}</TableHead>
+                  <TableHead className="text-right">{T.colUsed}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.months.map(m => (
+                  <TableRow key={m.month}>
+                    <TableCell className="capitalize">{monthLabel(m.month)}</TableCell>
+                    <TableCell className="text-right">{money(m.l1)}</TableCell>
+                    <TableCell className="text-right">{money(m.l2)}</TableCell>
+                    <TableCell className="text-right">{money(m.used)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-sm text-muted-foreground">{T.historyEmpty}</p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

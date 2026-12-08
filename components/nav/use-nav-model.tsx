@@ -51,6 +51,7 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Truck,
   CircleDot,
   ShieldCheck,
+  Gift,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -197,6 +198,7 @@ export function useNavModel() {
         { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
         { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
         { title: 'MiSKA', icon: Sparkles, href: '/si-msk' },
+        { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },
       ],
     },
     {
@@ -348,6 +350,7 @@ export function useNavModel() {
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
+        { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },
       ],
     },
   ]
