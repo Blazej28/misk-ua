@@ -4,13 +4,13 @@ import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus } from 'lucide-react'
+import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark } from 'lucide-react'
 import Link from 'next/link'
 import { useApp } from '@/lib/context'
 import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
 import { InstallAppCard } from '@/components/pwa/install-app-card'
 
-type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon'
+type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon' | 'file_import'
 
 interface Integration {
   id: string
@@ -20,6 +20,7 @@ interface Integration {
   status: IntegrationStatus
   configUrl: string
   docsUrl?: string
+  actionLabel?: string
 }
 
 const statusConfig: Record<IntegrationStatus, { label: string; badgeClass: string; icon: React.ReactNode }> = {
@@ -37,6 +38,11 @@ const statusConfig: Record<IntegrationStatus, { label: string; badgeClass: strin
     label: 'Błąd', 
     badgeClass: 'bg-red-100 text-red-700',
     icon: <AlertCircle className="h-3 w-3 text-red-700" />
+  },
+  file_import: {
+    label: 'Import z pliku',
+    badgeClass: 'bg-slate-100 text-slate-700',
+    icon: <FileText className="h-3 w-3 text-slate-700" />
   },
   coming_soon: { 
     label: 'W przygotowaniu', 
@@ -116,6 +122,15 @@ export default function IntegrationsPage() {
       docsUrl: '/settings/whatsapp',
     },
     {
+      id: 'bank',
+      name: 'Rachunki bankowe',
+      description: 'Rachunki firmy: dodaj rachunek ręcznie albo przywróć usunięty. Rachunek z wgranego wyciągu dodaje się sam. Historię rachunków widać w Rachunkach firmy (kliknij kafelek rachunku). Połączenia z bankiem w tej wersji nie ma – wyciągi wgrywa się z plików.',
+      icon: <Landmark className="h-8 w-8 text-sky-700" />,
+      status: 'file_import',
+      configUrl: '/integrations/bank',
+      actionLabel: 'Otwórz',
+    },
+    {
       id: 'ksef',
       name: 'KSeF',
       description: 'Integracja z Krajowym Systemem e-Faktur. Umożliwia pobieranie faktur kosztowych i wysyłanie faktur sprzedażowych.',
@@ -174,7 +189,7 @@ export default function IntegrationsPage() {
                 <Button asChild className="flex-1">
                   <Link href={integration.configUrl}>
                     <Settings className="h-4 w-4 mr-2" />
-                    Konfiguruj
+                    {integration.actionLabel ?? 'Konfiguruj'}
                   </Link>
                 </Button>
                 {integration.docsUrl && (

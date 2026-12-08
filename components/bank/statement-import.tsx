@@ -79,7 +79,7 @@ export function importMessage(name: string, j: ImportResult) {
 
 const tail = (n: string) => `…${n.slice(-6)}`
 const goAccounts = (id: string) => {
-  window.location.href = `/invoices/bank/accounts?rename=${encodeURIComponent(id)}`
+  window.location.href = `/invoices/bank/accounts/${encodeURIComponent(id)}?rename=1`
 }
 
 /** Komunikaty po zapisaniu wyciągu, w tym „Dodano nowy rachunek” z przyciskiem nadania nazwy roboczej. */
