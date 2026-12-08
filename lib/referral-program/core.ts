@@ -156,8 +156,10 @@ export function commissionStatusFor(inv: { status: string | null; payment_status
   return inv.payment_status === 'paid' ? 'accrued' : 'reversed'
 }
 
-/** Kto może polecać jako firma: Właściciel i Administrator firmy. */
-export const COMPANY_LINK_ROLES = ['company_owner', 'company_admin']
+/** Kto może polecać jako firma: każda osoba w firmie poza księgową (każda ma własny link firmy). */
+export const COMPANY_LINK_ROLES = ['company_owner', 'company_admin', 'hr', 'invoicer', 'viewer', 'employee']
+/** Właściciel i Administrator: pierwszeństwo przy szukaniu firmy osoby w łańcuchu poleceń. */
+export const OWNER_ADMIN_ROLES = ['company_owner', 'company_admin']
 
 export interface LevelTwoRow {
   kind: 'company' | 'office'
