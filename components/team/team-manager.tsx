@@ -22,6 +22,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { SupportAccessLog } from '@/components/team/support-access-log'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SHARE_TEXTS as ST } from '@/lib/accountant-share-texts'
 import { LoginHistory } from '@/components/team/login-history'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -61,6 +63,9 @@ interface Member {
   role: string
   permissions: Permission[]
   is_me: boolean
+  /** księgowa, której dostęp udostępniła główna księgowa (null = zaproszona przez właściciela) */
+  shared_by_name?: string | null
+  share_status?: 'pending' | 'confirmed' | null
 }
 interface Invitation {
   id: string
@@ -70,6 +75,7 @@ interface Invitation {
   expires_at: string | null
   expired: boolean
   link: string | null
+  shared_by_name?: string | null
 }
 interface JoinRequest {
   id: string
@@ -116,7 +122,7 @@ interface TeamData {
 }
 
 type Editor =
-  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[] }
+  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; accountant?: boolean }
   | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[] }
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('pl-PL')
@@ -156,6 +162,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [abuse, setAbuse] = useState<{ request: JoinRequest; note: string } | null>(null)
   // „Sprawdź w KSeF” przy prośbie: czy ta osoba ma uprawnienia w KSeF tej firmy
   const [ksefChecks, setKsefChecks] = useState<Record<string, KsefCheck>>({})
+  // Zakładki: „Osoby i uprawnienia” i osobno „Księgowe” (?tab=ksiegowe otwiera księgowe, np. z powiadomienia)
+  const [tab, setTab] = useState<'people' | 'accountants'>('people')
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'ksiegowe') setTab('accountants')
+  }, [])
 
   const checkKsef = async (r: JoinRequest) => {
     setKsefChecks(prev => ({ ...prev, [r.id]: { loading: true } }))
@@ -333,8 +344,12 @@ export function TeamManager({ companyId }: { companyId: string }) {
   }
 
   const roleChoices: TeamRole[] = (ASSIGNABLE_ROLES as readonly TeamRole[]).filter(
-    r => strong || r !== 'company_admin',
+    r => (strong || r !== 'company_admin') && !(editor?.mode === 'invite' && r === 'accountant'),
   )
+  const accTab = tab === 'accountants'
+  const isAcc = (role: string) => role === 'accountant'
+  const visibleMembers = data.members.filter(m => isAcc(m.role) === accTab)
+  const visibleInvitations = data.invitations.filter(i => isAcc(i.role) === accTab)
   const permissionChoices = PERMISSIONS.filter(p => strong || p.key !== 'team')
 
   return (
@@ -343,8 +358,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
         <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Users className="h-5 w-5" /> Osoby z dostępem ({data.members.length})
-              {data.canManage && data.requests.length > 0 && (
+              <Users className="h-5 w-5" /> {accTab ? ST.tabAccountants : 'Osoby z dostępem'} ({visibleMembers.length})
+              {data.canManage && !accTab && data.requests.length > 0 && (
                 <span className="text-sm font-normal text-amber-700">· {data.requests.length} czeka na zatwierdzenie</span>
               )}
             </CardTitle>
@@ -353,7 +368,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
           {data.canManage && (
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {/* Firma rozliczana samodzielnie: Właściciel / Administrator jest też jej księgową (to samo konto) */}
-              {(data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
+              {accTab && (data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -364,19 +379,55 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   <Briefcase className="h-4 w-4 mr-2" /> Zostań księgową tej firmy
                 </Button>
               )}
-              <Button
-                size="sm"
-                onClick={() =>
-                  setEditor({ mode: 'invite', email: '', role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
-                }
-              >
-                <UserPlus className="h-4 w-4 mr-2" /> Zaproś osobę
-              </Button>
+              {accTab ? (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setEditor({
+                      mode: 'invite',
+                      email: '',
+                      role: 'accountant',
+                      permissions: [...DEFAULT_PERMISSIONS.accountant],
+                      accountant: true,
+                    })
+                  }
+                >
+                  <UserPlus className="h-4 w-4 mr-2" /> {ST.inviteAccountant}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setEditor({ mode: 'invite', email: '', role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
+                  }
+                >
+                  <UserPlus className="h-4 w-4 mr-2" /> Zaproś osobę
+                </Button>
+              )}
             </div>
           )}
         </CardHeader>
+        {data.canManage && (
+          <div className="px-6 pb-2">
+            <Tabs value={tab} onValueChange={v => setTab(v as 'people' | 'accountants')}>
+              <TabsList>
+                <TabsTrigger value="people">{ST.tabPeople}</TabsTrigger>
+                <TabsTrigger value="accountants">
+                  {ST.tabAccountants}
+                  {data.members.some(m => m.share_status === 'pending') && (
+                    <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" aria-hidden />
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
         <CardContent className="divide-y">
+          {accTab && visibleMembers.length === 0 && (
+            <p className="py-3 text-sm text-muted-foreground">{ST.accountantsEmpty}</p>
+          )}
           {data.canManage &&
+            !accTab &&
             data.requests.map(r => {
               const d = draftOf(r)
               const busyRow = pendingBusy === r.id
@@ -492,7 +543,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                 </div>
               )
             })}
-          {data.members.map(m => (
+          {visibleMembers.map(m => (
             <div key={m.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -502,6 +553,23 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     {m.role === 'company_owner' ? <Crown className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
                     {roleLabel(m.role)}
                   </Badge>
+                  {isAcc(m.role) && !m.shared_by_name && !m.is_me && (
+                    <Badge variant="outline" className="text-[11px] font-normal">{ST.leadBadge}</Badge>
+                  )}
+                  {m.shared_by_name && (
+                    <>
+                      <span className="text-xs text-muted-foreground">{ST.sharedBy(m.shared_by_name)}</span>
+                      {m.share_status === 'confirmed' ? (
+                        <Badge variant="secondary" className="gap-1 text-[11px]">
+                          <Check className="h-3 w-3" /> {ST.ownerConfirmedBadge}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="gap-1 border-amber-400 text-[11px] text-amber-800 dark:text-amber-300">
+                          <Clock className="h-3 w-3" /> {ST.ownerPendingBadge}
+                        </Badge>
+                      )}
+                    </>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {m.email}
@@ -559,6 +627,22 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
+              {data.canManage && !m.is_me && m.shared_by_name && (
+                <div className="flex flex-wrap gap-2 self-end sm:self-auto">
+                  {m.share_status !== 'confirmed' && (
+                    <Button size="sm" onClick={() => act(() => call(`/api/team/members/${m.id}/share`, { method: 'POST' }), ST.confirmed)}>
+                      <Check className="h-4 w-4 mr-1" /> {ST.confirm}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => act(() => call(`/api/team/members/${m.id}`, { method: 'DELETE' }), `${ST.revoked}: ${m.name}`)}
+                  >
+                    <X className="h-4 w-4 mr-1" /> {ST.revokeOwner}
+                  </Button>
+                </div>
+              )}
               {data.canManage && !m.is_me && (m.role !== 'company_owner' || isOwnerActor) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -596,7 +680,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
         </CardContent>
       </Card>
 
-      {data.canManage && data.invitations.length > 0 && (
+      {data.canManage && accTab && data.members.some(m => isAcc(m.role)) && (
+        <p className="-mt-3 text-xs text-muted-foreground">{ST.cascadeNote}</p>
+      )}
+
+      {data.canManage && visibleInvitations.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -605,13 +693,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
             <CardDescription>Czekają, aż osoba założy konto lub się zaloguje i przyjmie zaproszenie.</CardDescription>
           </CardHeader>
           <CardContent className="divide-y">
-            {data.invitations.map(i => (
+            {visibleInvitations.map(i => (
               <div key={i.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="font-medium">{i.email}</div>
                   <div className="text-xs text-muted-foreground">
                     {roleLabel(i.role)} · wysłane {fmt(i.created_at)}
                     {i.expired ? ' · wygasło' : i.expires_at ? ` · ważne do ${fmt(i.expires_at)}` : ''}
+                    {i.shared_by_name ? ` · ${ST.sharedBy(i.shared_by_name)}` : ''}
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -651,14 +740,18 @@ export function TeamManager({ companyId }: { companyId: string }) {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editor?.mode === 'invite'
+              {editor?.mode === 'invite' && editor.accountant
+                ? ST.inviteAccountantTitle
+                : editor?.mode === 'invite'
                 ? 'Zaproś osobę do firmy'
                 : editor?.mode === 'edit'
                   ? `Uprawnienia: ${editor.member.name}`
                   : ''}
             </DialogTitle>
             <DialogDescription>
-              {editor?.mode === 'invite'
+              {editor?.mode === 'invite' && editor.accountant
+                ? ST.inviteAccountantDesc
+                : editor?.mode === 'invite'
                 ? 'Wyślemy link z zaproszeniem. Osoba założy konto lub zaloguje się i od razu dostanie te uprawnienia.'
                 : 'Wybierz rolę i zaznacz, co ta osoba może robić w firmie.'}
             </DialogDescription>
@@ -678,6 +771,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   />
                 </div>
               )}
+              {!(editor.mode === 'invite' && editor.accountant) && (
               <div className="space-y-1.5">
                 <Label>Rola</Label>
                 {editor.mode === 'edit' && editor.role === 'company_owner' && !isOwnerActor ? (
@@ -706,6 +800,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   </Select>
                 )}
               </div>
+              )}
               {editor.role === 'company_owner' ? (
                 <p className="text-sm text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
               ) : editor.role === 'employee' ? (

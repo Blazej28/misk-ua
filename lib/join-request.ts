@@ -83,7 +83,7 @@ export async function requestJoinCompany(
 }
 
 /** Właściciele firmy (pierwszy założyciel i kolejni właściciele); gdy ich nie ma – osoby zarządzające zespołem. */
-async function ownersOf(companyId: string) {
+export async function ownersOf(companyId: string) {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
