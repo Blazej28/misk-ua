@@ -13,10 +13,11 @@ import {
 } from '@/lib/referral-program/core'
 
 describe('program polecający – obliczenia', () => {
-  it('domyślnie 7% / 1%, bez rabatu dla poleconego', () => {
+  it('domyślnie 5% / 3,5% / 1,5%, bez rabatu dla poleconego', () => {
     const s = parseSettings(null)
-    expect(s.l1Pct).toBe(7)
-    expect(s.l2Pct).toBe(1)
+    expect(s.l1Pct).toBe(5)
+    expect(s.l2Pct).toBe(3.5)
+    expect(s.l3Pct).toBe(1.5)
     expect(s.discountPct).toBe(0)
   })
 
@@ -72,8 +73,8 @@ describe('program polecający – obliczenia', () => {
 })
 
 describe('program polecający – trzeci poziom', () => {
-  it('poziom 3 domyślnie wyłączony, ustawiany przez superadmina', () => {
-    expect(parseSettings(null).l3Pct).toBe(0)
+  it('poziom 3 ustawiany przez superadmina (0 = wyłączony)', () => {
+    expect(parseSettings({ l3Pct: 0 }).l3Pct).toBe(0)
     expect(parseSettings({ l1Pct: 5, l2Pct: 3.5, l3Pct: 1.5 }).l3Pct).toBe(1.5)
     const s = cleanSettings({ l1Pct: '5', l2Pct: '3,5', l3Pct: '1,5', startDate: '2026-12-01' })
     expect('error' in s ? null : [s.l1Pct, s.l2Pct, s.l3Pct]).toEqual([5, 3.5, 1.5])
