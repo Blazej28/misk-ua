@@ -4,8 +4,8 @@ import { requireCompanyAccess, requireRowCompanyAccess, type CompanyAccess } fro
 import { sendPushToUser } from '@/lib/push/send'
 import { canSeeInternal, COMMENT_TABLE, type CommentTarget, type CommentVisibility } from './core'
 
-/** Obszar do podglądu: dokumenty – 'documents', faktury – cała księgowość. */
-const VIEW = { ksef: 'accounting', sale: 'accounting', document: 'documents' } as const
+/** Obszar do podglądu: dokumenty – 'documents', faktury – cała księgowość, operacje z wyciągu – bank. */
+const VIEW = { ksef: 'accounting', sale: 'accounting', document: 'documents', bank_tx: 'bank' } as const
 
 type Denied = { error: NextResponse; access?: undefined; companyId?: undefined; internal?: undefined }
 
@@ -81,5 +81,17 @@ export async function notifyComment(opts: {
 export function commentUrl(target: CommentTarget, id: string): string {
   if (target === 'sale') return `/invoices/sales/${id}`
   if (target === 'ksef') return `/ksef/${id}`
+  if (target === 'bank_tx') return `/invoices/bank?filter=all&tx=${id}`
   return `/client/documents?doc=${id}`
 }
+
+/** Adres do powiadomienia: operację bankową otwieramy w historii jej rachunku (z oknem opisu). */
+export async function commentLink(target: CommentTarget, id: string): Promise<string> {
+  if (target !== 'bank_tx') return commentUrl(target, id)
+  const { data } = await createServiceRoleClient().from('bank_transactions').select('bank_account_id').eq('id', id).maybeSingle()
+  return data?.bank_account_id ? `/invoices/bank/accounts/${data.bank_account_id}?tx=${id}` : commentUrl(target, id)
+}
+
+/** Kolumna tag (typ opisu) jest od migracji „opisy operacji bankowych”; bez niej czytamy bez niej. */
+export const COMMENT_COLUMNS = 'id, visibility, body, tag, author_id, author_name, created_at'
+export const COMMENT_COLUMNS_OLD = 'id, visibility, body, author_id, author_name, created_at'

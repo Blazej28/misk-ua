@@ -8,22 +8,42 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { CommentTarget, CommentVisibility } from '@/lib/comments/core'
+import type { CommentTagDef } from '@/lib/comments/tags'
 import { InfoTip } from '@/components/personal/info-tip'
 
 interface Comment {
   id: string
   visibility: CommentVisibility
   body: string
+  tag?: string | null
   author_name: string | null
   created_at: string
   mine: boolean
 }
 
 /**
- * Komentarze przy fakturze / dokumencie: zakładki „Z klientem” i „Wewnętrzne” (tylko biuro rachunkowe).
- * compact = bez karty (np. w oknie podglądu dokumentu).
+ * Komentarze przy fakturze / dokumencie / operacji bankowej: zakładki „Z klientem” i „Wewnętrzne” (tylko biuro rachunkowe).
+ * compact = bez karty (np. w oknie podglądu dokumentu); bare = sama treść (w oknie dialogowym).
+ * tags = gotowe typy opisu (np. „Zwrot”) do wyboru jednym kliknięciem; tagLabel = nazwa grupy typów.
  */
-export function RecordComments({ type, id, compact, onChange }: { type: CommentTarget; id: string; compact?: boolean; onChange?: () => void }) {
+export function RecordComments({
+  type,
+  id,
+  compact,
+  bare,
+  onChange,
+  tags,
+  tagLabel,
+}: {
+  type: CommentTarget
+  id: string
+  compact?: boolean
+  bare?: boolean
+  onChange?: () => void
+  tags?: CommentTagDef[]
+  tagLabel?: string
+}) {
+  const [tag, setTag] = useState<string | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
   const [canInternal, setCanInternal] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -50,18 +70,19 @@ export function RecordComments({ type, id, compact, onChange }: { type: CommentT
   }, [load])
 
   const add = async () => {
-    if (!text.trim()) return
+    if (!text.trim() && !tag) return
     setSaving(true)
     try {
       const res = await fetch('/api/comments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, id, visibility: tab, body: text }),
+        body: JSON.stringify({ type, id, visibility: tab, body: text, ...(tag ? { tag } : {}) }),
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || 'Nie udało się dodać komentarza')
       setComments(c => [...c, json.comment])
       setText('')
+      setTag(null)
       onChange?.()
     } catch (e) {
       toast.error((e as Error).message)
@@ -119,23 +140,44 @@ export function RecordComments({ type, id, compact, onChange }: { type: CommentT
                   </button>
                 )}
               </div>
-              <p className="whitespace-pre-wrap break-words">{c.body}</p>
+              {c.tag && tags?.some(t => t.value === c.tag) && (
+                <span className="mb-1 mr-1.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{tags.find(t => t.value === c.tag)!.label}</span>
+              )}
+              {!(c.tag && tags?.find(t => t.value === c.tag)?.label === c.body) && <p className="whitespace-pre-wrap break-words">{c.body}</p>}
             </li>
           ))}
         </ul>
       )}
       <div className="space-y-2">
+        {tags && tags.length > 0 && (
+          <div className="space-y-1.5">
+            {tagLabel && <p className="text-xs font-medium text-muted-foreground">{tagLabel}</p>}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={tagLabel}>
+              {tags.map(t => (
+                <button
+                  key={t.value}
+                  type="button"
+                  aria-pressed={tag === t.value}
+                  onClick={() => setTag(v => (v === t.value ? null : t.value))}
+                  className={`h-7 rounded-full border px-2.5 text-xs ${tag === t.value ? 'border-primary bg-primary text-primary-foreground' : 'border-input text-muted-foreground hover:text-foreground'}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <Textarea
           value={text}
           onChange={e => setText(e.target.value)}
-          placeholder={tab === 'internal' ? 'Komentarz wewnętrzny (klient go nie zobaczy)…' : 'Napisz komentarz…'}
+          placeholder={tab === 'internal' ? 'Komentarz wewnętrzny (klient go nie zobaczy)…' : (tag && tags?.find(t => t.value === tag)?.hint) || 'Napisz komentarz…'}
           rows={2}
           onKeyDown={e => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add()
           }}
         />
         <div className="flex justify-end">
-          <Button size="sm" onClick={add} disabled={saving || !text.trim()}>
+          <Button size="sm" onClick={add} disabled={saving || (!text.trim() && !tag)}>
             {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
             Dodaj komentarz
           </Button>
@@ -144,6 +186,7 @@ export function RecordComments({ type, id, compact, onChange }: { type: CommentT
     </div>
   )
 
+  if (bare) return inner
   if (compact)
     return (
       <div className="rounded-lg border p-3">
