@@ -1,6 +1,7 @@
 'use client'
 
 import { UiScaleControl } from '@/components/ui-scale-control'
+import { CompanyInboxMenuLabel } from '@/components/nav/company-inbox-menu-label'
 import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -170,11 +171,12 @@ export function AppHeader() {
             <span className="hidden max-w-[140px] truncate text-sm font-medium lg:inline">{currentUser.name.split(' ')[0]}</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuLabel>
             <div className="flex flex-col">
-              <span>{currentUser.name}</span>
-              <span className="text-xs font-normal text-muted-foreground">{currentUser.email}</span>
+              <span title={currentUser.email}>{currentUser.name}</span>
+              {/* Konto firmowe: adres e-mail bieżącej firmy do przekazywania dokumentów + „Kopiuj”; prywatne: e-mail osoby */}
+              <CompanyInboxMenuLabel companyId={personal ? null : activeCompany?.id ?? null} userEmail={currentUser.email} />
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
