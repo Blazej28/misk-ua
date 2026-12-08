@@ -5,7 +5,7 @@ import {
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
   CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
-  Mail, MessageSquare, CircleDot, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Sparkles, Timer, Truck, Users, Users2, Warehouse,
+  Mail, MessageSquare, CircleDot, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Gift, Sparkles, Timer, Truck, Users, Users2, Warehouse,
   type LucideIcon,
   ShieldCheck,
 } from 'lucide-react'
@@ -146,6 +146,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
       id: 'v2-com', title: 'MiSKA i komunikacja', short: 'MiSKA', icon: Sparkles,
       items: [
         { title: 'MiSKA', icon: Sparkles, href: '/si-msk' },
+        { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },
         { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
         { title: 'Centrum AI', icon: Bot, href: '/ai-center' },
       ],

@@ -170,6 +170,7 @@ const dict: Record<string, string> = {
   "Pon": "Mo",
   "Potwierdź": "Bestätigen",
   "Powiadomienia": "Benachrichtigungen",
+  "Pozycja „Program polecający” w menu pod MiSKĄ: własny link polecający, polecone firmy i prowizje. Każda osoba widzi tylko swoje polecenia. Wyłączenie chowa pozycję w menu tej firmy; naliczone prowizje zostają": "Der Punkt „Empfehlungsprogramm“ im Menü unter MiSKA: eigener Empfehlungslink, empfohlene Firmen und Provisionen. Jede Person sieht nur ihre eigenen Empfehlungen. Das Ausschalten blendet den Punkt im Menü dieser Firma aus; angefallene Provisionen bleiben",
   "Pracownicy": "Mitarbeiter",
   "Produkty i usługi": "Produkte und Leistungen",
   "Program polecający": "Empfehlungsprogramm",

@@ -71,6 +71,11 @@ export const MODULES = [
   { key: 'insurance', label: 'Polisy', hint: 'Polisy ubezpieczeniowe firmy z przypomnieniami o płatnościach.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Dokumenty i wiadomości przysyłane przez WhatsApp.' },
   { key: 'si_msk', label: 'MiSKA', hint: 'Osobista asystentka Twojej firmy (SI), odpowiada na pytania o dane firmy.' },
+  {
+    key: 'referral',
+    label: 'Program polecający',
+    hint: 'Pozycja „Program polecający” w menu pod MiSKĄ: własny link polecający, polecone firmy i prowizje. Każda osoba widzi tylko swoje polecenia. Wyłączenie chowa pozycję w menu tej firmy; naliczone prowizje zostają.',
+  },
   { key: 'vehicles', label: 'Pojazdy', hint: 'Samochody firmowe, przeglądy, ubezpieczenia i koszty aut.' },
   {
     key: 'leases',
@@ -136,6 +141,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/client\/reports(\/|$)/, 'reports'],
   [/^\/(client\/)?insurance(\/|$)/, 'insurance'],
   [/^\/si-msk(\/|$)/, 'si_msk'],
+  [/^\/program-polecajacy(\/|$)/, 'referral'],
   [/^\/(client\/)?(vehicles|pojazdy)(\/|$)/, 'vehicles'],
   [/^\/client\/leases(\/|$)/, 'leases'],
   [/^\/client\/contracts(\/|$)/, 'contracts'],

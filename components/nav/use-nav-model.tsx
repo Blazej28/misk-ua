@@ -279,6 +279,9 @@ export function useNavModel() {
     { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
     // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
     { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
+    // Program polecający: zawsze na wierzchu pod MiSKĄ, dla każdej osoby (każdy widzi tylko swoje polecenia);
+    // chowa go wyłączenie modułu „Program polecający” w Ustawieniach programu → Moduły
+    { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },
     // Osoba, która jest też protokolantem innej firmy: wejście do jej panelu protokołów
     ...(authUser?.protocol_writer ? [{ title: 'Moje protokoły (protokolant)', icon: ClipboardCheck, href: '/protokolant' }] : []),
   ]
@@ -350,7 +353,6 @@ export function useNavModel() {
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
-        { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },
       ],
     },
   ]
@@ -359,7 +361,7 @@ export function useNavModel() {
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
   // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty” i „WZ od dostawców”
-  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow'
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
@@ -380,7 +382,7 @@ export function useNavModel() {
   // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
   const clientSidebarOrder = [
     '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
-    '/messages', '/whatsapp', '/si-msk',
+    '/messages', '/whatsapp', '/si-msk', '/program-polecajacy',
   ]
   type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }
   const clientSidebarEntries: ClientSidebarEntry[] = [
