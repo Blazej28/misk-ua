@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark } from 'lucide-react'
 import Link from 'next/link'
+import { CC_T } from '@/lib/client-comm/texts'
 import { useApp } from '@/lib/context'
 import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
 import { InstallAppCard } from '@/components/pwa/install-app-card'
@@ -56,6 +57,21 @@ export default function IntegrationsPage() {
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
   const [waStatus, setWaStatus] = useState<IntegrationStatus>('disconnected')
+  const [clientCommStatus, setClientCommStatus] = useState<IntegrationStatus>('disconnected')
+  // WhatsApp i SMS firmy do JEJ klientów: „Połączono”, gdy numer firmy (własny albo od MiSK) jest aktywny
+  useEffect(() => {
+    if (!activeCompany) return
+    let cancelled = false
+    fetch(`/api/client-comm/settings?company_id=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled || !d) return
+        const chs = [d.channels?.whatsapp, d.channels?.sms].filter(Boolean) as { mode: string; status: string }[]
+        setClientCommStatus(chs.some(c => c.mode !== 'manual' && c.status === 'active') ? 'connected' : 'disconnected')
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [activeCompany])
   const [waInfo, setWaInfo] = useState<{ displayNumber?: string | null; lastMessageAt?: string | null; reason?: string } | null>(null)
 
   // Status WhatsApp sprawdzany automatycznie: konfiguracja Meta + test numeru w Meta (po stronie serwera)
@@ -120,6 +136,15 @@ export default function IntegrationsPage() {
       status: waStatus,
       configUrl: '/settings/whatsapp',
       docsUrl: '/settings/whatsapp',
+    },
+    {
+      id: 'client-comm',
+      name: CC_T.integration.name,
+      description: CC_T.integration.desc,
+      icon: <MessageSquare className="h-8 w-8 text-emerald-700" />,
+      status: clientCommStatus,
+      configUrl: '/settings/komunikacja-klientow',
+      actionLabel: CC_T.integration.open,
     },
     {
       id: 'bank',

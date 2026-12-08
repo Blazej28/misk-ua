@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users, MessageSquareText } from 'lucide-react'
+import { CC_T } from '@/lib/client-comm/texts'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
 import Link from 'next/link'
@@ -107,6 +108,19 @@ export default function SettingsPage() {
             description: 'Numeracja i domyślne, konta bankowe, katalog, e-mail i przypomnienia, kategorie kosztów, przeniesienie z innego programu',
             icon: ReceiptText,
             href: '/settings/invoices',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
+    // Komunikacja firmy z JEJ klientami (numer firmy, szablony powiadomień) – osobno od rozmów z MiSKĄ i księgową
+    ...(isClient && activeCompany
+      ? [
+          {
+            id: 'client-comm',
+            title: CC_T.title,
+            description: CC_T.settingsCardDesc,
+            icon: MessageSquareText,
+            href: '/settings/komunikacja-klientow',
             badge: activeCompany?.name,
           },
         ]
