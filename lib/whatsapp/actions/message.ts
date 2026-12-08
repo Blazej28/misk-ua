@@ -4,6 +4,7 @@ import type { WhatsAppAction } from '../router'
 import { forwardVoiceToAccountant } from '@/lib/voice/forward'
 import { getVoiceRow, lastVoiceFromPhone, type VoiceRow } from '@/lib/voice/store'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
+import { ensureCase } from '@/lib/messages/cases'
 
 /** Prefiksy, po których tekst idzie do księgowej („do księgowej: …”, „wiadomość: …”). */
 const PREFIX = /^((?:запитаи|спитаи|попроси) (?:мого |мою |нашого |нашу )?бухгалтер[а-яіїєґ]*|питання (?:до |для )?бухгалтер[а-яіїєґ]*|(?:передаи|перешли|надішли|відправ) (?:це |запис |голосове )?(?:до |для )?бухгалтер[а-яіїєґ]*|бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|zapytaj (?:moja |naszej |mojej )?ksiegow(?:a|ej)|przekaz (?:to |nagranie )?(?:do )?ksiegowej|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
@@ -22,8 +23,21 @@ export async function whatsappThreadFor(companyId: string, user: { id: string; n
   return accountantThreadFor(companyId, user, WHATSAPP_THREAD_PREFIX)
 }
 
-/** Rozmowa „<prefiks>: <osoba>” z księgową firmy (np. „WhatsApp: …”, „Wiadomości głosowe: …”). */
+/**
+ * Rozmowa „<prefiks>: <osoba>” z księgową firmy (np. „WhatsApp: …”, „Wiadomości głosowe: …”).
+ * Rozmowa jest sprawą (status, przypisana księgowa, kanał odpowiedzi): WhatsApp → odpowiedź wraca na WhatsApp, reszta → panel.
+ */
 export async function accountantThreadFor(companyId: string, user: { id: string; name: string }, prefix: string): Promise<string | null> {
+  const threadId = await findOrCreateThread(companyId, user, prefix)
+  if (threadId) {
+    await ensureCase(threadId, { companyId, clientUserId: user.id, channel: prefix === WHATSAPP_THREAD_PREFIX ? 'whatsapp' : 'app' }).catch(e =>
+      console.error('[whatsapp/message] sprawa:', (e as Error).message),
+    )
+  }
+  return threadId
+}
+
+async function findOrCreateThread(companyId: string, user: { id: string; name: string }, prefix: string): Promise<string | null> {
   const supabase = createServiceRoleClient()
   const subject = `${prefix}: ${user.name}`.slice(0, 200)
   const { data: existing } = await supabase
@@ -96,6 +110,8 @@ export const messageAction: WhatsAppAction = {
       files: [],
       needsSignature: false,
       skipWhatsAppForward: true,
+      authorKind: 'client',
+      channel: 'whatsapp',
     })
     if ('error' in res) return { intent: 'message', reply: 'Nie udało się przekazać wiadomości. Spróbuj ponownie za chwilę.' }
     return {

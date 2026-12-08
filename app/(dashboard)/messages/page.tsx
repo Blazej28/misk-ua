@@ -30,6 +30,20 @@ import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { refreshUnreadMessages } from '@/lib/messages/unread-store'
 import { InfoTip } from '@/components/personal/info-tip'
+import {
+  AiIcon,
+  authorLabel,
+  bubbleClass,
+  CaseBar,
+  CaseListBadges,
+  DeliveryNote,
+  InternalNote,
+  ReplyChannelHint,
+  type CaseInfo,
+  type CaseListInfo,
+} from '@/components/messages/case-bar'
+import { isWaiting, type AuthorKind } from '@/lib/messages/case-core'
+import { CASE_UI } from '@/lib/messages/case-texts'
 
 /** Co ile sekund odświeżamy listę i otwartą rozmowę (gdy karta jest widoczna). */
 const LIVE_REFRESH_MS = 10_000
@@ -38,10 +52,11 @@ interface ThreadItem {
   id: string
   subject: string
   last_message_at: string
-  last_message: { body: string; sender: string } | null
+  last_message: { body: string; sender: string; author_kind?: AuthorKind | null } | null
   participants: string[]
   unread: number
   to_sign: number
+  case?: CaseListInfo | null
 }
 interface Recipient {
   id: string
@@ -76,11 +91,16 @@ interface Message {
   created_at: string
   attachments: Attachment[]
   reply_to?: { id: string; sender: string; body: string; files: string[] } | null
+  author_kind?: AuthorKind | null
+  internal?: boolean
+  delivery?: string | null
 }
 interface ThreadDetail {
   thread: { id: string; subject: string; whatsapp?: boolean }
   participants: { id: string; name: string; roles: string[]; me: boolean }[]
   messages: Message[]
+  case?: CaseInfo | null
+  last_message_id?: string | null
 }
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt,.xml'
@@ -339,10 +359,34 @@ function ThreadList(props: {
       </Card>
     )
   }
+  return <FilteredThreadList {...props} />
+}
+
+/** Lista z filtrem „Do obsłużenia” (sprawy klientów czekające na księgową, najdłużej czekające na górze). */
+function FilteredThreadList(props: { threads: ThreadItem[]; selected: string | null; onSelect: (id: string) => void }) {
+  const [onlyOpen, setOnlyOpen] = useState(false)
+  const anyCase = props.threads.some(t => t.case)
+  const openCount = props.threads.filter(t => t.case && isWaiting(t.case.status)).length
+  const shown = onlyOpen
+    ? props.threads
+        .filter(t => t.case && isWaiting(t.case.status))
+        .sort((a, b) => (a.case?.waiting_since ?? a.last_message_at).localeCompare(b.case?.waiting_since ?? b.last_message_at))
+    : props.threads
   return (
     <Card className="overflow-hidden">
+      {anyCase && (
+        <div className="flex gap-1 border-b px-2 py-2">
+          <Button size="sm" variant={onlyOpen ? 'ghost' : 'secondary'} onClick={() => setOnlyOpen(false)}>
+            {CASE_UI.filterAll}
+          </Button>
+          <Button size="sm" variant={onlyOpen ? 'secondary' : 'ghost'} onClick={() => setOnlyOpen(true)}>
+            {CASE_UI.filterOpen}
+            {openCount > 0 && <Badge className="ml-1.5 bg-amber-500 text-white">{openCount}</Badge>}
+          </Button>
+        </div>
+      )}
       <ul className="divide-y">
-        {props.threads.map(t => (
+        {shown.map(t => (
           <li key={t.id}>
             <button
               type="button"
@@ -356,10 +400,13 @@ function ThreadList(props: {
               <div className="mt-0.5 truncate text-xs text-muted-foreground">{t.participants.join(', ') || 'Tylko Ty'}</div>
               {t.last_message && (
                 <div className="mt-1 truncate text-sm text-muted-foreground">
-                  {t.last_message.sender}: {t.last_message.body || 'załącznik'}
+                  {t.last_message.author_kind === 'ai' ? 'MiSKA' : t.last_message.sender}
+                  {t.last_message.sender || t.last_message.author_kind === 'ai' ? ': ' : ''}
+                  {t.last_message.body || 'załącznik'}
                 </div>
               )}
-              <div className="mt-1 flex gap-1">
+              <div className="mt-1 flex flex-wrap gap-1">
+                {t.case && <CaseListBadges c={t.case} />}
                 {t.unread > 0 && <Badge className="bg-primary text-primary-foreground">{t.unread} nowe</Badge>}
                 {t.to_sign > 0 && (
                   <Badge variant="outline" className="border-amber-400 text-amber-700 dark:text-amber-400">
@@ -423,17 +470,32 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
   }
   if (!detail) return null
 
-  const send = async () => {
+  const meId = detail.participants.find(p => p.me)?.id ?? null
+  const lockedByOther = !!detail.case?.can_manage && !detail.case.is_client && !!detail.case.taken_over_by && detail.case.taken_over_by.id !== meId
+
+  const send = async (force = false) => {
     if (!body.trim() && !files.length) return
     setSending(true)
     const fd = new FormData()
     fd.set('body', body)
+    if (detail.last_message_id) fd.set('lastSeenId', detail.last_message_id)
+    if (force) fd.set('force', 'true')
     fd.set('needsSignature', String(needsSignature && files.length > 0))
     if (replyTo) fd.set('replyToId', replyTo.id)
     files.forEach(f => fd.append('files', f))
     try {
       const r = await fetch(`/api/messages/threads/${detail.thread.id}/messages`, { method: 'POST', body: fd })
       const d = await r.json().catch(() => ({}))
+      if (r.status === 409 && d.conflict) {
+        // Zabezpieczenie przed sprzecznymi odpowiedziami: najpierw pokazujemy nową wiadomość, treść zostaje w polu
+        props.onChanged()
+        toast.warning(CASE_UI.conflictTitle, {
+          description: CASE_UI.conflictBody,
+          action: { label: CASE_UI.sendAnyway, onClick: () => send(true) },
+          duration: 15000,
+        })
+        return
+      }
       if (!r.ok) throw new Error(d.error || 'Nie udało się wysłać')
       setBody('')
       setFiles([])
@@ -460,22 +522,32 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
           </p>
         </div>
       </div>
+      {detail.case && <CaseBar threadId={detail.thread.id} c={detail.case} meId={meId} onChanged={props.onChanged} />}
 
       <div className="max-h-[60vh] min-h-[240px] space-y-4 overflow-y-auto px-4 py-4">
-        {detail.messages.map(m => (
+        {detail.messages.map(m =>
+          m.author_kind === 'system' && !m.internal ? (
+            <div key={m.id} id={`msg-${m.id}`} className="flex justify-center">
+              <div className="max-w-[90%] rounded-full bg-muted/60 px-3 py-1 text-center text-xs text-muted-foreground">
+                {m.body} · {formatDate(m.created_at)}
+              </div>
+            </div>
+          ) : (
           <div
             key={m.id}
             id={`msg-${m.id}`}
             className={`group flex items-center gap-1 ${m.mine ? 'flex-row-reverse' : ''}`}
           >
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted'} ${
+              className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${bubbleClass(m.author_kind, m.mine, !!m.internal)} ${
                 flash === m.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
               }`}
               onDoubleClick={() => !detail.thread.whatsapp && startReply(m)}
             >
-              <div className={`mb-0.5 text-xs ${m.mine ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
-                {m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
+              {m.internal && <InternalNote />}
+              <div className={`mb-0.5 text-xs ${m.mine && !m.internal ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
+                {m.author_kind === 'ai' && <AiIcon />}
+                {detail.case ? authorLabel(m.author_kind, m.sender, m.mine) : m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
               </div>
               {m.reply_to && (
                 <button
@@ -500,6 +572,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
                   ))}
                 </div>
               )}
+              {detail.case?.can_manage && !detail.case.is_client && <DeliveryNote delivery={m.delivery ?? null} />}
             </div>
             {!detail.thread.whatsapp && (
             <button
@@ -513,7 +586,8 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
             </button>
             )}
           </div>
-        ))}
+          ),
+        )}
         <div ref={endRef} />
       </div>
 
@@ -521,8 +595,11 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
         <div className="border-t px-4 py-3 text-sm text-muted-foreground">
           To rozmowa z MiSKA na WhatsApp. Pisz do MiSKI w WhatsApp, a wiadomości i wysłane pliki pojawią się tutaj.
         </div>
+      ) : lockedByOther ? (
+        <div className="border-t px-4 py-3 text-sm text-muted-foreground">{CASE_UI.takenOverByOther(detail.case!.taken_over_by!.name)}</div>
       ) : (
       <div className="space-y-2 border-t px-4 py-3">
+        {detail.case && <ReplyChannelHint c={detail.case} />}
         {replyTo && (
           <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
             <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -581,7 +658,7 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
               </label>
             )}
           </div>
-          <Button size="sm" onClick={send} disabled={sending || (!body.trim() && !files.length)}>
+          <Button size="sm" onClick={() => send()} disabled={sending || (!body.trim() && !files.length)}>
             {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             Wyślij
           </Button>
