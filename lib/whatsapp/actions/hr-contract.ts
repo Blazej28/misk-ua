@@ -1,0 +1,62 @@
+import { handleContractChat, handleContractScan, mayBeContractChat, type ChatUser } from '@/lib/hr/contracts/register-chat'
+import { isScanCaption } from '@/lib/hr/contracts/register'
+import { RT } from '@/lib/hr/contracts/register-texts'
+import type { WaContext, WhatsAppAction } from '../router'
+import { saveWhatsAppDocument } from './document'
+
+const chatUser = (ctx: WaContext): ChatUser => ({
+  companyId: ctx.company!.id,
+  userId: ctx.user!.id,
+  canHr: ctx.permissions.includes('hr'),
+  source: ctx.channel === 'app' ? 'miska' : 'whatsapp',
+})
+
+/**
+ * Umowy pracownicze przez WhatsApp (i czat MiSKI): „przygotuj umowę o pracę dla Jana Kowalskiego…”,
+ * odpowiedzi z brakującymi danymi, „aneks dla …”. Projekt trafia do Kadry → Umowy do zatwierdzenia.
+ */
+export const hrContractAction: WhatsAppAction = {
+  key: 'hr_contract',
+  priority: 46,
+  match: ctx => ctx.media.length === 0 && !!ctx.user && !!ctx.company && mayBeContractChat(ctx.normalized),
+  handle: async ctx => {
+    if (!ctx.user || !ctx.company) return null
+    const reply = await handleContractChat(chatUser(ctx), ctx.text)
+    return reply ? { intent: 'hr_contract', reply } : null
+  },
+}
+
+/**
+ * Zdjęcie / PDF z dopiskiem „podpisana umowa” (albo „umowa o pracę …”, „aneks …”): skan trafia do dokumentów
+ * właściwej osoby i firmy, a umowa w rejestrze dostaje status „podpisana”. Nierozpoznany plik idzie do „Moje dokumenty”.
+ */
+export const hrContractScanAction: WhatsAppAction = {
+  key: 'hr_contract_scan',
+  priority: 41,
+  match: ctx => ctx.media.length > 0 && !!ctx.user && !!ctx.company && ctx.permissions.includes('hr') && isScanCaption(ctx.normalized),
+  handle: async ctx => {
+    if (!ctx.user || !ctx.company) return null
+    const files = ctx.media.filter(m => m.bytes).slice(0, 5)
+    if (!files.length) return null
+    return {
+      intent: 'hr_contract_scan',
+      reply: RT.chat.scanReading,
+      background: async () => {
+        const lines: string[] = []
+        for (let i = 0; i < files.length; i++) {
+          const m = files[i]
+          try {
+            const r = await handleContractScan(chatUser(ctx), { bytes: m.bytes!, contentType: m.contentType, name: m.originalName || m.fileName }, ctx.text)
+            if (r) lines.push(r)
+            else if (ctx.permissions.includes('documents')) lines.push(`${await saveWhatsAppDocument(ctx, m, i)}\n${RT.chat.scanUnknown}`)
+            else lines.push(RT.chat.scanUnknown)
+          } catch (e) {
+            console.error('[whatsapp/hr-contract-scan]', (e as Error).message)
+            lines.push(RT.chat.error)
+          }
+        }
+        return lines.join('\n\n')
+      },
+    }
+  },
+}

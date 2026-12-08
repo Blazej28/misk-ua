@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { linkScanToRegister } from './register-server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { countSignatures, signedFileName } from './esign'
 
@@ -67,5 +68,22 @@ export async function saveSignedVersion(opts: {
     )
     .eq('id', opts.source.worker_id)
     .eq('company_id', opts.source.company_id)
+  // rejestr umów: umowa z tym plikiem (albo ostatnia czekająca) – podpisana Profilem Zaufanym przez obie strony
+  if (signedByBoth) {
+    const { data: row } = await supabase
+      .from('hr_contract_register')
+      .select('id')
+      .eq('company_id', opts.source.company_id)
+      .eq('pdf_document_id', opts.source.id)
+      .maybeSingle()
+    await linkScanToRegister(supabase, {
+      companyId: opts.source.company_id,
+      workerId: opts.source.worker_id,
+      documentId: data.id as string,
+      signed: true,
+      userId: opts.createdBy,
+      rowId: (row?.id as string | undefined) ?? null,
+    }).catch(() => null)
+  }
   return { doc: data }
 }

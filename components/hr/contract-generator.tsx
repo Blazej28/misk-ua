@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ChevronDown, Eye, FileSignature, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, ChevronDown, Eye, FilePen, FileSignature, Loader2, RotateCcw, Save, Scale, Trash2 } from 'lucide-react'
+import { RT } from '@/lib/hr/contracts/register-texts'
 import { toast } from 'sonner'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { api } from '@/components/invoicing/api'
@@ -65,7 +66,7 @@ interface Hints {
  * Generator umów z szablonów: umowa zlecenie albo umowa o pracę (wzór programu albo własny szablon firmy).
  * Dane firmy i osoby program bierze z kartoteki i wstawia w pola {{…}}. Treść można zmienić przed wydrukiem
  * i zapisać jako własny szablon firmy. Pod umową klauzula RODO z osobnym miejscem na podpis.
- * Po zapisaniu umowa trafia do dokumentów osoby ze stanem „do podpisu”.
+ * „Zapisz jako projekt” zapisuje umowę w rejestrze do późniejszego zatwierdzenia; „Zatwierdź do podpisu i pobierz” zapisuje PDF w dokumentach osoby ze stanem „do podpisania”. Podpisaną umowa staje się dopiero po wgraniu skanu.
  */
 export function ContractGenerator({
   companyId,
@@ -80,6 +81,8 @@ export function ContractGenerator({
   onClose: () => void
   onSaved: (documentId?: string) => void
 }) {
+  // oświadczenie ZUS tylko w wersji polskiej
+  const zus = RT.zusStatement
   const [id, setId] = useState(workerId)
   const w = workers.find(x => x.id === id)
   const mem = useMemo(() => remembered(companyId), [companyId])
@@ -109,7 +112,7 @@ export function ContractGenerator({
   const [own, setOwn] = useState<ContractTemplate[]>([])
   const [templateId, setTemplateId] = useState<string>(`builtin:${initialKind}`)
   const [text, setText] = useState(BUILTIN_TEMPLATES.find(t => t.kind === initialKind)!.body)
-  const [busy, setBusy] = useState<'preview' | 'save' | 'template' | null>(null)
+  const [busy, setBusy] = useState<'preview' | 'save' | 'draft' | 'template' | null>(null)
   const [saveAs, setSaveAs] = useState<string | null>(null)
   const [showFields, setShowFields] = useState(false)
   /** contract = umowa z danymi (podgląd), edit = ręczna zmiana gotowej treści, template = szablon z polami {{…}} */
@@ -198,12 +201,12 @@ export function ContractGenerator({
 
   const female = isFemale(w?.pesel)
   // gotowa umowa: szablon + oświadczenie ZUS (przy zleceniu) z wstawionymi danymi – to samo trafia do PDF
-  const fullTemplate = useMemo(() => withStatement(text, kind, kind === 'civil_law' ? statement : null), [text, kind, statement])
+  const fullTemplate = useMemo(() => withStatement(text, kind, zus && kind === 'civil_law' ? statement : null), [text, kind, statement])
   // treść samej umowy (bez oświadczenia) – tę część można zmienić ręcznie w „Zmień treść tej umowy”
   const contractText = useMemo(() => filledEdit ?? fillTemplate(text, values, female), [filledEdit, text, values, female])
   // oświadczenie ZUS dokleja się zawsze na bieżąco, także po ręcznej zmianie treści umowy
   const finalText = useMemo(
-    () => fillTemplate(withStatement(contractText, kind, kind === 'civil_law' ? statement : null), values, female),
+    () => fillTemplate(withStatement(contractText, kind, zus && kind === 'civil_law' ? statement : null), values, female),
     [contractText, kind, statement, values, female],
   )
   const missingData = useMemo(() => missingFields(fullTemplate, values), [fullTemplate, values])
@@ -224,7 +227,7 @@ export function ContractGenerator({
     })
   }
 
-  const body = (action: 'preview' | 'save') =>
+  const body = (action: 'preview' | 'save' | 'draft') =>
     JSON.stringify({
       company_id: companyId,
       worker_id: id,
@@ -247,7 +250,11 @@ export function ContractGenerator({
       work_time: form.work_time,
       workplace: form.workplace,
       salary: num(form.salary) || null,
-      statement: kind === 'civil_law' ? statement : null,
+      statement: zus && kind === 'civil_law' ? statement : null,
+      template_id: templateId,
+      template_name: current?.name,
+      template_text: fullTemplate,
+      manual: filledEdit !== null,
     })
 
   const check = () => {
@@ -292,14 +299,48 @@ export function ContractGenerator({
     } catch {}
   }
 
+  const ownUnapproved = !!current && !current.builtin && !current.approved_at
+
+  /** Projekt w rejestrze umów – bez PDF w dokumentach i bez zmian w kartotece; brakujące dane można uzupełnić później. */
+  const saveDraft = async () => {
+    if (!w) return toast.error('Wybierz osobę')
+    setBusy('draft')
+    try {
+      await api<{ register_id: string }>('/api/hr/contracts/generate', { method: 'POST', body: body('draft') })
+      remember({ template: { [kind]: templateId } })
+      toast.success(RT.draftSaved)
+      onSaved()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const approveTemplate = async () => {
+    if (!current || current.builtin) return
+    if (edited) return toast.error('Najpierw zapisz zmiany w szablonie')
+    setBusy('template')
+    try {
+      const r = await api<{ template: ContractTemplate }>('/api/hr/contracts/templates', { method: 'PATCH', body: JSON.stringify({ company_id: companyId, id: current.id, approved: true }) })
+      setOwn(o => o.map(t => (t.id === r.template.id ? { ...r.template, builtin: false } : t)))
+      toast.success(RT.templateApprovedToast)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const save = async () => {
     const err = check()
     if (err) return toast.error(err)
+    if (ownUnapproved) return toast.error(RT.templateNeedsApproval)
     setBusy('save')
     try {
       const r = await api<{ document_id: string }>('/api/hr/contracts/generate', { method: 'POST', body: body('save') })
       remember({ template: { [kind]: templateId } })
-      toast.success('Umowa zapisana w kartotece ze stanem „do podpisu”. Wydrukuj ją w dwóch egzemplarzach.')
+      toast.success(RT.approved)
       await openWorkerFile(r.document_id).catch(() => {})
       onSaved(r.document_id)
     } catch (e) {
@@ -390,11 +431,27 @@ export function ContractGenerator({
                   <SelectContent>
                     {templates.map(t => (
                       <SelectItem key={t.id} value={t.id}>
-                        {t.builtin ? t.name : `${t.name} (szablon firmy)`}
+                        {t.builtin ? t.name : `${t.name} (szablon firmy${t.approved_at ? '' : ' – niezatwierdzony'})`}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {current?.builtin ? (
+                  <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                    <Scale className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {RT.legalReview}
+                  </p>
+                ) : current?.approved_at ? (
+                  <p className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
+                    <BadgeCheck className="h-3.5 w-3.5 shrink-0" /> {RT.templateApproved}
+                  </p>
+                ) : current ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {RT.templateNotApproved}
+                    <Button type="button" size="sm" variant="outline" className="h-7" onClick={approveTemplate} disabled={!!busy}>
+                      <BadgeCheck className="mr-1 h-3.5 w-3.5" /> {RT.approveTemplate}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -546,7 +603,7 @@ export function ContractGenerator({
                     </div>
                   </div>
                 </div>
-                <ZusStatementFields value={statement} onChange={setStatement} />
+                {zus && <ZusStatementFields value={statement} onChange={setStatement} />}
               </>
             )}
 
@@ -711,8 +768,11 @@ export function ContractGenerator({
           <Button variant="outline" onClick={preview} disabled={!!busy || !w || !hints}>
             {busy === 'preview' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />} Podgląd PDF
           </Button>
-          <Button onClick={save} disabled={!!busy || !w || !hints}>
-            {busy === 'save' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />} Zapisz i pobierz
+          <Button variant="outline" onClick={saveDraft} disabled={!!busy || !w || !hints}>
+            {busy === 'draft' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FilePen className="mr-2 h-4 w-4" />} {RT.saveDraft}
+          </Button>
+          <Button onClick={save} disabled={!!busy || !w || !hints || ownUnapproved} title={ownUnapproved ? RT.templateNeedsApproval : undefined}>
+            {busy === 'save' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />} {RT.approveAndDownload}
           </Button>
         </DialogFooter>
       </DialogContent>

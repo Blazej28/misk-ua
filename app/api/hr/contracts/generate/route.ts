@@ -7,6 +7,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { buildContractPdf } from '@/lib/hr/contracts/generator'
+import { createDraft, loadWorker, templateStatus } from '@/lib/hr/contracts/register-server'
+import { RT } from '@/lib/hr/contracts/register-texts'
 import {
   DEFAULT_SUBJECT,
   DEFAULT_WORK_TIME,
@@ -51,7 +53,14 @@ const statementSchema = z.object({
 const schema = z.object({
   company_id: z.string().min(1),
   worker_id: z.string().min(1),
-  action: z.enum(['preview', 'save']),
+  action: z.enum(['preview', 'save', 'draft']),
+  /** Szablon, z którego powstała treść: 'builtin:…' (wzór programu) albo uuid szablonu firmy */
+  template_id: z.string().max(80).optional(),
+  template_name: z.string().max(120).optional(),
+  /** Szablon z polami {{…}} (do projektu – dane wstawią się przy zatwierdzeniu) */
+  template_text: z.string().max(MAX_TEMPLATE_LENGTH).optional(),
+  /** true = treść umowy zmieniona ręcznie (projekt zapamiętuje gotową treść) */
+  manual: z.boolean().optional(),
   kind: z.enum(['civil_law', 'employment_contract']).default('civil_law'),
   /** Treść umowy z polami {{…}} (szablon po ewentualnej edycji). */
   text: z.string().trim().min(1).max(MAX_TEMPLATE_LENGTH),
@@ -105,7 +114,7 @@ export async function GET(request: NextRequest) {
   const [{ data: company }, { data: workers }, { data: templates }] = await Promise.all([
     supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', companyId!).maybeSingle(),
     supabase.from('attendance_workers').select('contract_number').eq('company_id', companyId!),
-    supabase.from('hr_contract_templates').select('id, name, kind, body, updated_at').eq('company_id', companyId!).order('name'),
+    supabase.from('hr_contract_templates').select('id, name, kind, body, updated_at, approved_at').eq('company_id', companyId!).order('name'),
   ])
   const year = Number(new Date().toISOString().slice(0, 4))
   const numbers = (workers ?? []).map(w => w.contract_number as string | null)
@@ -137,6 +146,54 @@ export async function POST(request: NextRequest) {
   if (employment && b.employment_kind !== 'indefinite' && !b.end) return jsonError(400, 'Wpisz, do kiedy obowiązuje umowa')
   if (employment && b.employment_kind === 'trial' && b.end && trialTooLong(b.start, b.end)) return jsonError(400, 'Okres próbny może trwać najwyżej 3 miesiące')
   const supabase = createServiceRoleClient()
+  const tpl = await templateStatus(supabase, b.company_id, b.template_id)
+  if (b.action === 'save' && !tpl.ok) return jsonError(400, RT.templateNeedsApproval)
+
+  // Projekt: tylko zapis w rejestrze (bez PDF w dokumentach osoby i bez zmian w kartotece) – do zatwierdzenia później
+  if (b.action === 'draft') {
+    const worker = await loadWorker(supabase, b.company_id, b.worker_id)
+    if (!worker) return jsonError(404, 'Nie znaleziono osoby w kartotece')
+    const employment0 = b.kind === 'employment_contract'
+    try {
+      const row = await createDraft(supabase, {
+        companyId: b.company_id,
+        userId: auth.access.user.id,
+        worker,
+        kind: b.kind,
+        source: 'web',
+        params: {
+          number: b.number,
+          contract_date: b.contract_date,
+          place: b.place,
+          representative: b.representative,
+          start: b.start,
+          end: employment0 && b.employment_kind === 'indefinite' ? null : (b.end ?? null),
+          indefinite: employment0 ? b.employment_kind === 'indefinite' : !b.end,
+          employment_kind: employment0 ? b.employment_kind : undefined,
+          payment: b.payment,
+          subject: b.subject || undefined,
+          hourly_rate: b.hourly_rate || null,
+          minimum_rate: !employment0 && !b.hourly_rate,
+          payment_days: b.payment_days,
+          position: b.position || undefined,
+          work_time: b.work_time || undefined,
+          workplace: b.workplace || undefined,
+          salary: b.salary || null,
+        },
+        template: {
+          id: b.template_id || `builtin:${b.kind}`,
+          name: b.template_name || TEMPLATE_KIND_LABELS[b.kind],
+          body: b.template_text || b.text,
+          legal_review: tpl.legal_review,
+        },
+        filledText: b.manual ? b.text : null,
+      })
+      return NextResponse.json({ register_id: row.id, missing: row.missing })
+    } catch {
+      return jsonError(500, RT.errors.save)
+    }
+  }
+
   const [{ data: company }, { data: w }] = await Promise.all([
     supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', b.company_id).maybeSingle(),
     supabase.from('attendance_workers').select('id, first_name, last_name, address, pesel').eq('id', b.worker_id).eq('company_id', b.company_id).maybeSingle(),
@@ -167,7 +224,7 @@ export async function POST(request: NextRequest) {
   }
   const label = TEMPLATE_KIND_LABELS[b.kind]
   const text = fillTemplate(b.filled ? b.text : withStatement(b.text, b.kind, b.statement), contractValues(data), isFemale(data.worker.pesel))
-  const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts())
+  const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts(), { watermark: b.action === 'preview' ? RT.draftWatermark : null })
   const fileName = `${safe(label.replace(/ /g, '_'))}_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
 
   if (b.action === 'preview') {
@@ -229,5 +286,48 @@ export async function POST(request: NextRequest) {
     .eq('id', w.id)
     .eq('company_id', b.company_id)
   if (wErr) return jsonError(500, 'Umowę zapisano, ale nie udało się uzupełnić kartoteki')
-  return NextResponse.json({ document_id: doc.id, file_name: fileName })
+  // Rejestr umów: zatwierdzona umowa „do podpisania” (podpisaną będzie dopiero po skanie / ręcznym oznaczeniu)
+  const { data: reg } = await supabase
+    .from('hr_contract_register')
+    .insert({
+      company_id: b.company_id,
+      worker_id: w.id,
+      doc_type: 'contract',
+      kind: b.kind,
+      number: b.number,
+      status: 'to_sign',
+      start_date: b.start,
+      end_date: end,
+      params: {
+        number: b.number,
+        contract_date: b.contract_date,
+        place: b.place,
+        representative: b.representative,
+        start: b.start,
+        end,
+        indefinite: !end,
+        employment_kind: employment ? b.employment_kind : undefined,
+        payment: b.payment,
+        subject: b.subject || undefined,
+        hourly_rate: b.hourly_rate || null,
+        payment_days: b.payment_days,
+        position: b.position || undefined,
+        work_time: b.work_time || undefined,
+        workplace: b.workplace || undefined,
+        salary: b.salary || null,
+      },
+      template_id: b.template_id || `builtin:${b.kind}`,
+      template_name: b.template_name || label,
+      legal_review: tpl.legal_review,
+      body: b.template_text || null,
+      filled_text: text,
+      pdf_document_id: doc.id,
+      source: 'web',
+      created_by: auth.access.user.id,
+      approved_by: auth.access.user.id,
+      approved_at: now,
+    })
+    .select('id')
+    .maybeSingle()
+  return NextResponse.json({ document_id: doc.id, file_name: fileName, register_id: reg?.id ?? null })
 }
