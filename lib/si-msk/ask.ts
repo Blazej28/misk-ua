@@ -28,6 +28,7 @@ import {
   type MiskaTopic,
 } from '@/lib/si-msk/accountant-core'
 import { companyAccountants, lastAiNoticeAt, notifyAccountants, registerLateVerdict } from '@/lib/si-msk/accountant'
+import { escalationToCase } from '@/lib/messages/cases'
 
 /**
  * Jedno pytanie do MiSKI poza czatem w aplikacji (np. z WhatsApp).
@@ -212,6 +213,14 @@ export async function askSiMsk(opts: {
         clientName: userName,
         hasProposal: true,
       })
+      // Sprawa w Wiadomościach: pytanie, informacja o przekazaniu i propozycja MiSKI (notatka tylko dla księgowej)
+      await escalationToCase({
+        companyId: opts.companyId,
+        user: { id: opts.userId, name: userName || 'Klient' },
+        question,
+        proposal: (marks.proposal || stripHints(modelAnswer)).slice(0, 4000),
+        answerId: (saved?.id as string | undefined) ?? null,
+      }).catch(e => console.error('[si-msk/ask] sprawa:', (e as Error).message))
     }
     return {
       ok: true,

@@ -34,7 +34,7 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
     if (!body) return { intent: 'polecenie: do księgowej', reply: 'Напишіть текст після «бухгалтеру:», напр. «бухгалтеру: чи можу я віднести ноутбук до витрат?»' }
     const threadId = await accountantThreadFor(companyId, { id: access.user.id, name: access.user.name || access.user.email }, MISKA_THREAD_PREFIX)
     if (!threadId) return { intent: 'polecenie: do księgowej', reply: 'У цій фірмі ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.' }
-    const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true })
+    const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true, authorKind: 'client', channel: 'app' })
     if ('error' in res) return { intent: 'polecenie: do księgowej', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.' }
     return { intent: 'polecenie: do księgowej', reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
   }

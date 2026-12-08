@@ -6,6 +6,8 @@
 import { strongestMembership } from '@/lib/auth/company-access'
 import { effectivePermissions, roleLabel, type Permission } from '@/lib/team'
 import { routeWhatsApp, normalizeText as normalizeForRouter, type WaMedia } from '@/lib/whatsapp/router'
+import { mirrorAiTurn, routeToTakenOverCase } from '@/lib/messages/cases'
+import { CASE_WA } from '@/lib/messages/case-texts'
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { prepareSiteWorker } from '@/lib/whatsapp/site-worker'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
@@ -367,8 +369,33 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     // 3. Każde pytanie tekstem: odpowiada MiSKA (model z narzędziami) na danych firmy przypisanej do numeru.
     // Ciągłość rozmowy: ostatnie wiadomości z tego numeru (2 godziny) idą do MiSKI jako historia,
     // a pytanie nawiązujące („a za wrzesień?”, „czy ten protokół…”) zawsze przejmuje MiSKA.
-    const history = user && membership ? await recentConversation(supabase, phoneNumber, savedMessage?.created_at ?? null) : []
-    if (user && membership && body.trim().length >= 1 && numMedia === 0) {
+    // Księgowa przejęła rozmowę (sprawa „w trakcie”): wiadomość idzie do niej, MiSKA nie odpowiada sama,
+    // żeby klient nie dostał dwóch sprzecznych odpowiedzi (od AI i od księgowej)
+    let heldCase = false
+    if (user && membership && body.trim() && numMedia === 0 && !invoiceRequest) {
+      const held = await routeToTakenOverCase({ companyId: membership.id, userId: user.id, body: body.trim() }).catch(e => {
+        console.error('[whatsapp/incoming] sprawa księgowej:', (e as Error).message)
+        return null
+      })
+      if (held) {
+        heldCase = true
+        routedIntent = 'case_accountant'
+        logRoute = 'akcja'
+        intentResult = { intentKey: 'wa_case_accountant', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+        // Potwierdzenie najwyżej raz na 30 minut (kolejne wiadomości trafiają do księgowej po cichu)
+        const since = new Date(Date.now() - 30 * 60_000).toISOString()
+        const { count } = await supabase
+          .from('whatsapp_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('direction', 'outgoing')
+          .eq('user_phone', phoneNumber)
+          .eq('raw_payload->>action', 'case_accountant')
+          .gte('created_at', since)
+        responseMessage = count ? '' : CASE_WA.heldByAccountant(membership.name)
+      }
+    }
+    const history = user && membership && !heldCase ? await recentConversation(supabase, phoneNumber, savedMessage?.created_at ?? null) : []
+    if (!heldCase && user && membership && body.trim().length >= 1 && numMedia === 0) {
       const q = body.trim()
       const m = membership
       const u = user
@@ -409,6 +436,8 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
           siMeta.tools = r.tools
           siMeta.invoiceId = r.invoiceId
           siMeta.usage = r.usage
+          // Sprawa czekająca na księgową: pytanie i odpowiedź MiSKI trafiają do jej historii (księgowa widzi, co odpisała MiSKA)
+          if (r.forwarded !== 'accountant') await mirrorAiTurn({ companyId: m.id, userId: u.id, question: q, answer: r.text }).catch(() => undefined)
           return r.text
         }
         if (r.error === 'forbidden') {

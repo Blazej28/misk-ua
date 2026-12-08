@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireAccountantPanel } from '@/lib/auth/company-access'
 import { deliverAccountantReply } from '@/lib/si-msk/accountant'
 import { proposalVerdict } from '@/lib/si-msk/accountant-core'
+import { openWhatsAppCase, recordAiCenterReply } from '@/lib/messages/cases'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,6 +62,11 @@ export async function POST(request: NextRequest) {
   if (error) return jsonError(500, 'Błąd bazy')
   if (!row || !row.forwarded_at || (g.scope && !g.scope.includes(row.company_id as string))) return jsonError(404, 'Nie ma takiego pytania')
   if (row.accountant_replied_at) return jsonError(409, 'Na to pytanie już odpowiedziano')
+  // Rozmowę z tym klientem prowadzi inna księgowa (Wiadomości → „Przejmij rozmowę”) – nie wysyłamy drugiej, może sprzecznej odpowiedzi
+  const held = row.user_id ? await openWhatsAppCase(row.company_id as string, row.user_id as string).catch(() => null) : null
+  if (held?.taken_over_by && held.taken_over_by !== g.user.id) {
+    return jsonError(409, 'Rozmowę z tym klientem prowadzi inna księgowa (Wiadomości). Przejmij ją tam, żeby odpowiedzieć.')
+  }
 
   // Najpierw zajmujemy pytanie (dwie księgowe naraz nie wyślą dwóch odpowiedzi)
   const verdict = proposalVerdict(row.proposal as string | null, reply, body?.wrong === true)
@@ -77,6 +83,15 @@ export async function POST(request: NextRequest) {
     reply,
   )
   await supabase.from('ai_assistant_answers').update({ accountant_delivery: delivery }).eq('id', id)
+  // Historia sprawy w Wiadomościach: odpowiedź księgowej (już wysłana na WhatsApp – bez drugiej wysyłki)
+  await recordAiCenterReply({
+    companyId: row.company_id as string,
+    clientUserId: row.user_id as string | null,
+    replierId: g.user.id,
+    body: reply,
+    delivery: delivery.whatsapp === 'sent' ? 'sent' : delivery.whatsapp === 'queued' || delivery.whatsapp === 'window_closed' ? 'queued' : delivery.whatsapp === 'failed' ? 'failed' : 'app',
+    answerId: row.id as string,
+  }).catch(e => console.error('[ai-center/questions] sprawa:', (e as Error).message))
 
   // Nauka MiSKI: odpowiedź księgowej trafia do wiedzy tej firmy
   let remembered = false

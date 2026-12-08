@@ -4,11 +4,13 @@ import { displayFileName, storeMessageFile } from '@/lib/messages/access'
 import { forwardThreadMessageToWhatsApp } from '@/lib/whatsapp/forward'
 import { after } from 'next/server'
 import { notifyThreadMessage } from '@/lib/push/send'
+import type { AuthorKind, CaseChannel } from '@/lib/messages/case-core'
 
 export interface NewMessageInput {
   companyId: string
   threadId: string
-  senderId: string
+  /** null = wiadomość MiSKI (AI) albo systemowa */
+  senderId: string | null
   body: string
   files: File[]
   needsSignature: boolean
@@ -16,6 +18,20 @@ export interface NewMessageInput {
   replyToId?: string | null
   /** wiadomość przyszła z WhatsApp – nie odsyłamy jej z powrotem na WhatsApp */
   skipWhatsAppForward?: boolean
+  /** Kto pisze: klient / MiSKA (AI) / księgowa / system; brak = wg roli nadawcy w firmie */
+  authorKind?: AuthorKind
+  /** Kanał, którym przyszła wiadomość (WhatsApp albo panel); brak = panel */
+  channel?: CaseChannel
+  /** Notatka wewnętrzna: widzi ją tylko księgowa (np. propozycja odpowiedzi MiSKI) */
+  internal?: boolean
+  /** Wynik wysyłki na WhatsApp, gdy wysłano ją gdzie indziej (Centrum AI) */
+  delivery?: string | null
+  /** Pytanie w Centrum AI (ai_assistant_answers), którego dotyczy wiadomość */
+  aiAnswerId?: string | null
+  /** Bez dymka push (wiadomości systemowe i AI) */
+  skipPush?: boolean
+  /** Bez zmiany statusu sprawy (wiadomości systemowe po zmianie wykonanej osobno) */
+  skipCase?: boolean
 }
 
 /**
@@ -45,12 +61,22 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
   }
 
   const base = { thread_id: input.threadId, company_id: input.companyId, sender_id: input.senderId, body: input.body }
-  // kolumna z migracji 037; bez cytatu nie wysyłamy jej wcale, a bez kolumny zapisujemy wiadomość bez cytatu
-  let { data: msg, error } = await supabase
-    .from('messages')
-    .insert({ ...base, ...(input.replyToId ? { reply_to_id: input.replyToId } : {}) })
-    .select('id, created_at')
-    .single()
+  const { authorKindFor, applyMessageToCase } = await import('@/lib/messages/cases')
+  const kind: AuthorKind = input.authorKind ?? (await authorKindFor(input.companyId, input.senderId))
+  // Kolumny spraw z migracji 215; bez nich zapisujemy wiadomość jak wcześniej
+  const caseCols = {
+    author_kind: kind,
+    channel: input.channel ?? 'app',
+    ...(input.internal ? { internal: true } : {}),
+    ...(input.delivery ? { delivery: input.delivery } : {}),
+    ...(input.aiAnswerId ? { ai_answer_id: input.aiAnswerId } : {}),
+  }
+  const withReply = { ...base, ...(input.replyToId ? { reply_to_id: input.replyToId } : {}) }
+  let { data: msg, error } = await supabase.from('messages').insert({ ...withReply, ...caseCols }).select('id, created_at').single()
+  if (error && /author_kind|channel|internal|delivery|ai_answer_id/.test(error.message ?? '')) {
+    ;({ data: msg, error } = await supabase.from('messages').insert(withReply).select('id, created_at').single())
+  }
+  // kolumna z migracji 037; bez niej zapisujemy wiadomość bez cytatu
   if (error && input.replyToId && /reply_to_id/.test(error.message ?? '')) {
     ;({ data: msg, error } = await supabase.from('messages').insert(base).select('id, created_at').single())
   }
@@ -83,27 +109,41 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
   await Promise.all([
     supabase.from('message_threads').update({ last_message_at: msg.created_at }).eq('id', input.threadId),
     // nadawca przeczytał własną wiadomość
-    supabase
-      .from('message_thread_members')
-      .update({ last_read_at: msg.created_at })
-      .eq('thread_id', input.threadId)
-      .eq('user_id', input.senderId),
+    input.senderId
+      ? supabase
+          .from('message_thread_members')
+          .update({ last_read_at: msg.created_at })
+          .eq('thread_id', input.threadId)
+          .eq('user_id', input.senderId)
+      : Promise.resolve(null),
   ])
-  if (!input.skipWhatsAppForward) {
-    await forwardThreadMessageToWhatsApp({
+  if (!input.skipCase && !input.internal) {
+    await applyMessageToCase({ threadId: input.threadId, companyId: input.companyId, kind, at: msg.created_at as string, body: input.body, senderId: input.senderId, channel: input.channel ?? null, quiet: !!input.aiAnswerId }).catch(e =>
+      console.error('[messages] sprawa:', (e as Error).message),
+    )
+  }
+  if (!input.skipWhatsAppForward && !input.internal && input.senderId) {
+    const delivery = await forwardThreadMessageToWhatsApp({
       threadId: input.threadId,
       companyId: input.companyId,
       senderId: input.senderId,
       body: input.body,
       attachments: stored.length,
-    }).catch(e => console.error('[messages] WhatsApp:', (e as Error).message))
+      authorKind: kind,
+    }).catch(e => {
+      console.error('[messages] WhatsApp:', (e as Error).message)
+      return 'failed' as const
+    })
+    if (delivery) await supabase.from('messages').update({ delivery }).eq('id', msg.id).then(() => undefined)
   }
+  const senderId = input.senderId
+  if (input.skipPush || input.internal || !senderId) return { id: msg.id as string }
   // dymek systemowy i licznik na ikonie aplikacji u pozostałych uczestników – po wysłaniu odpowiedzi
   const push = () =>
     notifyThreadMessage({
       threadId: input.threadId,
       companyId: input.companyId,
-      senderId: input.senderId,
+      senderId,
       body: input.body,
       attachments: stored.length,
       needsSignature: input.needsSignature,

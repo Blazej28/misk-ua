@@ -60,6 +60,8 @@ export async function forwardVoiceToAccountant(opts: {
     files: [],
     needsSignature: false,
     skipWhatsAppForward: opts.skipWhatsAppForward ?? whatsapp,
+    authorKind: 'client',
+    channel: whatsapp ? 'whatsapp' : 'app',
   })
   if ('error' in res) return { ok: false, reason: 'error' }
   await updateVoiceRows(
