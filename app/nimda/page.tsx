@@ -12,6 +12,7 @@ import {
   UserCheck,
   ShieldAlert,
   Gift,
+  Percent,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -1339,12 +1340,28 @@ export default function NimdaPage() {
                 </div>
                 <div className="min-w-0 break-words">
                   <p className="text-base sm:text-lg font-bold text-white leading-tight">Program polecający</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Prowizje 7% / 1%, stawki, salda, blokady</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Prowizje 5% / 3,5% / 1,5%, linki osób i firm, salda</p>
                 </div>
               </div>
             </CardContent>
           </Card>
-        </Link>
+    
+
+        <Link href="/nimda/prowizja-biur">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
+                  <Percent className="h-6 w-6 text-emerald-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Prowizja od biur</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">11% od faktur biur dla klientów, faktury prowizyjne</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>    </Link>
 
         <Link href="/nimda/aktywnosc">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">

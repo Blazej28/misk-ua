@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { LOCKED_KSEF_STATUSES } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from '../shared'
+import { processOfficeCancellation } from '@/lib/office-commission/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,5 +28,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     .update({ status: 'cancelled', updated_at: new Date().toISOString() })
     .eq('id', id)
   if (error) return dbError(error.message)
+  // Faktura biura z prowizją MiSK: prowizja wraca (anulowanie albo korekta faktury prowizyjnej)
+  after(() => processOfficeCancellation(id).catch(e => console.error('[cancel] prowizja biura:', (e as Error).message)))
   return NextResponse.json({ ok: true })
 }
