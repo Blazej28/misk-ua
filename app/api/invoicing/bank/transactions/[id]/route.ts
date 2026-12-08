@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { unpinTx } from '@/lib/financing/store'
 import { unlinkPayment } from '@/lib/tax/payments'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -131,6 +132,12 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     // Przelew do US/ZUS przypisany do zobowiązania od księgowej
     const un = await unlinkPayment(tx.company_id, tx.id)
     if (un.ok) return NextResponse.json({ ok: true })
+    // Operacja przypięta do pożyczki / użyczenia (Rachunki firmy → Pożyczki i użyczenia)
+    const { data: fin } = await createServiceRoleClient().from('bank_transactions').select('financing_id').eq('id', tx.id).maybeSingle()
+    if (fin?.financing_id) {
+      await unpinTx(createServiceRoleClient(), tx.company_id, tx.id)
+      return NextResponse.json({ ok: true })
+    }
     const pre = tx.amount < 0 ? await prepaidOf(tx.id) : null
     if (pre) await unmarkTopUp({ ...tx, prepaid_account_id: pre })
     else await undoMatch(tx)

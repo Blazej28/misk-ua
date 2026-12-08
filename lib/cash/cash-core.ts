@@ -65,11 +65,13 @@ export const refKey = (refType: string, refId: string) => `${refType}:${refId}`
 
 const FEE = /prowizj|op[łl]at[ay] za|poplatok|komisi|коміс/i
 const WITHDRAWAL = [
-  /bankomat/i,
+  // „bankomat”, „w bankomacie”, „z bankomatu”
+  /bankoma(t|ci)/i,
   /\bATM\b/i,
   /ATM-TX/i,
   /wyp[łl]at[ay]? got[oó]wk/i,
   /wyp[łl]ata (w|z) kas/i,
+  /wyp[łl]at[aęy]? got\./i,
   /v[ýy]ber (z bankomatu|hotovosti|v hotovosti)/i,
   /v[ýy]ber z ATM/i,
   /зняття готівк/i,
@@ -85,6 +87,15 @@ const DEPOSIT = [
   /внесення готівк/i,
   /поповнення готівк/i,
 ]
+// sam tytuł „WYPŁATA” (PL), „VÝBER” (SK), „ВИДАЧА” / „ВИДАЧА КОШТІВ” (UA)
+const BARE_WITHDRAWAL = /^\s*(wyp[łl]ata|v[ýy]ber|видача( коштів)?)\s*$/i
+// prowizja „za wypłatę gotówki w kasie”, „poplatok za výber hotovosti na pobočke”, „комісія за видачу готівки в касі”
+const BRANCH_FEE = /wyp[łl]at\S*\s+got|v[ýy]ber\S*\s+(v\s+)?hotovost|видач\S*\s+готівк/i
+const ATM_FEE = /bankoma|банкомат|\bATM\b/i
+
+/** Prowizja banku za wypłatę gotówki w kasie (okienku) — znak, że operacja „WYPŁATA” z tego dnia to gotówka. */
+export const isBranchCashFee = (title: string | null | undefined) => !!title && FEE.test(title) && BRANCH_FEE.test(title) && !ATM_FEE.test(title)
+
 const MAYBE = /got[oó]wk|\bcash\b|hotovos|готівк/i
 
 /**
@@ -95,9 +106,17 @@ const MAYBE = /got[oó]wk|\bcash\b|hotovos|готівк/i
  *  - null — nie dotyczy kasy.
  * Prowizje za bankomat to koszt banku, nie gotówka w kasie.
  */
-export function cashBankKind(title: string | null | undefined, counterparty: string | null | undefined, amount: number): 'withdrawal' | 'deposit' | 'maybe' | null {
+export function cashBankKind(
+  title: string | null | undefined,
+  counterparty: string | null | undefined,
+  amount: number,
+  /** tego dnia na tym rachunku jest prowizja „za wypłatę gotówki w kasie” banku */
+  branchFeeSameDay = false,
+): 'withdrawal' | 'deposit' | 'maybe' | null {
   const text = `${title ?? ''} ${counterparty ?? ''}`
   if (!text.trim() || !amount || FEE.test(text)) return null
+  // Wypłata w okienku banku: sam tytuł „WYPŁATA”, a obok prowizja za wypłatę gotówki w kasie
+  if (amount < 0 && branchFeeSameDay && BARE_WITHDRAWAL.test(title ?? '')) return 'withdrawal'
   if (amount < 0 && WITHDRAWAL.some(r => r.test(text))) return 'withdrawal'
   if (amount > 0 && DEPOSIT.some(r => r.test(text))) return 'deposit'
   if (MAYBE.test(text)) return 'maybe'
@@ -106,7 +125,9 @@ export function cashBankKind(title: string | null | undefined, counterparty: str
 
 /** Słowa do wstępnego zawężenia operacji w bazie (ilike); ostateczna decyzja w cashBankKind. */
 export const BANK_CASH_WORDS = [
-  'bankomat',
+  'bankoma',
+  'wypłatę got',
+  'wyplate got',
   'atm',
   'gotówk',
   'gotowk',
@@ -115,9 +136,11 @@ export const BANK_CASH_WORDS = [
   'cash',
   'hotovos',
   'výber',
+  'vyber',
   'vklad',
   'готівк',
   'банкомат',
+  'видач',
 ]
 
 // --- Saldo ------------------------------------------------------------------------------------------
