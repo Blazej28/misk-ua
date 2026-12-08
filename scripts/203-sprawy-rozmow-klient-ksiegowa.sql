@@ -1,11 +1,11 @@
--- 200: Sprawy w Wiadomościach – dwustronna komunikacja klienta z księgową (WhatsApp i panel).
+-- 203: Sprawy w Wiadomościach – dwustronna komunikacja klienta z księgową (WhatsApp i panel).
 --   message_threads: status sprawy (nowa / oczekująca na księgową / w trakcie / odpowiedziana / zamknięta),
 --     kanał (whatsapp / app), klient, przypisana księgowa, przejęcie rozmowy przez księgową (MiSKA wtedy nie
 --     odpowiada), od kiedy klient czeka, pierwsza odpowiedź, przypomnienie o nieobsłużonej sprawie, zamknięcie.
 --   messages: kto pisze (klient / MiSKA AI / księgowa / system), kanał, notatka wewnętrzna (widzi tylko księgowa),
 --     dostarczenie na WhatsApp (wysłano / w kolejce – poza oknem 24 h / błąd), powiązanie z pytaniem w Centrum AI.
 -- Tylko ADD COLUMN IF NOT EXISTS i CREATE INDEX IF NOT EXISTS – nic nie jest kasowane. Można uruchomić wielokrotnie.
--- Kod działa też bez tej migracji (bez statusów spraw). Wycofanie: 200-sprawy-rozmow-klient-ksiegowa-ROLLBACK.sql
+-- Kod działa też bez tej migracji (bez statusów spraw). Wycofanie: 203-sprawy-rozmow-klient-ksiegowa-ROLLBACK.sql
 DO $$
 DECLARE user_type text;
 BEGIN

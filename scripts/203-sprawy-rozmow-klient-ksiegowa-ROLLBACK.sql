@@ -1,4 +1,4 @@
--- ROLLBACK 200: usuwa statusy spraw z Wiadomości. Rozmowy i wiadomości zostają (tylko bez statusu i rodzaju autora).
+-- ROLLBACK 203: usuwa statusy spraw z Wiadomości. Rozmowy i wiadomości zostają (tylko bez statusu i rodzaju autora).
 DROP INDEX IF EXISTS public.idx_message_threads_case;
 DROP INDEX IF EXISTS public.idx_message_threads_case_client;
 ALTER TABLE public.message_threads DROP CONSTRAINT IF EXISTS message_threads_case_status_check;
