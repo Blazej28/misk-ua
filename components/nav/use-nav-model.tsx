@@ -77,6 +77,7 @@ import {
 import { useAuth } from '@/lib/auth'
 import { useApp } from '@/lib/context'
 import { T as TIRES_T } from '@/lib/przechowalnia/texts'
+import { T as BOOKINGS_T } from '@/lib/bookings/texts'
 import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-store'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { isPersonalPath } from '@/components/personal/account-type-switcher'
@@ -301,6 +302,8 @@ export function useNavModel() {
         { title: 'Видаткові накладні', icon: Truck, href: '/invoices/wz', area: 'invoices' },
         // Przechowalnia opon (moduł włączany na życzenie): klienci, komplety, magazyn, rozliczenia, kalendarz wymian
         { title: TIRES_T.module, icon: CircleDot, href: '/przechowalnia', area: 'invoices' },
+        // Wizyty i rezerwacje (moduł włączany na życzenie)
+        { title: BOOKINGS_T.module, icon: CalendarClock, href: '/wizyty', area: 'invoices' },
         { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty', area: 'invoices' },
         // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
         { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },

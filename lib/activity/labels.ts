@@ -1,4 +1,5 @@
 import { T as TIRES_T } from '@/lib/przechowalnia/texts'
+import { T as BOOKINGS_T } from '@/lib/bookings/texts'
 /** Polskie nazwy paneli do statystyk aktywności (adres → nazwa z menu). */
 const TIRES = TIRES_T.module
 
@@ -76,6 +77,7 @@ const LABELS: Record<string, string> = {
   '/invoices/offers/:id/druk': 'Wydruk oferty',
   '/invoices/wz': 'Видаткові накладні',
   '/przechowalnia': TIRES,
+  '/wizyty': BOOKINGS_T.module,
   '/przechowalnia/klienci': TIRES,
   '/przechowalnia/klienci/:id': TIRES,
   '/przechowalnia/komplety/nowy': TIRES,

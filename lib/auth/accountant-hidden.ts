@@ -11,6 +11,7 @@ export const ACCOUNTANT_HIDDEN_MODULES: readonly ModuleKey[] = [
   'site_workers', // Pracownicy na budowach
   'site_protocols', // Protokoły od protokolantów
   'tire_storage', // Przechowalnia opon
+  'bookings', // Wizyty i rezerwacje
 ]
 
 /** Rola księgowej w firmie klienta. */
