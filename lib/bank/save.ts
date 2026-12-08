@@ -9,6 +9,7 @@ import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
 import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
 import { detectTopUps, settleCompanyPrepaid } from './prepaid'
+import { FIN_T } from '@/lib/financing/financing-texts'
 
 /**
  * Zapisuje operacje z wyciągu (bez duplikatów), opcjonalnie dopasowuje wpłaty do faktur sprzedaży
@@ -237,6 +238,13 @@ export async function autoMatchTransactions(
     prepaidSettled = (await settleCompanyPrepaid(companyId, userId)).settled
   } catch (e) {
     errors.push(`Передоплати постачальникам: ${(e as Error).message}`)
+  }
+  // Надходження й повернення позик / безвідсоткових позик із реєстру (Рахунки фірми → Позики та фінансування)
+  try {
+    const { autoPinFinancing } = await import('@/lib/financing/store')
+    await autoPinFinancing(companyId, txs.filter(t => !prepaidIds.has(t.id)))
+  } catch (e) {
+    errors.push(`${FIN_T.tab}: ${(e as Error).message}`)
   }
   return { matched, matchedPurchases, prepaid: prepaidIds.size, prepaidIds, prepaidSettled, errors }
 }

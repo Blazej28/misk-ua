@@ -5,8 +5,9 @@
 // Każda zakładka to osobny adres, więc stare linki i zakładki w przeglądarce dalej działają.
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Banknote, FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon } from 'lucide-react'
+import { Banknote, FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon, HandCoins } from 'lucide-react'
 import { CASH_T } from '@/lib/cash/cash-texts'
+import { FIN_T } from '@/lib/financing/financing-texts'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/lib/context'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -56,6 +57,7 @@ export function BankPageTabs({ className }: { className?: string }) {
         { href: '/invoices/bank/accounts', label: 'Rachunki firmy', icon: Wallet },
         { href: '/invoices/bank', label: 'Wyciągi bankowe', icon: Landmark },
         { href: '/invoices/bank/kasa', label: CASH_T.tab, icon: Banknote },
+        { href: '/invoices/bank/pozyczki', label: FIN_T.tab, icon: HandCoins },
       ]}
     />
   )

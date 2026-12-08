@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { BANK_CASH_WORDS, buildLedger, cashBankKind, round2, type CashEntry, type CashLedger, type CashMove } from './cash-core'
+import { BANK_CASH_WORDS, buildLedger, cashBankKind, isBranchCashFee, round2, type CashEntry, type CashLedger, type CashMove } from './cash-core'
 import { CASH_CURRENCY, CASH_T } from './cash-texts'
 
 /**
@@ -270,8 +270,16 @@ export async function loadCash(companyId: string): Promise<CashResult> {
   // 6. Wyciągi: wypłaty z bankomatu / wpłaty gotówki + operacje dołączone ręcznie
   const or = BANK_CASH_WORDS.flatMap(w => [`title.ilike.*${w}*`, `counterparty_name.ilike.*${w}*`]).join(',')
   const bankRows = await all((f, t) =>
-    db.from('bank_transactions').select('id, booking_date, amount, currency, title, counterparty_name').eq('company_id', companyId).or(or).order('id').range(f, t),
+    db
+      .from('bank_transactions')
+      .select('id, booking_date, amount, currency, title, counterparty_name, bank_account_id')
+      .eq('company_id', companyId)
+      .or(`${or},title.ilike.wypłata,title.ilike.wyplata`)
+      .order('id')
+      .range(f, t),
   )
+  // dni (na rachunku) z prowizją za wypłatę gotówki w kasie banku
+  const branchFeeDays = new Set(bankRows.filter(r => isBranchCashFee(r.title)).map(r => `${r.bank_account_id ?? ''}|${day(r.booking_date)}`))
   const includedIds = entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => e.ref_id!)
   const known = new Set(bankRows.map(r => r.id as string))
   const extra = includedIds.filter(id => !known.has(id))
@@ -283,7 +291,7 @@ export async function loadCash(companyId: string): Promise<CashResult> {
     const date = day(b.booking_date)
     if (!amount || !date) continue
     if (!sameCurrency(b.currency)) continue
-    const kind = cashBankKind(b.title, b.counterparty_name, amount)
+    const kind = cashBankKind(b.title, b.counterparty_name, amount, branchFeeDays.has(`${b.bank_account_id ?? ''}|${date}`))
     const manual = included.has(b.id)
     if (kind === 'withdrawal' || kind === 'deposit' || manual) {
       moves.push({
