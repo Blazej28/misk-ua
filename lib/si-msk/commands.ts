@@ -16,6 +16,8 @@ export interface MiskaCommandResult {
   reply: string
   /** Назва команди для журналу розмов MiSKA */
   intent: string
+  /** Sprawa przekazana księgowej (do statystyk skuteczności MiSKI) */
+  forwarded?: boolean
 }
 
 /** Розмова з бухгалтером для повідомлень із чату MiSKA («MiSKA: <особа>»). */
@@ -36,7 +38,7 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
     if (!threadId) return { intent: 'polecenie: do księgowej', reply: 'У цій фірмі ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.' }
     const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true })
     if ('error' in res) return { intent: 'polecenie: do księgowej', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.' }
-    return { intent: 'polecenie: do księgowej', reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
+    return { intent: 'polecenie: do księgowej', forwarded: true, reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
   }
 
   // umowy pracownicze: projekt z kartoteki, dopytanie o brakujące dane, aneks (zatwierdzenie tylko w panelu)

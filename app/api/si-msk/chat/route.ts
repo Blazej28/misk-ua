@@ -17,6 +17,8 @@ import { answerTaxQuestion, memberCompanies, taxIntentOf } from '@/lib/si-msk/ta
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { runMiskaCommand } from '@/lib/si-msk/commands'
+import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
+import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
@@ -97,6 +99,7 @@ export async function POST(request: NextRequest) {
         answer: cmd.reply,
         flag_reason: null,
         flag_detail: null,
+        quality: qualityFields({ question, source: 'code', forwarded: 'forwarded' in cmd && cmd.forwarded === true, intent: cmd.intent }),
       })
       await logMiskaConversation({
         channel: 'app',
@@ -137,6 +140,7 @@ export async function POST(request: NextRequest) {
         answer: tax.text,
         flag_reason: null,
         flag_detail: null,
+        quality: qualityFields({ question, source: 'code', forwarded: false, taxIntent: true }),
       })
       await logMiskaConversation({
         channel: 'app',
@@ -236,6 +240,7 @@ export async function POST(request: NextRequest) {
       flag_reason: reviewed.flag,
       flag_detail: reviewed.detail,
       escalated_at: escalate ? new Date().toISOString() : null,
+      quality: qualityFields({ question, source: 'model', forwarded: escalate, tools: used }),
     })
     await logMiskaConversation({
       ...logBase,
@@ -258,6 +263,7 @@ export async function POST(request: NextRequest) {
       answer: null,
       flag_reason: 'error',
       flag_detail: `${(e as Error).name}: ${(e as Error).message?.slice(0, 300) ?? ''}`,
+      quality: qualityFields({ question, source: 'model', forwarded: false }),
     })
     await logMiskaConversation({
       ...logBase,
@@ -285,16 +291,18 @@ async function saveAnswer(
     flag_reason: 'no_data' | 'unknown' | 'error' | null
     flag_detail: string | null
     escalated_at?: string | null
+    quality?: ReturnType<typeof qualityFields>
   },
 ): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('ai_assistant_answers')
-    .insert({ ...row, channel: 'app', model: SI_MODEL, flagged: row.flag_reason !== null, question: row.question.slice(0, 4000) })
-    .select('id')
-    .single()
+  const { quality, ...rest } = row
+  const { id, error } = await insertAiAnswer(
+    supabase,
+    { ...rest, channel: 'app', model: SI_MODEL, flagged: rest.flag_reason !== null, question: rest.question.slice(0, 4000) },
+    quality ?? null,
+  )
   if (error) {
     console.error('[si-msk] save answer:', error.code)
     return null
   }
-  return data.id as string
+  return id
 }

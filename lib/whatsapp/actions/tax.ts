@@ -1,5 +1,8 @@
 import type { WhatsAppAction } from '../router'
 import { answerTaxQuestion, taxIntentOf } from '@/lib/si-msk/tax-answer'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
+import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 
 /**
  * Pytania o podatki i składki („ZUS”, „Ile mam VAT?”, „Ile ZUS we wszystkich moich firmach?”):
@@ -20,6 +23,25 @@ export const taxAction: WhatsAppAction = {
       senderName: ctx.user.name,
     })
     if (!res) return null
+    // Rejestr odpowiedzi MiSKI (statystyki skuteczności i weryfikacja księgowej) – błąd zapisu nie psuje odpowiedzi
+    if (ctx.company) {
+      await insertAiAnswer(
+        createServiceRoleClient(),
+        {
+          company_id: ctx.company.id,
+          user_id: ctx.user.id,
+          role: ctx.role,
+          question: ctx.text.slice(0, 4000),
+          answer: res.text,
+          flag_reason: null,
+          flagged: false,
+          channel: 'whatsapp',
+          phone: ctx.phone,
+          topic: 'ksiegowa',
+        },
+        qualityFields({ question: ctx.text, source: 'code', forwarded: false, taxIntent: true }),
+      ).catch(() => undefined)
+    }
     return { intent: res.missing ? 'tax_no_data' : 'tax', reply: res.text }
   },
 }
