@@ -1,3 +1,5 @@
+import { REMINDER_TIERS, dueTier, type ReminderTier } from './tiers'
+
 /** Rodzaje dokumentów w kartotece pracownika (attendance_worker_documents.kind) i ich nazwy. */
 export const KIND_LABELS: Record<string, string> = {
   contract: 'Umowa',
@@ -21,18 +23,20 @@ export const KIND_LABELS: Record<string, string> = {
   termination: 'Wypowiedzenie / rozwiązanie umowy',
   work_certificate: 'Świadectwo pracy',
   leave_request: 'Wniosek urlopowy',
+  required_other: 'Inny wymagany dokument',
   other: 'Inny',
 }
 export const KINDS = Object.keys(KIND_LABELS)
 
 /**
  * Dokumenty dodatkowe: badania, kwalifikacje i dokumenty pobytowe. Mają zwykle datę ważności,
- * w kartotece są w osobnej sekcji, a program przypomina 30 i 7 dni przed ich wygaśnięciem.
+ * w kartotece są w osobnej sekcji, a program przypomina 30, 14 i 7 dni przed ich wygaśnięciem.
  */
 export const EXTRA_GROUPS: { label: string; kinds: string[] }[] = [
   { label: 'Badania', kinds: ['medical', 'height_work', 'psychotech', 'sanitary'] },
   { label: 'Kwalifikacje', kinds: ['license', 'certificate', 'training', 'diploma'] },
   { label: 'Pobyt i legalizacja pracy', kinds: ['residence_card', 'work_permit', 'passport'] },
+  { label: 'Inne wymagane dokumenty', kinds: ['required_other'] },
 ]
 export const EXTRA_KINDS = EXTRA_GROUPS.flatMap(g => g.kinds)
 export const isExtraKind = (k: string) => EXTRA_KINDS.includes(k)
@@ -82,7 +86,7 @@ export function keepUntilYear(end: string | null | undefined, today: string) {
 const days = (date: string, today: string) => Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
 const plDate = (d: string) => d.split('-').reverse().join('.')
 
-export const EXPIRY_REMINDER_DAYS = { month: 30, week: 7 } as const
+export const EXPIRY_REMINDER_DAYS = REMINDER_TIERS
 
 export type ExpiryStatus = 'expired' | 'expiring' | 'ok' | 'none' | 'replaced'
 
@@ -106,18 +110,26 @@ export function expiryText(s: { status: ExpiryStatus; days: number | null }, unt
   return `ważny do ${plDate(until)}`
 }
 
-/** Które przypomnienie wysłać dziś (raz 30 dni przed, raz 7 dni przed). */
+/** Które przypomnienie wysłać dziś (raz 30, raz 14 i raz 7 dni przed). Odrzucony odczyt nie przypomina. */
 export function dueExpiryReminder(
-  d: { kind: string; valid_until: string | null; replaced_by?: string | null; expiry_reminder_month_sent_at?: string | null; expiry_reminder_week_sent_at?: string | null },
+  d: {
+    kind: string
+    valid_until: string | null
+    replaced_by?: string | null
+    review_status?: string | null
+    expiry_reminder_month_sent_at?: string | null
+    expiry_reminder_2w_sent_at?: string | null
+    expiry_reminder_week_sent_at?: string | null
+  },
   today: string,
-): 'month' | 'week' | null {
+): ReminderTier | null {
   // ważność z kartoteki osoby ma własne przypomnienia (badania, pobyt, praca)
-  if (!d.valid_until || d.replaced_by || WORKER_DATE_FIELD[d.kind]) return null
-  const n = days(d.valid_until, today)
-  if (n < 0) return null
-  if (n <= EXPIRY_REMINDER_DAYS.week) return d.expiry_reminder_week_sent_at ? null : 'week'
-  if (n <= EXPIRY_REMINDER_DAYS.month) return d.expiry_reminder_month_sent_at ? null : 'month'
-  return null
+  if (!d.valid_until || d.replaced_by || WORKER_DATE_FIELD[d.kind] || d.review_status === 'rejected') return null
+  return dueTier(days(d.valid_until, today), {
+    month: d.expiry_reminder_month_sent_at,
+    two_weeks: d.expiry_reminder_2w_sent_at,
+    week: d.expiry_reminder_week_sent_at,
+  })
 }
 
 export function docDisplayName(d: { kind: string; title?: string | null; name: string }) {

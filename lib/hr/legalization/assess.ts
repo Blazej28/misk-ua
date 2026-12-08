@@ -1,3 +1,4 @@
+import { REMINDER_TIERS, dueTier, type ReminderTier } from '@/lib/hr/documents/tiers'
 import {
   FEES,
   GOLDEN_RULES,
@@ -237,7 +238,7 @@ export function shortStay(periods: StayPeriod[], on: string): ShortStayResult {
 // ---------------------------------------------------------------------------------------------
 // Kartoteka pracownika: terminy dokumentów
 
-export const LEGAL_REMINDER_DAYS = { month: 30, week: 7 }
+export const LEGAL_REMINDER_DAYS = REMINDER_TIERS
 
 export interface WithLegalization {
   id: string
@@ -304,17 +305,17 @@ export function legalAlerts<T extends WithLegalization>(workers: T[], today: str
 }
 
 export function dueLegalReminder(
-  w: WithLegalization & { legal_reminder_month_sent_at?: string | null; legal_reminder_week_sent_at?: string | null },
+  w: WithLegalization & { legal_reminder_month_sent_at?: string | null; legal_reminder_2w_sent_at?: string | null; legal_reminder_week_sent_at?: string | null },
   today: string,
-): 'month' | 'week' | null {
+): ReminderTier | null {
   if (!needsLegalization(w)) return null
   const dl = legalDeadline(w)
   if (!dl) return null
-  const d = daysBetween(dl.date, today)
-  if (d < 0) return null
-  if (d <= LEGAL_REMINDER_DAYS.week) return w.legal_reminder_week_sent_at ? null : 'week'
-  if (d <= LEGAL_REMINDER_DAYS.month) return w.legal_reminder_month_sent_at ? null : 'month'
-  return null
+  return dueTier(daysBetween(dl.date, today), {
+    month: w.legal_reminder_month_sent_at,
+    two_weeks: w.legal_reminder_2w_sent_at,
+    week: w.legal_reminder_week_sent_at,
+  })
 }
 
 export function legalReminderMessage(w: WithLegalization & { first_name: string; last_name: string }, today: string) {

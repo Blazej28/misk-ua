@@ -7,6 +7,7 @@ import { protocolAction, protocolReplyAction } from './protocol'
 import { offerAction } from './offer'
 import { forwardFileAction } from './forward-file'
 import { taxAction } from './tax'
+import { hrDocumentAction } from './hr-document'
 import { projectCostAction } from './project-cost'
 import { tiresAction } from './tires'
 
@@ -27,6 +28,7 @@ export function ensureWhatsAppActions() {
   registerWhatsAppAction(forwardFileAction)
   registerWhatsAppAction(projectCostAction)
   registerWhatsAppAction(taxAction)
+  registerWhatsAppAction(hrDocumentAction)
   registerWhatsAppAction(protocolAction)
   registerWhatsAppAction(tiresAction)
   registerWhatsAppAction(fuelAction)

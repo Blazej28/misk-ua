@@ -16,6 +16,19 @@ import { dueSignatureReminder, signatureReminderMessage } from '@/lib/hr/contrac
 import { LEGAL_REMINDER_DAYS, dueLegalReminder, legalDeadline, legalReminderMessage } from '@/lib/hr/legalization/assess'
 import { withCompany } from '@/lib/company-link'
 import { EXPIRY_REMINDER_DAYS, dueExpiryReminder, expiryReminderMessage } from '@/lib/hr/documents/kinds'
+import { EXPIRY_COLS, LEGAL_COLS, MEDICAL_COLS, tierStamp } from '@/lib/hr/documents/tiers'
+import { EXTRA_KINDS } from '@/lib/hr/documents/kinds'
+import {
+  IMPLICIT_MEDICAL_CONTRACTS,
+  digestDue,
+  inScope,
+  problemKey,
+  workerCompliance,
+  type ComplianceDoc,
+  type ComplianceWorker,
+  type RequirementRow,
+} from '@/lib/hr/documents/compliance'
+import { DT } from '@/lib/hr/documents/docs-texts'
 export { CONTRACT_REMINDER_DAYS }
 
 export function dueContractReminder(
@@ -108,13 +121,13 @@ export async function runContractReminders(deadline?: number, today = todayInPol
   return out
 }
 
-/** Przypomnienia o kończącej się ważności badań lekarskich: 30 i 7 dni przed, dzwonek + e-mail do osób z „hr”. */
+/** Przypomnienia o kończącej się ważności badań lekarskich: 30, 14 i 7 dni przed, dzwonek + e-mail do osób z „hr”. */
 export async function runMedicalReminders(deadline?: number, today = todayInPoland()) {
   const supabase = createServiceRoleClient()
   const limit = new Date(Date.parse(today + 'T12:00:00Z') + MEDICAL_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
   const { data, error } = await supabase
     .from('attendance_workers')
-    .select('id, company_id, first_name, last_name, medical_exam_valid_until, medical_reminder_month_sent_at, medical_reminder_week_sent_at')
+    .select('id, company_id, first_name, last_name, medical_exam_valid_until, medical_reminder_month_sent_at, medical_reminder_2w_sent_at, medical_reminder_week_sent_at')
     .eq('active', true)
     .gte('medical_exam_valid_until', today)
     .lte('medical_exam_valid_until', limit)
@@ -144,10 +157,7 @@ export async function runMedicalReminders(deadline?: number, today = todayInPola
       continue
     }
     const now = new Date().toISOString()
-    const stamp =
-      kind === 'week'
-        ? { medical_reminder_week_sent_at: now, medical_reminder_month_sent_at: w.medical_reminder_month_sent_at ?? now }
-        : { medical_reminder_month_sent_at: now }
+    const stamp = tierStamp(kind, { month: w.medical_reminder_month_sent_at, two_weeks: w.medical_reminder_2w_sent_at, week: w.medical_reminder_week_sent_at }, MEDICAL_COLS, now)
     await supabase.from('attendance_workers').update(stamp).eq('id', w.id)
     out.sent++
     if (emailConfigured()) {
@@ -164,7 +174,7 @@ export async function runMedicalReminders(deadline?: number, today = todayInPola
 }
 
 /**
- * Przypomnienia o końcu legalnego pobytu lub prawa do pracy cudzoziemca (kartoteka): 30 i 7 dni przed
+ * Przypomnienia o końcu legalnego pobytu lub prawa do pracy cudzoziemca (kartoteka): 30, 14 i 7 dni przed
  * najbliższą z dat, dzwonek (typ „contract_reminder”, obszar Kadry) + e-mail do osób z „hr”.
  */
 export async function runLegalReminders(deadline?: number, today = todayInPoland()) {
@@ -172,7 +182,7 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
   const limit = new Date(Date.parse(today + 'T12:00:00Z') + LEGAL_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
   const { data, error } = await supabase
     .from('attendance_workers')
-    .select('id, company_id, first_name, last_name, citizenship, stay_basis, stay_valid_until, work_basis, work_valid_until, legal_reminder_month_sent_at, legal_reminder_week_sent_at')
+    .select('id, company_id, first_name, last_name, citizenship, stay_basis, stay_valid_until, work_basis, work_valid_until, legal_reminder_month_sent_at, legal_reminder_2w_sent_at, legal_reminder_week_sent_at')
     .eq('active', true)
     .or(
       `and(stay_valid_until.gte.${today},stay_valid_until.lte.${limit}),and(work_valid_until.gte.${today},work_valid_until.lte.${limit})`,
@@ -205,10 +215,7 @@ export async function runLegalReminders(deadline?: number, today = todayInPoland
       continue
     }
     const now = new Date().toISOString()
-    const stamp =
-      kind === 'week'
-        ? { legal_reminder_week_sent_at: now, legal_reminder_month_sent_at: w.legal_reminder_month_sent_at ?? now }
-        : { legal_reminder_month_sent_at: now }
+    const stamp = tierStamp(kind, { month: w.legal_reminder_month_sent_at, two_weeks: w.legal_reminder_2w_sent_at, week: w.legal_reminder_week_sent_at }, LEGAL_COLS, now)
     await supabase.from('attendance_workers').update(stamp).eq('id', w.id)
     out.sent++
     if (emailConfigured()) {
@@ -283,7 +290,7 @@ export async function runSignatureReminders(deadline?: number, now = Date.now())
 
 /**
  * Przypomnienia o wygasających dokumentach dodatkowych z kartoteki (badania wysokościowe, uprawnienia,
- * certyfikaty, szkolenia, paszport…): 30 i 7 dni przed „ważny do”, dzwonek + e-mail do osób z „hr”.
+ * certyfikaty, szkolenia, paszport…): 30, 14 i 7 dni przed „ważny do”, dzwonek + e-mail do osób z „hr”.
  * Badania lekarskie, karta pobytu i zezwolenie na pracę mają przypomnienia z kartoteki osoby, więc tu ich nie ma.
  */
 export async function runDocumentExpiryReminders(deadline?: number, today = todayInPoland()) {
@@ -292,7 +299,7 @@ export async function runDocumentExpiryReminders(deadline?: number, today = toda
   const { data, error } = await supabase
     .from('attendance_worker_documents')
     .select(
-      'id, company_id, worker_id, kind, name, title, doc_number, valid_until, replaced_by, expiry_reminder_month_sent_at, expiry_reminder_week_sent_at, worker:attendance_workers(first_name, last_name, active)',
+      'id, company_id, worker_id, kind, name, title, doc_number, valid_until, replaced_by, review_status, expiry_reminder_month_sent_at, expiry_reminder_2w_sent_at, expiry_reminder_week_sent_at, worker:attendance_workers(first_name, last_name, active)',
     )
     .is('replaced_by', null)
     .gte('valid_until', today)
@@ -333,10 +340,7 @@ export async function runDocumentExpiryReminders(deadline?: number, today = toda
       continue
     }
     const now = new Date().toISOString()
-    const stamp =
-      kind === 'week'
-        ? { expiry_reminder_week_sent_at: now, expiry_reminder_month_sent_at: d.expiry_reminder_month_sent_at ?? now }
-        : { expiry_reminder_month_sent_at: now }
+    const stamp = tierStamp(kind, { month: d.expiry_reminder_month_sent_at, two_weeks: d.expiry_reminder_2w_sent_at, week: d.expiry_reminder_week_sent_at }, EXPIRY_COLS, now)
     await supabase.from('attendance_worker_documents').update(stamp).eq('id', d.id)
     out.sent++
     if (emailConfigured()) {
@@ -350,4 +354,101 @@ export async function runDocumentExpiryReminders(deadline?: number, today = toda
     }
   }
   return out
+}
+
+/**
+ * Brakujące i przeterminowane dokumenty pracowników (Kadry → Dokumentacja BHP i badania): jedno zbiorcze
+ * powiadomienie na firmę (dzwonek, push i e-mail do osób z „hr”), gdy pojawi się nowy brak albo
+ * przeterminowany dokument, a bez zmian – przypomnienie co 7 dni, dopóki problem nie zniknie.
+ * Firmy bez wymagań stanowisk i bez umów o pracę są pomijane (nie ma czego pilnować).
+ */
+export async function runMissingDocumentsDigest(deadline?: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const [{ data: reqs, error: reqErr }, { data: employed }] = await Promise.all([
+    supabase.from('hr_required_documents').select('id, company_id, position, kind, title').limit(20000),
+    supabase.from('attendance_workers').select('company_id').eq('active', true).is('archived_at', null).in('contract_type', IMPLICIT_MEDICAL_CONTRACTS).limit(20000),
+  ])
+  if (reqErr) return { skipped: 'brak tabeli hr_required_documents' }
+  const companyIds = [...new Set([...(reqs ?? []).map(r => r.company_id as string), ...(employed ?? []).map(r => r.company_id as string)])]
+  const out = { companies: companyIds.length, sent: 0, emailed: 0 }
+  if (!companyIds.length) return out
+  const moduleOff = await companiesWithModuleDisabled(companyIds, 'hr')
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+  const link = '/hr/dokumentacja?filter=problems'
+  for (const companyId of companyIds) {
+    if (deadline && Date.now() > deadline) break
+    if (moduleOff.has(companyId)) continue
+    const [{ data: workers }, { data: docs }, { data: last }] = await Promise.all([
+      supabase
+        .from('attendance_workers')
+        .select('id, first_name, last_name, position, contract_type, active, archived_at, medical_exam_valid_until')
+        .eq('company_id', companyId)
+        .eq('active', true)
+        .limit(3000),
+      supabase
+        .from('attendance_worker_documents')
+        .select('id, worker_id, kind, title, valid_until, replaced_by, review_status')
+        .eq('company_id', companyId)
+        .in('kind', EXTRA_KINDS)
+        .is('replaced_by', null)
+        .limit(10000),
+      supabase
+        .from('client_notifications')
+        .select('metadata, created_at')
+        .eq('company_id', companyId)
+        .eq('metadata->>kind', 'hr_docs_digest')
+        .order('created_at', { ascending: false })
+        .limit(1),
+    ])
+    const companyReqs = ((reqs ?? []) as (RequirementRow & { company_id: string })[]).filter(r => r.company_id === companyId)
+    const rows = ((workers ?? []) as ComplianceWorker[])
+      .filter(inScope)
+      .map(w => ({ worker: w, ...workerCompliance(w, (docs ?? []) as ComplianceDoc[], companyReqs, today) }))
+    const key = problemKey(rows)
+    const prev = last?.[0] ? { key: ((last[0].metadata as { key?: string } | null)?.key ?? null) as string | null, created_at: last[0].created_at as string } : null
+    if (!digestDue(key, prev)) continue
+    const bad = rows.filter(r => r.counts.missing + r.counts.expired > 0)
+    const { title, body, button } = DT.digest({
+      missing: bad.reduce((n, r) => n + r.counts.missing, 0),
+      expired: bad.reduce((n, r) => n + r.counts.expired, 0),
+      people: bad.map(r => `${r.worker.first_name} ${r.worker.last_name}`),
+    })
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: companyId,
+      title,
+      body,
+      type: 'medical_reminder',
+      status: 'unread',
+      metadata: { kind: 'hr_docs_digest', key, link, worker_ids: bad.map(r => r.worker.id) },
+    })
+    if (insErr) {
+      console.error('[hr-docs-digest] insert failed:', insErr.message)
+      continue
+    }
+    out.sent++
+    const people = await hrUsers(companyId)
+    const { sendPushToUser } = await import('@/lib/push/send')
+    await Promise.all(people.map(u => sendPushToUser(u.id, { title: title.slice(0, 120), body: body.slice(0, 200), url: link, companyId, tag: `hr-docs-${companyId}` }).catch(() => 0)))
+    if (emailConfigured() && people.length) {
+      const res = await sendEmail({
+        to: [...new Set(people.map(u => u.email).filter(Boolean))],
+        subject: title,
+        text: body,
+        html: textToHtml(body, { label: button, url: withCompany(`${baseUrl}${link}`, companyId) }),
+      })
+      if ('error' in res) console.error('[hr-docs-digest] email failed:', res.error)
+      else out.emailed++
+    }
+  }
+  return out
+}
+
+async function hrUsers(companyId: string): Promise<{ id: string; email: string }[]> {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('company_users').select('user_id, role, permissions, users:user_id (email)').eq('company_id', companyId)
+  const out = new Map<string, string>()
+  for (const r of (data ?? []) as unknown as { user_id: string; role: string; permissions: string[] | null; users: { email: string } | null }[]) {
+    if (effectivePermissions(r.role, r.permissions).includes('hr')) out.set(r.user_id, r.users?.email ?? '')
+  }
+  return [...out].map(([id, email]) => ({ id, email }))
 }
