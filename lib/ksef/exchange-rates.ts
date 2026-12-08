@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getNbpRateBefore, type NbpRate } from '@/lib/invoicing/nbp'
+import { getNbuRate, type FxRate as NbpRate } from '@/lib/invoicing/nbu'
 
 /**
  * Kursy walut faktur pobranych z KSeF.
@@ -57,7 +57,7 @@ function nbp(currency: string, date: string) {
   const key = `${currency}|${date}`
   let p = cache.get(key)
   if (!p) {
-    p = getNbpRateBefore(currency, date)
+    p = getNbuRate(currency, date)
     p.catch(() => cache.delete(key))
     cache.set(key, p)
   }

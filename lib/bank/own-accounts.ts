@@ -75,7 +75,7 @@ export async function ensureStatementAccount(supabase: Db, companyId: string, ra
       company_id: companyId,
       account_number: check.number,
       bank_name: check.bank,
-      currency: 'PLN',
+      currency: 'UAH',
       is_default: isFirst,
       kind: isFirst ? 'main' : 'additional',
       source: 'statement',
@@ -125,7 +125,7 @@ export async function syncCompanyAccounts(companyId: string): Promise<{ detected
   for (const f of found) {
     const { data, error } = await supabase
       .from('company_bank_accounts')
-      .insert({ company_id: companyId, account_number: f.number, name: f.name, bank_name: checkAccount(f.number).bank, currency: 'PLN', is_default: false, kind: f.kind, source: 'detected' })
+      .insert({ company_id: companyId, account_number: f.number, name: f.name, bank_name: checkAccount(f.number).bank, currency: 'UAH', is_default: false, kind: f.kind, source: 'detected' })
       .select('*')
       .single()
     if (!error && data) detected.push(data as AccountRow)

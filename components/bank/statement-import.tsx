@@ -15,7 +15,7 @@ import { api } from '@/components/invoicing/api'
  * Duplikaty pomija baza (lib/bank/dedupe.ts).
  */
 
-const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const money = (v: number, c = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 
 /** Rozszerzenia plików, które traktujemy jako wyciąg (PDF osobno — może być też fakturą). */
 export const STATEMENT_EXT = /\.(sta|mt940|940|exp|xml|csv|txt)$/i
@@ -152,7 +152,7 @@ export function PdfPreviewDialog({
   const bad = chosen.some(r => !Number.isFinite(amountOf(r)) || amountOf(r) === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(r.booking_date))
   const inSum = chosen.reduce((s, r) => s + (amountOf(r) > 0 ? amountOf(r) : 0), 0)
   const outSum = chosen.reduce((s, r) => s + (amountOf(r) < 0 ? amountOf(r) : 0), 0)
-  const cur = rows[0]?.currency ?? 'PLN'
+  const cur = rows[0]?.currency ?? 'UAH'
   const set = (i: number, patch: Partial<(typeof rows)[number]>) => setRows(list => list.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   const save = async () => {

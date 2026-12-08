@@ -490,7 +490,7 @@ function readingFromRow(inv: PhotoRow): PurchaseReading {
     net: t.net,
     vat: t.vat,
     gross: t.gross,
-    currency: inv.currency ?? 'PLN',
+    currency: inv.currency ?? 'UAH',
     summary: fa?.notes.find(x => x.startsWith('Opis: '))?.slice(6) ?? null,
     category: null,
     project: null,
@@ -621,7 +621,7 @@ async function notifyToDescribe(o: {
       supabase.from('company_users').select('user_id, role, permissions').eq('company_id', o.companyId),
     ])
     const link = `/ksef/${o.invoiceId}?from=invoices`
-    const amount = `${o.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${o.currency === 'PLN' ? 'zł' : o.currency}`
+    const amount = `${o.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${o.currency === 'UAH' ? 'грн' : o.currency}`
     const title = `Faktura do opisu${who?.name ? ` od ${who.name}` : ''}: ${o.seller ?? 'zakup'}, ${amount}`
     const body = [o.summary, o.suggestedProject ? `AI proponuje projekt: ${o.suggestedProject}` : 'Projekt do wybrania', 'Sprawdź, przypisz do projektu i zatwierdź opis.']
       .filter(Boolean)

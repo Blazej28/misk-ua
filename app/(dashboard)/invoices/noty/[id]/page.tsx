@@ -77,7 +77,7 @@ export default function NotePage() {
       </div>
     )
   const { note, issuer } = data
-  const cur = note.currency === 'PLN' ? 'zł' : note.currency
+  const cur = note.currency === 'UAH' ? 'грн' : note.currency
   const reason = NOTE_REASONS.find(r => r.key === note.reason)?.label
 
   return (

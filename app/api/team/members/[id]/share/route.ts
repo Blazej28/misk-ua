@@ -1,0 +1,25 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { forbidden, getTeamAccess } from '@/lib/team-server'
+import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
+
+/**
+ * POST /api/team/members/[id]/share → właściciel (albo administrator) potwierdza dostęp, który księgowa
+ * udostępniła innej księgowej. Cofnięcie = DELETE /api/team/members/[id].
+ */
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const supabase = createServiceRoleClient()
+  const { data: m } = await supabase.from('company_users').select('id, company_id, shared_by').eq('id', id).maybeSingle()
+  if (!m) return NextResponse.json({ success: false, error: T.notFound }, { status: 404 })
+  const { access, error } = await getTeamAccess(m.company_id as string)
+  if (error) return error
+  if (!access.canManage) return forbidden()
+  if (!m.shared_by) return NextResponse.json({ success: false, error: T.notShared }, { status: 400 })
+  const { error: upErr } = await supabase
+    .from('company_users')
+    .update({ share_status: 'confirmed', share_decided_at: new Date().toISOString() })
+    .eq('id', id)
+  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  return NextResponse.json({ success: true })
+}

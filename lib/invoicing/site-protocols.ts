@@ -93,7 +93,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 export function parseAmount(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v !== 'string') return null
-  const t = v.replace(/\s| /g, '').replace(/zł|pln/gi, '').replace(',', '.')
+  const t = v.replace(/\s| /g, '').replace(/грн|₴|zł|pln|uah/gi, '').replace(',', '.')
   if (!t) return null
   const n = Number(t)
   return Number.isFinite(n) ? n : null

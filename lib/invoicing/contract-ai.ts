@@ -78,7 +78,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "retention_long_months": po ilu miesiącach od odbioru końcowego zwracana jest (okres rękojmi/gwarancji w miesiącach, np. 5 lat = 60) albo null,
  "retention_long_text": cytat / streszczenie zapisu o tej kaucji (z numerem paragrafu),
  "deductions": lista potrąceń kosztowych z każdej faktury, np. media (woda, prąd), zaplecze budowy, ochrona, sprzątanie, ubezpieczenie budowy, wywóz odpadów, koordynacja:
-   [{ "label": krótka nazwa po polsku, "mode": "percent" | "amount", "value": liczba (procent albo kwota w zł od każdej faktury), "base": "net" | "gross" }],
+   [{ "label": krótka nazwa po polsku, "mode": "percent" | "amount", "value": liczba (procent albo kwota w грн od każdej faktury), "base": "net" | "gross" }],
  "payment_days": termin płatności faktur w dniach albo null,
  "other_terms": inne warunki wpływające na płatności (kary umowne, zatrzymania, kaucja wnoszona gwarancją bankową itp.), krótko, albo null,
  "confidence": pewność odczytu od 0 do 1,

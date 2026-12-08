@@ -116,7 +116,7 @@ export function refuelSummary(r: { vehicle: { registration: string } | null; rea
   const parts: string[] = []
   if (r.reading.odometer !== null) parts.push(`${fmtNum(r.reading.odometer)} km`)
   if (r.reading.liters !== null) parts.push(`${fmtNum(r.reading.liters, 2)} l`)
-  if (r.reading.amount !== null) parts.push(`${fmtNum(r.reading.amount, 2)} ${r.reading.currency === 'PLN' ? 'zł' : r.reading.currency}`)
+  if (r.reading.amount !== null) parts.push(`${fmtNum(r.reading.amount, 2)} ${r.reading.currency === 'UAH' ? 'грн' : r.reading.currency}`)
   if (r.per100 !== null) parts.push(`spalanie ${fmtNum(r.per100, 1)} l/100 km`)
   const head = r.vehicle ? `Tankowanie ${formatRegistration(r.vehicle.registration)}` : 'Tankowanie (auto do wybrania)'
   let msg = `${head}: ${parts.join(', ') || 'brak odczytanych danych'}.`

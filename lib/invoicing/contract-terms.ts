@@ -150,7 +150,7 @@ export const sumLines = (lines: Pick<DeductionLine, 'amount'>[]) => round2(lines
 
 /**
  * Porównuje niedopłatę (brutto − wpłaty) z tym, co wynika z umowy.
- *  - matches: niedopłata równa potrąceniom z umowy (z tolerancją 1 zł na zaokrąglenia),
+ *  - matches: niedopłata równa potrąceniom z umowy (z tolerancją 1 грн na zaokrąglenia),
  *  - unexplained > 0: kontrahent zapłacił mniej, niż tłumaczy umowa (reszta zostaje do zapłaty),
  *  - unexplained < 0: potrącił mniej, niż przewiduje umowa.
  */

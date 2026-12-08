@@ -127,7 +127,7 @@ export async function saveWhatsAppDocument(
       uploaded_by: ctx.user!.id,
       month: (analysis.date ?? now.toISOString()).slice(0, 7),
       amount: analysis.amount,
-      currency: analysis.amount === null ? null : analysis.currency ?? 'PLN',
+      currency: analysis.amount === null ? null : analysis.currency ?? 'UAH',
       doc_date: analysis.date,
       counterparty: analysis.counterparty,
       verification_status: analysis.verification,
@@ -175,7 +175,7 @@ export async function saveWhatsAppDocument(
     if (invoiceLine) return invoiceLine
   }
 
-  const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'PLN'}` : ''
+  const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'UAH'}` : ''
   const who = analysis.counterparty ? `${type === 'sales_invoice' ? ' dla' : ' od'} ${analysis.counterparty}` : ''
   let line = `✅ Dodano: ${KIND_LABEL[type] ?? 'dokument'}${who}${analysis.number ? ` nr ${analysis.number}` : ''}${amount}.`
 

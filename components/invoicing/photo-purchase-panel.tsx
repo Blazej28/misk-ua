@@ -54,7 +54,7 @@ interface EditRow {
 
 const plNum = (v: number | string | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v).replace('.', ','))
 const money = (v: number | string | null | undefined, c?: string | null) =>
-  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c || 'PLN'}`
+  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c || 'UAH'}`
 
 /**
  * Faktura / paragon dodany zdjęciem (poza KSeF): opis AI, sposób zapłaty (karta sprawdzana na wyciągu,

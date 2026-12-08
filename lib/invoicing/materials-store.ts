@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { catalogPrice, type OfferCosting } from './costing'
 import { kitCost, type CostingKit, type CostingKitItem, type CostingMaterial } from './materials'
 import { kitLaborProposal } from './kit-labor'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 export const materialsMissing = (m: string) => /costing_materials|costing_kits|costing_kit_items|kit_id|cost_labor_proposal/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
 export const MATERIALS_SQL_HINT = 'Uruchom w Supabase skrypt scripts/077-zuzycie-materialow-fachowcy.sql'
@@ -92,8 +93,8 @@ export async function createKitProducts(companyId: string, settings: OfferCostin
         kind: 'service',
         unit: k.unit,
         category: k.category,
-        currency: 'PLN',
-        vat_rate: '23',
+        currency: 'UAH',
+        vat_rate: DEFAULT_VAT,
         active: true,
         kit_id: k.id,
         ...costs,

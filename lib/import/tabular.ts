@@ -211,7 +211,7 @@ function invoiceRow(row: Cell[], m: Mapping): ImportInvoice | string {
     net_amount: net,
     vat_amount: vat,
     gross_amount: gross,
-    currency: (str(row, m, 'currency', 10) ?? 'PLN').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'PLN',
+    currency: (str(row, m, 'currency', 10) ?? 'UAH').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'UAH',
     corrected_number: null,
     items: [],
   }
@@ -282,7 +282,7 @@ function productRow(row: Cell[], m: Mapping): ImportProduct | string {
     unit: str(row, m, 'unit', 20),
     net_price: net,
     vat_rate: vat,
-    currency: 'PLN',
+    currency: 'UAH',
     pkwiu: str(row, m, 'pkwiu', 40),
   }
 }

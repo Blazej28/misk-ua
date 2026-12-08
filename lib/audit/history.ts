@@ -36,7 +36,7 @@ export function purchaseEvents(r: Row, name: (id: unknown) => string): HistoryEv
     issue_date: (r.issue_date as string | null) ?? null,
     counterparty: s(r.subject_type === 'Subject1' ? r.buyer_name : r.seller_name),
     gross: n(r.gross_amount),
-    currency: s(r.currency) || 'PLN',
+    currency: s(r.currency) || 'UAH',
     ksef_number: r.origin === 'photo' ? null : ((r.ksef_number as string | null) ?? null),
   }
   const out: HistoryEvent[] = []
@@ -73,7 +73,7 @@ export function salesEvents(r: Row, name: (id: unknown) => string): HistoryEvent
     issue_date: (r.issue_date as string | null) ?? null,
     counterparty: s(r.buyer_name),
     gross: n(r.gross_total),
-    currency: s(r.currency) || 'PLN',
+    currency: s(r.currency) || 'UAH',
     ksef_number: (r.ksef_number as string | null) ?? null,
   }
   const out: HistoryEvent[] = []

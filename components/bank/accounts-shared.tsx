@@ -61,7 +61,7 @@ export const KINDS: AccountKind[] = ['main', 'additional', 'vat']
 const KIND_ORDER: Record<AccountKind, number> = { main: 0, additional: 1, vat: 2 }
 export const byKind = (a: Account, b: Account) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
 
-export const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+export const money = (v: number, c = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 export const selectCls = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
 /** Skrócony numer jak w bankowości: „89 (...) 1189 8196”. */

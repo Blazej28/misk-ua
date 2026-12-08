@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
+import { SHARE_TEXTS } from '@/lib/accountant-share-texts'
 
 export const INVITE_TTL_DAYS = 14
 
@@ -159,6 +160,22 @@ export async function acceptInvitation(
     .eq('company_id', inv.company_id)
     .eq('user_id', user.id)
     .limit(1)
+  // Zaproszenie od głównej księgowej („Udostępnij innej księgowej”, migracja 184)
+  const { data: shareRow } = await supabase.from('company_invitations').select('shared_by').eq('id', inv.id).maybeSingle()
+  const sharedBy = (shareRow as { shared_by?: string | null } | null)?.shared_by ?? null
+  if (sharedBy) {
+    // Główna księgowa straciła dostęp w międzyczasie → zaproszenie od niej już nie działa
+    const { data: sharer } = await supabase
+      .from('company_users')
+      .select('id')
+      .eq('company_id', inv.company_id)
+      .eq('user_id', sharedBy)
+      .eq('role', 'accountant')
+      .limit(1)
+    if (!sharer || sharer.length === 0) {
+      return { success: false, error: SHARE_TEXTS.sharerGone, status: 410 }
+    }
+  }
   if (!existing || existing.length === 0) {
     const { error } = await supabase.from('company_users').insert({
       id: newCompanyUserId(),
@@ -166,8 +183,15 @@ export async function acceptInvitation(
       user_id: user.id,
       role: inv.role,
       permissions: inv.permissions,
+      ...(sharedBy ? { shared_by: sharedBy, share_status: 'pending' } : {}),
     })
     if (error) return { success: false, error: error.message, status: 500 }
+    if (sharedBy) {
+      const { notifyOwnersAboutJoinedShare } = await import('@/lib/accountant-share')
+      await notifyOwnersAboutJoinedShare(inv.company_id, sharedBy, { name: user.name, email: user.email }).catch(e =>
+        console.error('[team] powiadomienie o udostępnieniu:', (e as Error).message),
+      )
+    }
   }
   await supabase
     .from('company_invitations')

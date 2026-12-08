@@ -34,7 +34,7 @@ const KIND_SHORT: Record<Kind, string> = {
   other: 'inne',
 }
 
-const fmt = (n: number, cur: string) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'PLN' }).format(Number(n) || 0)
+const fmt = (n: number, cur: string) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
 
 /**
  * Rozpisanie niedopłaty faktury wg umowy projektu: kaucja krótko- i długoterminowa oraz koszty budowy.

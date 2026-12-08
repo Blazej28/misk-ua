@@ -33,8 +33,9 @@ describe('faktura z protokołu – dopasowanie nabywcy i budowy', () => {
 
 describe('stawka VAT z historii', () => {
   it('liczy stawkę z kwot', () => {
-    expect(vatRateFromAmounts(27000, 2160)).toBe(8)
-    expect(vatRateFromAmounts(1000, 230)).toBe(23)
+    expect(vatRateFromAmounts(27000, 1890)).toBe(7)
+    expect(vatRateFromAmounts(1000, 200)).toBe(20)
+    expect(vatRateFromAmounts(1000, 230)).toBeNull()
     expect(vatRateFromAmounts(0, 0)).toBeNull()
     expect(vatRateFromAmounts(1000, 111)).toBeNull()
   })
@@ -103,8 +104,9 @@ describe('odpowiedzi na WhatsAppie', () => {
     expect(p('anuluj')).toEqual({ kind: 'cancel' })
   })
   it('poprawki stawki i terminu', () => {
-    expect(p('VAT 8')).toEqual({ kind: 'vat', rate: '8' })
-    expect(p('vat 23%')).toEqual({ kind: 'vat', rate: '23' })
+    expect(p('ПДВ 14')).toEqual({ kind: 'vat', rate: '14' })
+    expect(p('vat 20%')).toEqual({ kind: 'vat', rate: '20' })
+    expect(p('vat 23%')).toBeNull()
     expect(p('termin 30 dni')).toEqual({ kind: 'due', days: 30 })
   })
   it('zmiana projektu', () => {
@@ -134,11 +136,11 @@ describe('podsumowanie szkicu', () => {
       companyName: 'Dopieszczanie Wnętrz',
       buyerName: '"Przykład" Usługi Budowlane Jan Kowalski',
       buyerNip: '5881835539',
-      items: [{ name: 'Prace wykończeniowe', unit: 'kpl', quantity: 1, unit_price: 42650, net: 42650, vat_rate: '8' }],
+      items: [{ name: 'Prace wykończeniowe', unit: 'kpl', quantity: 1, unit_price: 42650, net: 42650, vat_rate: '7' }],
       net: 42650,
       vat: 3412,
       gross: 46062,
-      currency: 'PLN',
+      currency: 'UAH',
       saleDate: '2026-11-19',
       dueDate: '2026-12-08',
       dueDays: 14,
@@ -147,13 +149,13 @@ describe('podsumowanie szkicu', () => {
       projectHow: null,
       projectOptions: ['Leśna'],
       nextNumber: 'FMPP/96/11/2026',
-      warnings: ['Stawka VAT 8% jak na poprzednich fakturach dla tego nabywcy.'],
+      warnings: ['Stawka VAT 7% jak na poprzednich fakturach dla tego nabywcy.'],
       link: 'https://example.test/invoices/sales/x',
     }
     const t = formatDraftForWhatsApp(s)
-    expect(t).toContain('42 650,00 zł')
-    expect(t).toContain('*Брутто 46 062,00 zł*')
-    expect(t).toContain('ПДВ 8%')
+    expect(t).toContain('42 650,00 грн')
+    expect(t).toContain('*Брутто 46 062,00 грн*')
+    expect(t).toContain('ПДВ 7%')
     expect(t).toContain('19.11.2026')
     expect(t).not.toContain(' · MPP')
     expect(t).not.toContain('KSeF')
@@ -169,7 +171,7 @@ describe('podsumowanie szkicu', () => {
   it('proponuje założenie projektu z budowy z protokołu', () => {
     const s: DraftSummary = {
       invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
-      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '8' }],
+      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '7' }],
       net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: null, dueDate: null, dueDays: null, splitPayment: false,
       projectName: null, projectHow: null, projectOptions: ['Leśna'], projectSuggestion: 'Osiedle Zielone Wzgórze',
       nextNumber: null,
@@ -242,10 +244,10 @@ describe('sprawdzanie daty protokołu', () => {
     const w = protocolDateIssue({ protocol_date: '2026-10-28' }, today)!
     const s: DraftSummary = {
       invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
-      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '8' }],
+      items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '7' }],
       net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: '2026-10-28', dueDate: null, dueDays: null, splitPayment: false,
       projectName: 'Leśna', projectHow: null, projectOptions: [], nextNumber: null,
-      warnings: [w, 'Stawka VAT 8% jak na poprzednich fakturach dla tego nabywcy.'],
+      warnings: [w, 'Stawka VAT 7% jak na poprzednich fakturach dla tego nabywcy.'],
       link: 'https://example.test/x',
     }
     const t = formatDraftForWhatsApp(s)

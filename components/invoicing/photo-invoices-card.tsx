@@ -52,7 +52,7 @@ const notPurchase = (e: string | null | undefined) => !!e && e.startsWith('AI uz
 const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
 const fmtDateTime = (d: string) => new Date(d).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const money = (v: number | string | null, c: string | null) =>
-  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'PLN')
+  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'UAH')
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 const SOURCE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
 

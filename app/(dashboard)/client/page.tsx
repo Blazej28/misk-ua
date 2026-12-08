@@ -132,7 +132,7 @@ const STATUS_TONE: Partial<Record<JDGMonthStatus, string>> = {
   miesiac_zamkniety: 'bg-emerald-100 text-emerald-800',
 }
 
-const pln = (v: number, currency = 'PLN') =>
+const pln = (v: number, currency = 'UAH') =>
   (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency })
 
 const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
@@ -958,7 +958,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.source === 'ksef' ? 'KSeF' : 'aplikacja'}</td>
                           {payCell(inv.payment_status, inv.status === 'issued')}
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
-                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_total, inv.currency || 'PLN')}</td>
+                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_total, inv.currency || 'UAH')}</td>
                         </tr>
                       )
                     })
@@ -972,7 +972,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</td>
                           {payCell(inv.payment_status, true)}
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
-                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'PLN')}</td>
+                          <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'UAH')}</td>
                         </tr>
                       )
                     })}
@@ -1016,7 +1016,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
           <span className="block truncate text-xs text-white/50">{inv.number ?? 'Szkic'} · {showVat || !inv.sale_date || inv.sale_date === inv.issue_date ? plDate(inv.issue_date) : `продаж ${plDate(inv.sale_date)}`}{inv.source === 'ksef' ? ' · KSeF' : ''}</span>
         </span>
         <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
-          {showVat ? pln(inv.vat) : pln(inv.gross_total, inv.currency || 'PLN')}
+          {showVat ? pln(inv.vat) : pln(inv.gross_total, inv.currency || 'UAH')}
           {showVat && <span className="block text-[11px] font-normal text-white/45">VAT należny</span>}
         </span>
       </Link>
@@ -1033,7 +1033,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
           <span className="block truncate text-xs text-white/50">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)} · {inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</span>
         </span>
         <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
-          {showVat ? pln(inv.vat) : pln(inv.gross_amount, inv.currency || 'PLN')}
+          {showVat ? pln(inv.vat) : pln(inv.gross_amount, inv.currency || 'UAH')}
           {showVat && <span className="block text-[11px] font-normal text-white/45">VAT naliczony</span>}
         </span>
       </Link>

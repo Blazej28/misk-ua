@@ -37,7 +37,7 @@ export async function runRetentionReminders(deadline?: number) {
       title: `Kaucja do odebrania: ${p.name}`,
       body:
         `Termin zwrotu kaucji gwarancyjnej za projekt „${p.name}”${p.buyer_name ? ` (${p.buyer_name})` : ''} mija ${p.retention_due_date}. ` +
-        (t.retentionHeld > 0 ? `Zatrzymana kwota: ${amount} zł. ` : '') +
+        (t.retentionHeld > 0 ? `Zatrzymana kwota: ${amount} грн. ` : '') +
         `Wystąp do zamawiającego o wypłatę.`,
       type: 'retention_reminder',
       status: 'unread',
@@ -87,7 +87,7 @@ async function runShortRetentionReminders(deadline?: number) {
       title: `Kaucja za należyte wykonanie do odebrania: ${p.name}`,
       body:
         `Termin zwrotu kaucji krótkoterminowej (należyte wykonanie) za projekt „${p.name}”${p.buyer_name ? ` (${p.buyer_name})` : ''} mija ${c.retention_short_due_date}. ` +
-        (held > 0 ? `Zatrzymana kwota wg rozpisanych faktur: ${amount} zł. ` : '') +
+        (held > 0 ? `Zatrzymana kwota wg rozpisanych faktur: ${amount} грн. ` : '') +
         `Wystąp do zamawiającego o wypłatę.`,
       type: 'retention_reminder',
       status: 'unread',

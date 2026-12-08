@@ -85,7 +85,7 @@ export function parseMt940(text: string): ParsedStatement {
     else if (fields.length && line.trim() && !/^-}?$/.test(line.trim())) fields[fields.length - 1].value += '\n' + line
   }
   let account: string | null = null
-  let currency = 'PLN'
+  let currency = 'UAH'
   const out: ParsedTx[] = []
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i]
@@ -138,7 +138,7 @@ export function parseCamt(text: string): ParsedStatement {
       if (txt(e?.Sts?.Cd ?? e?.Sts) === 'PDNG') continue
       const credit = txt(e?.CdtDbtInd) === 'CRDT'
       const amt = Number(txt(e?.Amt) ?? 0)
-      const ccy = e?.Amt?.['@Ccy'] ?? 'PLN'
+      const ccy = e?.Amt?.['@Ccy'] ?? 'UAH'
       const tx = arr(e?.NtryDtls?.TxDtls)[0] ?? {}
       const party = credit ? tx?.RltdPties?.Dbtr : tx?.RltdPties?.Cdtr
       const partyAcc = credit ? tx?.RltdPties?.DbtrAcct : tx?.RltdPties?.CdtrAcct
@@ -283,7 +283,7 @@ export function parseCsv(text: string): ParsedStatement {
     out.push({
       booking_date: date,
       amount,
-      currency: /^[A-Z]{3}$/.test(cur) ? cur : 'PLN',
+      currency: /^[A-Z]{3}$/.test(cur) ? cur : 'UAH',
       counterparty_name: c.name >= 0 ? clean(v[c.name]) : null,
       counterparty_account: c.account >= 0 ? cleanAcc(v[c.account]?.replace(/^'/, '')) : null,
       title: c.title >= 0 ? clean(v[c.title]) : null,

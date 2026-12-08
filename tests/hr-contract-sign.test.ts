@@ -135,52 +135,48 @@ describe('generator umów z szablonów', async () => {
   const head = { name: data.company.name, address: data.company.address, nip: data.company.nip, title: 'Umowa' }
   const fill = (body: string, d: { worker: { pesel: string | null } } & Record<string, unknown>) => T.fillTemplate(body, T.contractValues(d as never), T.isFemale(d.worker.pesel))
 
-  it('kolejny numer osobno dla zleceń i umów o pracę, adres i płeć z PESEL', () => {
-    expect(T.nextContractNumber(['UZ 5/2025', 'UZ 2/2026', 'UZ/11/2026', null], 2026)).toBe('UZ 12/2026')
-    expect(T.nextContractNumber([], 2027)).toBe('UZ 1/2027')
-    expect(T.nextContractNumber(['UZ 7/2026', 'UoP 2/2026'], 2026, 'employment_contract')).toBe('UoP 3/2026')
-    expect(T.nextContractNumber(['UZ 7/2026', 'UoP 2/2026'], 2026, 'civil_law')).toBe('UZ 8/2026')
+  it('нумерація окремо для ЦПД і ТД, адреса і стать з РНОКПП', () => {
+    expect(T.nextContractNumber(['ЦПД 5/2025', 'ЦПД 2/2026', 'ЦПД/11/2026', null], 2026)).toBe('ЦПД 12/2026')
+    expect(T.nextContractNumber([], 2027)).toBe('ЦПД 1/2027')
+    expect(T.nextContractNumber(['ЦПД 7/2026', 'ТД 2/2026'], 2026, 'employment_contract')).toBe('ТД 3/2026')
+    expect(T.nextContractNumber(['ЦПД 7/2026', 'ТД 2/2026'], 2026, 'civil_law')).toBe('ЦПД 8/2026')
     expect(T.formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe('ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski')
-    expect(T.isFemale('90010112347')).toBe(true)
-    expect(T.isFemale('90010112356')).toBe(false)
+    expect(T.isFemale('3012345628')).toBe(true)
+    expect(T.isFemale('3012345678')).toBe(false)
   })
 
-  it('umowa zlecenie: dane wstawione, forma żeńska, bezterminowo, RODO z osobnym podpisem', () => {
+  it('цивільно-правовий договір: дані вставлені, ЦК, невизначений строк, згода на обробку ПД з окремим підписом', () => {
     const text = fill(T.builtinTemplate('civil_law').body, data)
-    expect(text).toContain('a Panią **Żaneta Gąsior**')
-    expect(text).toContain('zamieszkałą')
-    expect(text).toContain('na czas nieokreślony od dnia 01.12.2026')
-    expect(text).toContain('NIP 1234567890')
-    expect(text).toContain('Klauzula informacyjna RODO')
+    expect(text).toContain('# Договір про надання послуг')
+    expect(text).toContain('Цивільного кодексу України')
+    expect(text).toContain('та **Żaneta Gąsior**')
+    expect(text).toContain('на невизначений строк')
+    expect(text).toContain('код ЄДРПОУ 1234567890')
+    expect(text).toContain('Про захист персональних даних')
     expect(text).not.toMatch(/\{\{/)
-    const blocks = T.parseContract(text)
-    const signs = blocks.filter(b => b.kind === 'signatures')
+    const signs = T.parseContract(text).filter(b => b.kind === 'signatures')
     expect(signs).toHaveLength(2)
-    expect(signs[1]).toEqual({ kind: 'signatures', left: 'Data i czytelny podpis Zleceniobiorcy' })
   })
 
-  it('umowa o pracę: okres próbny, stanowisko, wynagrodzenie słownie, wymagane elementy art. 29 KP', () => {
-    const d = { ...data, kind: 'employment_contract' as const, worker: { ...data.worker, pesel: '90010112356', first_name: 'Jan' }, employment_kind: 'trial' as const, end: '2027-02-28', position: 'pomocnik budowlany', salary: 5000, payment: 'transfer' as const }
+  it('трудовий договір: випробування, посада, оклад у грн, місце роботи (КЗпП)', () => {
+    const d = { ...data, kind: 'employment_contract' as const, worker: { ...data.worker, pesel: '3012345678', first_name: 'Jan' }, employment_kind: 'trial' as const, end: '2027-02-28', position: 'комірник', salary: 18000, payment: 'transfer' as const }
     const text = fill(T.builtinTemplate('employment_contract').body, d)
-    expect(text).toContain('na okres próbny od dnia 01.12.2026 do dnia 28.02.2027')
-    expect(text).toContain('a Panem **Jan Gąsior**')
-    expect(text).toContain('pomocnik budowlany')
-    expect(text).toContain('5000,00 zł brutto (słownie: pięć tysięcy 00/100 zł)')
-    expect(text).toContain('Dzień rozpoczęcia pracy')
-    expect(text).toContain('Wymiar czasu pracy')
-    expect(text).toContain('na rachunek płatniczy wskazany przez Pracownika')
-    expect(text).toContain('10 lat')
+    expect(text).toContain('# Трудовий договір')
+    expect(text).toContain('Працівник приймається на посаду: **комірник**')
+    expect(text).toContain('Дата початку роботи: **01.12.2026**')
+    expect(text).toContain('з випробуванням строком 3 місяці')
+    expect(text).toContain('Місце роботи')
+    expect(text).toMatch(/18\s000,00 грн/)
     expect(T.trialTooLong('2026-12-01', '2027-02-28')).toBe(false)
     expect(T.trialTooLong('2026-12-01', '2027-03-01')).toBe(true)
   })
 
-  it('brakujące dane: pola użyte w treści i puste są zgłaszane, w umowie zostaje miejsce „……”', () => {
+  it('відсутні дані: поля в тексті, які порожні, показуються (у UA також оплата за годину), у договорі залишається „……”', () => {
     const v = T.contractValues({ ...data, worker: { ...data.worker, pesel: null, address: null } } as never)
     const body = T.builtinTemplate('civil_law').body
-    expect(T.missingFields(body, v)).toEqual(['Adres osoby', 'PESEL osoby'])
-    expect(T.fillTemplate(body, v, false)).toContain(`PESEL: ${T.BLANK}`)
+    expect(T.missingFields(body, v)).toEqual(['Adres osoby', 'PESEL osoby', 'Stawka za godzinę'])
     expect(T.missingFields('{{pracownik}}', T.contractValues({ ...data, worker: { first_name: '', last_name: '', address: null, pesel: null } } as never))).toEqual(['Imię i nazwisko osoby'])
-    expect(T.missingFields(body, T.contractValues(data as never))).toEqual([])
+    expect(T.missingFields(body, T.contractValues({ ...data, hourly_rate: 150 } as never))).toEqual([])
   })
 
   it('własna treść: nieznane pola zostają i są zgłaszane, znaczniki zamieniają się na bloki', () => {

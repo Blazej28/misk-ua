@@ -26,7 +26,7 @@ interface Data {
   candidates: { tx: Tx & { id: string }; score: number; reasons: string[]; amount: number }[]
 }
 
-const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const money = (v: number, c = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 
 /** Faktura zakupowa ↔ wyciąg: którymi przelewami ją zapłacono i które wydatki do niej pasują. */
 export function PurchaseBankPanel({ id, onChange }: { id: string; onChange?: () => void }) {

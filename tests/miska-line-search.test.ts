@@ -12,7 +12,7 @@ const inv = (p: Partial<LineInvoice> & { xml: string }): LineInvoice => ({
   invoice_number: 'FS/1',
   seller_name: 'BAT Sp. z o.o.',
   issue_date: '2026-11-16',
-  currency: 'PLN',
+  currency: 'UAH',
   project_id: null,
   lines: parseFaXml(p.xml).lines,
   ...p,
@@ -50,7 +50,7 @@ describe('pozycje faktur', () => {
     const found = findLines(invoices, 'rigips')
     expect(found).toHaveLength(5)
     const text = describeLines(found, { query: 'rigips', from: '2020-01-01', to: '2026-11-25' }, { invoices: 10, withoutContent: 0 }, new Map([['p1', 'Budowa A']]))
-    expect(text).toContain('Wynik: 4 pozycji na 3 fakturach, netto 209,93 zł, brutto 258,21 zł')
+    expect(text).toContain('Wynik: 4 pozycji na 3 fakturach, netto 209,93 грн, brutto 258,21 грн')
     expect(text).toContain('Ilość razem: 9 szt')
     expect(text).toContain('Budowa A: 2 poz.')
     expect(text).toContain('stan przed korektą')

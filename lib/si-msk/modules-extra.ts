@@ -14,7 +14,7 @@ import { formatConsumption, formatOfferDetail, type OfferDetailContext } from '@
 type Row = Record<string, unknown>
 const s = (v: unknown) => escapeData(v ?? '').trim()
 const n = (v: unknown) => Number(v) || 0
-const money = (v: number, cur = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || 'PLN'}`
+const money = (v: number, cur = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || 'UAH'}`
 const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
 const date = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 10).split('-').reverse().join('.') : '—')
 const has = (q: string | null | undefined, ...fields: unknown[]) => {
@@ -97,23 +97,23 @@ export async function salesData(sb: SupabaseClient, companyId: string, q: string
   if (app.error && ksef.error) throw new Error(app.error.message)
   // Faktury walutowe z kursem liczymy w PLN (kurs NBP z dnia roboczego przed wystawieniem)
   type Inv = { d: string; net: number; gross: number; party: string; cur: string; fx?: boolean }
-  const conv = (cur: unknown, rate: unknown) => String(cur || 'PLN') !== 'PLN' && n(rate) > 0
+  const conv = (cur: unknown, rate: unknown) => String(cur || 'UAH') !== 'UAH' && n(rate) > 0
   const own = ((app.data ?? []) as Row[]).filter(r => !/proforma/i.test(String(r.kind ?? '')))
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
   const rows: Inv[] = [
-    ...own.map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_total), gross: n(r.gross_pln ?? r.gross_total), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'PLN' : String(r.currency || 'PLN'), fx: conv(r.currency, r.exchange_rate) })),
+    ...own.map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_total), gross: n(r.gross_pln ?? r.gross_total), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'UAH' : String(r.currency || 'UAH'), fx: conv(r.currency, r.exchange_rate) })),
     ...((ksef.data ?? []) as Row[])
       .filter(r => !r.ksef_number || !ownKsef.has(r.ksef_number))
-      .map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_amount), gross: n(r.gross_pln ?? r.gross_amount), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'PLN' : String(r.currency || 'PLN'), fx: conv(r.currency, r.exchange_rate) })),
+      .map(r => ({ d: String(r.issue_date ?? ''), net: n(r.net_pln ?? r.net_amount), gross: n(r.gross_pln ?? r.gross_amount), party: s(r.buyer_name), cur: conv(r.currency, r.exchange_rate) ? 'UAH' : String(r.currency || 'UAH'), fx: conv(r.currency, r.exchange_rate) })),
   ]
   const known = new Set([...own.map(r => String(r.number ?? '')), ...((ksef.data ?? []) as Row[]).map(r => String(r.invoice_number ?? ''))].filter(Boolean))
   for (const r of (arch.error ? [] : arch.data ?? []) as Row[]) {
     if (known.has(String(r.number ?? ''))) continue
-    rows.push({ d: String(r.issue_date ?? ''), net: n(r.net_amount), gross: n(r.gross_amount), party: s(r.counterparty_name), cur: String(r.currency || 'PLN') })
+    rows.push({ d: String(r.issue_date ?? ''), net: n(r.net_amount), gross: n(r.gross_amount), party: s(r.counterparty_name), cur: String(r.currency || 'UAH') })
   }
   const found = rows.filter(r => r.d && has(q, r.party))
   if (!found.length) return q ? `Brak faktur sprzedaży dla „${s(q)}”.` : 'Brak faktur sprzedaży.'
-  const pln = found.filter(r => r.cur === 'PLN')
+  const pln = found.filter(r => r.cur === 'UAH')
   const other = found.length - pln.length
   const converted = pln.filter(r => r.fx).length
   const agg = (key: (r: Inv) => string) => {
@@ -162,7 +162,7 @@ export async function offersData(sb: SupabaseClient, companyId: string, q: strin
   for (const o of rows) count.set(String(o.status), (count.get(String(o.status)) ?? 0) + 1)
   const list = [
     `Oferty: ${rows.length} (${[...count.entries()].map(([k, v]) => `${label[k] ?? k}: ${v}`).join(', ')})`,
-    ...rows.slice(0, 40).map(o => `- ${s(o.number) || 'bez numeru'} ${s(o.title)} dla ${s(o.buyer_name) || '—'}, ${date(o.issue_date)}, ważna do ${date(o.valid_until)}, ${Array.isArray(o.items) ? o.items.length : 0} pozycji, netto ${money(n(o.net_total), String(o.currency || 'PLN'))}, ${label[String(o.status)] ?? s(o.status)}${o.invoice_id ? ', zafakturowana' : ''}`),
+    ...rows.slice(0, 40).map(o => `- ${s(o.number) || 'bez numeru'} ${s(o.title)} dla ${s(o.buyer_name) || '—'}, ${date(o.issue_date)}, ważna do ${date(o.valid_until)}, ${Array.isArray(o.items) ? o.items.length : 0} pozycji, netto ${money(n(o.net_total), String(o.currency || 'UAH'))}, ${label[String(o.status)] ?? s(o.status)}${o.invoice_id ? ', zafakturowana' : ''}`),
   ]
   if (rows.length > 2) return [...list, 'Pozycje (ceny, kalkulacja, zestawy materiałów) pokażę po podaniu numeru oferty w polu szukaj, np. „OF/2/2026”.'].join('\n')
   const ctx = await offerDetailContext(sb, companyId, rows)
@@ -250,9 +250,9 @@ export async function bankData(sb: SupabaseClient, companyId: string, q: string 
       .limit(20000),
   ])
   if (acc.error && tx.error) throw new Error(acc.error.message)
-  const accounts = ((acc.data ?? []) as Row[]).map(a => `- ${s(a.name) || s(a.bank_name) || 'rachunek'} (${s(a.bank_name)}, …${String(a.account_number ?? '').replace(/\s/g, '').slice(-4)}, ${s(a.currency) || 'PLN'})${a.is_default ? ' – domyślny' : ''}`)
+  const accounts = ((acc.data ?? []) as Row[]).map(a => `- ${s(a.name) || s(a.bank_name) || 'rachunek'} (${s(a.bank_name)}, …${String(a.account_number ?? '').replace(/\s/g, '').slice(-4)}, ${s(a.currency) || 'UAH'})${a.is_default ? ' – domyślny' : ''}`)
   const rows = ((tx.data ?? []) as Row[]).filter(t => has(q, t.counterparty_name, t.title))
-  const pln = rows.filter(t => (t.currency ?? 'PLN') === 'PLN' && t.transfer_kind !== 'own' && t.transfer_kind !== 'vat')
+  const pln = rows.filter(t => (t.currency ?? 'UAH') === 'UAH' && t.transfer_kind !== 'own' && t.transfer_kind !== 'vat')
   const inflow = pln.filter(t => n(t.amount) > 0)
   const outflow = pln.filter(t => n(t.amount) < 0)
   const unmatched = rows.filter(t => t.status === 'new')
@@ -271,6 +271,6 @@ export async function bankData(sb: SupabaseClient, companyId: string, q: string 
     ...[...perMonth.entries()].sort().map(([m, x]) => `- ${m.slice(5)}.${m.slice(0, 4)}: wpływy ${money(x.in)}, wydatki ${money(x.out)}`),
     `Nierozliczone operacje (bez dopasowanej faktury): ${unmatched.length}`,
     'Salda rachunku w aplikacji nie ma – są tylko operacje z zaimportowanych wyciągów.',
-    ...(q ? rows.slice(0, 30).map(t => `- ${date(t.booking_date)} ${money(n(t.amount), String(t.currency || 'PLN'))} ${s(t.counterparty_name)}: ${s(String(t.title ?? '').slice(0, 60))}`) : []),
+    ...(q ? rows.slice(0, 30).map(t => `- ${date(t.booking_date)} ${money(n(t.amount), String(t.currency || 'UAH'))} ${s(t.counterparty_name)}: ${s(String(t.title ?? '').slice(0, 60))}`) : []),
   ].join('\n')
 }

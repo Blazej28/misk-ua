@@ -49,7 +49,7 @@ const STATE_CLS: Partial<Record<CellState, string>> = {
   overdue: 'border-red-200 bg-red-50 text-red-700',
   paid: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 }
-const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
 const today = () => new Date().toISOString().slice(0, 10)
 const order = (t: string) => OBLIGATION_TYPES.findIndex(x => x.type === t)
 

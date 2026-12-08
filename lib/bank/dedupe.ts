@@ -141,7 +141,7 @@ export function differentParty(a: Described, b: Described): boolean {
   return common / Math.min(na.size, nb.size) <= 0.5
 }
 
-const sameMoney = (t: TxLike, r: StoredTx) => Number(r.amount) === t.amount && (r.currency || 'PLN').toUpperCase() === t.currency.toUpperCase()
+const sameMoney = (t: TxLike, r: StoredTx) => Number(r.amount) === t.amount && (r.currency || 'UAH').toUpperCase() === t.currency.toUpperCase()
 
 export interface ExistingResult {
   /** Indeksy operacji z pliku, które już są w bazie. */

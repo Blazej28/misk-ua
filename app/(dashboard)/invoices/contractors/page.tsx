@@ -12,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
 import type { ContractorRow } from '@/app/api/invoicing/contractors/route'
 
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /** Kontrahenci: odbiorcy i dostawcy z faktur sprzedaży, zakupu (KSeF, zdjęcia) i z importu z innego programu. */
 function ContractorsList() {

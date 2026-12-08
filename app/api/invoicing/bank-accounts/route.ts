@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       account_number: account,
       bank_name: str(body.bank_name),
       swift: str(body.swift)?.toUpperCase() ?? null,
-      currency: (str(body.currency) ?? 'PLN').toUpperCase(),
+      currency: (str(body.currency) ?? 'UAH').toUpperCase(),
       is_default: makeDefault,
       ...(kind || makeDefault ? { kind: makeDefault ? 'main' : kind } : {}),
     })

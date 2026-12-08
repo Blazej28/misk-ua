@@ -20,7 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { calcInvoice, advanceBreakdown, subtractBreakdown, sumBreakdown, amountInWords, formatMoney, type CalcFrom, type VatBreakdownRow } from '@/lib/invoicing/calc'
 import { COMMON_VAT_RATES, VAT_RATES, EXEMPTION_PRESETS, getVatRate, isOssRate, ossRateCode } from '@/lib/invoicing/vat'
 import { OSS_COUNTRIES, OSS_RATES_AS_OF, ossCountry } from '@/lib/invoicing/oss'
-import { CURRENCIES } from '@/lib/invoicing/nbp'
+import { CURRENCIES } from '@/lib/invoicing/nbu'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import type { KsefCopy } from '@/lib/invoicing/ksef-copy'
 import { formatAccount } from '@/lib/invoicing/validators'
@@ -35,6 +35,7 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { paymentLinkPrefKey } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 interface Settings {
   default_payment_days: number
@@ -138,7 +139,7 @@ const emptyItem = (): SalesInvoiceItem => ({
   quantity: '1',
   unit_price: '',
   discount_pct: '0',
-  vat_rate: '23',
+  vat_rate: DEFAULT_VAT,
 })
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
@@ -231,7 +232,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     payment_method: 'transfer',
     payment_status: 'unpaid',
     bank_account_id: '',
-    currency: 'PLN',
+    currency: 'UAH',
     exchange_rate: '',
     exchange_rate_date: '',
     exchange_rate_table: '',
@@ -293,7 +294,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       const c = ossCountry(f.buyer_country)
       if (c) setItems(prev => prev.map(it => (isOssRate(it.vat_rate) ? it : { ...it, vat_rate: ossRateCode(c.rates[0]) })))
     } else {
-      setItems(prev => prev.map(it => (isOssRate(it.vat_rate) ? { ...it, vat_rate: '23' } : it)))
+      setItems(prev => prev.map(it => (isOssRate(it.vat_rate) ? { ...it, vat_rate: DEFAULT_VAT } : it)))
     }
   }
   const isCorrection = !!correctId || existing?.kind === 'KOR'
@@ -483,7 +484,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               const d = Math.round((Date.parse(c.invoice.due_date) - Date.parse(c.invoice.issue_date)) / 86400000)
               if (d >= 0 && d <= 365) copyDays = d
             }
-            const foreign = (c.invoice.currency || 'PLN') !== 'PLN'
+            const foreign = (c.invoice.currency || 'UAH') !== 'UAH'
             setF(p => ({
               ...p,
               ...fromInvoice(c.invoice),
@@ -532,7 +533,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             setF(p => ({
               ...p,
               calc_from: 'net',
-              currency: of.currency || 'PLN',
+              currency: of.currency || 'UAH',
               buyer_id_type: nip.length === 10 ? 'NIP' : 'NONE',
               buyer_nip: nip.length === 10 ? nip : '',
               buyer_name: s(of.buyer_name),
@@ -637,7 +638,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     }
   }, [isFinal, companyId, invoiceId])
 
-  const rateNum = f.currency === 'PLN' ? null : parseFloat(f.exchange_rate.replace(',', '.')) || null
+  const rateNum = f.currency === 'UAH' ? null : parseFloat(f.exchange_rate.replace(',', '.')) || null
   const calc = useMemo(() => calcInvoice(items, f.calc_from, rateNum), [items, f.calc_from, rateNum])
   const calcBefore = useMemo(() => calcInvoice(before, f.calc_from, rateNum), [before, f.calc_from, rateNum])
   const diff = {
@@ -757,7 +758,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   }
 
   const fetchRate = async (currency = f.currency, date = f.sale_date || f.issue_date) => {
-    if (currency === 'PLN') return
+    if (currency === 'UAH') return
     setRateLoading(true)
     try {
       const r = await api<{ rate: number; date: string; table: string }>(
@@ -914,7 +915,6 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   <SelectItem value="VAT">Faktura VAT</SelectItem>
                   <SelectItem value="ZAL">Faktura zaliczkowa</SelectItem>
                   <SelectItem value="ROZ">Faktura końcowa (rozlicza zaliczki)</SelectItem>
-                  <SelectItem value="UPR">Faktura uproszczona (do 450 zł)</SelectItem>
                   <SelectItem value="PRO">Faktura proforma</SelectItem>
                 </SelectContent>
               </Select>
@@ -1347,8 +1347,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Select
                 value={f.currency}
                 onValueChange={v => {
-                  setF(p => ({ ...p, currency: v, exchange_rate: v === 'PLN' ? '' : p.exchange_rate }))
-                  if (v !== 'PLN') fetchRate(v)
+                  setF(p => ({ ...p, currency: v, exchange_rate: v === 'UAH' ? '' : p.exchange_rate }))
+                  if (v !== 'UAH') fetchRate(v)
                 }}
               >
                 <SelectTrigger className="w-[100px]">
@@ -1363,14 +1363,14 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                 </SelectContent>
               </Select>
             </div>
-            {f.currency !== 'PLN' && (
+            {f.currency !== 'UAH' && (
               <div className="space-y-1.5">
                 <Label className="text-xs">
-                  Kurs NBP {f.exchange_rate_table ? `(${f.exchange_rate_table}, ${f.exchange_rate_date})` : ''}
+                  Курс НБУ {f.exchange_rate_date ? `(${f.exchange_rate_date})` : ''}
                 </Label>
                 <div className="flex gap-1">
                   <Input className="w-[110px]" value={f.exchange_rate} onChange={e => set('exchange_rate', e.target.value)} />
-                  <Button type="button" variant="outline" size="icon" onClick={() => fetchRate()} disabled={rateLoading} title="Pobierz kurs z dnia poprzedzającego sprzedaż">
+                  <Button type="button" variant="outline" size="icon" onClick={() => fetchRate()} disabled={rateLoading} title="Завантажити курс НБУ на дату продажу">
                     {rateLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                   </Button>
                 </div>
@@ -1661,7 +1661,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             </div>
             {rateNum && (
               <div className="flex justify-between text-muted-foreground">
-                <span>VAT w PLN (kurs {rateNum})</span>
+                <span>ПДВ у гривнях (курс {rateNum})</span>
                 <span>{formatMoney(Math.round(diff.vat * rateNum * 100) / 100)}</span>
               </div>
             )}

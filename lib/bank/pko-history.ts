@@ -131,7 +131,7 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
   const period = from && to && from <= to ? { from, to } : null
 
   const raw: RawTx[] = []
-  let currency = 'PLN'
+  let currency = 'UAH'
   for (const items of pages) {
     const amtHdr = items.find(i => /^Kwota w [A-Z]{3}$/.test(i.s))
     const descHdr = items.find(i => i.s === 'Opis')

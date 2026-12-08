@@ -131,7 +131,7 @@ export function ksefXmlToCopy(xml: string, opts: { dueDate?: string | null } = {
     sale_date: fa.saleDate ?? null,
     place_of_issue: fa.issuePlace ?? null,
     payment_method: METHODS[method] ?? (method ? 'other' : 'transfer'),
-    currency: fa.currency || 'PLN',
+    currency: fa.currency || 'UAH',
     calc_from: calc,
     buyer_id_type: idType,
     buyer_nip: idType === 'NIP' ? nip : null,

@@ -10,7 +10,7 @@ const ctx = { materialIds: new Set(['m1', 'm2']), kitIds: new Set(['k1']), depar
 describe('parseDraft', () => {
   it('bierze tylko znane materiały, zestawy i działy', () => {
     const d = parseDraft(
-      'Oto propozycja: {"catalog_name":"Układanie płytek ściennych","department":"płytki","kit_id":"zzz","materials":[{"material_id":"m1","consumption":"5,5","reserve_pct":10,"role":"aux","note":"klej 5 kg/m²"},{"material_id":"m1","consumption":1},{"material_id":"obcy","consumption":2},{"material_id":"m2","consumption":0}],"missing":["krzyżyki"],"labor":85.456,"labor_note":"70–100 zł","base_note":"płytki od klienta"}',
+      'Oto propozycja: {"catalog_name":"Układanie płytek ściennych","department":"płytki","kit_id":"zzz","materials":[{"material_id":"m1","consumption":"5,5","reserve_pct":10,"role":"aux","note":"klej 5 kg/m²"},{"material_id":"m1","consumption":1},{"material_id":"obcy","consumption":2},{"material_id":"m2","consumption":0}],"missing":["krzyżyki"],"labor":85.456,"labor_note":"70–100 грн","base_note":"płytki od klienta"}',
       ctx,
     )!
     expect(d.catalog_name).toBe('Układanie płytek ściennych')
@@ -47,7 +47,7 @@ describe('draftPrompt', () => {
   it('zawiera pozycję, materiały i działy', () => {
     const p = draftPrompt({ name: 'Płytki 30x60', unit: 'm²' }, { materials: [{ id: 'm1', name: 'Klej', unit: 'kg', unit_price: 2.1 }], kits: [], examples: [], departments: ['Płytki'] })
     expect(p).toContain('Płytki 30x60 [m²]')
-    expect(p).toContain('m1 | Klej | 2.1 zł/kg')
+    expect(p).toContain('m1 | Klej | 2.1 грн/kg')
     expect(p).toContain('- Płytki')
   })
 })

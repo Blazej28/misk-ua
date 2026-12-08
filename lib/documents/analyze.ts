@@ -104,7 +104,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
- "currency": "PLN" | "EUR" | ... albo null,
+ "currency": "UAH" | "EUR" | ... albo null,
  "seller_name", "seller_nip": sprzedawca / wystawca (dla ZUS i urzędu: ten urząd),
  "buyer_name", "buyer_nip": nabywca / płatnik,
  "other_party_name", "other_party_nip": ubezpieczający, adresat pisma albo strona umowy, jeśli inne niż wyżej,

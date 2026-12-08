@@ -1,4 +1,5 @@
-import { PDFDocument, PDFHexString, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, PDFHexString, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { RT } from './register-texts'
 import { parseContract, type Block, type Seg } from './templates'
 
 export {
@@ -97,7 +98,7 @@ function layout(doc: PDFDocument | null, blocks: Block[], head: ContractHeader, 
   newPage()
   // nagłówek z danymi firmy (prawa strona) – tylko na pierwszej stronie
   {
-    const lines = [head.name, head.address, head.nip ? `NIP: ${head.nip}` : ''].filter(Boolean)
+    const lines = [head.name, head.address, head.nip ? `${RT.taxIdLabel}: ${head.nip}` : ''].filter(Boolean)
     const hs = Math.max(7, size - 1)
     page?.drawLine({ start: { x: M.x, y }, end: { x: A4[0] - M.x, y }, thickness: 0.6, color: MUTED })
     let ly = y - hs * 1.4
@@ -183,6 +184,7 @@ export async function buildContractPdf(
   text: string,
   head: ContractHeader & { title: string },
   fontBytes: { regular: Uint8Array; bold: Uint8Array },
+  opts: { watermark?: string | null } = {},
 ) {
   const fontkit = (await import('@pdf-lib/fontkit')).default
   const doc = await PDFDocument.create()
@@ -202,9 +204,25 @@ export async function buildContractPdf(
   }
   layout(doc, blocks, head, f, size)
   const pages = doc.getPages()
+  // projekt (niezatwierdzona umowa): ukośny napis na każdej stronie, żeby nikt nie podpisał wersji roboczej
+  if (opts.watermark) {
+    const ws = 34
+    const w = f.bold.widthOfTextAtSize(opts.watermark, ws)
+    for (const p of pages) {
+      p.drawText(opts.watermark, {
+        x: (A4[0] - w * 0.7071) / 2,
+        y: (A4[1] - w * 0.7071) / 2,
+        size: ws,
+        font: f.bold,
+        color: rgb(0.85, 0.2, 0.2),
+        opacity: 0.18,
+        rotate: degrees(45),
+      })
+    }
+  }
   if (pages.length > 1) {
     pages.forEach((p, i) => {
-      const t = `Strona ${i + 1} z ${pages.length}`
+      const t = RT.pageLabel(i + 1, pages.length)
       p.drawText(t, { x: (A4[0] - f.regular.widthOfTextAtSize(t, 7.5)) / 2, y: 20, size: 7.5, font: f.regular, color: MUTED })
     })
   }

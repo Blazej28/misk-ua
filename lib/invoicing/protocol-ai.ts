@@ -99,7 +99,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "confidence": pewność odczytu kwot i nabywcy od 0 do 1,
  "note": jedno krótkie zdanie po polsku: co jest niepewne albo czego brakuje (albo null)
 }
-Kwoty zapisuj jako liczby z kropką dziesiętną ("42 650,00 zł" = 42650). Pomijaj pozycje z zerową wartością w tym okresie. Nie zgaduj — brak danych to null.`
+Kwoty zapisuj jako liczby z kropką dziesiętną ("42 650,00 грн" = 42650). Pomijaj pozycje z zerową wartością w tym okresie. Nie zgaduj — brak danych to null.`
 
 const str = (s: string | null | undefined, max = 300) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

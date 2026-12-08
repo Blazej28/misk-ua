@@ -15,6 +15,7 @@ import {
   sendInvoiceMessage,
   templateVars,
 } from './invoice-email'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /**
  * Faktury cykliczne: harmonogram (recurring_invoices) powiela fakturę wzorcową
@@ -118,7 +119,7 @@ async function serviceTemplate(s: Schedule): Promise<{ tpl: Record<string, unkno
   if (!items.length) return { error: 'Harmonogram nie ma pozycji' }
   return {
     tpl: {
-      currency: 'PLN',
+      currency: 'UAH',
       calc_from: 'net',
       payment_method: 'transfer',
       bank_account_id: acc?.[0]?.id ?? null,
@@ -187,7 +188,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     try {
       const month = previousMonth(issueDate)
       const [usage, pricing] = await Promise.all([getUsage(s.usage_company_id, month), getPricing(s.company_id)])
-      const vat = String(items?.[0]?.vat_rate ?? '23')
+      const vat = String(items?.[0]?.vat_rate ?? DEFAULT_VAT)
       const gross = tpl.calc_from === 'gross'
       for (const l of usageLines(usageItems, usage, pricing, month)) {
         const price = gross ? Math.round(l.unit_price * (1 + getVatRate(vat).percent / 100) * 10000) / 10000 : l.unit_price
@@ -221,7 +222,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     // Kurs waluty z dnia poprzedzającego nową sprzedaż trzeba pobrać ponownie — zostawiamy wzorcowy tylko dla szkicu
     items: templateItems,
   }
-  const issueNow = s.auto_issue && tpl.currency === 'PLN'
+  const issueNow = s.auto_issue && tpl.currency === 'UAH'
   const built = buildInvoice(input, issueNow)
   if ('errors' in built) return fail(built.errors.join('; '))
   const { data: created, error } = await supabase
@@ -243,7 +244,7 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     if ('error' in r) note = `Utworzono szkic, nie wystawiono: ${r.error}`
     else number = r.number
   } else if (s.auto_issue) {
-    note = 'Faktura w walucie obcej: utworzono szkic, uzupełnij kurs NBP i wystaw ręcznie'
+    note = 'Рахунок в іноземній валюті: створено чернетку, вкажіть курс НБУ і виставте вручну'
   }
 
   if (number && s.auto_ksef) {

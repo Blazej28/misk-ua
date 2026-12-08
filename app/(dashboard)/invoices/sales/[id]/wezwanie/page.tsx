@@ -69,7 +69,7 @@ export default function DemandLetterPage() {
     const r = Number(rate.replace(',', '.'))
     const interest = withInterest ? lateInterest(debt, r, days) : 0
     const b2b = !!inv.buyer_nip
-    const grossPln = inv.currency === 'PLN' ? gross : gross * (Number(inv.exchange_rate) || 0)
+    const grossPln = inv.currency === 'UAH' ? gross : gross * (Number(inv.exchange_rate) || 0)
     const eur = compensationEur(grossPln)
     const comp = withComp && b2b && eurRate ? Math.round(eur * eurRate * 100) / 100 : 0
     return { gross, paid, debt, days, interest, eur, comp, b2b, total: Math.round((debt + interest + comp) * 100) / 100 }
@@ -83,7 +83,7 @@ export default function DemandLetterPage() {
     )
 
   const seller = inv.seller ?? {}
-  const cur = inv.currency ?? 'PLN'
+  const cur = inv.currency ?? 'UAH'
   const deadline = plusDays(date, deadlineDays)
 
   return (

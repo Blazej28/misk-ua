@@ -16,6 +16,7 @@ import { ValueSurvey } from '@/components/value-survey/value-survey'
 import { OnboardingGate, OnboardingSuggestion } from '@/components/onboarding/onboarding-gate'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
 import { DemoBanner } from '@/components/demo/demo-banner'
+import { PendingInvitationsBanner } from '@/components/team/pending-invitations-banner'
 import { PreviewAsBar } from '@/components/nimda/preview-as'
 import { SupportAccessDialog } from '@/components/nimda/support-access-dialog'
 import { BrandColorApplier } from '@/components/brand/brand-color-applier'
@@ -107,6 +108,8 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
             <PreviewAsBar />
             <SupportAccessDialog />
             <DemoBanner />
+            {/* Zaproszenie do kolejnej firmy: „Dodaj firmę” bez linku z maila */}
+            <PendingInvitationsBanner />
             {/* Panel księgowej 2.0: podzakładki otwartej zakładki nad treścią */}
             {!onPersonal && (
               <Suspense fallback={null}>

@@ -29,7 +29,7 @@ const rateOf = (rate?: string) => {
 
 /**
  * Pozycje z XML (FaWiersz) → kwoty netto i brutto każdej pozycji.
- * Grosze z zaokrągleń VAT na poziomie faktury (do 1 zł) dopisujemy do największej pozycji,
+ * Grosze z zaokrągleń VAT na poziomie faktury (do 1 грн) dopisujemy do największej pozycji,
  * żeby suma pozycji równała się kwotom faktury. Gdy XML nie ma pozycji: jedna pozycja „Cała faktura”.
  */
 export function linesFromFa(

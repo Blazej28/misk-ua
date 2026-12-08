@@ -7,8 +7,8 @@ import type { ImportInvoice } from '@/lib/import/types'
 
 export const invoiceKeyOf = (i: Pick<ImportInvoice, 'number' | 'issue_date'>) => `${i.number}|${i.issue_date}`
 
-const fmtMoney = (n: number, cur = 'PLN') =>
-  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'PLN' ? ' zł' : ` ${cur}`)
+const fmtMoney = (n: number, cur = 'UAH') =>
+  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
 const pct = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%` : '')
 
