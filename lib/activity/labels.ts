@@ -50,6 +50,7 @@ const LABELS: Record<string, string> = {
   '/insurance': 'Ubezpieczenia',
   '/integrations': 'Integracje',
   '/integrations/ksef': 'Integracja KSeF',
+  '/integrations/bank': 'Rachunki bankowe',
   '/invoices': 'Faktury',
   '/invoices/:id': 'Faktura',
   '/invoices/bank': 'Wyciągi bankowe',
