@@ -16,6 +16,7 @@ import { AccountMoney } from '@/components/bank/account-money'
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
+import { CashSummaryCard } from '@/components/bank/cash-summary-card'
 
 interface Stats {
   count: number
@@ -203,6 +204,7 @@ function BankAccounts() {
         </div>
       </div>
 
+      {cid && <CashSummaryCard companyId={cid} />}
       {error && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
       {!data && !error && (
         <div className="flex justify-center p-8">

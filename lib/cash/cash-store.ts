@@ -1,0 +1,304 @@
+import { createServiceRoleClient } from '@/lib/supabase/server'
+import { BANK_CASH_WORDS, buildLedger, cashBankKind, round2, type CashEntry, type CashLedger, type CashMove } from './cash-core'
+import { CASH_CURRENCY, CASH_T } from './cash-texts'
+
+/**
+ * Stan kasy firmy: odczyt pozycji gotówkowych z faktur, dokumentów i wyciągów oraz wpisów
+ * z company_cash_entries (stan początkowy, ręczne KP/KW, „Nie licz”, „Licz do kasy”).
+ */
+
+type Db = ReturnType<typeof createServiceRoleClient>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = Record<string, any>
+
+const PAGE = 1000
+
+/** Wszystkie wiersze zapytania (strony po 1000). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function all(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>): Promise<Row[]> {
+  const out: Row[] = []
+  for (let from = 0; from < 50000; from += PAGE) {
+    const { data, error } = await build(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []))
+    if (!data || data.length < PAGE) break
+  }
+  return out
+}
+
+/** Wiersze z kolumną `col` należącą do `ids` (zapytania po 200 id). */
+async function byIds(db: Db, table: string, cols: string, col: string, ids: string[]): Promise<Row[]> {
+  const out: Row[] = []
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from(table).select(cols).in(col, ids.slice(i, i + 200))
+    if (error) throw new Error(error.message)
+    out.push(...((data ?? []) as unknown as Row[]))
+  }
+  return out
+}
+
+const sameCurrency = (c: unknown) => !c || String(c).toUpperCase() === CASH_CURRENCY
+const day = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 10) : null)
+
+/** Wpisy użytkownika; bez tabeli (migracja jeszcze nieuruchomiona) — pusta lista, saldo liczy się z faktur i wyciągów. */
+export async function loadEntries(db: Db, companyId: string): Promise<CashEntry[]> {
+  try {
+    const rows = await all((f, t) =>
+      db.from('company_cash_entries').select('id, kind, entry_date, amount, description, ref_type, ref_id').eq('company_id', companyId).order('entry_date').range(f, t),
+    )
+    return rows.map(r => ({ ...r, amount: Number(r.amount) })) as CashEntry[]
+  } catch (e) {
+    if (/company_cash_entries/.test((e as Error).message)) return []
+    throw e
+  }
+}
+
+export interface CashSuggestion {
+  id: string
+  date: string
+  amount: number
+  title: string | null
+  counterparty: string | null
+}
+
+export interface CashResult extends CashLedger {
+  currency: string
+  suggestions: CashSuggestion[]
+  otherCurrency: number
+}
+
+export async function loadCash(companyId: string): Promise<CashResult> {
+  const db = createServiceRoleClient()
+  const entries = await loadEntries(db, companyId)
+  const moves: CashMove[] = []
+  let otherCurrency = 0
+
+  // 1. Zakupy zapłacone gotówką (faktury zakupowe z KSeF, zdjęcia, import)
+  const purchases = await all((f, t) =>
+    db
+      .from('ksef_imported_invoices')
+      .select('id, invoice_number, seller_name, issue_date, paid_at, currency, gross_amount, paid_amount, payment_status, review_status')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
+      .eq('payment_method', 'cash')
+      .in('payment_status', ['paid', 'partial'])
+      .order('id')
+      .range(f, t),
+  )
+  const livePurchases = purchases.filter(p => p.review_status !== 'rejected' && p.review_status !== 'hidden')
+  // Zapłacone z rachunku (powiązane z operacją z wyciągu) — nie z kasy
+  const paidFromBank = new Set(
+    (await byIds(db, 'purchase_invoice_payments', 'ksef_invoice_id, bank_transaction_id', 'ksef_invoice_id', livePurchases.map(p => p.id)))
+      .filter(r => r.bank_transaction_id)
+      .map(r => r.ksef_invoice_id as string),
+  )
+  for (const p of livePurchases) {
+    if (paidFromBank.has(p.id)) continue
+    if (!sameCurrency(p.currency)) {
+      otherCurrency++
+      continue
+    }
+    const paid = Number(p.paid_amount ?? 0)
+    const amt = paid > 0 ? paid : Number(p.gross_amount ?? 0)
+    const date = day(p.paid_at) ?? day(p.issue_date)
+    if (!amt || !date) continue
+    moves.push({
+      key: `purchase:${p.id}`,
+      date,
+      amount: round2(-amt),
+      source: 'purchase',
+      label: CASH_T.purchase(p.invoice_number ?? null),
+      counterparty: p.seller_name ?? null,
+      ref_type: 'purchase',
+      ref_id: p.id,
+      href: `/ksef/${p.id}`,
+    })
+  }
+
+  // 2. Dokumenty z płatnością gotówką (paragony spoza KSeF), które nie są fakturą z listy zakupów
+  const docs = await all((f, t) =>
+    db
+      .from('documents')
+      .select('id, file_name, counterparty, amount, currency, doc_date, paid_at, ksef_invoice_id, bank_transaction_id')
+      .eq('company_id', companyId)
+      .eq('payment_method', 'cash')
+      .is('ksef_invoice_id', null)
+      .is('bank_transaction_id', null)
+      .not('amount', 'is', null)
+      .order('id')
+      .range(f, t),
+  )
+  for (const d of docs) {
+    if (!sameCurrency(d.currency)) {
+      otherCurrency++
+      continue
+    }
+    const date = day(d.paid_at) ?? day(d.doc_date)
+    const amt = Number(d.amount ?? 0)
+    if (!amt || !date) continue
+    moves.push({
+      key: `document:${d.id}`,
+      date,
+      amount: round2(-Math.abs(amt)),
+      source: 'document',
+      label: CASH_T.document(d.file_name ?? null),
+      counterparty: d.counterparty ?? null,
+      ref_type: 'document',
+      ref_id: d.id,
+    })
+  }
+
+  // 3. Sprzedaż: wpłaty gotówką na fakturach (bez powiązania z wyciągiem)
+  const pays = await all((f, t) =>
+    db
+      .from('sales_invoice_payments')
+      .select('id, invoice_id, ksef_invoice_id, amount, payment_date, method, bank_transaction_id')
+      .eq('company_id', companyId)
+      .eq('method', 'cash')
+      .is('bank_transaction_id', null)
+      .order('id')
+      .range(f, t),
+  )
+  const appIds = [...new Set(pays.map(p => p.invoice_id).filter(Boolean))] as string[]
+  const ksefIds = [...new Set(pays.map(p => p.ksef_invoice_id).filter(Boolean))] as string[]
+  const appInv = new Map((await byIds(db, 'sales_invoices', 'id, number, buyer_name, currency', 'id', appIds)).map(r => [r.id as string, r]))
+  const ksefInv = new Map((await byIds(db, 'ksef_imported_invoices', 'id, invoice_number, buyer_name, currency', 'id', ksefIds)).map(r => [r.id as string, r]))
+  for (const p of pays) {
+    const inv = p.invoice_id ? appInv.get(p.invoice_id) : ksefInv.get(p.ksef_invoice_id)
+    if (!sameCurrency(inv?.currency)) {
+      otherCurrency++
+      continue
+    }
+    const date = day(p.payment_date)
+    if (!date || !Number(p.amount)) continue
+    moves.push({
+      key: `sale_payment:${p.id}`,
+      date,
+      amount: round2(Number(p.amount)),
+      source: 'sale',
+      label: CASH_T.sale(inv ? (inv.number ?? inv.invoice_number ?? null) : null),
+      counterparty: inv?.buyer_name ?? null,
+      ref_type: 'sale_payment',
+      ref_id: p.id,
+      href: p.invoice_id ? `/invoices/${p.invoice_id}` : `/ksef/${p.ksef_invoice_id}`,
+    })
+  }
+
+  // 4. Faktury sprzedaży „gotówka” oznaczone jako zapłacone bez zapisanej wpłaty
+  const withPayments = new Set<string>()
+  const sales = await all((f, t) =>
+    db
+      .from('sales_invoices')
+      .select('id, number, buyer_name, issue_date, paid_at, currency, gross_total, paid_amount, payment_status, status, ksef_number')
+      .eq('company_id', companyId)
+      .eq('payment_method', 'cash')
+      .in('payment_status', ['paid', 'partial'])
+      .order('id')
+      .range(f, t),
+  )
+  const liveSales = sales.filter(s => s.status !== 'draft' && s.status !== 'cancelled')
+  for (const r of await byIds(db, 'sales_invoice_payments', 'invoice_id', 'invoice_id', liveSales.map(s => s.id))) withPayments.add(r.invoice_id)
+  const salesKsefNumbers = new Set(liveSales.map(s => s.ksef_number).filter(Boolean))
+  for (const s of liveSales) {
+    if (withPayments.has(s.id)) continue
+    if (!sameCurrency(s.currency)) {
+      otherCurrency++
+      continue
+    }
+    const paid = Number(s.paid_amount ?? 0)
+    const amt = paid > 0 ? paid : Number(s.gross_total ?? 0)
+    const date = day(s.paid_at) ?? day(s.issue_date)
+    if (!amt || !date) continue
+    moves.push({
+      key: `sale_invoice:${s.id}`,
+      date,
+      amount: round2(amt),
+      source: 'sale',
+      label: CASH_T.sale(s.number ?? null),
+      counterparty: s.buyer_name ?? null,
+      ref_type: 'sale_invoice',
+      ref_id: s.id,
+      href: `/invoices/${s.id}`,
+    })
+  }
+
+  // 5. Faktury sprzedaży pobrane z KSeF / zaimportowane, „gotówka” i zapłacone, bez zapisanej wpłaty
+  const ksefSales = await all((f, t) =>
+    db
+      .from('ksef_imported_invoices')
+      .select('id, invoice_number, buyer_name, issue_date, paid_at, currency, gross_amount, paid_amount, review_status, ksef_number')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject1')
+      .eq('payment_method', 'cash')
+      .in('payment_status', ['paid', 'partial'])
+      .order('id')
+      .range(f, t),
+  )
+  const liveKsefSales = ksefSales.filter(s => s.review_status !== 'rejected' && s.review_status !== 'hidden' && !(s.ksef_number && salesKsefNumbers.has(s.ksef_number)))
+  const ksefWithPayments = new Set(
+    (await byIds(db, 'sales_invoice_payments', 'ksef_invoice_id', 'ksef_invoice_id', liveKsefSales.map(s => s.id))).map(r => r.ksef_invoice_id as string),
+  )
+  for (const s of liveKsefSales) {
+    if (ksefWithPayments.has(s.id)) continue
+    if (!sameCurrency(s.currency)) {
+      otherCurrency++
+      continue
+    }
+    const paid = Number(s.paid_amount ?? 0)
+    const amt = paid > 0 ? paid : Number(s.gross_amount ?? 0)
+    const date = day(s.paid_at) ?? day(s.issue_date)
+    if (!amt || !date) continue
+    moves.push({
+      key: `ksef_sale:${s.id}`,
+      date,
+      amount: round2(amt),
+      source: 'sale',
+      label: CASH_T.sale(s.invoice_number ?? null),
+      counterparty: s.buyer_name ?? null,
+      ref_type: 'ksef_sale',
+      ref_id: s.id,
+      href: `/ksef/${s.id}`,
+    })
+  }
+
+  // 6. Wyciągi: wypłaty z bankomatu / wpłaty gotówki + operacje dołączone ręcznie
+  const or = BANK_CASH_WORDS.flatMap(w => [`title.ilike.*${w}*`, `counterparty_name.ilike.*${w}*`]).join(',')
+  const bankRows = await all((f, t) =>
+    db.from('bank_transactions').select('id, booking_date, amount, currency, title, counterparty_name').eq('company_id', companyId).or(or).order('id').range(f, t),
+  )
+  const includedIds = entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => e.ref_id!)
+  const known = new Set(bankRows.map(r => r.id as string))
+  const extra = includedIds.filter(id => !known.has(id))
+  if (extra.length) bankRows.push(...(await byIds(db, 'bank_transactions', 'id, booking_date, amount, currency, title, counterparty_name, company_id', 'id', extra)).filter(r => r.company_id === companyId))
+  const included = new Map(entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => [e.ref_id!, e.id]))
+  const suggestions: CashSuggestion[] = []
+  for (const b of bankRows) {
+    const amount = Number(b.amount ?? 0)
+    const date = day(b.booking_date)
+    if (!amount || !date) continue
+    if (!sameCurrency(b.currency)) continue
+    const kind = cashBankKind(b.title, b.counterparty_name, amount)
+    const manual = included.has(b.id)
+    if (kind === 'withdrawal' || kind === 'deposit' || manual) {
+      moves.push({
+        key: `bank_tx:${b.id}`,
+        date,
+        // wypłata z rachunku (−) zwiększa kasę, wpłata na rachunek (+) ją zmniejsza
+        amount: round2(-amount),
+        source: 'bank',
+        label: kind === 'withdrawal' ? CASH_T.bankWithdrawal : kind === 'deposit' ? CASH_T.bankDeposit : CASH_T.bankManual,
+        counterparty: [b.title, b.counterparty_name].filter(Boolean).join(' · ').slice(0, 160) || null,
+        ref_type: 'bank_tx',
+        ref_id: b.id,
+        // dołączona ręcznie: „Nie licz” usuwa ten wpis zamiast dodawać wyłączenie
+        entry_id: manual && kind !== 'withdrawal' && kind !== 'deposit' ? included.get(b.id) : undefined,
+      })
+    } else if (kind === 'maybe') {
+      suggestions.push({ id: b.id, date, amount: round2(amount), title: b.title ?? null, counterparty: b.counterparty_name ?? null })
+    }
+  }
+  suggestions.sort((a, b) => b.date.localeCompare(a.date))
+
+  const ledger = buildLedger(moves, entries, { opening: CASH_T.opening, in: CASH_T.manualIn, out: CASH_T.manualOut })
+  return { ...ledger, currency: CASH_CURRENCY, suggestions: suggestions.slice(0, 50), otherCurrency }
+}
