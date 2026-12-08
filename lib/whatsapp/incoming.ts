@@ -12,6 +12,8 @@ import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
+import { invoiceIssuerCompany } from '@/lib/whatsapp/invoice-issuer'
+import { IW_T } from '@/lib/invoicing/invoice-wa-texts'
 import { ATTACHMENT_WAIT_MS, mentionsAttachment } from '@/lib/whatsapp/attachment-wait'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute, type MiskaUsage } from '@/lib/si-msk/conversation-log'
@@ -186,7 +188,14 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   // Try to match company from message
   let matchedCompany: { id: string; name: string } | null = forcedCompany
   if (!matchedCompany && user && user.companies.length > 0) {
-    matchedCompany = matchCompanyFromMessage(body, user.companies, user.name)
+    // Prośba o fakturę: firma wystawcy („z Goldfisha”), nie nabywca („dla firmy X”), nawet gdy nabywca to też firma użytkownika
+    const norm = normalizeForRouter(body)
+    if (isInvoiceRequest(norm)) {
+      const issuer = invoiceIssuerCompany(norm, user.companies, user.name)
+      matchedCompany = issuer ? { id: issuer.id, name: issuer.name } : null
+    } else {
+      matchedCompany = matchCompanyFromMessage(body, user.companies, user.name)
+    }
   }
   // Pracownik na budowie (moduł „Pracownicy na budowach”): godziny, zdjęcia z budowy, historia.
   // Numer bez konta – zawsze; numer z kontem – tylko wiadomości wyglądające na wpis z budowy.
@@ -366,10 +375,10 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       logRoute = 'miska'
       intentResult = { intentKey: invoiceRequest ? 'wa_invoice_request' : 'wa_si_msk', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
       if (invoiceRequest && !m.permissions.includes('invoices')) {
-        responseMessage = `Nie masz uprawnien do wystawiania faktur w firmie ${m.name}. Popros wlasciciela o dostep do faktur w „Dostepy firmy”.`
+        responseMessage = IW_T.noInvoicePermission(m.name)
       } else {
       responseMessage = invoiceRequest
-        ? `Przygotowuje szkic faktury w firmie ${m.name}, za chwile wysle podsumowanie do zatwierdzenia.`
+        ? IW_T.preparing(m.name)
         : `Sprawdzam dane firmy ${m.name}, odpowiem za chwile.`
       const sentAt = savedMessage?.created_at ?? new Date().toISOString()
       background = async () => {
@@ -410,7 +419,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       }
     }
     if (invoiceRequest && !responseMessage) {
-      responseMessage = 'Nie wiem, w ktorej firmie wystawic fakture. Dopisz nazwe firmy do wiadomosci albo sprawdz, czy Twoj numer jest przypisany do firmy w aplikacji.'
+      responseMessage = IW_T.whichCompany
       logRoute = 'miska'
     }
   }

@@ -3,11 +3,12 @@
  * dopasowanie nazw kontrahentów i budów, stawka VAT z historii, podsumowanie dla WhatsAppa.
  */
 
-const LEGAL = new Set([
-  'sp', 'z', 'o', 'oo', 'spolka', 'spolka', 'ograniczona', 'odpowiedzialnoscia', 'sa', 'sk', 'ska', 'spj', 'jawna',
-  'komandytowa', 'akcyjna', 'cywilna', 'sc', 'ppuh', 'phu', 'fhu', 'puh', 'firma', 'uslugi', 'uslugowa', 'handlowa',
-  'budowa', 'inwestycja', 'obiekt', 'osiedle', 'projekt', 'i', 'w', 'na', 'do', 'ul',
-])
+import { IW_KSEF, IW_LEGAL_WORDS, IW_LOCALE, IW_REPLY, IW_SPLIT_THRESHOLD, IW_T, IW_TZ, IW_VAT_RATES, IW_ZERO_CODE, iwMoney } from './invoice-wa-texts'
+
+const IW_KSEF_REPLY = IW_KSEF
+const IW_LOCALE_NUM = IW_LOCALE
+
+const LEGAL = new Set(IW_LEGAL_WORDS)
 
 export function nameTokens(s: string | null | undefined): string[] {
   return String(s ?? '')
@@ -15,7 +16,8 @@ export function nameTokens(s: string | null | undefined): string[] {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/ł/g, 'l')
-    .replace(/[^a-z0-9]+/g, ' ')
+    // litery dowolnego alfabetu (UA: cyrylica), bez znaków interpunkcji
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .split(' ')
     .filter(t => t.length >= 2 && !LEGAL.has(t))
 }
@@ -47,13 +49,13 @@ export const normContract = (s: string | null | undefined) =>
     .replace(/^(umowa|zlecenie)\s*(nr|numer)?\.?\s*:?\s*/i, '')
     .replace(/[^a-z0-9]/g, '')
 
-/** Stawka VAT z kwot netto/VAT (np. z faktur pobranych z KSeF): 23, 8, 5, 0 albo null, gdy nie pasuje. */
+/** Stawka VAT z kwot netto/VAT (np. z faktur pobranych z KSeF): stawka kraju (PL 23, 8, 5, 0) albo null, gdy nie pasuje. */
 export function vatRateFromAmounts(net: number | null | undefined, vat: number | null | undefined): number | null {
   const n = Number(net)
   const v = Number(vat)
   if (!Number.isFinite(n) || !Number.isFinite(v) || n <= 0) return null
   const pct = (v / n) * 100
-  for (const r of [23, 8, 5, 0]) if (Math.abs(pct - r) < 0.6) return r
+  for (const r of IW_VAT_RATES) if (Math.abs(pct - r) < 0.6) return r
   return null
 }
 
@@ -82,9 +84,9 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** Dzisiejsza data w Polsce (YYYY-MM-DD). */
+/** Dzisiejsza data w kraju wersji (YYYY-MM-DD). */
 export function todayPl(now = new Date()): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(now)
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: IW_TZ }).format(now)
 }
 
 /** Adres z Białej Listy: "UL. PROSTA 1, 00-001 WARSZAWA" → ulica, kod, miasto. */
@@ -97,11 +99,10 @@ export function splitAddress(a: string | null | undefined): { address: string | 
 }
 
 export const plDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
-export const plMoney = (n: number, currency = 'PLN') =>
-  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, ' ')} ${currency === 'PLN' ? 'zł' : currency}`
+export const plMoney = iwMoney
 
-/** Powyżej tej kwoty brutto faktura za usługi budowlane (zał. 15 do ustawy o VAT) musi mieć „mechanizm podzielonej płatności”. */
-export const MPP_THRESHOLD = 15_000
+/** Powyżej tej kwoty brutto faktura za usługi budowlane (zał. 15 do ustawy o VAT) musi mieć „mechanizm podzielonej płatności” (tylko PL). */
+export const MPP_THRESHOLD = IW_SPLIT_THRESHOLD ?? Number.POSITIVE_INFINITY
 
 /**
  * Nazwa nowego projektu z protokołu, gdy budowy nie ma na liście projektów:
@@ -120,15 +121,15 @@ export function projectNameFromProtocol(r: { site?: string | null; site_address?
   const addr = clean(r.site_address)
   if (addr) return addr
   const contract = clean(r.contract_number)
-  return contract ? `Umowa ${contract}`.slice(0, 200) : null
+  return contract ? IW_T.contractProject(contract).slice(0, 200) : null
 }
 
 /** Tyle dni wstecz data protokołu jest normalna (protokół z końca miesiąca, faktura kilka dni później). */
 export const PROTOCOL_DATE_OK_DAYS = 10
 /** Początek ostrzeżenia o podejrzanej dacie protokołu (po nim WhatsApp pyta o datę, a poprawka je usuwa). */
-export const PROTOCOL_DATE_WARNING = 'Sprawdź datę protokołu'
+export const PROTOCOL_DATE_WARNING = IW_T.dateWarning
 /** Początek informacji o dacie wystawienia innej niż dzisiejsza (numer z poprzedniego miesiąca). */
-export const ISSUE_DATE_NOTE = 'Data wystawienia'
+export const ISSUE_DATE_NOTE = IW_T.issueDateNote
 
 /**
  * Czy data protokołu wygląda na pomyłkę (np. dane skopiowane ze starszego protokołu):
@@ -138,16 +139,16 @@ export const ISSUE_DATE_NOTE = 'Data wystawienia'
 export function protocolDateIssue(r: { protocol_date?: string | null; period_to?: string | null }, today: string): string | null {
   const date = r.protocol_date ?? r.period_to ?? null
   if (!date) return null
-  const what = r.protocol_date ? 'Protokół ma datę' : 'Okres prac w protokole kończy się'
+  const what = r.protocol_date ? IW_T.dateProtocol : IW_T.datePeriodEnd
   const ago = daysBetween(date, today)
   if (ago > PROTOCOL_DATE_OK_DAYS) {
     const months = Math.round(ago / 30)
-    const when = ago < 28 ? `${ago} dni temu` : months <= 1 ? 'około miesiąc temu' : `około ${months} ${months % 10 >= 2 && months % 10 <= 4 && (months % 100 < 12 || months % 100 > 14) ? 'miesiące' : 'miesięcy'} temu`
-    return `${PROTOCOL_DATE_WARNING}: ${what} ${plDate(date)}, czyli ${when}. Czy na pewno ta data jest prawidłowa? Może dane skopiowano ze starszego protokołu.`
+    const when = ago < 28 ? IW_T.daysAgo(ago) : months <= 1 ? IW_T.monthAgo : IW_T.monthsAgo(months)
+    return `${PROTOCOL_DATE_WARNING}: ${IW_T.dateOld(what, plDate(date), when)}`
   }
-  if (ago < -1) return `${PROTOCOL_DATE_WARNING}: ${what} ${plDate(date)}, to data z przyszłości. Czy na pewno jest prawidłowa?`
+  if (ago < -1) return `${PROTOCOL_DATE_WARNING}: ${IW_T.dateFuture(what, plDate(date))}`
   if (r.protocol_date && r.period_to && daysBetween(r.protocol_date, r.period_to) > 2) {
-    return `${PROTOCOL_DATE_WARNING}: protokół ma datę ${plDate(r.protocol_date)}, a okres prac kończy się później (${plDate(r.period_to)}). Czy daty są prawidłowe?`
+    return `${PROTOCOL_DATE_WARNING}: ${IW_T.dateOrder(plDate(r.protocol_date), plDate(r.period_to))}`
   }
   return null
 }
@@ -155,7 +156,7 @@ export function protocolDateIssue(r: { protocol_date?: string | null; period_to?
 /** Data z odpowiedzi „DATA 28.11.2026” / „DATA 2026-11-28” / „DATA 28.11” (bieżący rok) / „DATA DZIS”. */
 export function parseReplyDate(s: string, today: string): string | null {
   const t = s.trim()
-  if (/^(dzis|dzisiaj|dzisiejsza)$/.test(t)) return today
+  if (IW_REPLY.today.test(t)) return today
   let y: number, m: number, d: number
   const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
   const pl = t.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2}|\d{4}))?$/)
@@ -198,36 +199,35 @@ export interface DraftSummary {
   link: string
 }
 
-export function formatDraftForWhatsApp(s: DraftSummary): string {
+export function formatDraftForWhatsApp(s: DraftSummary, opts: { title?: string } = {}): string {
+  const T = IW_T
   const rates = [...new Set(s.items.map(i => i.vat_rate))]
   // Podejrzana data protokołu: pytanie na samej górze, zanim ktoś odpisze „TAK”
   const dateQuestion = s.warnings.find(w => w.startsWith(PROTOCOL_DATE_WARNING))
+  const noBuyerId = !s.buyerNip
   const lines = [
-    `🧾 *Szkic faktury z protokołu* – ${s.companyName}`,
-    ...(dateQuestion
-      ? [`❓ *${PROTOCOL_DATE_WARNING}*${dateQuestion.slice(PROTOCOL_DATE_WARNING.length)}`, 'Jeśli to pomyłka, odpisz *DATA dd.mm.rrrr* z właściwą datą, a poprawię datę sprzedaży na fakturze.', '']
-      : []),
-    `Nabywca: ${s.buyerName ?? '❓ nieznany'}${s.buyerNip ? `, NIP ${s.buyerNip}` : ''}`,
-    ...s.items.slice(0, 6).map(i => `• ${i.name} – ${i.quantity.toLocaleString('pl-PL')} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
-    ...(s.items.length > 6 ? [`• … i ${s.items.length - 6} kolejnych pozycji`] : []),
-    `Netto ${plMoney(s.net, s.currency)} · VAT ${rates.map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')} ${plMoney(s.vat, s.currency)} · *Brutto ${plMoney(s.gross, s.currency)}*`,
-    `${s.issueDate ? `Data wystawienia ${plDate(s.issueDate)} · ` : ''}Data sprzedaży ${plDate(s.saleDate)} · termin płatności ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} dni)` : ''}${s.splitPayment ? ' · MPP' : ''}`,
+    `🧾 *${opts.title ?? T.draftTitleProtocol}* – ${s.companyName}`,
+    ...(dateQuestion ? [`❓ *${PROTOCOL_DATE_WARNING}*${dateQuestion.slice(PROTOCOL_DATE_WARNING.length)}`, T.dateFixHint, ''] : []),
+    `${T.buyer}: ${s.buyerName ?? `❓ ${T.unknownBuyer}`}${s.buyerNip ? `, ${T.idLabel} ${s.buyerNip}` : ''}`,
+    ...s.items.slice(0, 6).map(i => `• ${i.name} – ${i.quantity.toLocaleString(IW_LOCALE_NUM)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
+    ...(s.items.length > 6 ? [T.moreItems(s.items.length - 6)] : []),
+    `${T.net} ${plMoney(s.net, s.currency)} · ${T.vat} ${rates.map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')} ${plMoney(s.vat, s.currency)} · *${T.gross} ${plMoney(s.gross, s.currency)}*`,
+    `${s.issueDate ? `${T.issueDate} ${plDate(s.issueDate)} · ` : ''}${T.saleDate} ${plDate(s.saleDate)} · ${T.due} ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} ${T.days})` : ''}${s.splitPayment && T.splitPayment ? ` · ${T.splitPayment}` : ''}`,
     s.projectName
-      ? `Projekt: *${s.projectName}*${s.projectHow ? ` (rozpoznany ${s.projectHow})` : ''}`
+      ? `${T.project}: *${s.projectName}*${s.projectHow ? ` (${T.projectRecognized(s.projectHow)})` : ''}`
       : s.projectSuggestion
-        ? `Projekt: ❓ budowy „${s.projectSuggestion}” nie ma na liście projektów – załóż ją odpisując *PROJEKT NOWY ${s.projectSuggestion}*`
-        : `Projekt: ❓ nie rozpoznałem${s.projectOptions.length ? ` – Twoje projekty: ${s.projectOptions.join(', ')}` : ''}`,
-    ...(s.nextNumber ? [`Numer po wystawieniu: ${s.nextNumber}`] : []),
-    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith('Nie znalazłem projektu')) && w !== dateQuestion).map(w => `⚠️ ${w}`),
+        ? `${T.project}: ❓ ${T.projectSuggest(s.projectSuggestion)}`
+        : `${T.project}: ❓ ${T.projectUnknown(s.projectOptions)}`,
+    ...(s.nextNumber ? [`${T.nextNumber}: ${s.nextNumber}`] : []),
+    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith(T.projectNotFoundPrefix)) && w !== dateQuestion).map(w => `⚠️ ${w}`),
     '',
-    'Odpisz:',
-    dateQuestion ? '*TAK* – data jest dobra, wystawię fakturę i wyślę do KSeF' : '*TAK* – wystawię fakturę i wyślę do KSeF',
-    '*TAK BEZ KSEF* – tylko wystawię',
-    '*NIE* – usunę szkic',
-    s.projectName
-      ? 'Zmiana projektu: *PROJEKT nazwa*, *PROJEKT NOWY nazwa* albo *PROJEKT BRAK*'
-      : 'Przypisz projekt: *PROJEKT nazwa* albo załóż nowy: *PROJEKT NOWY nazwa*',
-    `Poprawki: *VAT 23*, *TERMIN 30* (dni)${dateQuestion ? ', *DATA dd.mm.rrrr*' : ''} albo w aplikacji:`,
+    T.replyHeader,
+    T.replyYes(!!dateQuestion),
+    ...(IW_KSEF_REPLY ? [T.replyYesNoKsef] : []),
+    T.replyNo,
+    ...(noBuyerId ? [T.replyBuyerId] : []),
+    s.projectName ? T.replyProjectChange : T.replyProjectSet,
+    T.replyFixes(!!dateQuestion),
     s.link,
   ]
   return lines.join('\n')
@@ -241,34 +241,64 @@ export type ProtocolReply =
   | { kind: 'project'; name: string | null; create: boolean }
   | { kind: 'date'; date: string }
   | { kind: 'issue_date'; date: string }
+  | { kind: 'buyer_id'; id: string }
 
-/** Odpowiedź na szkic: TAK / TAK BEZ KSEF / NIE / VAT 8 / TERMIN 30 / DATA 28.11.2026. Tekst po normalizacji (małe litery, bez ogonków). */
+/** Odpowiedź na szkic: TAK / TAK BEZ KSEF / NIE / VAT 8 / TERMIN 30 / DATA 28.11.2026 / NIP 1234567890. Tekst po normalizacji (małe litery, bez ogonków). */
 export function parseProtocolReply(normalized: string, today = todayPl()): ProtocolReply | null {
+  const R = IW_REPLY
   const t = normalized.replace(/[.!,]+$/g, '').trim()
-  const issueReply = t.match(/^(?:data wystawienia|wystaw z data)\s*:?\s*(.+)$/)
+  const issueReply = t.match(R.issueDate)
   if (issueReply) {
     const date = parseReplyDate(issueReply[1], today)
     return date ? { kind: 'issue_date', date } : null
   }
-  const dateReply = t.match(/^(?:data|data protokolu|data sprzedazy)\s*:?\s*(.+)$/)
+  const dateReply = t.match(R.saleDate)
   if (dateReply) {
     const date = parseReplyDate(dateReply[1], today)
     return date ? { kind: 'date', date } : null
   }
-  if (/^(tak|ok|okej|wystaw|wystawiaj|zatwierdzam|zatwierdz|potwierdzam|akceptuje|tak wystaw)( (faktur[eay]?|prosze|wystaw))?( bez ksef)?$/.test(t))
-    return { kind: 'issue', ksef: !/bez ksef/.test(t) }
-  if (/^(nie|anuluj|usun|odrzuc|nie wystawiaj)( (szkic|fakture|faktury))?$/.test(t)) return { kind: 'cancel' }
-  const vat = t.match(/^(?:vat|stawka(?: vat)?)\s*:?\s*(23|8|5|0|zw)\s*%?$/)
-  if (vat) return { kind: 'vat', rate: vat[1] === '0' ? '0 KR' : vat[1] }
-  const due = t.match(/^(?:termin|termin platnosci|platnosc)\s*:?\s*(\d{1,3})\s*(?:dni|dzien)?$/)
+  if (R.yes.test(t)) return { kind: 'issue', ksef: IW_KSEF_REPLY && !R.noKsef.test(t) }
+  if (R.no.test(t)) return { kind: 'cancel' }
+  const vat = t.match(R.vat)
+  if (vat) return { kind: 'vat', rate: vat[1] === '0' ? IW_ZERO_CODE : vat[1] }
+  const due = t.match(R.due)
   if (due && Number(due[1]) <= 365) return { kind: 'due', days: Number(due[1]) }
-  const proj = t.match(/^projekt\s*:?\s*(.+)$/)
+  const id = t.match(R.buyerId)
+  if (id) return { kind: 'buyer_id', id: id[1].replace(/\D/g, '') }
+  const proj = t.match(R.project)
   if (proj) {
     const rest = proj[1].trim()
-    if (/^(brak|bez projektu|zaden|usun|nie)$/.test(rest)) return { kind: 'project', name: null, create: false }
-    const created = rest.match(/^(?:nowy|dodaj|utworz|zaloz)\s*:?\s*(.+)$/)
+    if (R.projectNone.test(rest)) return { kind: 'project', name: null, create: false }
+    const created = rest.match(R.projectNew)
     if (created) return { kind: 'project', name: created[1].trim(), create: true }
     return { kind: 'project', name: rest, create: false }
   }
   return null
+}
+
+export interface SimilarInvoiceRow {
+  id: string
+  number: string | null
+  status: string | null
+  buyer_name: string | null
+  buyer_nip: string | null
+  net_total: number | string | null
+  gross_total: number | string | null
+  issue_date: string | null
+  created_at: string | null
+}
+
+/**
+ * Możliwy dubel: faktura (wystawiona albo szkic) dla tego samego nabywcy (ten sam identyfikator albo bardzo podobna nazwa)
+ * na tę samą kwotę netto. Zwraca najnowszą albo null. Anulowane i sam szkic `exceptId` pomijamy.
+ */
+export function findSimilarInvoice<R extends SimilarInvoiceRow>(rows: R[], buyer: { nip: string | null; name: string | null }, net: number, exceptId?: string | null): R | null {
+  const same = rows.filter(r => {
+    if (r.id === exceptId || r.status === 'cancelled') return false
+    if (Math.abs(Number(r.net_total) - net) > 0.009) return false
+    const rn = String(r.buyer_nip ?? '').replace(/\D/g, '')
+    if (buyer.nip && rn) return rn === buyer.nip
+    return !!buyer.name && !!r.buyer_name && nameScore(buyer.name, r.buyer_name) >= 0.8 && nameScore(r.buyer_name, buyer.name) >= 0.8
+  })
+  return same.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0] ?? null
 }

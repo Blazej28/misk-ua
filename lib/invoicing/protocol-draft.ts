@@ -5,7 +5,9 @@ import { applyInvoiceProject, projectFields } from './projects'
 import { lastInSequence, previewNextNumber } from './ksef-numbering'
 import { numberingContext, resolveSeries, suggestedSeries } from './number-series'
 import { cleanNip, isValidNip } from './validators'
-import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
+import { IW_COUNTRY, IW_CURRENCY, IW_DEFAULT_VAT, IW_KSEF, IW_T, IW_ZERO_CODE } from './invoice-wa-texts'
+import { buyerIdFields, buyerIdWarning, cleanBuyerId, isValidBuyerId, lookupBuyerRegistry, sendIssuedInvoice } from './invoice-wa-country'
+import { ensureShareToken } from './invoice-email'
 import type { ProtocolReading } from './protocol-ai'
 import {
   addDays,
@@ -25,6 +27,7 @@ import {
   PROTOCOL_DATE_OK_DAYS,
   ISSUE_DATE_NOTE,
   vatRateFromAmounts,
+  findSimilarInvoice,
   type DraftSummary,
 } from './protocol-core'
 import { withCompany } from '@/lib/company-link'
@@ -52,6 +55,8 @@ interface BuyerMatch {
   dueDays: number | null
   /** Skąd wiemy, kto to: nip = zgodny NIP, name = podobna nazwa z historii */
   matchedBy: 'nip' | 'name' | 'none'
+  /** Nabywca jest w historii faktur albo w kontrahentach (dane sprawdzone wcześniej) */
+  known: boolean
 }
 
 async function findBuyer(companyId: string, reading: ProtocolReading): Promise<BuyerMatch | null> {
@@ -98,7 +103,7 @@ async function findBuyer(companyId: string, reading: ProtocolReading): Promise<B
   const people = (contacts.error ? [] : contacts.data ?? []).map(c => ({ ...c, nip: cleanNip(c.nip) || null }))
 
   // 1. Zgodny NIP, 2. najbardziej podobna nazwa (co najmniej 60% słów)
-  let nip = reading.buyer_nip
+  let nip = cleanBuyerId(reading.buyer_nip)
   let matchedBy: BuyerMatch['matchedBy'] = nip ? 'nip' : 'none'
   if (!nip && reading.buyer_name) {
     const scored = new Map<string, number>()
@@ -131,27 +136,19 @@ async function findBuyer(companyId: string, reading: ProtocolReading): Promise<B
     address: withAddr?.addr?.address ?? contact?.address ?? fromReading.address,
     postal_code: withAddr?.addr?.postal_code ?? contact?.postal_code ?? fromReading.postal_code,
     city: withAddr?.addr?.city ?? contact?.city ?? fromReading.city,
-    country: 'PL',
+    country: IW_COUNTRY,
     email: withAddr?.addr?.email ?? contact?.email ?? null,
     vatRate,
     dueDays,
     matchedBy,
+    known: mine.length > 0 || !!contact,
   }
 }
 
-/** Adres z Białej Listy VAT (bez klucza API). Nie rzuca. */
+/** Adres z rejestru kraju (PL: Biała lista VAT, bez klucza API). Nie rzuca. */
 export async function whitelistAddress(nip: string): Promise<ReturnType<typeof splitAddress> & { name: string | null }> {
-  const empty = { address: null, postal_code: null, city: null, name: null }
-  try {
-    const res = await fetch(`https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${todayPl()}`, { signal: AbortSignal.timeout(6000) })
-    if (!res.ok) return empty
-    const j = (await res.json()) as { result?: { subject?: { name?: string; workingAddress?: string; residenceAddress?: string } } }
-    const s = j.result?.subject
-    if (!s) return empty
-    return { ...splitAddress(s.workingAddress || s.residenceAddress), name: s.name ?? null }
-  } catch {
-    return empty
-  }
+  const r = await lookupBuyerRegistry(nip)
+  return r.status === 'found' ? { address: r.address, postal_code: r.postal_code, city: r.city, name: r.name } : { address: null, postal_code: null, city: null, name: null }
 }
 
 interface ProjectMatch {
@@ -206,7 +203,7 @@ async function findProject(
     const byContract =
       list.find(p => normContract(p.contract_number) === wanted) ??
       list.find(p => cons.some(c => c.project_id === p.id && normContract(c.contract_number) === wanted))
-    if (byContract) return pick(byContract, `po numerze umowy ${reading.contract_number}`)
+    if (byContract) return pick(byContract, IW_T.projectByContract(String(reading.contract_number)))
   }
   for (const site of [reading.site, reading.site_address].filter((x): x is string => !!x)) {
     const scored = list
@@ -216,12 +213,12 @@ async function findProject(
         return { p, s: best }
       })
       .sort((a, b) => b.s - a.s)
-    if (scored[0].s >= 0.6 && (scored.length === 1 || scored[1].s < scored[0].s)) return pick(scored[0].p, `po budowie „${site}”`)
+    if (scored[0].s >= 0.6 && (scored.length === 1 || scored[1].s < scored[0].s)) return pick(scored[0].p, IW_T.projectBySite(site))
   }
   if (strict) {
     // Nazwa inwestycji bywa tylko w treści pozycji („… na inwestycji HOSSA Chwarzno …”): wszystkie słowa nazwy projektu muszą w niej być
     const hit = projectNamedIn(list, reading.items.map(i => i.name).join(' '))
-    return hit ? pick(hit, 'po nazwie inwestycji w treści pozycji') : null
+    return hit ? pick(hit, IW_T.projectByItems) : null
   }
   if (buyerNip) {
     // Poprzednie faktury tego nabywcy przypisane do projektu (z KSeF i z aplikacji)
@@ -232,11 +229,11 @@ async function findProject(
     ])
     const ids = [...new Set([...(a.data ?? []), ...(k.data ?? [])].map(r => r.project_id as string))]
     const active = ids.map(id => list.find(p => p.id === id)).filter((p): p is (typeof list)[number] => !!p && p.status === 'active')
-    if (active.length === 1) return pick(active[0], 'po poprzednich fakturach dla tego nabywcy')
+    if (active.length === 1) return pick(active[0], IW_T.projectByHistory)
     const ofBuyer = list.filter(
       p => p.status === 'active' && (cleanNip(p.buyer_nip) === buyerNip || cons.some(c => c.project_id === p.id && cleanNip(c.counterparty_nip) === buyerNip)),
     )
-    if (ofBuyer.length === 1) return pick(ofBuyer[0], 'jako jedyny projekt tego nabywcy')
+    if (ofBuyer.length === 1) return pick(ofBuyer[0], IW_T.projectOnly)
   }
   return null
 }
@@ -252,28 +249,28 @@ export async function setDraftProject(
 ): Promise<{ ok: true; id: string | null; name: string | null } | { error: string }> {
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('id, company_id, status, buyer_name, buyer_nip, source_protocol').eq('id', invoiceId).maybeSingle()
-  if (!inv) return { error: 'Nie znalazłem szkicu' }
-  if (inv.status !== 'draft') return { error: 'Ta faktura jest już wystawiona – projekt zmienisz w aplikacji' }
+  if (!inv) return { error: IW_T.draftNotFound }
+  if (inv.status !== 'draft') return { error: IW_T.draftIssuedProject }
   const sp = (inv.source_protocol ?? {}) as Record<string, unknown> & { warnings?: string[] }
   const save = async (projectId: string | null, label: string | null, how: string | null) => {
     await applyInvoiceProject(invoiceId, inv.company_id, projectId ?? '')
     await supabase
       .from('sales_invoices')
-      .update({ source_protocol: { ...sp, project_how: how, warnings: (sp.warnings ?? []).filter(w => !w.startsWith('Nie znalazłem projektu')) } })
+      .update({ source_protocol: { ...sp, project_how: how, warnings: (sp.warnings ?? []).filter(w => !w.startsWith(IW_T.projectNotFoundPrefix)) } })
       .eq('id', invoiceId)
     return { ok: true as const, id: projectId, name: label }
   }
   const { list } = await companyProjects(inv.company_id)
   if (projectId) {
     const chosen = list.find(p => p.id === projectId)
-    if (!chosen) return { error: 'Nie znalazłem tego projektu' }
-    return save(chosen.id, chosen.name, 'wybrany przez Ciebie')
+    if (!chosen) return { error: IW_T.projectMissing }
+    return save(chosen.id, chosen.name, IW_T.projectChosen)
   }
   if (!name) return save(null, null, null)
 
   if (create) {
     const existing = list.find(p => nameScore(name, p.name) === 1 && nameScore(p.name, name) === 1)
-    if (existing) return save(existing.id, existing.name, 'wybrany przez Ciebie')
+    if (existing) return save(existing.id, existing.name, IW_T.projectChosen)
     const { data: created, error } = await supabase
       .from('projects')
       .insert({
@@ -283,28 +280,24 @@ export async function setDraftProject(
           buyer_nip: inv.buyer_nip,
           contract_number: typeof sp.contract_number === 'string' ? sp.contract_number : null,
           start_date: typeof sp.period_from === 'string' ? sp.period_from : null,
-          notes: typeof sp.site_address === 'string' && sp.site_address ? `Adres budowy: ${sp.site_address}` : null,
+          notes: typeof sp.site_address === 'string' && sp.site_address ? IW_T.siteAddress(sp.site_address) : null,
         }),
         company_id: inv.company_id,
       })
       .select('id, name')
       .single()
-    if (error || !created) return { error: `Nie udało się założyć projektu: ${error?.message ?? ''}`.trim() }
-    return save(created.id, created.name, 'nowy, założony przez Ciebie')
+    if (error || !created) return { error: IW_T.projectCreateFailed(error?.message ?? '') }
+    return save(created.id, created.name, IW_T.projectCreated)
   }
   const scored = list.map(p => ({ p, s: nameScore(name, p.name) })).sort((a, b) => b.s - a.s)
   if (!scored.length || scored[0].s < 0.5 || (scored.length > 1 && scored[1].s === scored[0].s)) {
     const names = list.filter(p => p.status === 'active').slice(0, 8).map(p => p.name)
-    return {
-      error: `Nie znalazłem jednoznacznie projektu „${name}”.${names.length ? ` Twoje projekty: ${names.join(', ')}.` : ''} Możesz założyć nowy: PROJEKT NOWY ${name}`,
-    }
+    return { error: IW_T.projectAmbiguous(name, names) }
   }
-  return save(scored[0].p.id, scored[0].p.name, 'wybrany przez Ciebie')
+  return save(scored[0].p.id, scored[0].p.name, IW_T.projectChosen)
 }
 
-const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia']
-const MONTH_NAMES = ['styczniowy', 'lutowy', 'marcowy', 'kwietniowy', 'majowy', 'czerwcowy', 'lipcowy', 'sierpniowy', 'wrześniowy', 'październikowy', 'listopadowy', 'grudniowy']
-const monthName = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1] ?? ''
+const monthIdx = (iso: string) => Number(iso.slice(5, 7)) - 1
 
 /**
  * Data wystawienia faktury za sprzedaż z poprzedniego miesiąca (np. protokół z 30.11, prośba 1.12):
@@ -326,12 +319,12 @@ export async function chooseIssueDate(
     const supabase = createServiceRoleClient()
     const last = await lastInSequence(supabase, companyId, ser.pattern, ser.reset, saleDate)
     if (!last || last.date <= saleDate)
-      return { date: saleDate, note: `${ISSUE_DATE_NOTE} ${plDate(saleDate)} (jak data sprzedaży), więc faktura dostanie kolejny ${monthName(saleDate)} numer.` }
+      return { date: saleDate, note: IW_T.issueAsSale(plDate(saleDate), monthIdx(saleDate)) }
     if (last.date.slice(0, 7) === saleDate.slice(0, 7) && last.date < today)
-      return { date: last.date, note: `${ISSUE_DATE_NOTE} ${plDate(last.date)}, taka jak ostatniej faktury ${last.number} – wcześniejszej nie można, bo numery muszą iść po kolei datami.` }
+      return { date: last.date, note: IW_T.issueAsLast(plDate(last.date), String(last.number)) }
     return {
       date: today,
-      note: `${ISSUE_DATE_NOTE} dzisiejsza: w tej numeracji jest już faktura ${last.number} z ${plDate(last.date)}, więc tej nie można wystawić z datą z ${MONTHS_GEN[Number(saleDate.slice(5, 7)) - 1] ?? 'poprzedniego miesiąca'} ani ${monthName(saleDate)}m numerem.`,
+      note: IW_T.issueToday(String(last.number), plDate(last.date), monthIdx(saleDate)),
     }
   } catch (e) {
     console.error('[protocol-draft] data wystawienia:', (e as Error).message)
@@ -359,36 +352,31 @@ export async function createProtocolDraft(opts: {
 }): Promise<ProtocolDraftResult | { error: string }> {
   const ov = opts.overrides ?? {}
   const { companyId, reading } = opts
-  if (!reading.items.length) return { error: 'Nie znalazłem w protokole kwot do zafakturowania' }
+  if (!reading.items.length) return { error: IW_T.noItems }
   const supabase = createServiceRoleClient()
   const warnings: string[] = []
 
   const buyer = await findBuyer(companyId, reading)
-  if (buyer?.nip && !buyer.address) {
-    const wl = await whitelistAddress(buyer.nip)
-    buyer.address = wl.address
-    buyer.postal_code = wl.postal_code
-    buyer.city = wl.city
-  }
-  if (!buyer?.nip) warnings.push('Nie znam NIP-u nabywcy – uzupełnij go w aplikacji przed wystawieniem.')
-  else if (buyer.matchedBy === 'name') warnings.push(`Nabywcę dopasowałem po nazwie do faktur z historii (NIP ${buyer.nip}).`)
+  if (buyer?.nip) warnings.push(...(await fillBuyerFromRegistry(buyer)))
+  if (!buyer?.nip) warnings.push(IW_T.noBuyerId)
+  else if (buyer.matchedBy === 'name') warnings.push(IW_T.buyerByName(buyer.nip))
 
   const project = await findProject(companyId, reading, buyer?.nip ?? null, !!opts.strictProject)
   // Budowa z protokołu, której nie ma na liście projektów: proponujemy założenie projektu jednym kliknięciem
   const projectSuggestion = project ? null : projectNameFromProtocol(reading)
-  if (projectSuggestion) warnings.push(`Nie znalazłem projektu „${projectSuggestion}” na liście projektów – możesz go założyć jednym kliknięciem i przypisać do niego tę fakturę.`)
+  if (projectSuggestion) warnings.push(IW_T.projectNotFound(projectSuggestion))
 
   // Stawka VAT: z protokołu, potem jak na poprzednich fakturach dla tego nabywcy, na końcu 23%
   let vat = reading.vat_rate
   if (vat === null && buyer?.vatRate !== null && buyer?.vatRate !== undefined) {
     vat = buyer.vatRate
-    warnings.push(`Stawka VAT ${vat}% jak na poprzednich fakturach dla tego nabywcy.`)
+    warnings.push(IW_T.vatFromHistory(vat))
   }
   if (vat === null) {
-    vat = 23
-    warnings.push('Stawka VAT 23% (domyślna) – sprawdź, czy nie 8% (budownictwo mieszkaniowe).')
+    vat = IW_DEFAULT_VAT
+    warnings.push(IW_T.vatDefault)
   }
-  const vatCode = vat === 0 ? '0 KR' : String(vat)
+  const vatCode = vat === 0 ? IW_ZERO_CODE : String(vat)
 
   const today = ov.issueDate ?? todayPl()
   const saleDate = ov.saleDate ?? reading.period_to ?? reading.protocol_date ?? today
@@ -417,26 +405,21 @@ export async function createProtocolDraft(opts: {
     supabase.from('invoice_settings').select('*').eq('company_id', companyId).maybeSingle(),
   ])
   const account = (accounts ?? []).find(a => a.kind !== 'vat')
-  if (!account) warnings.push('Firma nie ma konta bankowego w aplikacji – faktura będzie bez numeru rachunku.')
-  if ((company as { invoicing_mode?: string } | null)?.invoicing_mode === 'external')
-    warnings.push('Firma jest oznaczona jako fakturująca w innym programie – numer będzie kontynuacją numeracji z KSeF.')
+  if (!account) warnings.push(IW_T.noBankAccount)
+  if ((company as { invoicing_mode?: string } | null)?.invoicing_mode === 'external') warnings.push(IW_T.externalInvoicing)
 
   const net = reading.items.reduce((s, i) => s + i.net, 0)
   const grossApprox = net * (1 + vat / 100)
+  // Ten sam nabywca i ta sama kwota w ostatnich dniach (np. prośba wysłana dwa razy): ostrzeżenie przed „TAK”
+  const dup = await similarInvoiceWarning(companyId, { nip: buyer?.nip ?? null, name: buyer?.name ?? reading.buyer_name }, net)
+  if (dup) warnings.unshift(dup)
   const period =
     reading.period_from && reading.period_to
-      ? `okres ${plDate(reading.period_from)}–${plDate(reading.period_to)}`
+      ? IW_T.periodRange(plDate(reading.period_from), plDate(reading.period_to))
       : reading.period_to
-        ? `do ${plDate(reading.period_to)}`
+        ? IW_T.periodTo(plDate(reading.period_to))
         : null
-  const notes = ov.notes !== undefined ? (ov.notes ?? '') : [
-    `Na podstawie protokołu odbioru robót${reading.protocol_date ? ` z dnia ${plDate(reading.protocol_date)}` : ''}`,
-    reading.contract_number ? `umowa nr ${reading.contract_number}` : null,
-    reading.site ? `budowa: ${reading.site}` : null,
-    period,
-  ]
-    .filter(Boolean)
-    .join(', ')
+  const notes = ov.notes !== undefined ? (ov.notes ?? '') : IW_T.protocolNotes(reading.protocol_date ? plDate(reading.protocol_date) : null, reading.contract_number, reading.site, period)
 
   const input: InvoiceInput & { project_id?: string | null } = {
     company_id: companyId,
@@ -447,15 +430,14 @@ export async function createProtocolDraft(opts: {
     place_of_issue: (lastPlace?.place_of_issue as string | undefined) ?? (settings as { default_place_of_issue?: string } | null)?.default_place_of_issue ?? company?.city ?? null,
     payment_method: 'transfer',
     bank_account_id: account?.id ?? null,
-    currency: 'PLN',
+    currency: IW_CURRENCY,
     calc_from: 'net',
-    buyer_id_type: buyer?.nip ? 'NIP' : 'NONE',
-    buyer_nip: buyer?.nip ?? null,
+    ...buyerIdFields(buyer?.nip ?? null),
     buyer_name: buyer?.name ?? reading.buyer_name,
     buyer_address: buyer?.address ?? null,
     buyer_postal_code: buyer?.postal_code ?? null,
     buyer_city: buyer?.city ?? null,
-    buyer_country: 'PL',
+    buyer_country: IW_COUNTRY,
     buyer_email: buyer?.email ?? null,
     split_payment: !!buyer?.nip && grossApprox > MPP_THRESHOLD,
     notes: notes.slice(0, 1000),
@@ -467,10 +449,10 @@ export async function createProtocolDraft(opts: {
 
   const { data: row, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, status: 'draft', created_by: opts.userId, created_via: opts.via ?? 'protocol', source_protocol: { ...reading, warnings } })
+    .insert({ ...built.row, ...buyerIdFields(buyer?.nip ?? null), status: 'draft', created_by: opts.userId, created_via: opts.via ?? 'protocol', source_protocol: { ...reading, warnings } })
     .select('id')
     .single()
-  if (error || !row) return { error: error?.message ?? 'Nie udało się zapisać szkicu' }
+  if (error || !row) return { error: error?.message ?? IW_T.saveFailed }
   const itemsErr = await saveItems(row.id, built.items)
   if (itemsErr) {
     await supabase.from('sales_invoices').delete().eq('id', row.id)
@@ -499,7 +481,7 @@ export async function createProtocolDraft(opts: {
       console.error('[protocol-draft] załącznik:', (e as Error).message)
     }
   }
-  if (reading.confidence < 0.7 || reading.note) warnings.push(reading.note ?? 'Odczyt protokołu jest niepewny – sprawdź kwoty.')
+  if (reading.confidence < 0.7 || reading.note) warnings.push(reading.note ?? IW_T.readingUncertain)
   await supabase.from('sales_invoices').update({ source_protocol: { ...reading, warnings, project_how: project?.how ?? null, project_suggestion: projectSuggestion } }).eq('id', row.id)
 
   return { invoiceId: row.id, summary: await draftSummary(row.id, warnings) }
@@ -567,8 +549,8 @@ export async function updateProtocolDraft(
   patch: { vat_rate?: string; due_days?: number; sale_date?: string; issue_date?: string },
 ): Promise<{ ok: true } | { error: string }> {
   const d = await loadDraft(invoiceId)
-  if (!d) return { error: 'Nie znalazłem szkicu' }
-  if (d.inv.status !== 'draft') return { error: 'Ta faktura jest już wystawiona' }
+  if (!d) return { error: IW_T.draftNotFound }
+  if (d.inv.status !== 'draft') return { error: IW_T.draftIssued }
   const input = {
     ...(d.inv as unknown as InvoiceInput),
     items: d.items.map(i => ({ ...i, vat_rate: patch.vat_rate ?? i.vat_rate })) as InvoiceInput['items'],
@@ -591,7 +573,7 @@ export async function updateProtocolDraft(
     input.due_date = addDays(chosen.date, patch.due_days ?? dueDays)
     issueNote = chosen.note
     // „Na podstawie protokołu odbioru robót z dnia …” – poprawiona data także w uwagach
-    if (sp0?.protocol_date && typeof input.notes === 'string') input.notes = input.notes.replace(`z dnia ${plDate(sp0.protocol_date)}`, `z dnia ${plDate(patch.sale_date)}`)
+    if (sp0?.protocol_date && typeof input.notes === 'string') input.notes = input.notes.replace(IW_T.protocolNotesDate(plDate(sp0.protocol_date)), IW_T.protocolNotesDate(plDate(patch.sale_date)))
   }
   const built = buildInvoice(input, false)
   if ('errors' in built) return { error: built.errors[0] }
@@ -628,7 +610,7 @@ export async function updateProtocolDraft(
     const sp = d.inv.source_protocol as { warnings?: string[] }
     await supabase
       .from('sales_invoices')
-      .update({ source_protocol: { ...sp, warnings: (sp.warnings ?? []).filter(w => !w.startsWith('Stawka VAT')) } })
+      .update({ source_protocol: { ...sp, warnings: (sp.warnings ?? []).filter(w => !w.startsWith(IW_T.vatWarningPrefix)) } })
       .eq('id', invoiceId)
   }
   return { ok: true }
@@ -649,41 +631,147 @@ export async function deleteProtocolDraft(invoiceId: string): Promise<boolean> {
  * Wystawia szkic po potwierdzeniu (pełna walidacja jak przy przycisku „Wystaw”), a gdy firma ma
  * połączenie z KSeF i ksef=true — wysyła fakturę do KSeF. Zwraca tekst dla użytkownika.
  */
-export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: boolean; userId?: string | null }): Promise<{ ok: boolean; message: string; number?: string }> {
+export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: boolean; userId?: string | null; links?: boolean }): Promise<{ ok: boolean; message: string; number?: string }> {
   const d = await loadDraft(invoiceId)
-  if (!d) return { ok: false, message: 'Nie znalazłem szkicu faktury.' }
-  if (d.inv.status !== 'draft') return { ok: false, message: `Faktura ${d.inv.number ?? ''} jest już wystawiona.`.replace('  ', ' ') }
+  if (!d) return { ok: false, message: IW_T.noDraft }
+  if (d.inv.status !== 'draft') return { ok: false, message: IW_T.alreadyIssued(d.inv.number ?? '') }
   const check = buildInvoice(
     { ...(d.inv as unknown as InvoiceInput), advance_refs: [], items: d.items.filter(i => !i.is_before) as InvoiceInput['items'] },
     true,
   )
-  if ('errors' in check) return { ok: false, message: `Nie mogę wystawić: ${check.errors.join('; ')}. Popraw szkic w aplikacji.` }
-  if (d.inv.buyer_id_type === 'NIP' && !isValidNip(d.inv.buyer_nip)) return { ok: false, message: 'NIP nabywcy jest nieprawidłowy – popraw go w aplikacji.' }
+  if ('errors' in check) return { ok: false, message: IW_T.cannotIssue(check.errors.join('; ')) }
+  if (d.inv.buyer_id_type === 'NIP' && !isValidNip(d.inv.buyer_nip)) return { ok: false, message: IW_T.invalidBuyerId }
 
   const r = await issueInvoice(invoiceId, opts.userId)
   if ('error' in r) {
     // Data wystawienia przed ostatnią fakturą w numeracji: na WhatsAppie można ją od razu zmienić
-    const hint = r.error.startsWith('Nie można wystawić faktury z datą')
-      ? '\nOdpisz *DATA WYSTAWIENIA DZIS* albo *DATA WYSTAWIENIA dd.mm.rrrr*, a potem *TAK*.'
-      : ''
-    return { ok: false, message: `Nie udało się wystawić: ${r.error}${hint}` }
+    const hint = r.error.startsWith(IW_T.issueDateErrorStart) ? IW_T.issueDateHint : ''
+    return { ok: false, message: IW_T.issueFailed(r.error, hint) }
   }
   const gross = plMoney(Number(d.inv.gross_total), d.inv.currency)
-  let message = `✅ Wystawiono fakturę *${r.number}* dla ${d.inv.buyer_name} na ${gross} brutto.`
-  if (!opts.ksef) return { ok: true, number: r.number, message: `${message}\nNie wysłałem jej do KSeF – zrobisz to w aplikacji.` }
-
-  const supabase = createServiceRoleClient()
-  const { data: integration } = await supabase.from('ksef_integrations').select('id').eq('company_id', d.inv.company_id).maybeSingle()
-  if (!integration) return { ok: true, number: r.number, message: `${message}\nFirma nie ma połączenia z KSeF – wyślij fakturę z aplikacji po jego ustawieniu.` }
-  try {
-    const [res] = await sendInvoicesToKsef(d.inv.company_id, [invoiceId], { actorUserId: opts.userId ?? null })
-    if (res?.status === 'accepted') message += `\n📨 KSeF przyjął fakturę: ${res.ksef_number}.`
-    else if (res?.status === 'processing') message += '\n📨 Wysłana do KSeF, czeka na przyjęcie – status sprawdzisz w aplikacji.'
-    else message += `\n⚠️ KSeF: ${res?.message ?? 'nie udało się wysłać'}. Spróbuj ponownie w aplikacji.`
-  } catch (e) {
-    message += `\n⚠️ Nie udało się wysłać do KSeF: ${(e as Error).message}. Spróbuj ponownie w aplikacji.`
+  const lines = [IW_T.issued(r.number, d.inv.buyer_name, gross)]
+  if (IW_KSEF && !opts.ksef) lines.push(IW_T.issuedNoKsef)
+  else if (IW_KSEF) {
+    // PL: KSeF; SK: eFaktúra (Peppol), gdy włączona – pusta linijka = nic do dopisania
+    const sent = await sendIssuedInvoice(d.inv.company_id, invoiceId, opts.userId ?? null)
+    if (sent) lines.push(sent)
   }
-  return { ok: true, number: r.number, message }
+  // Faktura do przesłania dalej: link w aplikacji i publiczny link dla klienta (podgląd i PDF)
+  if (opts.links !== false) lines.push(...(await issuedLinks(invoiceId, d.inv.company_id)))
+  return { ok: true, number: r.number, message: lines.join('\n') }
+}
+
+/** Linki po wystawieniu: faktura w aplikacji i publiczny podgląd dla klienta (/f/token) z pobraniem PDF. */
+async function issuedLinks(invoiceId: string, companyId: string): Promise<string[]> {
+  const out = [IW_T.linkApp(withCompany(`${APP_URL()}/invoices/sales/${invoiceId}`, companyId))]
+  try {
+    const token = await ensureShareToken(invoiceId)
+    if (token) out.push(IW_T.linkClient(`${APP_URL()}/f/${token}`))
+  } catch (e) {
+    console.error('[protocol-draft] link dla klienta:', (e as Error).message)
+  }
+  return out
+}
+
+/** Uzupełnia adres (i dla nowego nabywcy – oficjalną nazwę) z rejestru kraju. Zwraca ostrzeżenia. */
+async function fillBuyerFromRegistry(buyer: BuyerMatch): Promise<string[]> {
+  if (!buyer.nip) return []
+  if (!isValidBuyerId(buyer.nip)) return [IW_T.buyerIdInvalid(buyer.nip)]
+  const idNote = buyerIdWarning(buyer.nip)
+  const out = await registryNotes(buyer)
+  return idNote ? [...out, idNote] : out
+}
+
+async function registryNotes(buyer: BuyerMatch): Promise<string[]> {
+  if (!buyer.nip) return []
+  if (buyer.known && buyer.address) return []
+  const reg = await lookupBuyerRegistry(buyer.nip)
+  if (reg.status === 'not_found') return buyer.known ? [] : [IW_T.buyerNotInRegistry(buyer.nip)]
+  if (reg.status !== 'found') return []
+  if (!buyer.address) {
+    buyer.address = reg.address
+    buyer.postal_code = reg.postal_code
+    buyer.city = reg.city
+  }
+  // Nowy nabywca: na fakturze pełna nazwa z rejestru zamiast skrótu z wiadomości („firma X”)
+  if (!buyer.known && reg.name) {
+    buyer.name = reg.name
+    return [IW_T.buyerFromRegistry(reg.name)]
+  }
+  return []
+}
+
+/** Ostrzeżenie o możliwym dublu: ta sama kwota netto dla tego nabywcy w ostatnich 45 dniach (szkice i wystawione). */
+async function similarInvoiceWarning(companyId: string, buyer: { nip: string | null; name: string | null }, net: number, exceptId?: string | null): Promise<string | null> {
+  // Identyfikator spoza kolumny NIP (np. SK IČO, UA ЄДРПОУ) – dubla szukamy po nazwie
+  if (buyer.nip && !buyerIdFields(buyer.nip).buyer_nip) buyer = { nip: null, name: buyer.name }
+  if (!buyer.nip && !buyer.name) return null
+  try {
+    const supabase = createServiceRoleClient()
+    const since = new Date(Date.now() - 45 * 86_400_000).toISOString()
+    let q = supabase
+      .from('sales_invoices')
+      .select('id, number, status, buyer_name, buyer_nip, net_total, gross_total, issue_date, created_at')
+      .eq('company_id', companyId)
+      .gte('created_at', since)
+      .gte('net_total', net - 0.01)
+      .lte('net_total', net + 0.01)
+      .limit(50)
+    if (buyer.nip) q = q.eq('buyer_nip', buyer.nip)
+    const { data } = await q
+    const hit = findSimilarInvoice(data ?? [], buyer, net, exceptId)
+    if (!hit) return null
+    const label = hit.status === 'draft' || !hit.number ? IW_T.draftLabel : hit.number
+    return IW_T.duplicate(label, plDate((hit.issue_date ?? hit.created_at ?? '').slice(0, 10)), plMoney(Number(hit.gross_total), IW_CURRENCY))
+  } catch (e) {
+    console.error('[protocol-draft] dubel:', (e as Error).message)
+    return null
+  }
+}
+
+/**
+ * Uzupełnienie nabywcy w szkicu z WhatsAppa („NIP 1234567890”): identyfikator, dane z rejestru i ponowne sprawdzenie dubla.
+ */
+export async function setDraftBuyerId(invoiceId: string, rawId: string): Promise<{ ok: true } | { error: string }> {
+  const id = cleanBuyerId(rawId)
+  if (!id || !isValidBuyerId(id)) return { error: IW_T.buyerIdBad(rawId) }
+  const d = await loadDraft(invoiceId)
+  if (!d) return { error: IW_T.draftNotFound }
+  if (d.inv.status !== 'draft') return { error: IW_T.draftIssued }
+  const buyer: BuyerMatch = {
+    name: d.inv.buyer_name,
+    nip: id,
+    address: null,
+    postal_code: null,
+    city: null,
+    country: IW_COUNTRY,
+    email: d.inv.buyer_email ?? null,
+    vatRate: null,
+    dueDays: null,
+    matchedBy: 'nip',
+    known: false,
+  }
+  const notes = await fillBuyerFromRegistry(buyer)
+  const supabase = createServiceRoleClient()
+  const sp = (d.inv.source_protocol ?? {}) as Record<string, unknown> & { warnings?: string[] }
+  const keep = (sp.warnings ?? []).filter(w => w !== IW_T.noBuyerId && !w.startsWith(IW_T.duplicatePrefix) && !notes.includes(w))
+  const dup = await similarInvoiceWarning(d.inv.company_id, { nip: id, name: buyer.name }, Number(d.inv.net_total), invoiceId)
+  const gross = Number(d.inv.gross_total)
+  const { error } = await supabase
+    .from('sales_invoices')
+    .update({
+      ...buyerIdFields(id),
+      buyer_name: buyer.name,
+      buyer_address: buyer.address ?? d.inv.buyer_address,
+      buyer_postal_code: buyer.postal_code ?? d.inv.buyer_postal_code,
+      buyer_city: buyer.city ?? d.inv.buyer_city,
+      split_payment: gross > MPP_THRESHOLD,
+      source_protocol: { ...sp, buyer_nip: id, warnings: [...(dup ? [dup] : []), ...keep, ...notes] },
+    })
+    .eq('id', invoiceId)
+    .eq('status', 'draft')
+  if (error) return { error: error.message }
+  return { ok: true }
 }
 
 /** Numer faktury z tekstu, np. „protokół do faktury FMPP/95/10/2026” → „FMPP/95/10/2026”. */
@@ -719,11 +807,11 @@ export async function attachProtocolToInvoice(opts: {
     : (ksef ?? []).length
       ? { source: 'ksef' as const, id: ksef![0].id as string, label: `${ksef![0].invoice_number} (${ksef![0].buyer_name ?? ''})` }
       : null
-  if (!target) return { error: `Nie znalazłem faktury sprzedaży ${opts.number}.` }
+  if (!target) return { error: IW_T.protocolInvoiceNotFound(opts.number) }
   const ext = opts.file.mime === 'application/pdf' ? 'pdf' : opts.file.mime.split('/')[1] || 'jpg'
   const path = `${opts.companyId}/${target.source}/${target.id}/${crypto.randomUUID().slice(0, 8)}-protokol.${ext}`
   const up = await supabase.storage.from(ATTACHMENTS_BUCKET).upload(path, Buffer.from(opts.file.bytes), { contentType: opts.file.mime })
-  if (up.error) return { error: `Nie udało się zapisać pliku: ${up.error.message}` }
+  if (up.error) return { error: IW_T.protocolFileSaveFailed(up.error.message) }
   const { error } = await supabase.from('sales_invoice_attachments').insert({
     company_id: opts.companyId,
     [target.source === 'app' ? 'invoice_id' : 'ksef_invoice_id']: target.id,

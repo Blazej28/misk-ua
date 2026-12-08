@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createProtocolDraft } from '@/lib/invoicing/protocol-draft'
 import { formatDraftForWhatsApp, nameScore, plDate, plMoney, type DraftSummary } from '@/lib/invoicing/protocol-core'
 import { dueDaysFrom, readingFromRequest, requestDate } from '@/lib/si-msk/invoice-draft-core'
+import { IW_LOCALE, IW_T } from '@/lib/invoicing/invoice-wa-texts'
 
 export interface InvoiceDraftState {
   /** Szkice utworzone w tej odpowiedzi (jeden na każdą fakturę z prośby) */
@@ -18,7 +19,7 @@ export const newDraftState = (): InvoiceDraftState => ({ drafts: [], errors: [] 
 export function draftStateText(state: InvoiceDraftState, channel: 'whatsapp' | 'app'): string | null {
   if (!state.drafts.length) return null
   const text = formatInvoiceDrafts(state.drafts.map(d => d.summary), channel)
-  return state.errors.length ? `${text}\n\n⚠️ Nie przygotowałam: ${state.errors.join('; ')}` : text
+  return state.errors.length ? `${text}\n\n⚠️ ${IW_T.notPrepared(state.errors.join('; '))}` : text
 }
 
 /** Najwięcej szkiców z jednej wiadomości. */
@@ -26,49 +27,50 @@ export const MAX_DRAFTS = 20
 
 /** Podsumowanie szkicu: na WhatsAppie z poleceniami TAK / NIE, w aplikacji z linkiem do szkicu. */
 export function formatInvoiceDraft(s: DraftSummary, channel: 'whatsapp' | 'app'): string {
-  if (channel === 'whatsapp') return formatDraftForWhatsApp(s).replace('Szkic faktury z protokołu', 'Szkic faktury')
+  const T = IW_T
+  if (channel === 'whatsapp') return formatDraftForWhatsApp(s, { title: T.draftTitle })
   const rates = [...new Set(s.items.map(i => i.vat_rate))].map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')
   return [
-    `Przygotowałam **szkic faktury** w firmie ${s.companyName} (jeszcze nie jest wystawiona):`,
-    `- Nabywca: ${s.buyerName ?? 'nieznany'}${s.buyerNip ? `, NIP ${s.buyerNip}` : ''}`,
-    ...s.items.slice(0, 6).map(i => `- ${i.name}: ${i.quantity.toLocaleString('pl-PL')} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
-    `- Netto ${plMoney(s.net, s.currency)}, VAT ${rates} ${plMoney(s.vat, s.currency)}, **brutto ${plMoney(s.gross, s.currency)}**`,
-    `- Data sprzedaży ${plDate(s.saleDate)}, termin płatności ${plDate(s.dueDate)}${s.splitPayment ? ', MPP' : ''}`,
-    ...(s.projectName ? [`- Projekt: ${s.projectName}`] : []),
+    T.appDraftIntro(s.companyName),
+    `- ${T.buyer}: ${s.buyerName ?? T.unknownBuyer}${s.buyerNip ? `, ${T.idLabel} ${s.buyerNip}` : ''}`,
+    ...s.items.slice(0, 6).map(i => `- ${i.name}: ${i.quantity.toLocaleString(IW_LOCALE)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
+    `- ${T.net} ${plMoney(s.net, s.currency)}, ${T.vat} ${rates} ${plMoney(s.vat, s.currency)}, **${T.gross.toLowerCase()} ${plMoney(s.gross, s.currency)}**`,
+    `- ${T.saleDate} ${plDate(s.saleDate)}, ${T.due} ${plDate(s.dueDate)}${s.splitPayment && T.splitPayment ? `, ${T.splitPayment}` : ''}`,
+    ...(s.projectName ? [`- ${T.project}: ${s.projectName}`] : []),
     ...s.warnings.map(w => `- ⚠️ ${w}`),
     '',
-    `Sprawdź szkic i wystaw go przyciskiem „Wystaw”: ${s.link}`,
+    T.appDraftFooter(s.link),
   ].join('\n')
 }
 
 /** Podsumowanie kilku szkiców naraz: po jednej linijce na szkic z linkiem i suma na końcu. */
 export function formatInvoiceDrafts(drafts: DraftSummary[], channel: 'whatsapp' | 'app'): string {
+  const T = IW_T
   if (drafts.length === 1) return formatInvoiceDraft(drafts[0], channel)
   const s0 = drafts[0]
   const sum = (k: 'net' | 'vat' | 'gross') => Math.round(drafts.reduce((a, d) => a + d[k], 0) * 100) / 100
-  const buyers = [...new Set(drafts.map(d => `${d.buyerName ?? 'nieznany'}${d.buyerNip ? `, NIP ${d.buyerNip}` : ''}`))]
+  const buyers = [...new Set(drafts.map(d => `${d.buyerName ?? T.unknownBuyer}${d.buyerNip ? `, ${T.idLabel} ${d.buyerNip}` : ''}`))]
   const rate = (d: DraftSummary) => [...new Set(d.items.map(i => i.vat_rate))].map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')
   const short = (t: string) => (t.length > 90 ? `${t.slice(0, 88).trimEnd()}…` : t)
-  const warnings = [...new Set(drafts.flatMap(d => d.warnings).filter(w => !w.startsWith('Nie znalazłem projektu')))]
+  const warnings = [...new Set(drafts.flatMap(d => d.warnings).filter(w => !w.startsWith(T.projectNotFoundPrefix)))]
   const wa = channel === 'whatsapp'
   const b = (t: string) => (wa ? `*${t}*` : `**${t}**`)
+  const gross = T.gross.toLowerCase()
   return [
-    `Przygotowałam ${b(`${drafts.length} szkiców faktur`)} w firmie ${s0.companyName} (jeszcze nie są wystawione):`,
-    `Nabywca: ${buyers.join('; ')}`,
+    T.manyIntro(drafts.length, s0.companyName, b),
+    `${T.manyBuyer}: ${buyers.join('; ')}`,
     '',
     ...drafts.map(
       (d, i) =>
-        `${i + 1}. ${short(d.items[0]?.name ?? '')}${d.items.length > 1 ? ` (+${d.items.length - 1} poz.)` : ''} – netto ${plMoney(d.net, d.currency)}, VAT ${rate(d)} ${plMoney(d.vat, d.currency)}, brutto ${plMoney(d.gross, d.currency)}` +
-        `${d.projectName ? `, projekt: ${d.projectName}` : ', bez projektu'}${d.splitPayment ? ', MPP' : ''}${wa ? `\n   ${d.link}` : ` – [otwórz szkic](${d.link})`}`,
+        `${i + 1}. ${short(d.items[0]?.name ?? '')}${d.items.length > 1 ? T.manyMoreItems(d.items.length - 1) : ''} – ${T.net.toLowerCase()} ${plMoney(d.net, d.currency)}, ${T.vat} ${rate(d)} ${plMoney(d.vat, d.currency)}, ${gross} ${plMoney(d.gross, d.currency)}` +
+        `${T.manyProject(d.projectName)}${d.splitPayment && T.splitPayment ? `, ${T.splitPayment}` : ''}${wa ? `\n   ${d.link}` : ` – [${T.manyOpen}](${d.link})`}`,
     ),
     '',
-    `Razem: netto ${plMoney(sum('net'), s0.currency)}, VAT ${plMoney(sum('vat'), s0.currency)}, ${b(`brutto ${plMoney(sum('gross'), s0.currency)}`)}`,
-    `Data sprzedaży ${plDate(s0.saleDate)}, termin płatności ${plDate(s0.dueDate)}`,
+    `${T.manyTotal}: ${T.net.toLowerCase()} ${plMoney(sum('net'), s0.currency)}, ${T.vat} ${plMoney(sum('vat'), s0.currency)}, ${b(`${gross} ${plMoney(sum('gross'), s0.currency)}`)}`,
+    `${T.saleDate} ${plDate(s0.saleDate)}, ${T.due} ${plDate(s0.dueDate)}`,
     ...warnings.map(w => `${wa ? '⚠️' : '- ⚠️'} ${w}`),
     '',
-    wa
-      ? 'Szkice sprawdzisz i wystawisz w aplikacji (przycisk „Wystaw” w każdym szkicu).'
-      : 'Sprawdź szkice i wystaw każdy przyciskiem „Wystaw”. Projekt przypiszesz w szkicu, jeśli go nie rozpoznałam.',
+    wa ? T.manyFooterWa : T.manyFooterApp,
   ].join('\n')
 }
 
@@ -121,7 +123,9 @@ export function invoiceDraftTool(opts: {
       'przygotowanie faktury lub faktur i podaje nabywcę oraz kwoty. Jeden element tablicy „faktury” = jeden szkic. Gdy użytkownik wkleja kilka wierszy ' +
       '(każdy z własną kwotą, stawką VAT i opisem, np. z arkusza) i prosi o faktury / szkice, każdy wiersz to OSOBNA faktura z jedną pozycją i stawką VAT ' +
       'z tego wiersza – wszystkie w jednym wywołaniu. Kilka pozycji na jednej fakturze tylko, gdy użytkownik wyraźnie prosi o jedną fakturę. ' +
-      'Przepisz dane dokładnie z wiadomości, niczego nie wymyślaj.',
+      'Przepisz dane dokładnie z wiadomości, niczego nie wymyślaj. Gdy użytkownik podał tylko numer identyfikacyjny nabywcy (NIP / IČO / ЄДРПОУ) bez nazwy, ' +
+      'wpisz ten numer także w nabywca_nazwa – nazwę i adres pobiorę z rejestru. Stawki VAT i terminu nie dopytuj: bez nich szkic dostaje stawkę i termin ' +
+      'z poprzednich faktur nabywcy albo domyślne, a użytkownik poprawi je przed zatwierdzeniem.',
     inputSchema: z.object({
       faktury: z.array(invoiceSchema).min(1).max(MAX_DRAFTS),
       firma_wystawcy: z.string().max(200).optional().nullable().describe('Firma, która ma wystawić faktury, jeśli użytkownik ją wskazał jako wystawcę („wystaw z firmy X”)'),
@@ -140,7 +144,7 @@ export function invoiceDraftTool(opts: {
         seen.add(key)
         const reading = readingFromRequest(input, opts.companyNip)
         if (!reading.items.length) {
-          errors.push(`Faktura ${i + 1}: brak kwoty netto`)
+          errors.push(`${IW_T.invoiceN(i + 1)}: ${IW_T.noNet}`)
           continue
         }
         const draft = await createProtocolDraft({
@@ -156,7 +160,7 @@ export function invoiceDraftTool(opts: {
             notes: [input.numer_umowy ? `Umowa nr ${input.numer_umowy}` : null, input.uwagi].filter(Boolean).join(', ') || null,
           },
         })
-        if ('error' in draft) errors.push(`Faktura ${i + 1}: ${draft.error}`)
+        if ('error' in draft) errors.push(`${IW_T.invoiceN(i + 1)}: ${draft.error}`)
         else opts.state.drafts.push(draft)
       }
       if (!opts.state.drafts.length) return `Nie udało się przygotować szkicu: ${errors.join('; ') || 'brak kwot'}`

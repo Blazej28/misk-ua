@@ -48,6 +48,6 @@ describe('kolejność dat faktur w numeracji', () => {
       net: 500, vat: 40, gross: 540, currency: 'PLN', issueDate: '2026-11-30', saleDate: '2026-11-30', dueDate: null, dueDays: null, splitPayment: false,
       projectName: 'Leśna', projectHow: null, projectOptions: [], nextNumber: '6/11/2026', warnings: [], link: 'https://example.test/x',
     }
-    expect(formatDraftForWhatsApp(s)).toContain('Data wystawienia 30.11.2026 · Data sprzedaży 30.11.2026')
+    expect(formatDraftForWhatsApp(s)).toContain('Дата виставлення 30.11.2026 · Дата продажу 30.11.2026')
   })
 })
