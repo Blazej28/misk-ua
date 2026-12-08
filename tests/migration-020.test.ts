@@ -4,11 +4,11 @@ import path from 'path'
 
 // Moduły Kadry, Polisy i Dokumenty: każda tabela używana przez ich trasy API musi powstać w migracji 020
 const root = path.resolve(__dirname, '..')
-// (listy obecności i rachunki doszły w migracjach 028 i 030, szablony umów w 129, historia ubezpieczeń w 146, ZUS klientów w 140, parametry płacowe w 150, delegacje i wartościowanie stanowisk w 160)
+// (listy obecności i rachunki doszły w migracjach 028 i 030, szablony umów w 129, historia ubezpieczeń w 146, ZUS klientów w 140, parametry płacowe w 150, delegacje i wartościowanie stanowisk w 160, rejestr umów w 189-rejestr-umow-pracowniczych)
 const read = (f: string) => fs.readFileSync(path.join(root, 'scripts', f), 'utf8')
 const sql020 = read('020-dokumenty-polisy-kadry.sql')
-const sql = sql020 + read('028-listy-obecnosci-rachunki.sql') + read('030-dokumenty-zleceniobiorcow.sql') + read('129-szablony-umow.sql') + read('146-historia-ubezpieczen.sql') + read('140-zus-klientow.sql') + read('150-listy-plac-naliczanie.sql') + read('160-noty-delegacje-protokoly-staz.sql')
-const rollback = read('020-dokumenty-polisy-kadry-ROLLBACK.sql') + read('028-listy-obecnosci-rachunki-ROLLBACK.sql') + read('030-dokumenty-zleceniobiorcow-ROLLBACK.sql') + read('129-szablony-umow-ROLLBACK.sql') + read('146-historia-ubezpieczen-ROLLBACK.sql') + read('140-zus-klientow-ROLLBACK.sql') + read('150-listy-plac-naliczanie-ROLLBACK.sql') + read('160-noty-delegacje-protokoly-staz-ROLLBACK.sql')
+const sql = sql020 + read('028-listy-obecnosci-rachunki.sql') + read('030-dokumenty-zleceniobiorcow.sql') + read('129-szablony-umow.sql') + read('146-historia-ubezpieczen.sql') + read('140-zus-klientow.sql') + read('150-listy-plac-naliczanie.sql') + read('160-noty-delegacje-protokoly-staz.sql') + fs.readFileSync(path.join(root, 'scripts', '189-rejestr-umow-pracowniczych.sql'), 'utf8')
+const rollback = read('020-dokumenty-polisy-kadry-ROLLBACK.sql') + read('028-listy-obecnosci-rachunki-ROLLBACK.sql') + read('030-dokumenty-zleceniobiorcow-ROLLBACK.sql') + read('129-szablony-umow-ROLLBACK.sql') + read('146-historia-ubezpieczen-ROLLBACK.sql') + read('140-zus-klientow-ROLLBACK.sql') + read('150-listy-plac-naliczanie-ROLLBACK.sql') + read('160-noty-delegacje-protokoly-staz-ROLLBACK.sql') + fs.readFileSync(path.join(root, 'scripts', '189-rejestr-umow-pracowniczych-ROLLBACK.sql'), 'utf8')
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>

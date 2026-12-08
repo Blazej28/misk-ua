@@ -24,6 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
 import { ContractGenerator } from '@/components/hr/contract-generator'
+import { ContractRegister } from '@/components/hr/contract-register'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
 import { InfoTip } from '@/components/personal/info-tip'
 import { ContractEsignDialog, type EsignFile, type EsignMode } from '@/components/hr/contract-esign-dialog'
@@ -64,6 +65,7 @@ export default function ContractsPage() {
   const [onlyPending, setOnlyPending] = useState(false)
   const [esign, setEsign] = useState<{ file: ContractFile; mode: EsignMode } | null>(null)
   const [removing, setRemoving] = useState<ContractFile | null>(null)
+  const [registerKey, setRegisterKey] = useState(0)
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('sign') === 'pending') setOnlyPending(true)
@@ -187,6 +189,8 @@ export default function ContractsPage() {
           </CardContent>
         </Card>
       )}
+
+      {companyId && <ContractRegister companyId={companyId} reloadKey={registerKey} onChanged={load} />}
 
       <Card>
         <CardHeader>
@@ -402,6 +406,7 @@ export default function ContractsPage() {
           onSaved={documentId => {
             setGenerate(null)
             load()
+            setRegisterKey(k => k + 1)
             if (documentId)
               toast('Umowa gotowa. Chcesz ją od razu podpisać Profilem Zaufanym?', {
                 duration: 15_000,

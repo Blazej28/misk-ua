@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic'
  * Własne szablony umów firmy (Kadry → Umowy → generator umów).
  *  GET ?companyId=…  → lista,
  *  POST {company_id, name, kind, body} → nowy szablon,
- *  PATCH {company_id, id, name?, body?} → zmiana,
+ *  PATCH {company_id, id, name?, body?, approved?} → zmiana; zmiana treści cofa zatwierdzenie,
+ *    approved: true zatwierdza szablon (do umów „do podpisania” idzie tylko zatwierdzony szablon firmy albo wzór programu),
  *  DELETE ?companyId=…&id=… → usunięcie.
  */
 
@@ -26,9 +27,11 @@ const patch = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).max(120).optional(),
   body: z.string().trim().min(1).max(MAX_TEMPLATE_LENGTH).optional(),
+  /** true = zatwierdź szablon do umów do podpisu, false = cofnij zatwierdzenie */
+  approved: z.boolean().optional(),
 })
 
-const COLS = 'id, name, kind, body, updated_at'
+const COLS = 'id, name, kind, body, updated_at, approved_at'
 
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
@@ -62,7 +65,13 @@ export async function PATCH(request: NextRequest) {
   if (auth.error) return auth.error
   const { data, error } = await createServiceRoleClient()
     .from('hr_contract_templates')
-    .update({ ...(b.name ? { name: b.name } : {}), ...(b.body ? { body: b.body } : {}), updated_at: new Date().toISOString() })
+    .update({
+      ...(b.name ? { name: b.name } : {}),
+      ...(b.body ? { body: b.body, approved_at: null, approved_by: null } : {}),
+      ...(b.approved === true ? { approved_at: new Date().toISOString(), approved_by: auth.access.user.id } : {}),
+      ...(b.approved === false ? { approved_at: null, approved_by: null } : {}),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', b.id)
     .eq('company_id', b.company_id)
     .select(COLS)

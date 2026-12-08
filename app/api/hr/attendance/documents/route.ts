@@ -11,6 +11,7 @@ import { readHrDocument } from '@/lib/hr/contracts/ai'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 import { countSignatures, safeStorageName } from '@/lib/hr/contracts/esign'
 import { rewriteCompatible } from '@/lib/hr/contracts/generator'
+import { linkScanToRegister } from '@/lib/hr/contracts/register-server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -179,6 +180,11 @@ export async function POST(request: NextRequest) {
         .neq('id', data.id)
     if (auto) {
       const file = await analyzeStored(data as Record<string, unknown>, path, g.companyId, workerId!, extra)
+      // AI rozpoznała podpisaną umowę → przypinamy do umowy czekającej na podpis w rejestrze
+      const f = file as Record<string, unknown>
+      if (f.kind === 'contract' && f.signed === true) {
+        await linkScanToRegister(supabase, { companyId: g.companyId, workerId: workerId!, documentId: String(f.id), signed: true, contractNumber: (f.doc_number as string) ?? null, userId: g.userId }).catch(() => null)
+      }
       const synced = await syncWorkerDate({ ...(file as { kind: string; valid_until: string | null; issued_on: string | null }), worker_id: workerId! })
       return NextResponse.json({ file, synced })
     }
@@ -195,6 +201,17 @@ export async function POST(request: NextRequest) {
         )
         .eq('id', workerId!)
         .eq('company_id', g.companyId)
+      // rejestr umów: plik do umowy czekającej na podpis (podpisany skan = status „podpisana”)
+      if (body.signed || typeof body.register_id === 'string') {
+        await linkScanToRegister(supabase, {
+          companyId: g.companyId,
+          workerId: workerId!,
+          documentId: data.id as string,
+          signed: body.signed === true,
+          userId: g.userId,
+          rowId: typeof body.register_id === 'string' ? body.register_id : null,
+        }).catch(() => null)
+      }
     }
     return NextResponse.json({ file: data, synced })
   }

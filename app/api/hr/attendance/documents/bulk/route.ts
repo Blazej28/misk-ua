@@ -8,6 +8,7 @@ import { contractUpdate, matchWorker } from '@/lib/hr/contracts/sign'
 import { KINDS } from '@/lib/hr/documents/kinds'
 import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
+import { linkScanToRegister } from '@/lib/hr/contracts/register-server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -153,6 +154,17 @@ export async function POST(request: NextRequest) {
     // Starsza umowa nie zmienia stanu podpisu obecnej.
     if (signed) Object.assign(patch, { contract_sign_status: 'scanned', contract_sign_since: now })
     else if (!older) Object.assign(patch, { contract_sign_status: 'to_sign', contract_sign_since: now, contract_sign_reminder_sent_at: null })
+    // rejestr umów: podpisany skan zamyka umowę czekającą na podpis (dopasowanie po numerze umowy)
+    if (signed) {
+      await linkScanToRegister(supabase, {
+        companyId: companyId!,
+        workerId,
+        documentId: doc.id as string,
+        signed: true,
+        contractNumber: typeof f.contract_number === 'string' ? f.contract_number : null,
+        userId: auth.access.user.id,
+      }).catch(() => null)
+    }
     if (Object.keys(patch).length) {
       patch.updated_at = now
       const { error: upErr } = await supabase.from('attendance_workers').update(patch).eq('id', workerId).eq('company_id', companyId!)

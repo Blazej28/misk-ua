@@ -158,7 +158,7 @@ export function ZusStatementFields({ value, onChange }: { value: ZusStatement; o
           <YN label="8. Urlop wychowawczy albo zasiłek macierzyński" value={value.parental} onChange={set('parental')} />
           <YN label="9. Chce dobrowolnego ubezpieczenia chorobowego (z kartoteki)" value={value.sickness} onChange={set('sickness')} />
           <p className="pt-2 text-xs text-muted-foreground">
-            Po „Zapisz i pobierz” odpowiedzi o studencie i chorobowym trafiają do kartoteki osoby, więc rachunki liczą się według oświadczenia.
+            Po „Zatwierdź do podpisu i pobierz” odpowiedzi o studencie i chorobowym trafiają do kartoteki osoby, więc rachunki liczą się według oświadczenia.
           </p>
           {effect && <p className="pt-1 text-xs font-medium text-primary">{effect}</p>}
         </div>

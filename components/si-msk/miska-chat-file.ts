@@ -3,6 +3,8 @@
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { normalizeSearchText } from '@/lib/search-text'
 import { looksLikeOfferRequest } from '@/lib/invoicing/offers'
+import { isScanCaption } from '@/lib/hr/contracts/register'
+import { RT } from '@/lib/hr/contracts/register-texts'
 
 /**
  * Файл, доданий скріпкою в чаті MiSKA – як у WhatsApp:
@@ -45,6 +47,18 @@ interface UploadResponse {
 
 /** Зберігає файл у «Мої документи» (тип розпізнає AI) і повертає відповідь MiSKA для чату. */
 export async function addDocumentFromChat(companyId: string, file: File, note: string): Promise<string> {
+  // podpísaná zmluva → sken k správnej osobe v Personalistike (register zmlúv); nerozpoznaný súbor – bežný doklad
+  let scanNote = ''
+  if (note.trim() && isScanCaption(normalizeSearchText(note))) {
+    const sfd = new FormData()
+    await appendUploadFile(sfd, companyId, file)
+    sfd.append('companyId', companyId)
+    sfd.append('note', note.trim().slice(0, 500))
+    const r = await fetch('/api/hr/contracts/register/scan', { method: 'POST', body: sfd })
+    const d = (await r.json().catch(() => ({}))) as { matched?: boolean; reply?: string }
+    if (r.ok && d.matched && d.reply) return d.reply
+    if (r.ok) scanNote = `\n${RT.chat.scanUnknown}`
+  }
   const fd = new FormData()
   await appendUploadFile(fd, companyId, file)
   fd.append('companyId', companyId)
@@ -67,5 +81,5 @@ export async function addDocumentFromChat(companyId: string, file: File, note: s
     extra,
   ]
     .filter(Boolean)
-    .join('\n') + link
+    .join('\n') + scanNote + link
 }

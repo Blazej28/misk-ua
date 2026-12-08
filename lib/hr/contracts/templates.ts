@@ -1,4 +1,3 @@
-import { amountToWords } from '@/lib/hr/attendance/words'
 
 /**
  * Szablony treści umów (Kadry → Umowy → „Wygeneruj umowę z szablonu”).
@@ -17,9 +16,9 @@ import { amountToWords } from '@/lib/hr/attendance/words'
 
 export type TemplateKind = 'civil_law' | 'employment_contract'
 export const TEMPLATE_KINDS: TemplateKind[] = ['civil_law', 'employment_contract']
-export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = { civil_law: 'Umowa zlecenie', employment_contract: 'Umowa o pracę' }
-/** Przedrostek numeru umowy: UZ 3/2026, UoP 1/2026. */
-export const NUMBER_PREFIX: Record<TemplateKind, string> = { civil_law: 'UZ', employment_contract: 'UoP' }
+export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = { civil_law: 'Цивільно-правовий договір', employment_contract: 'Трудовий договір' }
+/** Префікс номера: ЦПД 3/2026 (цивільно-правовий договір), ТД 1/2026 (трудовий договір). */
+export const NUMBER_PREFIX: Record<TemplateKind, string> = { civil_law: 'ЦПД', employment_contract: 'ТД' }
 
 export interface ContractTemplate {
   id: string // 'builtin:…' albo uuid szablonu firmy
@@ -27,15 +26,17 @@ export interface ContractTemplate {
   kind: TemplateKind
   body: string
   builtin?: boolean
+  /** szablon firmy zatwierdzony do umów do podpisu (null = niezatwierdzony) */
+  approved_at?: string | null
 }
 
 export const MAX_TEMPLATE_LENGTH = 30000
 
 export type EmploymentKind = 'trial' | 'fixed' | 'indefinite'
 export const EMPLOYMENT_KIND_LABELS: Record<EmploymentKind, string> = {
-  trial: 'Na okres próbny',
-  fixed: 'Na czas określony',
-  indefinite: 'Na czas nieokreślony',
+  trial: 'З випробуванням',
+  fixed: 'Строковий',
+  indefinite: 'Безстроковий',
 }
 
 export interface ContractData {
@@ -61,11 +62,12 @@ export interface ContractData {
   salary?: number | null
 }
 
-export const DEFAULT_SUBJECT = 'Prace ogólnobudowlane w dniach i godzinach dogodnych dla Zleceniobiorcy i według potrzeb Zleceniodawcy'
-export const DEFAULT_WORK_TIME = 'pełny etat (1/1)'
+export const DEFAULT_SUBJECT = 'Загальнобудівельні роботи відповідно до завдань Замовника'
+export const DEFAULT_WORK_TIME = 'повний робочий день, 40 годин на тиждень'
 
 /** Kobieta, gdy przedostatnia cyfra PESEL jest parzysta. Bez PESEL zakładamy formę męską. */
-export const isFemale = (pesel: string | null | undefined) => !!pesel && /^\d{11}$/.test(pesel) && Number(pesel[9]) % 2 === 0
+/** Жінка, коли 9-та цифра РНОКПП парна (поле „pesel” у картці = РНОКПП). Без коду – чоловіча форма. */
+export const isFemale = (code: string | null | undefined) => !!code && /^\d{10}$/.test(code) && Number(code[8]) % 2 === 0
 
 /** „ul. X 1, Miasto, 00-000” → „ul. X 1, 00-000 Miasto”. */
 export function formatAddress(a: string | null | undefined) {
@@ -82,7 +84,7 @@ export function nextContractNumber(existing: (string | null | undefined)[], year
   let max = 0
   for (const n of existing) {
     const s = (n ?? '').trim()
-    const isUop = /^uop\b/i.test(s)
+    const isUop = s.toLowerCase().startsWith(NUMBER_PREFIX.employment_contract.toLowerCase())
     if (isUop !== (kind === 'employment_contract')) continue
     const m = s.match(/(\d+)\s*\/\s*(\d{4})\s*$/)
     if (m && Number(m[2]) === year) max = Math.max(max, Number(m[1]))
@@ -90,7 +92,7 @@ export function nextContractNumber(existing: (string | null | undefined)[], year
   return `${NUMBER_PREFIX[kind]} ${max + 1}/${year}`
 }
 
-const pln = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, ' ')
+const pln = (v: number) => v.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u00a0\u202f]/g, ' ')
 /** 2026-12-01 → 01.12.2026 */
 export const plDate = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : iso ?? '')
 
@@ -134,38 +136,28 @@ export function contractValues(d: ContractData): Record<string, string> {
     const k = d.employment_kind ?? (d.end ? 'fixed' : 'indefinite')
     period =
       k === 'indefinite' || !d.end
-        ? `na czas nieokreślony od dnia ${start}`
+        ? `безстроковий, з ${start}`
         : k === 'trial'
-          ? `na okres próbny od dnia ${start} do dnia ${end}`
-          : `na czas określony od dnia ${start} do dnia ${end}`
+          ? `строковий, з ${start} по ${end}, з випробуванням строком 3 місяці (ст. 26 КЗпП)`
+          : `строковий, з ${start} по ${end}`
   } else {
-    period = d.end ? `na czas od dnia ${start} do dnia ${end}` : `na czas nieokreślony od dnia ${start}`
+    period = d.end ? `з ${start} по ${end}` : `з ${start} на невизначений строк`
   }
-  const rate =
-    d.hourly_rate && d.hourly_rate > 0
-      ? `${pln(d.hourly_rate)} zł brutto za 1 godzinę wykonywania zlecenia, nie mniej niż minimalna stawka godzinowa wynikająca z ustawy z dnia 10 października 2002 r. o minimalnym wynagrodzeniu za pracę`
-      : 'minimalnej stawki godzinowej wynikającej z ustawy z dnia 10 października 2002 r. o minimalnym wynagrodzeniu za pracę, za 1 godzinę wykonywania zlecenia'
-  const payment =
-    d.kind === 'employment_contract'
-      ? d.payment === 'cash'
-        ? 'do rąk własnych Pracownika (na jego wniosek złożony w postaci papierowej lub elektronicznej)'
-        : 'na rachunek płatniczy wskazany przez Pracownika'
-      : d.payment === 'transfer'
-        ? 'przelewem na rachunek bankowy wskazany przez Zleceniobiorcę'
-        : 'gotówką do rąk Zleceniobiorcy lub osoby przez niego upoważnionej'
+  const rate = d.hourly_rate && d.hourly_rate > 0 ? `${pln(d.hourly_rate)} грн за годину` : BLANK + ' грн за годину'
+  const payment = d.payment === 'cash' ? 'готівкою' : 'безготівково на банківський рахунок, зазначений отримувачем'
   return {
     'numer umowy': d.number || BLANK,
     'data zawarcia': plDate(d.contract_date),
     miejscowość: d.place || BLANK,
     firma: d.company.name || BLANK,
     'adres firmy': d.company.address || BLANK,
-    'nip firmy': d.company.nip ? `NIP ${d.company.nip}` : 'NIP ' + BLANK,
+    'nip firmy': d.company.nip ? `код ЄДРПОУ ${d.company.nip}` : 'код ЄДРПОУ ' + BLANK,
     reprezentant: d.company.representative || BLANK,
     pracownik: who || BLANK,
     'adres pracownika': d.worker.address || BLANK,
     pesel: d.worker.pesel || BLANK,
     od: start,
-    do: d.end ? end : 'czasu nieokreślonego',
+    do: d.end ? end : 'безстроково',
     'okres umowy': period,
     'przedmiot umowy': d.subject?.trim() || DEFAULT_SUBJECT,
     stawka: rate,
@@ -173,7 +165,7 @@ export function contractValues(d: ContractData): Record<string, string> {
     stanowisko: d.position?.trim() || BLANK,
     'wymiar etatu': d.work_time?.trim() || DEFAULT_WORK_TIME,
     'miejsce pracy': d.workplace?.trim() || d.company.address || BLANK,
-    wynagrodzenie: d.salary && d.salary > 0 ? `${pln(d.salary)} zł brutto (słownie: ${amountToWords(d.salary)} zł)` : BLANK,
+    wynagrodzenie: d.salary && d.salary > 0 ? `${pln(d.salary)} грн на місяць (до оподаткування)` : BLANK,
     'data rozpoczęcia pracy': start,
     'sposób wypłaty': payment,
   }
@@ -216,101 +208,93 @@ export function trialTooLong(start: string, end: string) {
 
 // ——— Wbudowane szablony ———
 
-const PARTIES_CIVIL = `zawarta w dniu **{{data zawarcia}}** w miejscowości **{{miejscowość}}** pomiędzy:
+// Зразки – допоміжні, перед використанням потребують юридичної перевірки (КЗпП, ЦК України).
 
-**{{firma}}** z siedzibą: {{adres firmy}}, {{NIP firmy}}, reprezentowaną przez {{reprezentant}}, zwaną dalej **Zleceniodawcą**,
-a {{Panem/Panią}} **{{pracownik}}**, {{zamieszkałym/zamieszkałą}}: {{adres pracownika}}, PESEL: {{PESEL}}, {{zwanym/zwaną}} dalej **Zleceniobiorcą**.`
+const PD = `> До договору № {{numer umowy}} від {{data zawarcia}} – {{pracownik}}
+## Повідомлення про обробку персональних даних
+> Відповідно до Закону України «Про захист персональних даних»:
+> 1. Володілець персональних даних – {{firma}}, {{adres firmy}}, {{NIP firmy}}.
+> 2. Мета обробки – укладення та виконання договору, ведення кадрового обліку, виконання вимог податкового законодавства та законодавства про єдиний внесок.
+> 3. Дані можуть передаватися ДПС України, Пенсійному фонду України, банку та бухгалтеру, що веде облік.
+> 4. Дані зберігаються протягом строків, визначених законодавством.
+> 5. Суб'єкт персональних даних має права, передбачені ст. 8 Закону, зокрема на доступ, виправлення та видалення даних, а також на звернення до Уповноваженого Верховної Ради України з прав людини.
 
-const rodo = (role: string, retention: string, sign: string) => `> Do umowy nr {{numer umowy}} z dnia {{data zawarcia}} – {{pracownik}}
-## Klauzula informacyjna RODO
-> Zgodnie z art. 13 Rozporządzenia Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r. (RODO) informujemy, że:
-> 1. Administratorem Pani/Pana danych osobowych jest {{firma}}, {{adres firmy}}, {{NIP firmy}}.
-> 2. Dane są przetwarzane w celu zawarcia i wykonania umowy (art. 6 ust. 1 lit. b RODO), wypełnienia obowiązków prawnych administratora, w szczególności z przepisów ${role === 'Pracownik' ? 'prawa pracy, ' : ''}podatkowych i ubezpieczeń społecznych (art. 6 ust. 1 lit. c RODO), a w zakresie danych podanych dobrowolnie – na podstawie zgody (art. 6 ust. 1 lit. a RODO).
-> 3. Odbiorcami danych mogą być: Zakład Ubezpieczeń Społecznych, urząd skarbowy, biuro rachunkowe prowadzące kadry i płace, bank obsługujący wypłaty oraz dostawcy programów i usług informatycznych administratora.
-> 4. Dane będą przechowywane ${retention}.
-> 5. Ma Pani/Pan prawo dostępu do swoich danych, ich sprostowania, usunięcia lub ograniczenia przetwarzania, prawo do przenoszenia danych i wniesienia sprzeciwu, a także prawo cofnięcia zgody w dowolnym momencie (bez wpływu na zgodność z prawem przetwarzania przed jej cofnięciem) oraz prawo wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa).
-> 6. Podanie danych wymaganych przepisami jest obowiązkowe, a pozostałych – dobrowolne. Bez danych wymaganych przepisami nie można zawrzeć umowy.
-> 7. Dane nie będą przekazywane do państw trzecich ani wykorzystywane do zautomatyzowanego podejmowania decyzji, w tym profilowania.
+Підтверджую, що ознайомився/ознайомилася з повідомленням і даю згоду на обробку персональних даних.
 
-Oświadczam, że {{zapoznałem/zapoznałam}} się z powyższą informacją. Wyrażam zgodę na przetwarzanie i przechowywanie moich danych osobowych podanych dobrowolnie (np. numer telefonu, adres e-mail) w celach związanych z zawarciem i wykonaniem umowy, przez okres jej trwania i rozliczeń po jej zakończeniu.
+[PODPIS: Дата та підпис]`
 
-[PODPIS: ${sign}]`
+const CIVIL_LAW_BODY = `# Договір про надання послуг
+# № {{numer umowy}}
 
-const CIVIL_LAW_BODY = `# Umowa zlecenie
-# nr {{numer umowy}}
+м. {{miejscowość}}, {{data zawarcia}}
 
-${PARTIES_CIVIL}
+**{{firma}}**, місцезнаходження: {{adres firmy}}, {{NIP firmy}}, в особі {{reprezentant}} (далі – **Замовник**),
+та **{{pracownik}}**, місце проживання: {{adres pracownika}}, РНОКПП: {{PESEL}} (далі – **Виконавець**),
+уклали цей договір відповідно до глави 63 Цивільного кодексу України про таке:
 
-## § 1. Przedmiot umowy
-Zleceniobiorca zobowiązuje się na zlecenie Zleceniodawcy do wykonania następujących czynności: **{{przedmiot umowy}}**.
+## 1. Предмет договору
+1. Виконавець зобов'язується надати послуги: **{{przedmiot umowy}}**, а Замовник – оплатити їх.
+2. Виконавець надає послуги особисто, самостійно організовує свою роботу і не підпорядковується правилам внутрішнього трудового розпорядку Замовника.
 
-## § 2. Czas trwania umowy
-Umowa zostaje zawarta {{okres umowy}}.
+## 2. Строк договору
+1. Договір діє {{okres umowy}}.
 
-## § 3. Wynagrodzenie
-1. Z tytułu wykonywania czynności opisanych w § 1 Zleceniobiorca otrzyma wynagrodzenie w wysokości {{stawka}}.
-2. Liczbę godzin wykonania zlecenia Zleceniobiorca potwierdza w ewidencji (liście obecności) przekazywanej Zleceniodawcy do ostatniego dnia miesiąca.
-3. Wynagrodzenie zostanie wypłacone {{sposób wypłaty}} w terminie {{dni wypłaty}} dni od przedłożenia rachunku do umowy.
-4. Zleceniodawca potrąci z wynagrodzenia zaliczkę na podatek dochodowy i składki ZUS zgodnie z przepisami.
-5. Zleceniobiorca oświadcza, że w zakresie wykonywanej umowy nie prowadzi działalności gospodarczej w rozumieniu ustawy o podatku dochodowym od osób fizycznych.
+## 3. Оплата
+1. Вартість послуг становить {{stawka}} відповідно до фактично наданих послуг.
+2. Факт надання послуг підтверджується актом приймання-передачі наданих послуг.
+3. Оплата здійснюється {{sposób wypłaty}} протягом {{dni wypłaty}} днів після підписання акта.
+4. Замовник як податковий агент утримує податок на доходи фізичних осіб і військовий збір та нараховує єдиний внесок відповідно до законодавства.
 
-## § 4. Warunki wykonywania umowy
-1. Zleceniobiorca wykonuje czynności z należytą starannością i nie powierza ich osobie trzeciej bez zgody Zleceniodawcy.
-2. Zleceniobiorca nie może bez pisemnej zgody Zleceniodawcy zmienić uzgodnionego sposobu wykonywania zlecenia.
-3. Zleceniobiorca udziela Zleceniodawcy potrzebnych informacji o przebiegu wykonywania zlecenia.
+## 4. Прикінцеві положення
+1. Кожна сторона може розірвати договір, письмово повідомивши іншу сторону не пізніше ніж за 10 днів.
+2. В усьому, що не передбачено договором, сторони керуються Цивільним кодексом України.
+3. Договір складено у двох примірниках, по одному для кожної сторони.
 
-## § 5. Postanowienia końcowe
-1. W sprawach nieuregulowanych umową mają zastosowanie przepisy Kodeksu cywilnego.
-2. Spory rozstrzyga sąd powszechny właściwy dla siedziby Zleceniodawcy.
-3. Zmiany umowy wymagają formy pisemnej pod rygorem nieważności.
-4. Umowę sporządzono w dwóch jednobrzmiących egzemplarzach, po jednym dla każdej ze stron.
+[PODPISY: Підпис Виконавця | Підпис Замовника]
 
-[PODPISY: Podpis Zleceniobiorcy | Podpis Zleceniodawcy (osoby reprezentującej)]
+[НОВА СТОРІНКА]
+${PD}`
 
-[NOWA STRONA]
-${rodo('Zleceniobiorca', 'przez okres trwania umowy, a po jej zakończeniu przez okres przedawnienia roszczeń i okres przechowywania dokumentacji wymagany przepisami podatkowymi i ubezpieczeń społecznych', 'Data i czytelny podpis Zleceniobiorcy')}`
+const EMPLOYMENT_BODY = `# Трудовий договір
+# № {{numer umowy}}
 
-const EMPLOYMENT_BODY = `# Umowa o pracę
-# nr {{numer umowy}}
+м. {{miejscowość}}, {{data zawarcia}}
 
-zawarta w dniu **{{data zawarcia}}** w miejscowości **{{miejscowość}}** pomiędzy:
+**{{firma}}**, місцезнаходження: {{adres firmy}}, {{NIP firmy}}, в особі {{reprezentant}} (далі – **Роботодавець**),
+та **{{pracownik}}**, місце проживання: {{adres pracownika}}, РНОКПП: {{PESEL}} (далі – **Працівник**),
+уклали цей трудовий договір відповідно до ст. 21, 24 Кодексу законів про працю України про таке:
 
-**{{firma}}** z siedzibą: {{adres firmy}}, {{NIP firmy}}, reprezentowaną przez {{reprezentant}}, zwaną dalej **Pracodawcą**,
-a {{Panem/Panią}} **{{pracownik}}**, {{zamieszkałym/zamieszkałą}}: {{adres pracownika}}, PESEL: {{PESEL}}, {{zwanym/zwaną}} dalej **Pracownikiem**.
+## 1. Посада та місце роботи
+1. Працівник приймається на посаду: **{{stanowisko}}**.
+2. Місце роботи: {{miejsce pracy}}.
 
-## § 1. Rodzaj umowy
-Strony zawierają umowę o pracę **{{okres umowy}}**.
+## 2. Початок роботи та строк договору
+1. Дата початку роботи: **{{data rozpoczęcia pracy}}**.
+2. Договір: **{{okres umowy}}**.
+3. Роботодавець до початку роботи повідомляє ДПС про прийняття працівника на роботу.
 
-## § 2. Rodzaj pracy i miejsce jej wykonywania
-1. Pracownik będzie wykonywać pracę na stanowisku: **{{stanowisko}}**.
-2. Miejsce wykonywania pracy: {{miejsce pracy}}.
-3. Szczegółowy zakres obowiązków Pracodawca przekaże Pracownikowi na piśmie.
+## 3. Режим роботи та відпустка
+1. Тривалість робочого часу: **{{wymiar etatu}}**.
+2. Працівнику надається щорічна основна відпустка тривалістю не менше 24 календарних днів.
 
-## § 3. Wymiar czasu pracy i termin rozpoczęcia pracy
-1. Wymiar czasu pracy: **{{wymiar etatu}}**.
-2. Dzień rozpoczęcia pracy: **{{data rozpoczęcia pracy}}**.
-3. Czas pracy nie przekracza 8 godzin na dobę i przeciętnie 40 godzin w przeciętnie pięciodniowym tygodniu pracy w przyjętym okresie rozliczeniowym (przy niepełnym etacie – proporcjonalnie).
+## 4. Оплата праці
+1. Посадовий оклад: **{{wynagrodzenie}}**, не менше мінімальної заробітної плати.
+2. Заробітна плата виплачується двічі на місяць {{sposób wypłaty}}.
+3. Роботодавець утримує податок на доходи фізичних осіб і військовий збір та сплачує єдиний внесок відповідно до законодавства.
 
-## § 4. Wynagrodzenie
-1. Pracownikowi przysługuje wynagrodzenie zasadnicze w wysokości **{{wynagrodzenie}}** miesięcznie.
-2. Wynagrodzenie jest płatne raz w miesiącu, z dołu, nie później niż do 10. dnia następnego miesiąca kalendarzowego, {{sposób wypłaty}}.
-3. Wynagrodzenie nie może być niższe niż minimalne wynagrodzenie za pracę (przy niepełnym etacie – proporcjonalnie do wymiaru czasu pracy).
+## 5. Прикінцеві положення
+1. Договір може бути змінений або припинений на підставах, передбачених КЗпП України.
+2. В усьому, що не передбачено договором, сторони керуються законодавством про працю України.
+3. Договір складено у двох примірниках, по одному для кожної сторони.
 
-## § 5. Postanowienia końcowe
-1. W sprawach nieuregulowanych umową mają zastosowanie przepisy Kodeksu pracy oraz przepisy wewnętrzne obowiązujące u Pracodawcy.
-2. Informację o warunkach zatrudnienia (art. 29 § 3 Kodeksu pracy) Pracodawca przekaże Pracownikowi w ciągu 7 dni od dnia dopuszczenia do pracy.
-3. Zmiana warunków umowy wymaga formy pisemnej.
-4. Spory rozstrzyga sąd pracy właściwy według przepisów Kodeksu postępowania cywilnego.
-5. Umowę sporządzono w dwóch jednobrzmiących egzemplarzach, po jednym dla każdej ze stron.
+[PODPISY: Підпис Працівника | Підпис Роботодавця]
 
-[PODPISY: Podpis Pracownika | Podpis Pracodawcy (osoby reprezentującej)]
-
-[NOWA STRONA]
-${rodo('Pracownik', 'przez okres zatrudnienia, a po jego ustaniu przez okres przechowywania dokumentacji pracowniczej określony w Kodeksie pracy (co do zasady 10 lat od końca roku, w którym stosunek pracy ustał)', 'Data i czytelny podpis Pracownika')}`
+[НОВА СТОРІНКА]
+${PD}`
 
 export const BUILTIN_TEMPLATES: ContractTemplate[] = [
-  { id: 'builtin:civil_law', name: 'Umowa zlecenie (wzór)', kind: 'civil_law', body: CIVIL_LAW_BODY, builtin: true },
-  { id: 'builtin:employment_contract', name: 'Umowa o pracę (wzór)', kind: 'employment_contract', body: EMPLOYMENT_BODY, builtin: true },
+  { id: 'builtin:civil_law', name: 'Цивільно-правовий договір (зразок)', kind: 'civil_law', body: CIVIL_LAW_BODY, builtin: true },
+  { id: 'builtin:employment_contract', name: 'Трудовий договір (зразок)', kind: 'employment_contract', body: EMPLOYMENT_BODY, builtin: true },
 ]
 
 export const builtinTemplate = (kind: TemplateKind) => BUILTIN_TEMPLATES.find(t => t.kind === kind)!
@@ -352,7 +336,7 @@ export function parseContract(text: string): Block[] {
       if (!line) continue
     }
     let m: RegExpMatchArray | null
-    if (/^\[\s*nowa strona\s*\]$/i.test(line)) out.push({ kind: 'page' })
+    if (/^\[\s*(nowa strona|nová strana|нова сторінка)\s*\]$/i.test(line)) out.push({ kind: 'page' })
     else if ((m = line.match(/^\[\s*podpisy\s*:?\s*([^|\]]*)(?:\|([^\]]*))?\]$/i))) out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis', right: (m[2] ?? '').trim() || 'Podpis' })
     else if ((m = line.match(/^\[\s*podpis\s*:?\s*([^\]]*)\]$/i))) out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis' })
     else if (line.startsWith('## ')) out.push({ kind: 'heading', text: line.slice(3).replace(/\*\*/g, '').trim() })

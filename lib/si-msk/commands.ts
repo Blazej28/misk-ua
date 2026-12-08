@@ -4,6 +4,7 @@ import { addMessage } from '@/lib/messages/service'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
+import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
 import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
 
 /**
@@ -36,6 +37,12 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
     const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true })
     if ('error' in res) return { intent: 'polecenie: do księgowej', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.' }
     return { intent: 'polecenie: do księgowej', reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
+  }
+
+  // umowy pracownicze: projekt z kartoteki, dopytanie o brakujące dane, aneks (zatwierdzenie tylko w panelu)
+  if (mayBeContractChat(normalized)) {
+    const reply = await handleContractChat({ companyId, userId: access.user.id, canHr: access.isSuperAdmin || access.permissions.includes('hr'), source: 'miska' }, text)
+    if (reply) return { intent: 'polecenie: umowa pracownicza', reply }
   }
 
   const ctx = await panelContext(companyId, access, text, normalized)
