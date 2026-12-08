@@ -20,6 +20,7 @@ interface Summary {
   as: string
   identities: { key: string; label: string; isCompany: boolean }[]
   balance: { earned: number; used: number; balance: number }
+  companyCredit: { earned: number; used: number; balance: number } | null
   currency: string
   level1: { name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
   level2: { kind: 'company' | 'office'; amount: number }[]
@@ -143,20 +144,47 @@ export default function ReferralProgramPage() {
             <CardDescription>{data.isCompany ? T.balanceHintCompany : T.balanceHintPrivate}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-md border p-2">
+            {data.isCompany ? (
+              <div className="rounded-md border p-2 text-center">
                 <p className="text-xs text-muted-foreground">{T.earned}</p>
                 <p className="font-semibold">{money(data.balance.earned)}</p>
               </div>
-              <div className="rounded-md border p-2">
-                <p className="text-xs text-muted-foreground">{T.used}</p>
-                <p className="font-semibold">{money(data.balance.used)}</p>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-md border p-2">
+                  <p className="text-xs text-muted-foreground">{T.earned}</p>
+                  <p className="font-semibold">{money(data.balance.earned)}</p>
+                </div>
+                <div className="rounded-md border p-2">
+                  <p className="text-xs text-muted-foreground">{T.used}</p>
+                  <p className="font-semibold">{money(data.balance.used)}</p>
+                </div>
+                <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2">
+                  <p className="text-xs text-muted-foreground">{T.balance}</p>
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.balance.balance)}</p>
+                </div>
               </div>
-              <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2">
-                <p className="text-xs text-muted-foreground">{T.balance}</p>
-                <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.balance.balance)}</p>
+            )}
+            {data.companyCredit && (
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-sm font-medium">{T.companyCreditTitle}</p>
+                <p className="text-xs text-muted-foreground">{T.companyCreditHint}</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-md border p-2">
+                    <p className="text-xs text-muted-foreground">{T.earned}</p>
+                    <p className="font-semibold">{money(data.companyCredit.earned)}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-xs text-muted-foreground">{T.used}</p>
+                    <p className="font-semibold">{money(data.companyCredit.used)}</p>
+                  </div>
+                  <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2">
+                    <p className="text-xs text-muted-foreground">{T.balance}</p>
+                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.companyCredit.balance)}</p>
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>
