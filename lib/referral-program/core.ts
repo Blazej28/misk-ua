@@ -2,8 +2,8 @@
  * Program polecający – czyste obliczenia (bez bazy), wspólne dla serwera i testów.
  *
  * Zasady:
- * - poziom 1: polecający dostaje l1Pct (domyślnie 7%) od każdej opłaconej faktury abonamentowej poleconej firmy,
- * - poziom 2: polecający poleconego dostaje l2Pct (domyślnie 1%), poziom 3 (l3Pct, 0 = wyłączony) – dalej łańcuch nie idzie,
+ * - poziom 1: polecający dostaje l1Pct (domyślnie 5%) od każdej opłaconej faktury abonamentowej poleconej firmy,
+ * - poziom 2: polecający poleconego dostaje l2Pct (domyślnie 3,5%), poziom 3 l3Pct (domyślnie 1,5%; 0 = wyłączony) – dalej łańcuch nie idzie,
  * - polecającym jest link: prywatny osoby albo link firmy (Właściciel / Administrator); prowizja należy do linku,
  * - podstawa = pełna kwota netto faktury, czyli przed rabatem z programu i przed odliczeniem
  *   prowizji samego poleconego (nikt nie traci na tym, że jego polecony sam dużo poleca),
@@ -24,9 +24,9 @@ export interface ReferralSettings {
 
 export const DEFAULT_SETTINGS: ReferralSettings = {
   enabled: true,
-  l1Pct: 7,
-  l2Pct: 1,
-  l3Pct: 0,
+  l1Pct: 5,
+  l2Pct: 3.5,
+  l3Pct: 1.5,
   discountPct: 0,
   startDate: '2026-12-01',
 }
