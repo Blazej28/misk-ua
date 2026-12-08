@@ -15,21 +15,8 @@ import { api } from '@/components/invoicing/api'
 import { AccountMoney } from '@/components/bank/account-money'
 import { KIND_LABEL, prettyAccount, tailOf } from '@/lib/bank/accounts'
 import { BankPageTabs } from '@/components/nav/page-tabs'
+import { AccountHistory } from '@/components/bank/account-history'
 import { BalanceCheckNote, KINDS, SOURCE_LABEL, money, selectCls, useBankOverview, type Account } from '@/components/bank/accounts-shared'
-
-interface Tx {
-  id: string
-  booking_date: string
-  amount: number
-  currency: string
-  counterparty_name: string | null
-  title: string | null
-  status: 'new' | 'matched' | 'ignored'
-  transfer_kind?: string | null
-  payments?: { number?: string | null }[]
-}
-
-type TxFilter = 'all' | 'in' | 'out'
 
 export default function BankAccountDetailsPage() {
   return (
@@ -50,8 +37,6 @@ function AccountDetails() {
   const a = data?.accounts.find(x => x.id === id) ?? null
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [txs, setTxs] = useState<Tx[] | null>(null)
-  const [txFilter, setTxFilter] = useState<TxFilter>('all')
   const nameRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -63,25 +48,12 @@ function AccountDetails() {
     if (a && sp.get('rename')) nameRef.current?.focus()
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!cid || !id) return
-    let cancelled = false
-    setTxs(null)
-    api<{ transactions: Tx[] }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=all&bank_account_id=${encodeURIComponent(id)}`)
-      .then(r => !cancelled && setTxs(r.transactions.map(t => ({ ...t, amount: Number(t.amount) }))))
-      .catch(() => !cancelled && setTxs([]))
-    return () => {
-      cancelled = true
-    }
-  }, [cid, id])
-
   const byId = useMemo(() => new Map((data?.accounts ?? []).map(x => [x.id, x])), [data])
   const label = (aid: string | null) => {
     const x = aid ? byId.get(aid) : undefined
     return x ? `${x.name || KIND_LABEL[x.kind]} ${tailOf(x.account_number)}` : 'rachunek spoza listy'
   }
   const flows = (data?.flows ?? []).filter(f => f.from_account_id === id || f.to_account_id === id)
-  const shownTx = (txs ?? []).filter(t => txFilter === 'all' || (txFilter === 'in' ? t.amount > 0 : t.amount < 0))
 
   const patch = async (acc: Account, body: Record<string, unknown>, ok: string) => {
     setBusy(true)
@@ -175,64 +147,7 @@ function AccountDetails() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center gap-3 space-y-0">
-          <CardTitle className="text-base">Historia rachunku</CardTitle>
-          <div className="flex gap-1.5" role="group" aria-label="Rodzaj operacji">
-            {(
-              [
-                ['all', 'Wszystkie'],
-                ['in', 'Wpływy'],
-                ['out', 'Wydatki'],
-              ] as const
-            ).map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTxFilter(k)}
-                aria-pressed={txFilter === k}
-                className={`h-7 rounded-full border px-2.5 text-xs ${txFilter === k ? 'border-primary bg-primary text-primary-foreground' : 'border-input text-muted-foreground hover:text-foreground'}`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          {txs === null ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : shownTx.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Brak operacji.</p>
-          ) : (
-            <div className="divide-y">
-              {shownTx.map(t => (
-                <div key={t.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums text-muted-foreground">{t.booking_date}</span>
-                      <span className="truncate font-medium">{t.counterparty_name || '—'}</span>
-                      {(t.transfer_kind === 'own' || t.transfer_kind === 'vat') && <Badge variant="secondary">przelew własny</Badge>}
-                      {t.status === 'matched' && (t.payments?.length ?? 0) > 0 && (
-                        <span className="text-xs text-emerald-700 dark:text-emerald-400">{t.payments!.map(p => p.number).filter(Boolean).join(', ') || 'rozliczona'}</span>
-                      )}
-                    </div>
-                    {t.title && <div className="truncate text-xs text-muted-foreground">{t.title}</div>}
-                  </div>
-                  <div className={`shrink-0 font-semibold tabular-nums ${t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(t.amount, t.currency)}</div>
-                </div>
-              ))}
-            </div>
-          )}
-          {txs && txs.length >= 300 && (
-            <p className="pt-2 text-xs text-muted-foreground">
-              Pokazano 300 najnowszych.{' '}
-              <Link href={`/invoices/bank?account=${a.id}&filter=all`} className="underline">
-                Cała historia w Wyciągach bankowych
-              </Link>
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {cid && <AccountHistory companyId={cid} accountId={a.id} onChanged={load} />}
 
       {flows.length > 0 && (
         <Card>
