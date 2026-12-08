@@ -25,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
 import { ContractGenerator } from '@/components/hr/contract-generator'
 import { ContractRegister } from '@/components/hr/contract-register'
+import { SignReminders } from '@/components/hr/sign-reminders'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
 import { InfoTip } from '@/components/personal/info-tip'
 import { ContractEsignDialog, type EsignFile, type EsignMode } from '@/components/hr/contract-esign-dialog'
@@ -107,7 +108,6 @@ export default function ContractsPage() {
   )
 
   const pending = useMemo(() => workers.filter(w => w.active && isSignPending(w.contract_sign_status)), [workers])
-  const counts = { to_sign: pending.filter(w => w.contract_sign_status === 'to_sign').length, signed: pending.filter(w => w.contract_sign_status === 'signed').length }
   const shown = onlyPending ? mandates.filter(w => isSignPending(w.contract_sign_status)) : mandates
 
   const setSign = async (workerId: string, status: SignStatus | null) => {
@@ -167,27 +167,13 @@ export default function ContractsPage() {
         </div>
       </div>
 
-      {pending.length > 0 && (
-        <Card className="border-amber-300 dark:border-amber-900">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div className="flex items-start gap-3">
-              <PenLine className="mt-0.5 h-5 w-5 text-amber-600" />
-              <div className="text-sm">
-                <p className="font-medium">
-                  {counts.to_sign > 0 && `${counts.to_sign} do podpisu`}
-                  {counts.to_sign > 0 && counts.signed > 0 && ' · '}
-                  {counts.signed > 0 && `${counts.signed} podpisanych bez skanu`}
-                </p>
-                <p className="text-muted-foreground">
-                  Gdy pracownik i właściciel podpiszą umowę, kliknij „Podpisana”, a potem wgraj skan. Przypomnienie przychodzi co 3 dni, dopóki skan nie trafi do programu.
-                </p>
-              </div>
-            </div>
-            <Button variant={onlyPending ? 'default' : 'outline'} size="sm" onClick={() => setOnlyPending(v => !v)}>
-              {onlyPending ? 'Pokaż wszystkie' : 'Pokaż tylko czekające'}
-            </Button>
-          </CardContent>
-        </Card>
+      {companyId && pending.length > 0 && (
+        <SignReminders
+          companyId={companyId}
+          reloadKey={registerKey * 1000 + pending.length + pending.filter(w => w.contract_sign_status === 'signed').length * 100}
+          onlyPending={onlyPending}
+          onTogglePending={() => setOnlyPending(v => !v)}
+        />
       )}
 
       {companyId && <ContractRegister companyId={companyId} reloadKey={registerKey} onChanged={load} />}
@@ -612,7 +598,7 @@ function ContractDialog({
                 <span>
                   To skan umowy podpisanej przez pracownika i właściciela
                   <span className="block text-xs text-muted-foreground">
-                    {signed ? 'Pilnowanie podpisu tej umowy się kończy.' : 'Umowa dostanie stan „do podpisu” i przypomnienie co 3 dni, dopóki nie wgrasz skanu podpisanej.'}
+                    {signed ? 'Pilnowanie podpisu tej umowy się kończy.' : 'Umowa dostanie stan „do podpisu” i przypomnienie co 21 dni, dopóki nie wgrasz skanu podpisanej.'}
                   </span>
                 </span>
               </label>

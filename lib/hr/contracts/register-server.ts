@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
+import { logSignEvent } from '@/lib/hr/contracts/sign-reminders'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildContractPdf } from './generator'
 import { builtinTemplate, contractValues, fillTemplate, formatAddress, isFemale, nextContractNumber, type ContractData } from './templates'
@@ -451,6 +452,8 @@ export async function markSigned(db: Db, row: RegisterRow, userId: string | null
     }
   }
   await db.from('attendance_workers').update(workerPatch).eq('id', row.worker_id).eq('company_id', row.company_id)
+  // skan podpisanej umowy kończy przypomnienia – wpis w historii przypomnień
+  if (scanId) await logSignEvent(db, { companyId: row.company_id, workerId: row.worker_id, kind: 'done', userId, prevStatus: 'to_sign' }).catch(() => null)
   return data as RegisterRow
 }
 
