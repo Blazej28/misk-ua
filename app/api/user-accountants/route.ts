@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireSelf, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
+import { logAccessEvent, personOf } from '@/lib/access-history'
 
 // GET - pobierz księgowe użytkownika lub klientów księgowej
 export async function GET(request: NextRequest) {
@@ -170,12 +171,19 @@ export async function GET(request: NextRequest) {
 
 // POST - dodaj księgową do użytkownika lub przypisz księgową do firmy
 export async function POST(request: NextRequest) {
+  let me: { id: string; name: string } | null = null
   {
     const __b = await request.clone().json().catch(() => ({}))
     if (__b?.action === 'assign_accountant_to_company') {
       // Przypisanie księgowej do firmy = dostęp do danych firmy: tylko osoba zarządzająca zespołem tej firmy albo superadmin
       const __g = await requireCompanyAccess(__b?.companyId, { permission: 'team' })
       if (__g.error) return __g.error
+      me = __g.access.user
+      // „Przypisz do mnie”: tylko własne konto (bez tego osoba z prawem „team” dopisywała dowolne konto
+      // jako księgową, z pominięciem zaproszenia i Dostępów firmy). Superadmin bez ograniczeń.
+      if (!__g.access.isSuperAdmin && __b?.accountantUserId !== __g.access.user.id) {
+        return NextResponse.json({ success: false, error: 'Бухгалтерку запрошують у розділі Компанія → Доступи компанії → «Запросити особу»' }, { status: 403 })
+      }
     } else {
       const __s = await requireSelf(__b?.userId)
       if (__s.error) return __s.error
@@ -237,6 +245,14 @@ export async function POST(request: NextRequest) {
         )
       }
       
+      await logAccessEvent({
+        companyId,
+        action: 'granted',
+        actor: me ? { id: me.id, name: me.name } : null,
+        target: await personOf(accountantUserId),
+        role: 'accountant',
+        details: { source: 'assign_to_me' },
+      })
       return NextResponse.json({
         success: true,
         companyUser,

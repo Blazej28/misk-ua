@@ -4,12 +4,13 @@ import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
 import { cleanPermissions, isAssignableRole, isTeamRole } from '@/lib/team'
 import { removeSharedByAccountant } from '@/lib/accountant-share'
+import { logAccessEvent, personOf } from '@/lib/access-history'
 
 async function loadMember(id: string) {
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
-    .select('id, company_id, user_id, role')
+    .select('id, company_id, user_id, role, permissions')
     .eq('id', id)
     .maybeSingle()
   return data
@@ -67,6 +68,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .update({ role, permissions: role === 'company_owner' ? null : permissions })
     .eq('id', id)
   if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  const newPerms = role === 'company_owner' ? null : permissions
+  const before = [...((member.permissions as string[] | null) ?? [])].sort()
+  const after = [...(newPerms ?? [])].sort()
+  if (member.role !== role || before.join(',') !== after.join(',')) {
+    await logAccessEvent({
+      companyId: member.company_id,
+      action: 'changed',
+      actor: { id: access.user.id, name: access.user.name },
+      target: await personOf(member.user_id),
+      role,
+      permissions: newPerms,
+      details: { member_id: id, role_before: member.role, permissions_before: member.permissions ?? null },
+    })
+  }
   return NextResponse.json({ success: true })
 }
 
@@ -99,6 +114,15 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const supabase = createServiceRoleClient()
   const { error: delErr } = await supabase.from('company_users').delete().eq('id', id)
   if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  await logAccessEvent({
+    companyId: member.company_id,
+    action: 'removed',
+    actor: { id: access.user.id, name: access.user.name },
+    target: await personOf(member.user_id),
+    role: member.role,
+    permissions: member.permissions ?? null,
+    details: { member_id: id },
+  })
   // Główna księgowa traci dostęp → tracą go też księgowe, którym go udostępniła
   if (member.role === 'accountant') await removeSharedByAccountant(member.company_id, member.user_id, access.user.id)
   return NextResponse.json({ success: true })

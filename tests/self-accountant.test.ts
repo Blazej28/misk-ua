@@ -25,6 +25,8 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }))
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => null }))
+// Historia dostępów ma osobną tabelę – tu liczymy tylko wiersze company_users
+vi.mock('@/lib/access-history', () => ({ logAccessEvent: async () => undefined, personOf: async () => ({}) }))
 vi.mock('@/lib/email/send', () => ({ emailConfigured: () => false, sendEmail: async () => ({}), textToHtml: (t: string) => t }))
 
 const access = (role: string) => ({

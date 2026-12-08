@@ -109,8 +109,25 @@ export async function notifyOwnersAboutJoinedShare(companyId: string, sharerId: 
  */
 export async function removeSharedByAccountant(companyId: string, sharerId: string, actorId: string) {
   const supabase = createServiceRoleClient()
-  const { error } = await supabase.from('company_users').delete().eq('company_id', companyId).eq('shared_by', sharerId)
+  const { data: gone, error } = await supabase
+    .from('company_users')
+    .delete()
+    .eq('company_id', companyId)
+    .eq('shared_by', sharerId)
+    .select('id, user_id, role, permissions')
   if (error && !missingShareColumns(error)) console.error('[accountant-share] kaskada:', error.message)
+  const { logAccessEvent, personOf } = await import('@/lib/access-history')
+  for (const g of (gone ?? []) as { id: string; user_id: string; role: string; permissions: string[] | null }[]) {
+    await logAccessEvent({
+      companyId,
+      action: 'removed',
+      actor: { id: actorId },
+      target: await personOf(g.user_id),
+      role: g.role,
+      permissions: g.permissions,
+      details: { member_id: g.id, shared_by: sharerId, cascade: true },
+    })
+  }
   const { error: e2 } = await supabase
     .from('company_invitations')
     .update({ status: 'revoked', decided_by: actorId, decided_at: new Date().toISOString() })

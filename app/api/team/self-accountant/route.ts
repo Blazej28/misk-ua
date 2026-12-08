@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { addSelfAsAccountant, forbidden, getTeamAccess } from '@/lib/team-server'
 import { isTeamAdminRole } from '@/lib/team'
+import { logAccessEvent } from '@/lib/access-history'
 
 /**
  * POST /api/team/self-accountant { companyId } → „Zostań księgową tej firmy”.
@@ -34,5 +35,13 @@ export async function DELETE(request: NextRequest) {
     .eq('user_id', access.user.id)
     .eq('role', 'accountant')
   if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  await logAccessEvent({
+    companyId: access.company.id,
+    action: 'removed',
+    actor: { id: access.user.id, name: access.user.name },
+    target: { userId: access.user.id, name: access.user.name, email: access.user.email },
+    role: 'accountant',
+    details: { source: 'self_accountant' },
+  })
   return NextResponse.json({ success: true })
 }

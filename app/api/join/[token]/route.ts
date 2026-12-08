@@ -71,7 +71,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ to
   if (!user) return NextResponse.json({ success: false, error: 'Zaloguj się' }, { status: 401 })
   const inv = await load(token)
   if (!inv) return NextResponse.json({ success: false, error: 'Zaproszenie nie istnieje' }, { status: 404 })
-  const res = await acceptInvitation(inv, user)
+  const res = await acceptInvitation(inv, user, { viaToken: true })
   if (!res.success) return NextResponse.json(res, { status: res.status })
   return NextResponse.json({ ...res, userId: user.id })
 }

@@ -25,6 +25,7 @@ import { SupportAccessLog } from '@/components/team/support-access-log'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SHARE_TEXTS as ST } from '@/lib/accountant-share-texts'
 import { LoginHistory } from '@/components/team/login-history'
+import { AccessHistory } from '@/components/team/access-history'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -725,6 +726,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
         </Card>
       )}
 
+      {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <AccessHistory companyId={companyId} />}
       {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <LoginHistory companyId={companyId} />}
 
       {data.canManage && <SupportAccessLog companyId={companyId} />}
