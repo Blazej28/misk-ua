@@ -82,14 +82,14 @@ describe('kilka szkiców z jednej wiadomości', () => {
   })
   it('podsumowanie wymienia każdy szkic z linkiem, stawką VAT i sumą', () => {
     const t = formatInvoiceDrafts([summary(28160.87, 8, 'HOSSA', null), summary(25612, 23, 'Szpital SOR', 'SOR Gdynia')], 'app')
-    expect(t).toContain('2 szkiców faktur')
-    expect(t).toContain('VAT 8%')
-    expect(t).toContain('VAT 23%')
+    expect(t).toContain('2 чернетки рахунків')
+    expect(t).toContain('ПДВ 8%')
+    expect(t).toContain('ПДВ 23%')
     expect(t).toContain('/invoices/sales/HOSSA')
     expect(t).toContain('/invoices/sales/Szpital SOR')
-    expect(t).toContain('projekt: SOR Gdynia')
-    expect(t).toContain('bez projektu')
-    expect(t).toMatch(/brutto 61\s?916,50/)
+    expect(t).toContain('проєкт: SOR Gdynia')
+    expect(t).toContain('без проєкту')
+    expect(t).toMatch(/брутто 61\s?916,50/)
   })
   it('projekt tylko, gdy jego nazwa jest w opisie pozycji', () => {
     const projects = [{ name: 'Leśna' }, { name: 'BUDROS CHYCHŁY' }, { name: 'Bastion Lew' }]

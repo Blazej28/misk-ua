@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
-import { attachProtocolToInvoice, createProtocolDraft, deleteProtocolDraft, invoiceNumberFromText, draftSummary, issueProtocolInvoice, setDraftProject, updateProtocolDraft } from '@/lib/invoicing/protocol-draft'
+import { attachProtocolToInvoice, createProtocolDraft, deleteProtocolDraft, invoiceNumberFromText, draftSummary, issueProtocolInvoice, setDraftBuyerId, setDraftProject, updateProtocolDraft } from '@/lib/invoicing/protocol-draft'
+import { IW_REPLY, IW_T } from '@/lib/invoicing/invoice-wa-texts'
 import { formatDraftForWhatsApp, parseProtocolReply } from '@/lib/invoicing/protocol-core'
 import type { WaContext, WaMedia, WhatsAppAction } from '../router'
 
@@ -29,9 +30,9 @@ export async function draftFromProtocolFile(ctx: WaContext, m: WaMedia, opts: { 
   const reading = await readProtocol({ file: { bytes: m.bytes!, mime: m.contentType }, company, companyId: company.id })
   // To gotowa faktura (z numerem), nie protokół: obsłuży ją ścieżka faktur ze zdjęć (oryginalny numer, pytanie o KSeF)
   if (!('error' in reading) && reading.is_invoice) return NOT_PROTOCOL_INVOICE
-  if ('error' in reading) return opts.force ? `❌ ${reading.error}. Możesz dodać fakturę z protokołu w aplikacji: Faktury → Nowa → „Z protokołu”.` : null
+  if ('error' in reading) return opts.force ? IW_T.protocolAiError(reading.error) : null
   if (!reading.items.length || (!reading.is_protocol && !opts.force)) {
-    return opts.force ? '❓ Nie znalazłem w tym pliku prac ani kwot do zafakturowania. Sprawdź, czy to protokół odbioru, albo wystaw fakturę w aplikacji.' : null
+    return opts.force ? IW_T.protocolNoItems : null
   }
   const draft = await createProtocolDraft({
     companyId: company.id,
@@ -40,7 +41,7 @@ export async function draftFromProtocolFile(ctx: WaContext, m: WaMedia, opts: { 
     reading,
     file: { bytes: m.bytes!, mime: m.contentType, name: `protokol-whatsapp-${new Date().toISOString().slice(0, 10)}.${m.contentType === 'application/pdf' ? 'pdf' : 'jpg'}` },
   })
-  if ('error' in draft) return `❌ Nie udało się przygotować faktury: ${draft.error}`
+  if ('error' in draft) return IW_T.draftFailed(draft.error)
 
   const supabase = createServiceRoleClient()
   // Starsze, niepotwierdzone szkice tej osoby zostają w aplikacji, ale „TAK” dotyczy już tylko najnowszego
@@ -53,7 +54,7 @@ export async function draftFromProtocolFile(ctx: WaContext, m: WaMedia, opts: { 
   })
   if (error) {
     console.error('[whatsapp/protocol] zapis potwierdzenia:', error.message)
-    return `${formatDraftForWhatsApp(draft.summary).split('\nOdpisz:')[0]}\n\nSzkic jest w aplikacji – wystaw go tam:\n${draft.summary.link}`
+    return `${formatDraftForWhatsApp(draft.summary).split(`\n${IW_T.replyHeader}`)[0]}\n\n${IW_T.draftInApp(draft.summary.link)}`
   }
   if (ctx.messageId) {
     await supabase.from('whatsapp_messages').update({ processed: true, processed_at: new Date().toISOString(), document_type: 'sales_invoice' }).eq('id', ctx.messageId)
@@ -69,10 +70,10 @@ export const protocolAction: WhatsAppAction = {
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
     if (!ctx.permissions.includes('invoices')) {
-      return { intent: 'protocol', reply: `Nie masz uprawnień do wystawiania faktur w firmie ${ctx.company.name}. Poproś właściciela o dostęp.` }
+      return { intent: 'protocol', reply: IW_T.noPermission(ctx.company.name) }
     }
     const file = ctx.media.find(m => m.bytes && PROTOCOL_FILE_TYPES.includes(m.contentType))
-    if (!file) return { intent: 'protocol', reply: 'Protokół wyślij jako PDF albo zdjęcie (JPG, PNG).' }
+    if (!file) return { intent: 'protocol', reply: IW_T.protocolFileType }
     // „protokół do faktury FMPP/95/10/2026” – dołączenie do wystawionej już faktury, bez nowego szkicu
     const number = invoiceNumberFromText(ctx.text)
     if (number) {
@@ -85,12 +86,12 @@ export const protocolAction: WhatsAppAction = {
       })
       return {
         intent: 'protocol_attach',
-        reply: 'error' in r ? `❓ ${r.error} Sprawdź numer albo dołącz protokół w aplikacji (faktura → Załączniki).` : `📎 Dołączyłem protokół do faktury ${r.label}.`,
+        reply: 'error' in r ? IW_T.protocolAttachNotFound(r.error) : IW_T.protocolAttached(r.label),
       }
     }
     return {
       intent: 'protocol',
-      reply: `📄 Mam protokół dla firmy ${ctx.company.name}. Odczytuję go i za chwilę wyślę szkic faktury do zatwierdzenia.`,
+      reply: IW_T.protocolReading(ctx.company.name),
       background: async () => {
         try {
           const reply = await draftFromProtocolFile(ctx, file, { force: true })
@@ -100,7 +101,7 @@ export const protocolAction: WhatsAppAction = {
           return await keepAsDocument(ctx, file, reply)
         } catch (e) {
           console.error('[whatsapp/protocol]', (e as Error).message)
-          return '❌ Nie udało się odczytać protokołu. Spróbuj ponownie albo dodaj fakturę w aplikacji.'
+          return IW_T.protocolReadFailed
         }
       },
     }
@@ -128,7 +129,7 @@ export const protocolReplyAction: WhatsAppAction = {
     // Brak szkicu czekającego na odpowiedź: „tak” / „nie” obsłużą inne akcje
     if (!pending) return null
     if (!canInvoice(ctx, pending.company_id)) {
-      return { intent: 'protocol_reply', reply: 'Nie masz już uprawnień do wystawiania faktur w tej firmie.' }
+      return { intent: 'protocol_reply', reply: IW_T.noPermissionNow }
     }
     // Faktury sprzedaży ze zdjęć: jedna odpowiedź dla całej paczki zdjęć
     if (pending.kind === 'photo') return photoBatchReply(ctx, pending, reply)
@@ -139,14 +140,21 @@ export const protocolReplyAction: WhatsAppAction = {
     if (reply.kind === 'cancel') {
       const ok = await deleteProtocolDraft(pending.invoice_id)
       await close('cancelled', ok ? 'usunięto szkic' : 'szkic nie istniał')
-      return { intent: 'protocol_cancel', reply: ok ? '🗑️ Usunąłem szkic faktury. Nic nie zostało wystawione.' : 'Szkic był już usunięty albo wystawiony w aplikacji.' }
+      return { intent: 'protocol_cancel', reply: ok ? IW_T.cancelled : IW_T.cancelledGone }
     }
 
     if (reply.kind === 'project') {
       // Nazwę nowego projektu bierzemy z oryginalnego tekstu (wielkie litery, polskie znaki)
-      const original = reply.create ? ctx.text.match(/^\s*projekt\s*:?\s*(?:nowy|dodaj|utw[oó]rz|za[lł][oó][zż])\s*:?\s*(.+)$/i)?.[1]?.trim() : null
+      const original = reply.create ? ctx.text.match(IW_REPLY.projectNewOriginal)?.[1]?.trim() : null
       const r = await setDraftProject(pending.invoice_id, reply.create ? original || reply.name : reply.name, reply.create)
       if ('error' in r) return { intent: 'protocol_edit', reply: `❓ ${r.error}` }
+      return { intent: 'protocol_edit', reply: formatDraftForWhatsApp(await draftSummary(pending.invoice_id)) }
+    }
+
+    // „NIP 1234567890”: brakujący nabywca – dane z rejestru i nowe podsumowanie
+    if (reply.kind === 'buyer_id') {
+      const r = await setDraftBuyerId(pending.invoice_id, reply.id)
+      if ('error' in r) return { intent: 'protocol_edit', reply: r.error }
       return { intent: 'protocol_edit', reply: formatDraftForWhatsApp(await draftSummary(pending.invoice_id)) }
     }
 
@@ -172,10 +180,10 @@ export const protocolReplyAction: WhatsAppAction = {
       .eq('id', pending.id)
       .eq('status', 'pending')
       .select('id')
-    if (!claimed?.length) return { intent: 'protocol_issue', reply: 'Ta faktura jest już wystawiana.' }
+    if (!claimed?.length) return { intent: 'protocol_issue', reply: IW_T.issuingAlready }
     return {
       intent: 'protocol_issue',
-      reply: reply.ksef ? '⏳ Wystawiam fakturę i wysyłam do KSeF…' : '⏳ Wystawiam fakturę…',
+      reply: IW_T.issuing(reply.ksef),
       background: async () => {
         const r = await issueProtocolInvoice(pending.invoice_id, { ksef: reply.ksef, userId: ctx.user?.id ?? null })
         await supabase
@@ -225,16 +233,16 @@ async function photoBatchReply(ctx: WaContext, last: Pending, reply: NonNullable
     .gte('created_at', from)
     .order('created_at', { ascending: true })
   const batch = (data ?? []).filter(p => canInvoice(ctx, p.company_id))
-  if (!batch.length) return { intent: 'photo_reply', reply: 'Nie masz już uprawnień do wystawiania faktur w tej firmie.' }
+  if (!batch.length) return { intent: 'photo_reply', reply: IW_T.noPermissionNow }
   if (reply.kind !== 'issue' && reply.kind !== 'cancel') {
-    return { intent: 'photo_reply', reply: 'Szkice faktur ze zdjęć poprawisz w aplikacji: Faktury → Sprzedaż → „Ze zdjęć”. Tu odpisz *TAK*, *TAK BEZ KSEF* albo *NIE*.' }
+    return { intent: 'photo_reply', reply: IW_T.photoFixInApp }
   }
   const ids = batch.map(p => p.id)
   if (reply.kind === 'cancel') {
     let removed = 0
     for (const p of batch) if (await deleteProtocolDraft(p.invoice_id)) removed++
     await supabase.from('whatsapp_pending_invoices').update({ status: 'cancelled', decided_at: new Date().toISOString(), result: 'usunięto szkic' }).in('id', ids).eq('status', 'pending')
-    return { intent: 'photo_cancel', reply: `🗑️ Usunęłam ${removed === 1 ? 'szkic faktury' : `szkice faktur (${removed})`}. Zdjęcia zostały w „Moje dokumenty”.` }
+    return { intent: 'photo_cancel', reply: IW_T.photoCancelled(removed) }
   }
   // Zajmujemy potwierdzenia od razu – podwójne „TAK” nie zapisze faktur dwa razy
   const { data: claimed } = await supabase
@@ -243,18 +251,18 @@ async function photoBatchReply(ctx: WaContext, last: Pending, reply: NonNullable
     .in('id', ids)
     .eq('status', 'pending')
     .select('id, invoice_id')
-  if (!claimed?.length) return { intent: 'photo_issue', reply: 'Te faktury są już zapisywane.' }
+  if (!claimed?.length) return { intent: 'photo_issue', reply: IW_T.photoBusy }
   return {
     intent: 'photo_issue',
-    reply: reply.ksef ? `⏳ Zapisuję ${claimed.length === 1 ? 'fakturę' : `faktury (${claimed.length})`} i wysyłam do KSeF…` : `⏳ Zapisuję ${claimed.length === 1 ? 'fakturę' : `faktury (${claimed.length})`} bez wysyłania do KSeF…`,
+    reply: IW_T.photoSaving(claimed.length, reply.ksef),
     background: async () => {
       const lines: string[] = []
       for (const c of claimed) {
-        const r = await issueProtocolInvoice(c.invoice_id, { ksef: reply.ksef, userId: ctx.user?.id ?? null })
+        const r = await issueProtocolInvoice(c.invoice_id, { ksef: reply.ksef, userId: ctx.user?.id ?? null, links: false })
         await supabase.from('whatsapp_pending_invoices').update({ status: r.ok ? 'issued' : 'pending', result: r.message.slice(0, 1000) }).eq('id', c.id)
-        lines.push(r.message.replace('Nie wysłałem jej do KSeF – zrobisz to w aplikacji.', 'Bez KSeF – wyślesz ją w aplikacji, gdy zechcesz.'))
+        lines.push(r.message.replace(IW_T.issuedNoKsef, IW_T.issuedNoKsefBatch))
       }
-      return `${lines.join('\n\n')}\n\nFaktury są w Faktury → Sprzedaż (wystawione).`
+      return `${lines.join('\n\n')}\n\n${IW_T.photoDone}`
     },
   }
 }
