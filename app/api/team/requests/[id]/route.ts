@@ -6,7 +6,6 @@ import {
   forbidden,
   getTeamAccess,
   INVITE_TTL_DAYS,
-  newCompanyUserId,
   newInviteToken,
   trySendEmail,
 } from '@/lib/team-server'
@@ -92,8 +91,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     userId = (u?.[0]?.id as string | undefined) ?? null
   }
 
-  let loginUrl = `${appUrl()}/login`
-  let firstLogin = false
+  // Dostęp do firmy daje wyłącznie link z e-maila (potwierdza adres – rejestracja go nie sprawdza).
+  // Zatwierdzenie prośby = zaproszenie z wybranymi uprawnieniami, wysłane na adres osoby. Osoba z kontem
+  // klika link i od razu jest w firmie; bez konta ustawia hasło z tego linku (e-mail zablokowany na ten z prośby).
   if (userId) {
     const { data: existing } = await supabase
       .from('company_users')
@@ -101,73 +101,62 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .eq('company_id', req.company_id)
       .eq('user_id', userId)
       .limit(1)
-    if (!existing || existing.length === 0) {
-      const { error: insErr } = await supabase.from('company_users').insert({
-        id: newCompanyUserId(),
-        company_id: req.company_id,
-        user_id: userId,
-        role,
-        permissions,
-      })
-      if (insErr) return NextResponse.json({ success: false, error: insErr.message }, { status: 500 })
-      await logAccessEvent({
-        companyId: req.company_id,
-        action: 'granted',
-        actor: { id: access.user.id, name: access.user.name },
-        target: { userId, name: person.name || null, email: person.email || null },
-        role,
-        permissions,
-        details: { source: 'join_request', request_id: id },
-      })
+    if (existing && existing.length > 0) {
+      await supabase
+        .from('company_invitations')
+        .update({ status: 'accepted', role, permissions, decided_by: access.user.id, decided_at: now })
+        .eq('id', id)
+      return NextResponse.json({ success: true, emailSent: false, whatsappSent: false, alreadyMember: true })
     }
-  } else {
-    if (!person.email) return NextResponse.json({ success: false, error: 'Prośba bez adresu e-mail' }, { status: 400 })
-    // Bez konta: zatwierdzone zaproszenie z wybranymi uprawnieniami. Osoba ustawia hasło z linku
-    // (e-mail jest zablokowany na ten z prośby) i od razu jest w firmie.
-    await supabase
-      .from('company_invitations')
-      .update({ status: 'revoked', decided_by: access.user.id, decided_at: now })
-      .eq('company_id', req.company_id)
-      .eq('kind', 'invite')
-      .eq('status', 'pending')
-      .eq('email', person.email)
-    const token = newInviteToken()
-    const { error: invErr } = await supabase.from('company_invitations').insert({
-      company_id: req.company_id,
-      kind: 'invite',
-      email: person.email,
-      role,
-      permissions,
-      token,
-      requester_name: person.name || null,
-      requester_phone: person.phone,
-      created_by: access.user.id,
-      expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
-    })
-    if (invErr) return NextResponse.json({ success: false, error: invErr.message }, { status: 500 })
-    await logAccessEvent({
-      companyId: req.company_id,
-      action: 'invited',
-      actor: { id: access.user.id, name: access.user.name },
-      target: { email: person.email, name: person.name || null },
-      role,
-      permissions,
-      details: { source: 'join_request', request_id: id },
-    })
-    loginUrl = `${appUrl()}/join/${token}`
-    firstLogin = true
   }
+  if (!person.email) return NextResponse.json({ success: false, error: 'Prośba bez adresu e-mail' }, { status: 400 })
+  await supabase
+    .from('company_invitations')
+    .update({ status: 'revoked', decided_by: access.user.id, decided_at: now })
+    .eq('company_id', req.company_id)
+    .eq('kind', 'invite')
+    .eq('status', 'pending')
+    .eq('email', person.email)
+  const token = newInviteToken()
+  const { error: invErr } = await supabase.from('company_invitations').insert({
+    company_id: req.company_id,
+    kind: 'invite',
+    email: person.email,
+    role,
+    permissions,
+    token,
+    requester_name: person.name || null,
+    requester_phone: person.phone,
+    created_by: access.user.id,
+    expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
+  })
+  if (invErr) return NextResponse.json({ success: false, error: invErr.message }, { status: 500 })
+  await logAccessEvent({
+    companyId: req.company_id,
+    action: 'invited',
+    actor: { id: access.user.id, name: access.user.name },
+    target: { userId, email: person.email, name: person.name || null },
+    role,
+    permissions,
+    details: { source: 'join_request', request_id: id },
+  })
+  const joinUrl = `${appUrl()}/join/${token}`
+  const firstLogin = !userId
 
   await supabase
     .from('company_invitations')
     .update({ status: 'accepted', role, permissions, decided_by: access.user.id, decided_at: now })
     .eq('id', id)
 
-  const { emailSent, whatsappSent } = await notifyAccepted(access.company, person, role, loginUrl, firstLogin, userId)
-  return NextResponse.json({ success: true, emailSent, whatsappSent, needsPassword: firstLogin })
+  const { emailSent, whatsappSent } = await notifyAccepted(access.company, person, role, joinUrl, firstLogin, userId)
+  return NextResponse.json({ success: true, emailSent, whatsappSent, needsPassword: firstLogin, linkSent: true })
 }
 
-/** Wiadomość do osoby: „Twoje zaproszenie zostało zaakceptowane, możesz już się zalogować” – e-mail, WhatsApp i push. */
+/**
+ * Wiadomość do osoby: „Właściciel zatwierdził Twoją prośbę” – link do dołączenia TYLKO e-mailem
+ * (potwierdza adres). WhatsApp i push mówią tylko „sprawdź e-mail”, bez linku: numer telefonu podała
+ * sama osoba i niczego nie dowodzi.
+ */
 async function notifyAccepted(
   company: { id: string; name: string },
   person: { name: string; email: string; phone: string | null },
@@ -176,23 +165,26 @@ async function notifyAccepted(
   firstLogin: boolean,
   userId: string | null,
 ) {
-  const head = `Twoje zaproszenie zostało zaakceptowane. Możesz już się zalogować.`
+  const head = `Właściciel zatwierdził Twoją prośbę o dostęp do firmy ${company.name}.`
   const how = firstLogin
-    ? `Przy pierwszym wejściu ustaw hasło do konta ${person.email} – link poniżej.`
-    : `Zaloguj się adresem ${person.email}.`
-  const text = `${head}\n\nMasz dostęp do firmy ${company.name} jako: ${roleLabel(role)}.\n${how}`
+    ? `Kliknij przycisk, ustaw hasło do konta ${person.email} i od razu będziesz w firmie.`
+    : `Kliknij przycisk (zaloguj się adresem ${person.email}), a firma od razu pojawi się na Twojej liście firm.`
+  const text =
+    `${head}\n\nRola: ${roleLabel(role)}.\n${how}\n\n` +
+    `Link potwierdza, że ten adres e-mail należy do Ciebie – bez niego nie da się dołączyć do firmy.`
   const emailSent = person.email
-    ? await trySendEmail([person.email], `Zaproszenie zaakceptowane – ${company.name}`, text, {
-        label: firstLogin ? 'Ustaw hasło i zaloguj się' : 'Zaloguj się',
+    ? await trySendEmail([person.email], `Prośba zatwierdzona – ${company.name}`, text, {
+        label: firstLogin ? 'Ustaw hasło i dołącz' : 'Dołącz do firmy',
         url,
       })
     : false
 
+  const short = `Właściciel zatwierdził Twoją prośbę o dostęp do firmy ${company.name}. Link do dołączenia wysłaliśmy na e-mail ${person.email}.`
   let whatsappSent = false
   if (person.phone && whatsappConfigured()) {
     const r = await sendWhatsAppText({
       to: person.phone,
-      body: `${head} Firma: ${company.name} (${roleLabel(role)}). ${firstLogin ? 'Ustaw hasło: ' : 'Logowanie: '}${url}`,
+      body: short,
       companyId: company.id,
       companyName: company.name,
       userName: person.name || null,
@@ -200,7 +192,7 @@ async function notifyAccepted(
     whatsappSent = r.ok
   }
   if (userId) {
-    await sendPushToUser(userId, { title: 'Zaproszenie zaakceptowane', body: `Masz dostęp do ${company.name}`, url: '/login', tag: 'join-accepted' }).catch(
+    await sendPushToUser(userId, { title: 'Prośba zatwierdzona', body: `Sprawdź e-mail – link do dołączenia do ${company.name}`, url: '/join', tag: 'join-accepted' }).catch(
       () => 0,
     )
   }

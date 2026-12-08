@@ -77,7 +77,7 @@ const post = (body: unknown) =>
   new NextRequest(new URL('/api/team/requests/r1', 'https://x'), { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
 
 describe('Oczekująca osoba na liście „Osoby z dostępem”', () => {
-  it('Zatwierdź: zaproszenie z zaznaczonymi dostępami, e-mail i WhatsApp „możesz już się zalogować”', async () => {
+  it('Zatwierdź: zaproszenie z zaznaczonymi dostępami, link tylko e-mailem, WhatsApp bez linku', async () => {
     const { POST } = await import('@/app/api/team/requests/[id]/route')
     const res = await POST(post({ action: 'approve', role: 'viewer', permissions: ['invoices'] }), { params: Promise.resolve({ id: 'r1' }) })
     const json = await res.json()
@@ -86,9 +86,10 @@ describe('Oczekująca osoba na liście „Osoby z dostępem”', () => {
     const inv = inserts.find(i => i.table === 'company_invitations')?.row
     expect(inv).toMatchObject({ kind: 'invite', email: 'nowy@x.pl', role: 'viewer', requester_name: 'Marian Nowy' })
     expect(updates.some(u => u.row.status === 'accepted')).toBe(true)
-    expect(emails[0]?.text).toContain('Twoje zaproszenie zostało zaakceptowane. Możesz już się zalogować.')
+    expect(emails[0]?.text).toContain('Właściciel zatwierdził Twoją prośbę o dostęp')
     expect(whatsapp[0]).toMatchObject({ to: '+48500100200' })
-    expect(whatsapp[0].body).toContain('Twoje zaproszenie zostało zaakceptowane')
+    expect(whatsapp[0].body).toContain('Link do dołączenia wysłaliśmy na e-mail nowy@x.pl')
+    expect(whatsapp[0].body).not.toContain('/join/')
     expect(json.whatsappSent).toBe(true)
   })
 

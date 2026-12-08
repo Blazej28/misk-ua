@@ -136,13 +136,15 @@ export interface InvitationRow {
 export const INVITE_LINK_REQUIRED =
   'Щоб прийняти це запрошення, відкрийте посилання з листа із запрошенням – так ви підтвердите, що ця адреса електронної пошти належить вам.'
 
+export const DEMO_CANNOT_JOIN = 'Демо-акаунт не може приєднуватися до компаній. Створіть звичайний акаунт на свою електронну адресу.'
+
 /**
  * Przyjęcie zaproszenia przez zalogowaną osobę (adres e-mail musi się zgadzać).
  *
- * viaToken: osoba weszła z linku z e-maila (/join/[token], rejestracja z linku) = ma dostęp do skrzynki.
- * Bez linku (okno „Masz dostęp do firmy”, /join) adres konta nie jest niczym potwierdzony (rejestracja
- * nie wysyła maila), więc wystarczy tylko konto, które istniało, zanim wysłano zaproszenie – właściciel
- * zaprosił wtedy istniejące konto. Konto założone później na cudzy adres (albo konto demo) musi użyć linku.
+ * Dostęp do firmy daje WYŁĄCZNIE link z e-maila (viaToken: /join/[token], rejestracja z linku) – tylko on
+ * potwierdza, że osoba ma dostęp do skrzynki zaproszonego adresu (rejestracja nie wysyła maila z kodem,
+ * więc adres konta sam niczego nie dowodzi). Baner zaproszeń i /join wysyłają link ponownie
+ * (sendInvitationLink), zamiast przyjmować zaproszenie. Konto demo nie dołącza do firm nigdy.
  */
 export async function acceptInvitation(
   inv: InvitationRow,
@@ -163,17 +165,10 @@ export async function acceptInvitation(
       status: 403,
     }
   }
+  if (!opts.viaToken) return { success: false, error: INVITE_LINK_REQUIRED, status: 403 }
   const supabase = createServiceRoleClient()
-  if (!opts.viaToken) {
-    const [{ data: acc }, { data: invRow }] = await Promise.all([
-      supabase.from('users').select('created_at, is_demo').eq('id', user.id).maybeSingle(),
-      inv.created_at ? Promise.resolve({ data: { created_at: inv.created_at } }) : supabase.from('company_invitations').select('created_at').eq('id', inv.id).maybeSingle(),
-    ])
-    const a = acc as { created_at?: string | null; is_demo?: boolean | null } | null
-    const invCreated = (invRow as { created_at?: string | null } | null)?.created_at
-    const accountOlder = !!a?.created_at && !!invCreated && new Date(a.created_at).getTime() <= new Date(invCreated).getTime()
-    if (a?.is_demo === true || !accountOlder) return { success: false, error: INVITE_LINK_REQUIRED, status: 403 }
-  }
+  const { data: acc } = await supabase.from('users').select('is_demo').eq('id', user.id).maybeSingle()
+  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true) return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
   const { data: company } = await supabase.from('companies').select('id, deleted_at').eq('id', inv.company_id).maybeSingle()
   if (!company || company.deleted_at) return { success: false, error: 'Firma już nie istnieje', status: 404 }
 
@@ -230,6 +225,56 @@ export async function acceptInvitation(
     .update({ status: 'accepted', user_id: user.id, decided_by: user.id, decided_at: new Date().toISOString() })
     .eq('id', inv.id)
   return { success: true, companyId: inv.company_id }
+}
+
+const linkSentAt = new Map<string, number>()
+
+/**
+ * „Dodaj firmę” w banerze zaproszeń / „Przyjmij” na /join: zamiast dodawać do firmy, wysyła ponownie link
+ * z zaproszeniem na zaproszony adres. Do firmy dołącza się dopiero po kliknięciu linku (acceptInvitation
+ * viaToken). Te same sprawdzenia co przy przyjęciu; ten sam link najwyżej raz na minutę.
+ */
+export async function sendInvitationLink(
+  inv: InvitationRow,
+  user: SessionUser,
+): Promise<{ success: true; linkSent: boolean; email: string } | { success: false; error: string; status: number }> {
+  if (inv.kind !== 'invite') return { success: false, error: 'To nie jest zaproszenie', status: 400 }
+  if (inv.status !== 'pending') {
+    return { success: false, error: 'To zaproszenie zostało już wykorzystane lub anulowane', status: 409 }
+  }
+  if (inv.expires_at && new Date(inv.expires_at) < new Date()) {
+    return { success: false, error: 'Zaproszenie wygasło. Poproś o nowe.', status: 410 }
+  }
+  const email = (inv.email ?? '').toLowerCase()
+  if (email !== user.email.trim().toLowerCase()) {
+    return { success: false, error: `To zaproszenie jest dla adresu ${inv.email}. Zaloguj się na to konto.`, status: 403 }
+  }
+  const supabase = createServiceRoleClient()
+  const { data: acc } = await supabase.from('users').select('is_demo').eq('id', user.id).maybeSingle()
+  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true) return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
+  const { data: row } = await supabase
+    .from('company_invitations')
+    .select('token, companies:company_id (name, deleted_at)')
+    .eq('id', inv.id)
+    .maybeSingle()
+  const r = row as { token?: string | null; companies?: { name: string; deleted_at: string | null } | null } | null
+  if (!r?.companies || r.companies.deleted_at) return { success: false, error: 'Firma już nie istnieje', status: 404 }
+  let token = r.token ?? null
+  if (token && Date.now() - (linkSentAt.get(token) ?? 0) < 60_000) return { success: true, linkSent: true, email }
+  if (!token) {
+    token = newInviteToken()
+    const { error } = await supabase.from('company_invitations').update({ token }).eq('id', inv.id)
+    if (error) return { success: false, error: error.message, status: 500 }
+  }
+  const sent = await trySendEmail(
+    [email],
+    `Приєднайтеся до компанії ${r.companies.name} – MiSK`,
+    `Хтось, хто увійшов у ваш акаунт MiSK, хоче прийняти запрошення до компанії ${r.companies.name}.\n\nНатисніть кнопку, щоб приєднатися. Посилання підтверджує, що ця електронна адреса належить вам – без нього ніхто не приєднається до компанії на вашу адресу.\n\nЯкщо це були не ви, проігноруйте цей лист.`,
+    { label: 'Приєднатися до компанії', url: `${appUrl()}/join/${token}` },
+  )
+  if (!sent) return { success: false, error: 'Не вдалося надіслати лист. Спробуйте за хвилину.', status: 502 }
+  linkSentAt.set(token, Date.now())
+  return { success: true, linkSent: true, email }
 }
 
 /**

@@ -160,8 +160,14 @@ class Q {
 
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => sessionUser, getRealSessionUser: async () => sessionUser }))
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({ from: (t: string) => new Q(t) }) }))
-vi.mock('@/lib/email/send', () => ({ emailConfigured: () => false, sendEmail: async () => ({ ok: true }), textToHtml: (t: string) => t }))
+const mails: { to: string[]; subject: string; html: string }[] = []
+vi.mock('@/lib/email/send', () => ({
+  emailConfigured: () => true,
+  sendEmail: async (m: { to: string[]; subject: string; html: string }) => (mails.push(m), { ok: true }),
+  textToHtml: (t: string, b?: { url: string }) => `${t} ${b?.url ?? ''}`,
+}))
 vi.mock('@/lib/push/send', () => ({ sendPushToUser: async () => undefined }))
+vi.mock('@/lib/whatsapp/send', () => ({ whatsappConfigured: () => false, sessionOpen: async () => false, sendWhatsAppText: async () => ({ ok: false }) }))
 vi.mock('@/lib/modules/server', () => ({ moduleDisabledMessage: async () => null }))
 
 import { POST as invite } from '@/app/api/team/invitations/route'
@@ -172,9 +178,11 @@ import { GET as teamList } from '@/app/api/team/route'
 import { GET as documentsList } from '@/app/api/documents/route'
 import { GET as accessHistory } from '@/app/api/team/access-history/route'
 import { POST as assignAccountant } from '@/app/api/user-accountants/route'
+import { POST as joinApi } from '@/app/api/join/route'
+import { POST as decideRequest } from '@/app/api/team/requests/[id]/route'
 import { requireCompanyAccess, requireRowCompanyAccess, companyIdsForUser, hasClientCompanies, accountantCompanyIds } from '@/lib/auth/company-access'
 import { landingPath } from '@/lib/auth/landing'
-import { INVITE_LINK_REQUIRED } from '@/lib/team-server'
+import { acceptInvitation, DEMO_CANNOT_JOIN, INVITE_LINK_REQUIRED } from '@/lib/team-server'
 
 const T0 = '2026-12-01T10:00:00.000Z'
 const as = (id: string) => {
@@ -187,6 +195,7 @@ const p = <T extends Record<string, string>>(o: T) => ({ params: Promise.resolve
 // okno/baner „Masz dostęp do firmy” w SK/UA: POST /api/team/my-invitations { id, action: 'accept' }
 const acceptInApp = (_r: unknown, ctx: { params: Promise<{ id: string }> }) =>
   ctx.params.then(({ id }) => myInvitations(req('/api/team/my-invitations', { id, action: 'accept' })))
+const join = (inv: Row) => acceptByLink(req(`/api/join/${inv.token}`, {}), p({ token: String(inv.token) }))
 const memberRow = (company: string, user: string) => db.company_users.find(r => r.company_id === company && r.user_id === user)
 
 beforeEach(() => {
@@ -215,6 +224,7 @@ beforeEach(() => {
   db.documents = [{ id: 'doc-b', company_id: 'B' }]
   db.company_access_events = []
   sessionUser = null
+  mails.length = 0
 })
 
 async function inviteAccountant(owner: string, company: string, email: string, permissions = ['invoices', 'documents', 'ksef', 'finance']) {
@@ -242,9 +252,15 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ofiara@biuro.test')
     db.users.push({ id: 'intruz', email: 'ofiara@biuro.test', name: 'Intruz', role: 'client', created_at: new Date(Date.now() + 60_000).toISOString() })
     as('intruz')
+    // „Wyślij link” w oknie: link idzie tylko na zaproszony adres, intruz nie dostaje dostępu
     const r = await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
-    expect(r.status).toBe(403)
-    expect((await r.json()).error).toBe(INVITE_LINK_REQUIRED)
+    expect(r.status).toBe(200)
+    expect((await r.json()).linkSent).toBe(true)
+    expect(mails.at(-1)?.to).toEqual(['ofiara@biuro.test'])
+    expect(memberRow('A', 'intruz')).toBeUndefined()
+    // bez linku (sesja) nie da się przyjąć wprost
+    const direct = await acceptInvitation(inv as never, sessionUser as never)
+    expect(direct).toMatchObject({ success: false, status: 403, error: INVITE_LINK_REQUIRED })
     expect(memberRow('A', 'intruz')).toBeUndefined()
     expect((await requireCompanyAccess('A')).error?.status).toBe(403)
   })
@@ -254,6 +270,10 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     as('demo')
     const r = await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
     expect(r.status).toBe(403)
+    // nawet z linku z e-maila konto demo nie dołącza do firmy
+    const viaLink = await join(inv)
+    expect(viaLink.status).toBe(403)
+    expect((await viaLink.json()).error).toBe(DEMO_CANNOT_JOIN)
     expect(memberRow('A', 'demo')).toBeUndefined()
   })
 
@@ -269,8 +289,12 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     const invA = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     const invC = await inviteAccountant('owner-c', 'C', 'KSIEGOWA@biuro.test', ['documents'])
     as('acc')
+    // konto sprzed zaproszenia też dołącza wyłącznie linkiem: „Wyślij link” nie dodaje do firmy
     expect((await acceptInApp(req(`/api/me/invitations/${invA.id}`, {}), p({ id: String(invA.id) }))).status).toBe(200)
-    expect((await acceptInApp(req(`/api/me/invitations/${invC.id}`, {}), p({ id: String(invC.id) }))).status).toBe(200)
+    expect(memberRow('A', 'acc')).toBeUndefined()
+    expect(mails.at(-1)?.html).toContain(`/join/${invA.token}`)
+    expect((await join(invA)).status).toBe(200)
+    expect((await join(invC)).status).toBe(200)
     expect((await companyIdsForUser(sessionUser as never))?.sort()).toEqual(['A', 'C'])
     expect((await accountantCompanyIds('acc')).sort()).toEqual(['A', 'C'])
     // różne uprawnienia w różnych firmach
@@ -284,7 +308,7 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
   it('4. księgowa widzi wyłącznie przypisane firmy – próba wejścia do nieprzypisanej firmy B', async () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     as('acc')
-    await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
+    await join(inv)
     expect((await requireCompanyAccess('B')).error?.status).toBe(403)
     expect((await requireCompanyAccess('B', { view: 'documents' })).error?.status).toBe(403)
     expect((await teamList(req('/api/team?companyId=B'))).status).toBe(403)
@@ -314,7 +338,7 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
   it('5. właściciel zmienia zakres uprawnień; księgowa nie może sama ich zmienić', async () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     as('acc')
-    await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
+    await join(inv)
     const m = memberRow('A', 'acc')!
     // próba podniesienia sobie uprawnień
     const self = await changeMember(req(`/api/team/members/${m.id}`, { role: 'company_admin', permissions: ['team'] }, 'PATCH'), p({ id: String(m.id) }))
@@ -333,8 +357,8 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     const invC = await inviteAccountant('owner-c', 'C', 'ksiegowa@biuro.test')
     as('acc')
-    await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
-    await acceptInApp(req(`/api/me/invitations/${invC.id}`, {}), p({ id: String(invC.id) }))
+    await join(inv)
+    await join(invC)
     const m = memberRow('A', 'acc')!
     // księgowa nie usunie właściciela
     expect((await removeMember(req(`/api/team/members/cu-oa`, undefined, 'DELETE'), p({ id: 'cu-oa' }))).status).toBe(403)
@@ -348,7 +372,7 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
   it('8. księgowa ma Panel księgowej, nie panel klienta', async () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     as('acc')
-    await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
+    await join(inv)
     const client = await hasClientCompanies('acc')
     expect(client).toBe(false)
     expect(landingPath({ role: 'client', has_companies: true, company_accountant: true, client_companies: client }, 'client')).toBe('/')
@@ -359,7 +383,7 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
   it('11. historia nadawania i odbierania dostępu', async () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ksiegowa@biuro.test')
     as('acc')
-    await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
+    await join(inv)
     const m = memberRow('A', 'acc')!
     as('owner-a')
     await changeMember(req(`/api/team/members/${m.id}`, { role: 'accountant', permissions: ['documents'] }, 'PATCH'), p({ id: String(m.id) }))
@@ -376,5 +400,24 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     expect(h.entries).toHaveLength(4)
     as('acc')
     expect((await accessHistory(req('/api/team/access-history?companyId=A'))).status).toBe(403)
+  })
+
+  it('prośba o dostęp: zatwierdzenie przez właściciela wysyła link na e-mail, dostęp dopiero po kliknięciu', async () => {
+    as('acc')
+    const r = await joinApi(req('/api/join', { action: 'request', nip: '2222222222', message: 'Jestem księgową' }))
+    expect(r.status, JSON.stringify(await r.clone().json())).toBe(200)
+    expect(memberRow('B', 'acc')).toBeUndefined()
+    const request = db.company_invitations.find(i => i.kind === 'request' && i.company_id === 'B')!
+    as('owner-b')
+    const d = await decideRequest(req(`/api/team/requests/${request.id}`, { action: 'approve', role: 'accountant', permissions: ['documents'] }), p({ id: String(request.id) }))
+    expect(d.status).toBe(200)
+    expect(memberRow('B', 'acc')).toBeUndefined()
+    const inv = db.company_invitations.find(i => i.kind === 'invite' && i.company_id === 'B' && i.email === 'ksiegowa@biuro.test')!
+    expect(inv.status).toBe('pending')
+    expect(mails.at(-1)?.to).toEqual(['ksiegowa@biuro.test'])
+    expect(mails.at(-1)?.html).toContain(`/join/${inv.token}`)
+    as('acc')
+    expect((await join(inv)).status).toBe(200)
+    expect(memberRow('B', 'acc')).toMatchObject({ role: 'accountant', permissions: ['documents'] })
   })
 })

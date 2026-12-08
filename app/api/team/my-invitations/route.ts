@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { acceptInvitation, exactILike, type InvitationRow } from '@/lib/team-server'
+import { exactILike, sendInvitationLink, type InvitationRow } from '@/lib/team-server'
 import { INVITE_BANNER_TEXTS as T } from '@/lib/invite-banner-texts'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +10,7 @@ const INV_COLS = 'id, company_id, kind, email, role, permissions, status, expire
 
 /**
  * GET /api/team/my-invitations → oczekujące zaproszenia do firm dla zalogowanej osoby (po jej adresie e-mail).
- * Baner na górze panelu: osoba z kontem (np. księgowa) przyjmuje kolejną firmę jednym kliknięciem, bez linku z maila.
+ * Baner na górze panelu: osoba z kontem (np. księgowa) widzi kolejną firmę; dołącza linkiem z e-maila („Poślij link”).
  */
 export async function GET() {
   const user = await getSessionUser()
@@ -62,7 +62,7 @@ export async function GET() {
   })
 }
 
-/** POST /api/team/my-invitations { id, action: 'accept' | 'decline' } */
+/** POST /api/team/my-invitations { id, action: 'accept' | 'decline' } – 'accept' wysyła link z zaproszeniem na e-mail */
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ success: false, error: T.login }, { status: 401 })
@@ -89,7 +89,8 @@ export async function POST(request: NextRequest) {
       .eq('id', inv.id)
     return NextResponse.json({ success: true })
   }
-  const res = await acceptInvitation(inv as InvitationRow, user)
+  // Dołączenie tylko z linku z e-maila (potwierdza adres): „accept” wysyła link na zaproszony adres
+  const res = await sendInvitationLink(inv as InvitationRow, user)
   if (!res.success) return NextResponse.json(res, { status: res.status })
-  return NextResponse.json({ success: true, companyId: res.companyId, role: inv.role, userId: user.id })
+  return NextResponse.json(res)
 }
