@@ -16,7 +16,7 @@ import {
 
 /**
  * Przypomnienia o brakujących podpisanych umowach (Kadry → Umowy):
- *  - automatycznie z codziennego crona: pierwsze po 21 dniach od przygotowania umowy, potem co 21 dni,
+ *  - automatycznie z codziennego crona: pierwsze po 7 dniach od przygotowania umowy, potem co 7 dni,
  *  - ręcznie: „Przypomnij teraz” (najwyżej raz na 10 minut na umowę),
  *  - kanały: dzwonek w aplikacji, e-mail i WhatsApp do osób z uprawnieniem „Kadry i płace” (właściciel też je ma),
  *  - koniec: skan podpisanej umowy (stan „scanned”) albo „Nie pilnuj podpisu” (stan null),
@@ -61,7 +61,7 @@ export async function signRecipients(db: Db, companyId: string): Promise<Recipie
 
 /**
  * Zajmuje znacznik przypomnienia warunkowym UPDATE – tylko te osoby, których nikt w międzyczasie nie przypomniał.
- * auto: ostatnie przypomnienie starsze niż 21 dni (z godziną luzu); manual: starsze niż 10 minut.
+ * auto: ostatnie przypomnienie starsze niż 7 dni (z godziną luzu); manual: starsze niż 10 minut.
  */
 export async function claimReminder(db: Db, ids: string[], kind: 'auto' | 'manual', now = Date.now()): Promise<string[]> {
   if (!ids.length) return []
@@ -152,7 +152,7 @@ export async function sendSignReminder(
   return out
 }
 
-/** Codzienny cron: przypomnienia, którym minęło 21 dni (jedno powiadomienie na firmę). */
+/** Codzienny cron: przypomnienia, którym minęło 7 dni (jedno powiadomienie na firmę). */
 export async function runSignReminders(deadline?: number, now = Date.now(), skipCompanies: Set<string> = new Set()) {
   const db = createServiceRoleClient()
   const { data, error } = await db.from('attendance_workers').select(WORKER_COLS).eq('active', true).in('contract_sign_status', ['to_sign', 'signed']).limit(2000)

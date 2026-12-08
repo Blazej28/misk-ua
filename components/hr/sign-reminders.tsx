@@ -44,7 +44,7 @@ const dayTime = (iso: string) => new Date(iso).toLocaleString(RT.locale, { dateS
 
 /**
  * Karta „Brakujące podpisane umowy” (Kadry → Umowy): ile umów czeka na podpis lub skan, kiedy wyszło ostatnie
- * przypomnienie i kiedy przyjdzie następne (co 21 dni), „Przypomnij teraz” i historia przypomnień.
+ * przypomnienie i kiedy przyjdzie następne (co 7 dni), „Przypomnij teraz” i historia przypomnień.
  */
 export function SignReminders({
   companyId,

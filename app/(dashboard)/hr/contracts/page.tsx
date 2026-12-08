@@ -598,7 +598,7 @@ function ContractDialog({
                 <span>
                   To skan umowy podpisanej przez pracownika i właściciela
                   <span className="block text-xs text-muted-foreground">
-                    {signed ? 'Pilnowanie podpisu tej umowy się kończy.' : 'Umowa dostanie stan „do podpisu” i przypomnienie co 21 dni, dopóki nie wgrasz skanu podpisanej.'}
+                    {signed ? 'Pilnowanie podpisu tej umowy się kończy.' : 'Umowa dostanie stan „do podpisu” i przypomnienie co 7 dni, dopóki nie wgrasz skanu podpisanej.'}
                   </span>
                 </span>
               </label>

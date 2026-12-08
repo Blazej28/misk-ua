@@ -58,10 +58,10 @@ describe('dane umowy do kartoteki', () => {
 describe('przypomnienia o podpisie', () => {
   const now = Date.parse('2026-11-24T07:00:00Z')
   const ago = (d: number) => new Date(now - d * 86_400_000).toISOString()
-  it('co 21 dni, dopóki nie ma skanu', () => {
-    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(20) }, now)).toBe(false)
-    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(21) }, now)).toBe(true)
-    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: ago(60), contract_sign_reminder_sent_at: ago(10) }, now)).toBe(false)
+  it('co 7 dni, dopóki nie ma skanu', () => {
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(6) }, now)).toBe(false)
+    expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(7) }, now)).toBe(true)
+    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: ago(60), contract_sign_reminder_sent_at: ago(3) }, now)).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: ago(60) }, now)).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: null }, now)).toBe(false)
   })
