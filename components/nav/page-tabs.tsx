@@ -5,7 +5,8 @@
 // Każda zakładka to osobny adres, więc stare linki i zakładki w przeglądarce dalej działają.
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon } from 'lucide-react'
+import { Banknote, FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon } from 'lucide-react'
+import { CASH_T } from '@/lib/cash/cash-texts'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/lib/context'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -45,7 +46,7 @@ export function PageTabs({ tabs, label, className }: { tabs: PageTab[]; label: s
   )
 }
 
-/** „Rachunki firmy” | „Wyciągi bankowe” – w menu jest jedna pozycja „Rachunki firmy”. */
+/** „Rachunki firmy” | „Wyciągi bankowe” | „Kasa” – w menu jest jedna pozycja „Rachunki firmy”. */
 export function BankPageTabs({ className }: { className?: string }) {
   return (
     <PageTabs
@@ -54,6 +55,7 @@ export function BankPageTabs({ className }: { className?: string }) {
       tabs={[
         { href: '/invoices/bank/accounts', label: 'Rachunki firmy', icon: Wallet },
         { href: '/invoices/bank', label: 'Wyciągi bankowe', icon: Landmark },
+        { href: '/invoices/bank/kasa', label: CASH_T.tab, icon: Banknote },
       ]}
     />
   )

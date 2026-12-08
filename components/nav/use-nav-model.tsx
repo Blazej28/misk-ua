@@ -317,7 +317,7 @@ export function useNavModel() {
         // WZ od dostawców: każdy członek firmy (pracownik widzi tylko swoje); moduł Projekty
         { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         // Rachunki firmy z zakładką „Wyciągi bankowe” (/invoices/bank) u góry strony – bez osobnej pozycji w menu
-        { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank', also: ['/invoices/bank'] },
+        { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank', also: ['/invoices/bank', '/invoices/bank/kasa'] },
         { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
         { title: 'Środki trwałe i wyposażenie', icon: Building, href: '/ksiegi/srodki-trwale', area: 'finance' },
         { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
