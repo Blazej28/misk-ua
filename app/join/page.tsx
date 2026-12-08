@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Building2, Check, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Building2, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
 import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
@@ -75,9 +75,8 @@ export default function JoinPage() {
       const json = await res.json()
       if (!res.ok || !json.success) throw new Error(json.error || 'Nie udało się')
       if (action === 'accept') {
-        toast.success('Masz dostęp do firmy')
-        // pełne przeładowanie, żeby odświeżyć sesję i listę firm
-        window.location.href = '/client'
+        // Dołączenie tylko z linku z e-maila (potwierdza, że adres należy do Ciebie)
+        toast.success(`Wysłaliśmy link na adres ${json.email}. Otwórz go, żeby dołączyć do firmy.`, { duration: 10000 })
         return
       }
       toast.success('Odrzucono zaproszenie')
@@ -206,8 +205,8 @@ export default function JoinPage() {
                   </div>
                   <div className="flex gap-2">
                     <Button size="sm" disabled={busy === i.id} onClick={() => answer(i.id, 'accept')}>
-                      {busy === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
-                      Przyjmij
+                      {busy === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4 mr-1" />}
+                      Wyślij link
                     </Button>
                     <Button size="sm" variant="outline" disabled={busy === i.id} onClick={() => answer(i.id, 'decline')}>
                       <X className="h-4 w-4 mr-1" /> Odrzuć

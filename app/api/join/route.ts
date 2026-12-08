@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { acceptInvitation, type InvitationRow } from '@/lib/team-server'
+import { sendInvitationLink, type InvitationRow } from '@/lib/team-server'
 import { reportNipAttempt, requestMeta, requestJoinCompany } from '@/lib/join-request'
 import { roleLabel } from '@/lib/team'
 import { cleanPosition } from '@/lib/join-positions'
@@ -75,7 +75,7 @@ export async function GET() {
 /**
  * POST /api/join
  * { action: 'request', nip, message } – prośba o dostęp do firmy o tym NIP
- * { action: 'accept' | 'decline', invitationId } – odpowiedź na zaproszenie
+ * { action: 'accept' | 'decline', invitationId } – odpowiedź na zaproszenie ('accept' wysyła link z zaproszeniem na e-mail)
  */
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
@@ -106,7 +106,8 @@ export async function POST(request: NextRequest) {
         .eq('status', 'pending')
       return NextResponse.json({ success: true })
     }
-    const res = await acceptInvitation(inv as InvitationRow, user)
+    // Dołączenie tylko z linku z e-maila: „Przyjmij” wysyła link na zaproszony adres
+    const res = await sendInvitationLink(inv as InvitationRow, user)
     if (!res.success) return NextResponse.json(res, { status: res.status })
     return NextResponse.json(res)
   }

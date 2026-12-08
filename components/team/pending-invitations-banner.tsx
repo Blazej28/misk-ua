@@ -1,11 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Building2, Check, Loader2, X } from 'lucide-react'
+import { Building2, Loader2, Mail, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { writeActiveCompanyId } from '@/lib/active-company'
-import { writeViewMode } from '@/lib/view-mode'
 import { INVITE_BANNER_TEXTS as T } from '@/lib/invite-banner-texts'
 
 interface PendingInvite {
@@ -63,12 +61,9 @@ export function PendingInvitationsBanner() {
         setBusy(null)
         return
       }
-      toast.success(T.accepted(inv.company))
-      if (j.userId && j.companyId) writeActiveCompanyId(j.userId, j.companyId)
-      const accountant = j.role === 'accountant'
-      writeViewMode(accountant ? 'accountant' : 'client', j.userId)
-      // Pełne przeładowanie: sesja dostaje nową firmę (i Tryb księgowej), a panel otwiera ją od razu
-      window.location.assign(accountant ? '/' : '/client')
+      // Do firmy dołącza się tylko linkiem z e-maila (potwierdza adres): „Wyślij link” wysyła go na zaproszony adres
+      toast.success(T.linkSent(j.email || '', inv.company), { duration: 10000 })
+      setBusy(null)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : T.notFound)
       setBusy(null)
@@ -89,12 +84,12 @@ export function PendingInvitationsBanner() {
             <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div className="min-w-0">
               <div className="font-medium">{T.title(inv.company)}</div>
-              <div className="text-xs text-muted-foreground">{T.details(T.roles[inv.role] ?? inv.role, inv.from)}</div>
+              <div className="text-xs text-muted-foreground">{T.details(T.roles[inv.role] ?? inv.role, inv.from)} · {T.linkOnly}</div>
             </div>
           </div>
           <div className="flex shrink-0 gap-2">
             <Button size="sm" disabled={!!busy} onClick={() => decide(inv, 'accept')}>
-              {busy === inv.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}
+              {busy === inv.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Mail className="mr-1 h-4 w-4" />}
               {T.accept}
             </Button>
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => decide(inv, 'decline')}>

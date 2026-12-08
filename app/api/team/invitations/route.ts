@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
     `Zaproszenie do firmy ${access.company.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa`,
     `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${roleLabel(role)}.\n\n` +
       `Kliknij przycisk, aby przyjąć zaproszenie. Jeśli nie masz jeszcze konta, załóż je na ten adres e-mail (${email}).\n\n` +
-      `Jeśli masz już konto w MiSK, zaproszenie zobaczysz też na górze panelu po zalogowaniu – wystarczy kliknąć „Dodaj firmę”.\n\n` +
+      `Jeśli masz już konto w MiSK, też kliknij przycisk – link potwierdza, że ten adres e-mail należy do Ciebie, i bez niego nie da się dołączyć do firmy.\n\n` +
       `Zaproszenie jest ważne ${INVITE_TTL_DAYS} dni.`,
     { label: 'Przyjmij zaproszenie', url: link },
   )

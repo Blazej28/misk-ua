@@ -303,11 +303,13 @@ export function TeamManager({ companyId }: { companyId: string }) {
       })
       const who = r.name || r.email
       if (action === 'approve') {
-        const sent = [res.emailSent && 'e-mail', res.whatsappSent && 'WhatsApp'].filter(Boolean).join(' i ')
         toast.success(
-          `Zatwierdzono: ${who}.` +
-            (sent ? ` Wysłaliśmy ${sent}, że może się zalogować.` : ' Nie udało się wysłać powiadomienia – przekaż tej osobie, że może się zalogować.') +
-            (res.needsPassword ? ' Przy pierwszym wejściu ustawi hasło.' : ''),
+          res.alreadyMember
+            ? `${who} ma już dostęp do tej firmy.`
+            : `Zatwierdzono: ${who}.` +
+                (res.emailSent
+                  ? ` Wysłaliśmy link na e-mail ${r.email} – dostęp zacznie działać po jego kliknięciu.`
+                  : ' Nie udało się wysłać e-maila – link znajdziesz w zaproszeniach oczekujących, przekaż go tej osobie.'),
         )
       } else if (action === 'report') {
         toast.success(`Zgłoszono nadużycie i usunięto z listy: ${who}`)
