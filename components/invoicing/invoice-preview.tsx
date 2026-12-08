@@ -1,18 +1,20 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
+import { amountInWords } from '@/lib/invoicing/calc'
 import { getVatRate } from '@/lib/invoicing/vat'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
-import { amountInWordsIn, biLabel, labelIn, secondLanguage, type SecondLanguage } from '@/lib/invoicing/bilingual'
+import { amountInWordsIn, docBi, docLang, docLocale, docMain, docSecond, labelInLang, type DocLang } from '@/lib/invoicing/bilingual'
+import { classifyTransaction } from '@/lib/invoicing/foreign-trade'
+import { FT_ANNOTATIONS, FT_HOME_CURRENCY, FT_RATE_SOURCE } from '@/lib/invoicing/foreign-trade-country'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 import { transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { invoicePrintTemplate } from '@/lib/invoicing/print-template'
 
-type Lang = SecondLanguage | null
+type Lang = DocLang
 
 /*
  * Wygląd faktury „premium”: granatowy tusz (kolor MiSK), złote linie, ciepłe jasne tło sekcji.
@@ -27,10 +29,10 @@ const LABEL = `text-[10px] font-semibold uppercase tracking-[0.14em] ${GOLD_TEXT
 
 /** Nagłówek kolumny: polski, a pod nim (mniejszy) drugi język. */
 function Th({ pl, lang, className }: { pl: string; lang: Lang; className: string }) {
-  const second = labelIn(pl, lang)
+  const second = docSecond(pl, lang)
   return (
     <th className={className}>
-      {pl}
+      {docMain(pl, lang)}
       {second && <span className="block text-[8px] font-normal normal-case italic tracking-normal opacity-80">{second}</span>}
     </th>
   )
@@ -38,23 +40,26 @@ function Th({ pl, lang, className }: { pl: string; lang: Lang; className: string
 
 /** Etykieta sekcji (małe złote kapitaliki), w fakturze dwujęzycznej z drugim językiem pod spodem. */
 function Label({ pl, lang, className = '' }: { pl: string; lang: Lang; className?: string }) {
-  const second = labelIn(pl, lang)
+  const second = docSecond(pl, lang)
   return (
     <p className={`${LABEL} ${className}`}>
-      {pl}
+      {docMain(pl, lang)}
       {second && <span className="ml-1 font-normal normal-case italic tracking-normal opacity-80">/ {second}</span>}
     </p>
   )
 }
 
-const n2 = (v: number | string | null | undefined) =>
-  new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v ?? 0))
-const qty = (v: number | string) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 6 }).format(Number(v))
+/** Kwoty i ilości w formacie języka wydruku (PL/DE: 1 234,56 / 1.234,56; EN: 1,234.56). */
+const fmt2 = (v: number | string | null | undefined, loc = 'pl-PL') =>
+  new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v ?? 0))
+const fmtQty = (v: number | string, loc = 'pl-PL') => new Intl.NumberFormat(loc, { maximumFractionDigits: 6 }).format(Number(v))
 /** 2026-11-30 → 30.11.2026 (polski zapis daty na dokumencie). */
 export const plDate = (d: string | null | undefined) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? '')
   return m ? `${m[3]}.${m[2]}.${m[1]}` : (d ?? '')
 }
+/** Stawka w wierszu pozycji: krótko (pełna nazwa jest w podsumowaniu i w adnotacji), żeby tabela mieściła się na A4. */
+const ITEM_RATE_SHORT: Record<string, string> = { '0 WDT': '0%', '0 EX': '0%', '0 KR': '0%', 'np I': 'np', 'np II': 'np', oo: 'oo' }
 const gtuLabel = (g: string | null | undefined) => (g ? g.replace(/^GTU_?0?/i, 'GTU ') : '')
 
 /** Status płatności widoczny na fakturze. */
@@ -64,10 +69,10 @@ export function paymentStatusLabel(status: string | null | undefined): string {
   return 'Nieopłacona'
 }
 
-function buyerId(inv: SalesInvoice, lang: Lang = null): string | null {
-  if (inv.buyer_id_type === 'NIP' && inv.buyer_nip) return `${biLabel('NIP', lang)}: ${inv.buyer_nip}`
-  if (inv.buyer_id_type === 'UE' && inv.buyer_tax_id) return `${biLabel('VAT UE', lang)}: ${inv.buyer_eu_code ?? ''}${inv.buyer_tax_id}`
-  if (inv.buyer_id_type === 'OTHER' && inv.buyer_tax_id) return `${biLabel('Nr identyfikacyjny', lang)}: ${inv.buyer_tax_id}`
+function buyerId(inv: SalesInvoice, lang: Lang): string | null {
+  if (inv.buyer_id_type === 'NIP' && inv.buyer_nip) return `${docBi('NIP', lang)}: ${inv.buyer_nip}`
+  if (inv.buyer_id_type === 'UE' && inv.buyer_tax_id) return `${docBi('VAT UE', lang)}: ${inv.buyer_eu_code ?? ''}${inv.buyer_tax_id}`
+  if (inv.buyer_id_type === 'OTHER' && inv.buyer_tax_id) return `${docBi('Nr identyfikacyjny', lang)}: ${inv.buyer_tax_id}`
   return null
 }
 
@@ -88,6 +93,9 @@ function ItemsTable({
   const hasGtu = items.some(i => i.gtu)
   const hasDiscount = items.some(i => Number(i.discount_pct))
   const th = 'inv-cell px-1.5 py-1.5 align-top font-semibold'
+  const loc = docLocale(lang)
+  const n2 = (v: number | string | null | undefined) => fmt2(v, loc)
+  const qty = (v: number | string) => fmtQty(v, loc)
   return (
     <div className="inv-sec mt-4">
       {title && <Label pl={title} lang={lang} className="mb-2" />}
@@ -107,9 +115,9 @@ function ItemsTable({
               <Th lang={lang} pl="Stawka" className={`${th} text-center`} />
               <Th lang={lang} pl="Kwota VAT" className={`${th} text-right`} />
               <th className={`${th} pr-2.5 text-right`}>
-                {`Wartość brutto (${currency})`}
-                {labelIn('Wartość brutto', lang) && (
-                  <span className="block text-[8px] font-normal normal-case italic tracking-normal opacity-80">{labelIn('Wartość brutto', lang)}</span>
+                {`${docMain('Wartość brutto', lang)} (${currency})`}
+                {docSecond('Wartość brutto', lang) && (
+                  <span className="block text-[8px] font-normal normal-case italic tracking-normal opacity-80">{docSecond('Wartość brutto', lang)}</span>
                 )}
               </th>
             </tr>
@@ -128,7 +136,7 @@ function ItemsTable({
                   <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.unit_price)}</td>
                   {hasDiscount && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{Number(it.discount_pct) ? `${qty(it.discount_pct)}%` : ''}</td>}
                   <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.net)}</td>
-                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{biLabel(getVatRate(it.vat_rate).label, lang)}</td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{docBi(ITEM_RATE_SHORT[getVatRate(it.vat_rate).code] ?? getVatRate(it.vat_rate).label, lang)}</td>
                   <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{vat == null ? '' : n2(vat)}</td>
                   <td className={`inv-cell whitespace-nowrap px-1.5 py-1.5 pr-2.5 text-right font-semibold ${INK}`}>{n2(it.gross)}</td>
                 </tr>
@@ -181,11 +189,14 @@ function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: 
       {src && <img src={src} alt="Kod QR do zapłaty" width={96} height={96} className="inv-qr shrink-0 rounded bg-white p-1" />}
       {src === undefined && <span data-render-pending className="block h-[96px] w-[96px] shrink-0" />}
       <div className="min-w-0 space-y-1">
-        <p className={`text-[12px] font-bold ${INK}`}>{biLabel('Zapłać szybko', lang)}</p>
+        <p className={`text-[12px] font-bold ${INK}`}>{docBi('Zapłać szybko', lang)}</p>
         <p className="text-neutral-700">
-          {bankQr
-            ? 'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:'
-            : 'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:'}
+          {docBi(
+            bankQr
+              ? 'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:'
+              : 'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:',
+            lang,
+          )}
         </p>
         <a href={url} target="_blank" rel="noreferrer" className="block break-all font-medium text-[#0b1f3a] underline decoration-[#b08d57]">
           {url}
@@ -251,7 +262,7 @@ function useAutoDensity() {
 function Detail({ pl, lang, children, wide }: { pl: string; lang: Lang; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className={`border-b ${HAIR} py-1 ${wide ? 'col-span-2' : ''}`}>
-      <p className={`text-[10px] ${MUTED}`}>{biLabel(pl, lang)}</p>
+      <p className={`text-[10px] ${MUTED}`}>{docBi(pl, lang)}</p>
       <div className={`font-semibold ${INK}`}>{children}</div>
     </div>
   )
@@ -279,8 +290,21 @@ export function InvoicePreview({
   const seller = inv.seller ?? {}
   const gross = Number(inv.gross_total)
   const due = gross - Number(inv.paid_amount ?? 0)
-  const lang = secondLanguage(inv.doc_language)
-  const L = (pl: string) => biLabel(pl, lang)
+  const lang = docLang(inv.doc_language)
+  const L = (pl: string) => docBi(pl, lang)
+  const loc = docLocale(lang)
+  const n2 = (v: number | string | null | undefined) => fmt2(v, loc)
+  // Adnotacje sprzedaży zagranicznej (WDT, eksport, usługi art. 28b) wg rodzaju transakcji zapisanego na fakturze
+  const annotations = inv.transaction_type
+    ? classifyTransaction({ ...inv, items: after.map(i => ({ vat_rate: i.vat_rate })) }).annotations.filter(a => a !== FT_ANNOTATIONS.reverse)
+    : []
+  // Kurs: źródło, data i tabela (albo „wpisany ręcznie” / „z faktury pierwotnej” przy korekcie)
+  const rateSource =
+    inv.exchange_rate_source === 'manual'
+      ? L('kurs wpisany ręcznie')
+      : inv.exchange_rate_source === 'original'
+        ? `${L('kurs z faktury pierwotnej')}${inv.exchange_rate_table ? `, ${inv.exchange_rate_table}` : ''}`
+        : `${L(`kurs średni ${FT_RATE_SOURCE.short} z dnia`)} ${plDate(inv.exchange_rate_date)}${inv.exchange_rate_table ? `, ${L('tabela')} ${inv.exchange_rate_table}` : ''}`
   const grossPrices = inv.calc_from === 'gross'
   const issued = inv.status === 'issued'
   const methodLabel = PAYMENT_METHODS[inv.payment_method] ? L(PAYMENT_METHODS[inv.payment_method]) : inv.payment_method
@@ -298,7 +322,7 @@ export function InvoicePreview({
       ref={sheetRef}
       translate="no"
       data-no-i18n
-      lang="pl"
+      lang={loc.slice(0, 2)}
       data-print-template={template}
       className={`invoice-sheet ksef-print relative mx-auto max-w-[210mm] overflow-hidden bg-white px-8 pb-6 pt-0 text-[12px] leading-snug text-neutral-800 shadow-sm print:max-w-none print:p-0 print:shadow-none`}
     >
@@ -397,7 +421,7 @@ export function InvoicePreview({
           {seller.eori && <p>{L('Nr EORI')}: {seller.eori}</p>}
           {(seller.email || seller.phone) && (
             <p className={`mt-1 text-[11px] ${MUTED}`}>
-              {[seller.email, seller.phone && `${lang ? `tel. / ${labelIn('tel', lang) ?? 'tel.'}` : 'tel.'} ${seller.phone}`].filter(Boolean).join(' · ')}
+              {[seller.email, seller.phone && `${lang.primary === 'home' && !lang.second ? 'tel.' : docBi('tel', lang)} ${seller.phone}`].filter(Boolean).join(' · ')}
             </p>
           )}
         </div>
@@ -522,20 +546,22 @@ export function InvoicePreview({
         <div className="max-w-[62%]">
           <p>
             <span className={MUTED}>{L('Razem brutto słownie')}: </span>
-            <span className={`font-semibold ${INK}`}>{amountInWords(Math.abs(gross), inv.currency)}</span>
+            <span className={`font-semibold ${INK}`}>
+              {lang.primary === 'home' ? amountInWords(Math.abs(gross), inv.currency) : amountInWordsIn(Math.abs(gross), inv.currency, lang.primary)}
+            </span>
           </p>
-          {lang && (
+          {lang.second && (
             <p className={MUTED}>
-              {labelIn('Słownie', lang)}: {amountInWordsIn(Math.abs(gross), inv.currency, lang)}
+              {labelInLang('Słownie', lang.second)}: {amountInWordsIn(Math.abs(gross), inv.currency, lang.second)}
             </p>
           )}
         </div>
       </div>
 
-      {inv.currency !== 'UAH' && inv.exchange_rate && (
-        <p className={`mt-2 text-right text-[11px] ${MUTED}`} data-pdf-block>
-          {L('Kurs')} {inv.currency} {inv.exchange_rate} ({inv.exchange_rate_table || 'НБУ'}, {plDate(inv.exchange_rate_date)}); ПДВ у гривнях:{' '}
-          {n2(inv.vat_total_pln)} грн
+      {inv.currency !== FT_HOME_CURRENCY && inv.exchange_rate && (
+        <p className={`mt-2 text-right text-[11px] ${MUTED}`} data-pdf-block data-exchange-rate>
+          {L('Kurs')} {inv.currency} {inv.exchange_rate} ({rateSource})
+          {Number(inv.vat_total_pln) ? `; ${L('VAT w PLN')}: ${n2(inv.vat_total_pln)} грн` : ''}
         </p>
       )}
 
@@ -589,6 +615,15 @@ export function InvoicePreview({
               )}
             </div>
           )}
+          {annotations.length > 0 && (
+            <div className="mt-2 space-y-0.5 text-[10.5px] font-semibold" data-annotations>
+              {annotations.map(a => (
+                <p key={a} className={INK}>
+                  {L(a)}
+                </p>
+              ))}
+            </div>
+          )}
           {inv.exemption_basis && (
             <p className="mt-2 text-[11px]">
               {L('Podstawa zwolnienia z VAT')}: {inv.exemption_basis}
@@ -597,7 +632,7 @@ export function InvoicePreview({
         </div>
         <div className="min-w-[210px] rounded-md bg-[#0b1f3a] px-5 py-4 text-right text-white" data-amount-due>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d9c08f]">{L(payLabel)}</p>
-          <p className="mt-1 whitespace-nowrap text-[24px] font-bold leading-none tabular-nums">{formatMoney(payAmount, inv.currency)}</p>
+          <p className="mt-1 whitespace-nowrap text-[24px] font-bold leading-none tabular-nums">{`${n2(payAmount)} ${inv.currency}`}</p>
           {inv.due_date && payLabel === 'Do zapłaty' && (
             <p className="mt-2 text-[10px] text-white/70">
               {L('Termin płatności')}: {plDate(inv.due_date)}
@@ -624,8 +659,10 @@ export function InvoicePreview({
               <div className="min-w-0">
                 <Label pl="Weryfikacja w KSeF" lang={lang} className="mb-1" />
                 <p>
-                  Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.
-                  {lang && <span className="block italic">{labelIn('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}</span>}
+                  {docMain('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}
+                  {docSecond('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang) && (
+                    <span className="block italic">{docSecond('Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.', lang)}</span>
+                  )}
                 </p>
                 {!inv.payment_url && (
                   <a href={inv.ksef_qr_url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-[9px] text-[#0b1f3a] underline decoration-[#b08d57]">
@@ -643,7 +680,7 @@ export function InvoicePreview({
         <div className={`inv-sec mt-5 flex items-center justify-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-pdf-block>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/misk-napis.png" alt="MiSK" width={52} height={21} className="h-[21px] w-auto" />
-          <span>Wystawiono w MiSK – Moja Interaktywna Super Księgowa · mojasuperksiegowa.pl</span>
+          <span>{docMain('Wystawiono w MiSK – Moja Interaktywna Super Księgowa', lang)} · misk.work</span>
         </div>
       )}
     </div>

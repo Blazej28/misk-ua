@@ -12,6 +12,8 @@ import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, isValidNip, cleanAccount } from './validators'
 import { cleanInvoiceLanguage } from './bilingual'
 import { cleanThirdParties, thirdPartyErrors } from './third-parties'
+import { classifyTransaction, cleanTransactionType, isClassificationConfirmed, type ClassificationInput, type ItemKind } from './foreign-trade'
+import { FT_RATE_SOURCE, FT_T } from './foreign-trade-country'
 import { buyerKey, NIP_CHANGE_ERROR, type CorrectedBuyer } from './fa3-xml'
 
 /**
@@ -36,6 +38,8 @@ export interface ItemInput {
   discount_pct?: number | string
   vat_rate: string
   is_before?: boolean
+  /** Towar / usługa z cennika (invoice_products.kind) – tylko do klasyfikacji transakcji, nie zapisywane */
+  supply_kind?: ItemKind | null
 }
 
 export interface InvoiceInput {
@@ -61,6 +65,21 @@ export interface InvoiceInput {
   exchange_rate?: number | string | null
   exchange_rate_date?: string | null
   exchange_rate_table?: string | null
+  /** Skąd kurs: 'nbp' (pobrany automatycznie) albo 'manual' (wpisany ręcznie) */
+  exchange_rate_source?: string | null
+  /** Rodzaj transakcji (foreign-trade.ts): domestic, wdt, export, services_eu, services_non_eu, domestic_rc */
+  transaction_type?: string | null
+  /** Wynik sprawdzenia numeru VAT UE nabywcy w VIES */
+  vies_status?: string | null
+  vies_checked_at?: string | null
+  vies_request_id?: string | null
+  vies_name?: string | null
+  vies_address?: string | null
+  /** Potwierdzenie klasyfikacji przez księgową (ustawia trasa API, nie formularz) */
+  classification_confirmed_at?: string | null
+  classification_fingerprint?: string | null
+  /** Sprzedaż wystawiona poza aplikacją (zdjęcie faktury, import): bez sprawdzania klasyfikacji */
+  skip_classification?: boolean
   calc_from?: CalcFrom
   buyer_id_type?: 'NIP' | 'UE' | 'OTHER' | 'NONE'
   buyer_nip?: string | null
@@ -134,6 +153,21 @@ export async function resolveAdvances(companyId: string, ids: string[] | undefin
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+
+/** Dane do klasyfikacji transakcji z formularza faktury (pozycje po korekcie / pozycje faktury). */
+export function classificationInput(input: InvoiceInput): ClassificationInput {
+  return {
+    buyer_country: input.buyer_country,
+    buyer_id_type: input.buyer_id_type,
+    buyer_eu_code: input.buyer_eu_code,
+    buyer_tax_id: input.buyer_tax_id,
+    transaction_type: input.transaction_type,
+    vies_status: input.vies_status,
+    items: (input.items ?? [])
+      .filter(i => !i.is_before && (str(i.name) || num(i.unit_price) !== 0))
+      .map(i => ({ vat_rate: getVatRate(String(i.vat_rate)).code, kind: i.supply_kind ?? null })),
+  }
+}
 
 export interface BuiltInvoice {
   row: Record<string, unknown>
@@ -210,6 +244,14 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     if (kind === 'UPR') errors.push('Faktura OSS nie może być fakturą uproszczoną')
   }
 
+  // Sprzedaż zagraniczna: rodzaj transakcji, stawki 0%/np tylko świadomie, niejednoznaczne – potwierdza księgowa
+  const cls = classifyTransaction(classificationInput(input))
+  if (forIssue && !input.skip_classification && !isOss && kind !== 'PRO' && !(isCorrection && input.correction_type === 'non_amount')) {
+    errors.push(...cls.errors)
+    if (!cls.errors.length && cls.needsConfirmation && !isClassificationConfirmed({ ...classificationInput(input), classification_fingerprint: input.classification_fingerprint, classification_confirmed_at: input.classification_confirmed_at }))
+      errors.push(`${FT_T.needsConfirmation} ${cls.reasons.join(' ')}`.trim())
+  }
+
   if (errors.length) return { errors }
 
   // Sumy: faktura zwykła = pozycje; korekta = różnica (po − przed);
@@ -276,6 +318,13 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     exchange_rate: rate,
     exchange_rate_date: rate ? str(input.exchange_rate_date) : null,
     exchange_rate_table: rate ? str(input.exchange_rate_table) : null,
+    exchange_rate_source: rate ? (str(input.exchange_rate_source) ?? (str(input.exchange_rate_table) ? FT_RATE_SOURCE.code : 'manual')) : null,
+    transaction_type: cleanTransactionType(input.transaction_type),
+    vies_status: str(input.vies_status),
+    vies_checked_at: str(input.vies_checked_at),
+    vies_request_id: str(input.vies_request_id),
+    vies_name: str(input.vies_name),
+    vies_address: str(input.vies_address),
     calc_from: calcFrom,
     buyer_id_type: idType,
     buyer_nip: buyerNip || null,
@@ -297,7 +346,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     split_payment: !!input.split_payment,
     payment_link: !!input.payment_link,
     doc_language: cleanInvoiceLanguage(input.doc_language),
-    reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo'),
+    reverse_charge: !!input.reverse_charge || after.some(i => String(i.vat_rate) === 'oo') || cls.reverseCharge,
     cash_method: !!input.cash_method,
     self_billing: !!input.self_billing,
     margin_procedure: ['travel', 'used', 'art', 'antiques'].includes(String(input.margin_procedure))

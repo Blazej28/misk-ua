@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
+import { FxSettlementCard } from '@/components/invoicing/fx-settlement-card'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
 import { ProtocolProjectPanel } from '@/components/invoicing/protocol-project-panel'
 import { invoiceFileName, printWithFileName, safeFilePart } from '@/lib/invoicing/print-name'
@@ -494,6 +495,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       </div>
       {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
+      {inv.status === 'issued' && inv.currency !== 'PLN' && <FxSettlementCard invoiceId={id} reloadKey={inv.paid_amount} />}
       {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
       <div className="print:hidden">
         <RecordComments type="sale" id={id} />

@@ -1,17 +1,30 @@
 /**
- * Faktura dwujęzyczna (polski + drugi język: niemiecki, angielski albo czeski).
+ * Język wydruku faktury (UA: po ukraińsku), tylko po angielsku / niemiecku, albo dwujęzyczna
+ * (polski + drugi język: niemiecki, angielski albo czeski).
  *
  * Treść faktury (nazwy, adresy, pozycje) zostaje taka, jak wpisano. Tłumaczymy tylko
- * stałe etykiety pól, np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”.
- * Polski tekst jest zawsze pierwszy, bo faktura w KSeF i tak jest po polsku.
- * Waluty się nie zmieniają (PLN albo EUR jak dotąd) – język dotyczy tylko wydruku.
+ * stałe etykiety pól, np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávający”.
+ * W dwujęzycznej polski tekst jest pierwszy. Faktura w KSeF (XML FA(3)) jest zawsze ustrukturyzowana
+ * po polsku – język dotyczy tylko wydruku / PDF dla nabywcy i nie zależy od języka interfejsu.
+ * Kod 'pl' w zapisie oznacza język kraju wersji (PL: polski, SK: słowacki, UA: ukraiński).
  */
 
+import { INVOICE_LABELS_UK } from '@/lib/country/ua/invoice-labels'
+
+/** Język kraju wersji na wydruku (UA: ukraiński – etykiety z INVOICE_LABELS_UK; brak tłumaczenia = tekst klucza). */
+const HOME_LOCALE = 'uk-UA'
+export function homeLabel(pl: string): string {
+  return INVOICE_LABELS_UK[pl] ?? pl
+}
+
 export const INVOICE_LANGUAGES = [
-  { code: 'pl', label: 'Tylko po polsku' },
-  { code: 'pl-de', label: 'Dwujęzyczna: polski i niemiecki' },
-  { code: 'pl-en', label: 'Dwujęzyczna: polski i angielski' },
-  { code: 'pl-cs', label: 'Dwujęzyczna: polski i czeski' },
+  // UA: kod 'pl' = język kraju (ukraiński); napisy od razu po ukraińsku
+  { code: 'pl', label: 'Лише українською' },
+  { code: 'en', label: 'Лише англійською' },
+  { code: 'de', label: 'Лише німецькою' },
+  { code: 'pl-en', label: 'Двомовний: українська і англійська' },
+  { code: 'pl-de', label: 'Двомовний: українська і німецька' },
+  { code: 'pl-cs', label: 'Двомовний: українська і чеська' },
 ] as const
 
 export type InvoiceLanguage = (typeof INVOICE_LANGUAGES)[number]['code']
@@ -23,14 +36,37 @@ export function cleanInvoiceLanguage(v: unknown): InvoiceLanguage {
   return typeof v === 'string' && CODES.includes(v) ? (v as InvoiceLanguage) : 'pl'
 }
 
-/** Drugi język faktury dwujęzycznej (null = tylko polski). */
+/** Drugi język faktury dwujęzycznej (null = faktura w jednym języku). */
 export function secondLanguage(v: unknown): SecondLanguage | null {
   const c = cleanInvoiceLanguage(v)
-  return c === 'pl' ? null : (c.slice(3) as SecondLanguage)
+  return c.startsWith('pl-') ? (c.slice(3) as SecondLanguage) : null
+}
+
+/** Język wydruku: główny ('home' = język kraju wersji albo obcy) i opcjonalny drugi. */
+export type PrintLang = 'home' | SecondLanguage
+export interface DocLang {
+  primary: PrintLang
+  second: SecondLanguage | null
+}
+
+export function docLang(v: unknown): DocLang {
+  const c = cleanInvoiceLanguage(v)
+  if (c === 'en' || c === 'de') return { primary: c, second: null }
+  return { primary: 'home', second: secondLanguage(c) }
+}
+
+/** Kod BCP-47 języka głównego wydruku (atrybut lang, formaty liczb). */
+export function docLocale(d: DocLang): string {
+  return d.primary === 'en' ? 'en-GB' : d.primary === 'de' ? 'de-DE' : HOME_LOCALE
 }
 
 /** Etykiety faktury: polski → niemiecki. */
 export const INVOICE_LABELS_DE: Record<string, string> = {
+  'kurs średni NBU z dnia': 'Offizieller NBU-Kurs vom',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Ausfuhrlieferung – 0 % USt (Art. 195.1.1 ukrain. Steuergesetzbuch)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Leistung an Nichtansässigen – in der Ukraine nicht steuerbar (Art. 186.3 ukrain. Steuergesetzbuch)',
+  'Постачання товарів нерезиденту': 'Lieferung an Nichtansässigen',
+  'Податок сплачує покупець': 'Steuerschuldnerschaft des Leistungsempfängers',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Bezeichnung der Ware oder Leistung',
   'Cena netto': 'Nettopreis',
@@ -117,6 +153,8 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   Konto: 'Bankkonto',
   'Mechanizm podzielonej płatności': 'Split-Payment-Verfahren',
   'Odwrotne obciążenie': 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)',
+  np: 'n. st.',
+  oo: 'RC',
   'Procedura OSS': 'One-Stop-Shop (OSS)',
   'Podstawa zwolnienia z VAT': 'Grundlage der MwSt.-Befreiung',
   'Do zapłaty': 'Zu zahlen',
@@ -145,12 +183,25 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   '7% (dawna)': '7%',
   // stopka
   'Zapłać szybko': 'Schnell bezahlen',
+  // sprzedaż zagraniczna: adnotacje i kurs
+  'kurs wpisany ręcznie': 'manuell eingegebener Kurs',
+  'kurs z faktury pierwotnej': 'Kurs der ursprünglichen Rechnung',
+  'tabela': 'Tabelle',
+  'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:':
+    'Scannen Sie den Code in Ihrer Banking-App – die Überweisungsdaten werden automatisch ausgefüllt. Oder öffnen Sie den Link:',
+  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:': 'Scannen Sie den Code mit dem Telefon oder öffnen Sie den Link mit den Zahlungsdaten:',
+  'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Ausgestellt mit MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Scannen Sie den Code, um die Rechnung im polnischen KSeF-System zu prüfen.',
 }
 
 /** Etykiety faktury: polski → angielski. */
 export const INVOICE_LABELS_EN: Record<string, string> = {
+  'kurs średni NBU z dnia': 'NBU official rate of',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Export of goods – 0% VAT (Art. 195.1.1 Tax Code of Ukraine)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Service to a non-resident – outside the scope of Ukrainian VAT (Art. 186.3 Tax Code of Ukraine)',
+  'Постачання товарів нерезиденту': 'Supply of goods to a non-resident',
+  'Податок сплачує покупець': 'Reverse charge',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Description of goods or services',
   'Cena netto': 'Net unit price',
@@ -237,6 +288,8 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   Konto: 'Bank account',
   'Mechanizm podzielonej płatności': 'Split payment mechanism',
   'Odwrotne obciążenie': 'Reverse charge',
+  np: 'n/a',
+  oo: 'RC',
   'Procedura OSS': 'One-Stop-Shop (OSS) scheme',
   'Podstawa zwolnienia z VAT': 'Legal basis for VAT exemption',
   'Do zapłaty': 'Amount due',
@@ -265,12 +318,25 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   '7% (dawna)': '7%',
   // stopka
   'Zapłać szybko': 'Pay now',
+  // sprzedaż zagraniczna: adnotacje i kurs
+  'kurs wpisany ręcznie': 'manually entered rate',
+  'kurs z faktury pierwotnej': 'rate of the original invoice',
+  'tabela': 'table',
+  'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:':
+    'Scan the code in your banking app – the transfer details will fill in automatically. Or open the link:',
+  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:': 'Scan the code with your phone or open the link with the payment details:',
+  'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Issued with MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Scan the code to verify the invoice in the Polish National e-Invoice System (KSeF).',
 }
 
 /** Etykiety faktury: polski → czeski. */
 export const INVOICE_LABELS_CS: Record<string, string> = {
+  'kurs średni NBU z dnia': 'oficiální kurz NBU ze dne',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Vývoz zboží – 0 % DPH (čl. 195.1.1 daňového zákoníku Ukrajiny)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Služba nerezidentovi – nepodléhá ukrajinské DPH (čl. 186.3 daňového zákoníku Ukrajiny)',
+  'Постачання товарів нерезиденту': 'Dodání zboží nerezidentovi',
+  'Податок сплачує покупець': 'Daň odvede zákazník',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Název zboží nebo služby',
   'Cena netto': 'Cena bez DPH',
@@ -357,6 +423,8 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   Konto: 'Bankovní účet',
   'Mechanizm podzielonej płatności': 'Mechanismus rozdělené platby (split payment)',
   'Odwrotne obciążenie': 'Přenesení daňové povinnosti (reverse charge)',
+  np: 'nepodléhá',
+  oo: 'PDP',
   'Procedura OSS': 'Režim jednoho správního místa (OSS)',
   'Podstawa zwolnienia z VAT': 'Důvod osvobození od DPH',
   'Do zapłaty': 'K úhradě',
@@ -385,6 +453,11 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   '7% (dawna)': '7%',
   // stopka
   'Zapłać szybko': 'Zaplatit rychle',
+  // sprzedaż zagraniczna: adnotacje i kurs
+  'kurs wpisany ręcznie': 'ručně zadaný kurz',
+  'kurs z faktury pierwotnej': 'kurz původní faktury',
+  'tabela': 'tabulka',
+  'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Vystaveno v MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Naskenujte kód a ověřte fakturu v polském systému e-faktur KSeF.',
 }
@@ -411,6 +484,30 @@ export function labelDe(pl: string): string | null {
 export function biLabel(pl: string, lang: SecondLanguage | null): string {
   const t = labelIn(pl, lang)
   return t ? `${pl} / ${t}` : pl
+}
+
+/** Etykieta w języku `l` ('home' = język kraju wersji; brak tłumaczenia = tekst kraju). */
+export function labelInLang(pl: string, l: PrintLang): string {
+  if (l === 'home') return homeLabel(pl)
+  return LABELS[l][pl] ?? homeLabel(pl)
+}
+
+/** Etykieta w głównym języku wydruku. */
+export function docMain(pl: string, d: DocLang): string {
+  return labelInLang(pl, d.primary)
+}
+
+/** Etykieta w drugim języku (tylko faktura dwujęzyczna; null, gdy brak albo identyczna). */
+export function docSecond(pl: string, d: DocLang): string | null {
+  if (!d.second) return null
+  const t = LABELS[d.second][pl]
+  return t && t !== docMain(pl, d) ? t : null
+}
+
+/** „Sprzedawca / Seller” (dwujęzyczna), „Seller” (tylko EN) albo „Sprzedawca”. */
+export function docBi(pl: string, d: DocLang): string {
+  const second = docSecond(pl, d)
+  return second ? `${docMain(pl, d)} / ${second}` : docMain(pl, d)
 }
 
 /** Kwota słownie w drugim języku faktury. */

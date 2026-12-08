@@ -31,6 +31,12 @@ import {
   type DraftSummary,
 } from './protocol-core'
 import { withCompany } from '@/lib/company-link'
+import { classificationInput } from './invoice-service'
+import { classifyTransaction, cleanTransactionType, isoCountry, transactionLabel } from './foreign-trade'
+import { FT_SPECIAL_RATES } from './foreign-trade-country'
+import { checkVies, splitVatNumber } from './vies'
+import { fetchHomeRate } from './fx-rate'
+import { INVOICE_LANGUAGES, cleanInvoiceLanguage } from './bilingual'
 
 /**
  * Szkic faktury sprzedaży z odczytanego protokołu odbioru:
@@ -337,6 +343,72 @@ export interface ProtocolDraftResult {
   summary: DraftSummary
 }
 
+export interface ForeignDraft {
+  currency?: string | null
+  docLanguage?: string | null
+  buyerCountry?: string | null
+  buyerVatUe?: string | null
+  transactionType?: string | null
+}
+
+/**
+ * Szkic zagraniczny: waluta z kursem z banku centralnego, język wydruku, nabywca z numerem VAT UE (VIES),
+ * rodzaj transakcji. Stawki 0%/np nie są dobierane automatycznie; niejednoznaczna klasyfikacja = ostrzeżenie
+ * „potwierdzi księgowa” (wystawienie TAK zablokuje buildInvoice do czasu potwierdzenia).
+ */
+async function applyForeign(input: InvoiceInput, fx: ForeignDraft, saleDate: string, companyId: string, warnings: string[]) {
+  const supabase = createServiceRoleClient()
+  const cur = String(fx.currency ?? '').trim().toUpperCase()
+  if (/^[A-Z]{3}$/.test(cur) && cur !== IW_CURRENCY) {
+    input.currency = cur
+    input.split_payment = false
+    try {
+      const r = await fetchHomeRate(cur, saleDate)
+      Object.assign(input, { exchange_rate: r.rate, exchange_rate_date: r.date, exchange_rate_table: r.table, exchange_rate_source: r.source })
+      warnings.push(IW_T.rateFetched(cur, r.rate, r.table, r.date))
+    } catch {
+      warnings.push(IW_T.rateMissing(cur))
+    }
+  }
+  if (fx.docLanguage) {
+    const code = cleanInvoiceLanguage(fx.docLanguage)
+    input.doc_language = code
+    if (code !== 'pl') warnings.push(IW_T.docLanguage(INVOICE_LANGUAGES.find(l => l.code === code)?.label ?? code))
+  }
+  const vat = fx.buyerVatUe ? splitVatNumber(fx.buyerCountry, fx.buyerVatUe) : null
+  if (vat) {
+    Object.assign(input, { buyer_id_type: 'UE', buyer_nip: null, buyer_eu_code: vat.cc, buyer_tax_id: vat.num, buyer_country: isoCountry(vat.cc) })
+    // Nabywca z UE ma numer VAT UE zamiast NIP – bez ostrzeżenia „nie znam NIP-u”
+    const i = warnings.indexOf(IW_T.noBuyerId)
+    if (i >= 0) warnings.splice(i, 1)
+    const { data: company } = await supabase.from('companies').select('nip').eq('id', companyId).maybeSingle()
+    const nip = String((company as { nip?: string | null } | null)?.nip ?? '').replace(/\D/g, '')
+    const v = await checkVies(vat.cc, vat.num, nip ? { country: IW_COUNTRY, number: nip } : null)
+    Object.assign(input, { vies_status: v.status, vies_checked_at: v.checkedAt, vies_request_id: v.requestId, vies_name: v.name, vies_address: v.address })
+    if (v.status === 'valid') {
+      warnings.push(IW_T.viesValid(`${vat.cc}${vat.num}`, v.name))
+      if (!input.buyer_address && v.address) input.buyer_address = v.address
+    } else warnings.push(v.status === 'invalid' ? IW_T.viesInvalid(`${vat.cc}${vat.num}`) : IW_T.viesUnavailable)
+  } else if (fx.buyerCountry) {
+    const c = isoCountry(fx.buyerCountry)
+    if (/^[A-Z]{2}$/.test(c)) {
+      input.buyer_country = c
+      if (c !== IW_COUNTRY && input.buyer_id_type === 'NIP') Object.assign(input, { buyer_id_type: 'NONE', buyer_nip: null })
+    }
+  }
+  const type = cleanTransactionType(fx.transactionType)
+  if (type) {
+    input.transaction_type = type
+    // „0%” od użytkownika → stawka właściwa dla rodzaju transakcji (nigdy bez jego słowa)
+    const special = (FT_SPECIAL_RATES as Record<string, readonly string[]>)[type]?.[0]
+    if (special) input.items = input.items.map(i => (i.vat_rate === IW_ZERO_CODE ? { ...i, vat_rate: special } : i))
+  }
+  const cls = classifyTransaction(classificationInput(input))
+  if (cls.foreign && !type && input.items.some(i => i.vat_rate === IW_ZERO_CODE)) warnings.push(IW_T.zeroNotAuto)
+  warnings.push(...cls.errors)
+  if (cls.needsConfirmation) warnings.push(IW_T.needsAccountant(cls.type ? transactionLabel(cls.type) : '—', cls.reasons))
+}
+
 /** Tworzy szkic faktury z protokołu (status „draft”) i dołącza plik protokołu jako załącznik. */
 export async function createProtocolDraft(opts: {
   companyId: string
@@ -346,7 +418,14 @@ export async function createProtocolDraft(opts: {
   reading: ProtocolReading
   file?: { bytes: Uint8Array; mime: string; name: string } | null
   /** Dane podane wprost przez użytkownika (np. prośba o fakturę w wiadomości) – mają pierwszeństwo przed domysłami. */
-  overrides?: { issueDate?: string | null; saleDate?: string | null; dueDays?: number | null; notes?: string | null }
+  overrides?: {
+    issueDate?: string | null
+    saleDate?: string | null
+    dueDays?: number | null
+    notes?: string | null
+    /** Faktura zagraniczna / walutowa: waluta, język wydruku, kraj i numer VAT UE nabywcy, rodzaj transakcji */
+    foreign?: ForeignDraft | null
+  }
   /** Projekt tylko przy pewnym dopasowaniu (umowa / nazwa inwestycji), bez przypisywania po poprzednich fakturach nabywcy */
   strictProject?: boolean
 }): Promise<ProtocolDraftResult | { error: string }> {
@@ -444,12 +523,13 @@ export async function createProtocolDraft(opts: {
     number_pattern: numberPattern,
     items: reading.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: vatCode })),
   }
+  if (ov.foreign) await applyForeign(input, ov.foreign, saleDate, companyId, warnings)
   const built = buildInvoice(input, false)
   if ('errors' in built) return { error: built.errors[0] }
 
   const { data: row, error } = await supabase
     .from('sales_invoices')
-    .insert({ ...built.row, ...buyerIdFields(buyer?.nip ?? null), status: 'draft', created_by: opts.userId, created_via: opts.via ?? 'protocol', source_protocol: { ...reading, warnings } })
+    .insert({ ...built.row, ...(input.buyer_id_type === 'UE' ? {} : buyerIdFields(buyer?.nip ?? null)), status: 'draft', created_by: opts.userId, created_via: opts.via ?? 'protocol', source_protocol: { ...reading, warnings } })
     .select('id')
     .single()
   if (error || !row) return { error: error?.message ?? IW_T.saveFailed }

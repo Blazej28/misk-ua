@@ -45,7 +45,7 @@ describe('link do płatności na fakturze', () => {
   })
 
   it('tytuł przelewu z numerem KSeF i adres strony płatności', () => {
-    expect(transferTitle({ ...base, ksef_number: '5260250274-20261202-ABC' })).toBe('Faktura FV/12/2026, KSeF 5260250274-20261202-ABC')
+    expect(transferTitle({ ...base, ksef_number: '5260250274-20261202-ABC' })).toBe('Рахунок FV/12/2026, KSeF 5260250274-20261202-ABC')
     expect(paymentPageUrl('https://mojasuperksiegowa.pl/', 'abc')).toBe('https://mojasuperksiegowa.pl/f/abc/zaplac')
   })
 

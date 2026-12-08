@@ -112,6 +112,16 @@ export const IW_T = {
   vatFromHistory: (rate: number) => `Ставка ПДВ ${rate}% як у попередніх рахунках для цього покупця.`,
   vatDefault: 'Ставка ПДВ 20% (основна) – перевірте, чи не інша (14% або 7%). Змінити: *ПДВ 14*.',
   vatWarningPrefix: 'Ставка ПДВ',
+  // рахунки нерезидентам / у валюті
+  rateFetched: (cur: string, rate: number, _table: string, date: string) => `Курс ${cur} ${rate} (НБУ на ${date.split('-').reverse().join('.')}).`,
+  rateMissing: (cur: string) => `Не вдалося отримати курс ${cur} НБУ – введіть курс у застосунку перед виставленням.`,
+  docLanguage: (label: string) => `Мова рахунку: ${label}.`,
+  viesValid: (id: string, name: string | null) => `VAT-номер ЄС ${id} дійсний у VIES${name ? ` (${name})` : ''}.`,
+  viesInvalid: (id: string) => `VAT-номер ЄС ${id} НЕДІЙСНИЙ у VIES – перевірте номер покупця.`,
+  viesUnavailable: 'VIES тимчасово недоступний – перевірте VAT-номер у застосунку перед виставленням.',
+  zeroNotAuto: 'Ставку 0% для покупця з-за кордону автоматично не ставлю – напишіть, це експорт товарів чи послуга нерезиденту.',
+  needsAccountant: (type: string, reasons: string[]) =>
+    `Вид операції: ${type}. Перед виставленням його має підтвердити бухгалтер у застосунку${reasons.length ? `: ${reasons.join(' ')}` : '.'}`,
   noBankAccount: 'У компанії немає банківського рахунку в застосунку – рахунок буде без номера рахунку для оплати.',
   externalInvoicing: 'Компанія позначена як така, що виставляє рахунки в іншій програмі – номер продовжить її нумерацію.',
   projectNotFoundPrefix: 'Не знайшла проєкт',

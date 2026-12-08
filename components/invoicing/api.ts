@@ -175,8 +175,20 @@ export interface SalesInvoice extends SalesInvoiceListRow {
   share_token?: string | null
   /** Pełny adres strony płatności (podgląd publiczny i protokolanta) */
   payment_url?: string | null
-  /** 'pl' albo dwujęzyczna: 'pl-de', 'pl-en', 'pl-cs' */
+  /** Język wydruku: 'pl', 'en', 'de' albo dwujęzyczna: 'pl-de', 'pl-en', 'pl-cs' */
   doc_language?: string | null
+  /** Skąd kurs: 'nbp' (SK 'ecb', UA 'nbu'), 'manual', 'original' (korekta – kurs faktury pierwotnej) */
+  exchange_rate_source?: string | null
+  /** Rodzaj transakcji (lib/invoicing/foreign-trade.ts) */
+  transaction_type?: string | null
+  vies_status?: string | null
+  vies_checked_at?: string | null
+  vies_request_id?: string | null
+  vies_name?: string | null
+  vies_address?: string | null
+  classification_confirmed_at?: string | null
+  classification_fingerprint?: string | null
+  classification_requested_at?: string | null
   reverse_charge: boolean
   cash_method: boolean
   self_billing?: boolean

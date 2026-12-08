@@ -213,7 +213,13 @@ export async function approveSale(invoiceId: string, userId: string | null, opts
   if (inv.status !== 'draft') return { ok: true, alert: null }
   const { data: items } = await sb.from('sales_invoice_items').select('*').eq('invoice_id', invoiceId)
   const check = buildInvoice(
-    { ...(inv as unknown as InvoiceInput), advance_refs: (inv.advance_invoices ?? []) as InvoiceInput['advance_refs'], items: (items ?? []) as InvoiceInput['items'] },
+    {
+      ...(inv as unknown as InvoiceInput),
+      advance_refs: (inv.advance_invoices ?? []) as InvoiceInput['advance_refs'],
+      items: (items ?? []) as InvoiceInput['items'],
+      // Faktura już wystawiona poza aplikacją (zdjęcie): przepisujemy, nie klasyfikujemy od nowa
+      skip_classification: true,
+    },
     true,
   )
   if ('errors' in check) return { ok: false, error: check.errors[0] }
