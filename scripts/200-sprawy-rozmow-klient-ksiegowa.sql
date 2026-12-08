@@ -59,15 +59,25 @@ CREATE INDEX IF NOT EXISTS idx_message_threads_case
 CREATE INDEX IF NOT EXISTS idx_message_threads_case_client
   ON public.message_threads (client_user_id, company_id) WHERE case_status IS NOT NULL;
 
--- Istniejące rozmowy z MiSKI („WhatsApp: …”, „MiSKA: …”, „Голосові повідомлення: …”) stają się sprawami:
--- klient = autor rozmowy; odpowiedziana, gdy ostatnią wiadomość napisał ktoś inny, inaczej oczekująca.
+-- Istniejące rozmowy z MiSKI (tematy poniżej) stają się sprawami: klient = autor rozmowy; kanał WhatsApp tylko dla „WhatsApp: …”.
+-- Odpowiedziana, gdy ostatnią wiadomość napisał ktoś inny; bez odpowiedzi od ponad 14 dni – zamknięta; inaczej oczekująca.
+-- reminded_at = teraz: po wdrożeniu nie wysyłamy naraz przypomnień o starych sprawach (kolejne – po 24 h).
+WITH last AS (
+  SELECT t.id,
+         (SELECT m.sender_id FROM public.messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC LIMIT 1) AS last_sender
+    FROM public.message_threads t
+)
 UPDATE public.message_threads t
-   SET case_channel = CASE WHEN t.subject LIKE 'MiSKA:%' THEN 'app' ELSE 'whatsapp' END,
+   SET case_channel = CASE WHEN t.subject LIKE 'WhatsApp:%' THEN 'whatsapp' ELSE 'app' END,
        client_user_id = t.created_by,
-       case_status = CASE WHEN (SELECT m.sender_id FROM public.messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM t.created_by
-                          THEN 'answered' ELSE 'waiting_accountant' END,
-       waiting_since = CASE WHEN (SELECT m.sender_id FROM public.messages m WHERE m.thread_id = t.id ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM t.created_by
-                          THEN NULL ELSE t.last_message_at END,
+       case_status = CASE WHEN l.last_sender IS DISTINCT FROM t.created_by THEN 'answered'
+                          WHEN t.last_message_at < now() - interval '14 days' THEN 'closed'
+                          ELSE 'waiting_accountant' END,
+       waiting_since = CASE WHEN l.last_sender IS DISTINCT FROM t.created_by OR t.last_message_at < now() - interval '14 days' THEN NULL
+                            ELSE t.last_message_at END,
+       closed_at = CASE WHEN l.last_sender IS NOT DISTINCT FROM t.created_by AND t.last_message_at < now() - interval '14 days' THEN now() END,
+       reminded_at = now(),
        status_changed_at = now()
- WHERE t.case_status IS NULL
+  FROM last l
+ WHERE l.id = t.id AND t.case_status IS NULL
    AND (t.subject LIKE 'WhatsApp:%' OR t.subject LIKE 'MiSKA:%' OR t.subject LIKE 'Wiadomości głosowe:%' OR t.subject LIKE 'Голосові повідомлення:%');
