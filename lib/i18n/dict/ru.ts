@@ -170,6 +170,7 @@ const dict: Record<string, string> = {
   "Pon": "Пн",
   "Potwierdź": "Подтвердить",
   "Powiadomienia": "Уведомления",
+  "Pozycja „Program polecający” w menu pod MiSKĄ: własny link polecający, polecone firmy i prowizje. Każda osoba widzi tylko swoje polecenia. Wyłączenie chowa pozycję w menu tej firmy; naliczone prowizje zostają": "Пункт «Реферальная программа» в меню под MiSKA: собственная реферальная ссылка, рекомендованные компании и комиссии. Каждый видит только свои рекомендации. Отключение скрывает пункт в меню этой компании; начисленные комиссии сохраняются",
   "Pracownicy": "Сотрудники",
   "Produkty i usługi": "Товары и услуги",
   "Program polecający": "Реферальная программа",
