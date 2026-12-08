@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
 
   // Przy rozliczonych: na jakie faktury poszła wpłata
   const matchedIds = rows.filter(r => r.matched_amount > 0).map(r => r.id)
-  let payments: Record<string, { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; purchase?: boolean; split_payment?: boolean }[]> = {}
+  let payments: Record<string, { invoice_id: string | null; ksef_invoice_id: string | null; amount: number; number?: string | null; party?: string | null; purchase?: boolean; split_payment?: boolean }[]> = {}
   if (matchedIds.length) {
     const { data: pays } = await supabase
       .from('sales_invoice_payments')
@@ -145,7 +145,7 @@ export async function GET(request: NextRequest) {
     // Tabela z migracji 019; bez niej po prostu nie pokazujemy powiązań
     const { data: pp } = await supabase
       .from('purchase_invoice_payments')
-      .select('bank_transaction_id, ksef_invoice_id, amount, split_payment, ksef_imported_invoices(invoice_number, company_id)')
+      .select('bank_transaction_id, ksef_invoice_id, amount, split_payment, ksef_imported_invoices(invoice_number, seller_name, company_id)')
       .in('bank_transaction_id', outIds)
       .eq('company_id', companyId!)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -155,6 +155,7 @@ export async function GET(request: NextRequest) {
         ksef_invoice_id: pRow.ksef_invoice_id,
         amount: Number(pRow.amount),
         number: pRow.ksef_imported_invoices?.invoice_number ?? null,
+        party: pRow.ksef_imported_invoices?.seller_name ?? null,
         purchase: true,
         split_payment: !!pRow.split_payment,
       })
@@ -189,8 +190,27 @@ export async function GET(request: NextRequest) {
     const settled = await settledPeriods(companyId!, months)
     for (const t of Object.values(taxInfo)) if (t) t.settled = settled.has(t.month)
   }
+  // Dokumenty (paragony, polisy, faktury ze zdjęć…) podpięte do operacji w Moich dokumentach
+  const docs: Record<string, { id: string; document_type: string | null; name: string | null; counterparty: string | null; amount: number | null }[]> = {}
+  if (rows.length) {
+    const { data: ds } = await supabase
+      .from('documents')
+      .select('id, bank_transaction_id, document_type, original_file_name, file_name, counterparty, amount')
+      .eq('company_id', companyId!)
+      .in('bank_transaction_id', rows.map(r => r.id))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const d of (ds ?? []) as any[]) {
+      ;(docs[d.bank_transaction_id] ??= []).push({
+        id: d.id,
+        document_type: d.document_type,
+        name: d.original_file_name ?? d.file_name ?? null,
+        counterparty: d.counterparty ?? null,
+        amount: d.amount === null ? null : Number(d.amount),
+      })
+    }
+  }
   return NextResponse.json({
-    transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
+    transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], docs: docs[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
     todo,
     uncovered,
     transfers,

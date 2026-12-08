@@ -12,3 +12,12 @@ Rachunki bankowe	Bank accounts	Bankkonten	Банковские счета	Бан
 Rozliczaj z fakturami w Wyciągach	Match with invoices in Statements	Mit Rechnungen in Kontoauszügen abgleichen	Сопоставить со счетами в выписках	Зіставити з рахунками у виписках
 Przepływy z innymi rachunkami firmy	Transfers with other company accounts	Überweisungen mit anderen Firmenkonten	Переводы с другими счетами фирмы	Перекази з іншими рахунками фірми
 Dodaj albo przywróć rachunek (Ustawienia → Integracje → Rachunki bankowe)	Add or restore an account (Settings → Integrations → Bank accounts)	Konto hinzufügen oder wiederherstellen (Einstellungen → Integrationen → Bankkonten)	Добавить или восстановить счёт (Настройки → Интеграции → Банковские счета)	Додати або відновити рахунок (Налаштування → Інтеграції → Банківські рахунки)
+Dopnij fakturę lub paragon	Attach invoice or receipt	Rechnung oder Beleg anhängen	Прикрепить счёт или чек	Прикріпити рахунок або чек
+Dopnij jedną fakturę do wszystkich	Attach one invoice to all	Eine Rechnung allen zuordnen	Прикрепить один счёт ко всем	Прикріпити один рахунок до всіх
+Dopnij kolejny	Attach another	Weiteren anhängen	Прикрепить ещё	Прикріпити ще
+Faktury, które pasują	Matching invoices	Passende Rechnungen	Подходящие счета	Відповідні рахунки
+Paragony i inne dokumenty z Moich dokumentów	Receipts and other documents from My documents	Belege und andere Dokumente aus Meine Dokumente	Чеки и другие документы из Моих документов	Чеки та інші документи з Моїх документів
+Szukaj: kontrahent, nazwa pliku albo kwota	Search: counterparty, file name or amount	Suche: Partner, Dateiname oder Betrag	Поиск: контрагент, имя файла или сумма	Пошук: контрагент, назва файлу або сума
+Odpięto dokument od operacji	Document detached from transaction	Dokument von Buchung getrennt	Документ откреплён от операции	Документ відкріплено від операції
+Odepnij dokument	Detach document	Dokument trennen	Открепить документ	Відкріпити документ
+Otwórz fakturę	Open invoice	Rechnung öffnen	Открыть счёт	Відкрити рахунок
