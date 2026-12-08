@@ -201,9 +201,9 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
       <div className="grid gap-3 sm:grid-cols-4 print:grid-cols-4 print:gap-1">
         {[
           ['Spisano pozycji', `${totals.counted} z ${totals.lines}`],
-          ['Wartość wg programu', `${money(totals.expectedValue)} zł`],
-          ['Wartość spisu', `${money(totals.countedValue)} zł`],
-          ['Różnice', `${totals.differences} poz. · ${money(totals.diffValue)} zł`],
+          ['Wartość wg programu', `${money(totals.expectedValue)} грн`],
+          ['Wartość spisu', `${money(totals.countedValue)} грн`],
+          ['Różnice', `${totals.differences} poz. · ${money(totals.diffValue)} грн`],
         ].map(([k, v]) => (
           <Card key={k} className="print:border-0 print:shadow-none">
             <CardContent className="p-3 print:p-1">
@@ -297,7 +297,7 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
           <DialogHeader>
             <DialogTitle>Zamknąć remanent?</DialogTitle>
             <DialogDescription>
-              Spisano {totals.counted} z {totals.lines} pozycji, różnice w {totals.differences} ({money(totals.diffValue)} zł). Dla pozycji z różnicą zapiszę korektę stanu na dzień{' '}
+              Spisano {totals.counted} z {totals.lines} pozycji, różnice w {totals.differences} ({money(totals.diffValue)} грн). Dla pozycji z różnicą zapiszę korektę stanu na dzień{' '}
               {st.stocktake_date}. Po zamknięciu spisu nie da się już zmienić.
             </DialogDescription>
           </DialogHeader>

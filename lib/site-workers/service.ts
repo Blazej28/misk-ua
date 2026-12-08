@@ -384,7 +384,7 @@ export async function moveToCosts(companyId: string, entryIds: string[], userId:
             uploaded_by: userId,
             month: e.work_date.slice(0, 7),
             amount: e.amount,
-            currency: e.amount === null ? null : 'PLN',
+            currency: e.amount === null ? null : 'UAH',
             doc_date: e.work_date,
             counterparty: e.counterparty,
             project_id: e.project_id,

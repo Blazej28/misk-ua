@@ -63,7 +63,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "initial_payment_net": opłata wstępna (czynsz inicjalny) NETTO, liczba albo null,
  "buyout_net": wartość wykupu (wartość końcowa / rezydualna) NETTO, liczba albo null,
  "subject_value_net": wartość przedmiotu leasingu NETTO (cena zakupu), liczba albo null,
- "currency": "PLN" | "EUR" | ...,
+ "currency": "UAH" | "EUR" | ...,
  "notes": jedno krótkie zdanie po polsku z ważnymi warunkami (np. oprocentowanie zmienne WIBOR, ubezpieczenie w leasingu) albo null
 }
 Kwoty jako liczby z kropką dziesiętną. Nie zgaduj — brak danych to null.`

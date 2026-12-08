@@ -545,7 +545,7 @@ export default function ClientDocumentsPage() {
       if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
       const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
       toast.success(
-        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
+        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
         { duration: 10000 },
       )
       await loadRecords()
@@ -918,7 +918,7 @@ export default function ClientDocumentsPage() {
     const cash = data.cash as { saved: number; duplicates: number; gross: number; months: string[]; error: string | null } | null | undefined
     if (cash) {
       const where = cash.months.map(m => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')
-      if (cash.saved) toast.success(`${d?.file_name ?? 'Raport'}: sprzedaż z kasy ${money(cash.gross, 'PLN')} za ${where}. Sprawdź kwoty w Faktury → Sprzedaż.`, { duration: 10000 })
+      if (cash.saved) toast.success(`${d?.file_name ?? 'Raport'}: sprzedaż z kasy ${money(cash.gross, 'UAH')} za ${where}. Sprawdź kwoty w Faktury → Sprzedaż.`, { duration: 10000 })
       if (cash.duplicates) toast.info(`${d?.file_name ?? 'Raport'}: ${cash.duplicates === 1 ? 'ten raport już był zapisany' : `${cash.duplicates} raporty już były zapisane`}, nie dodano drugi raz.`)
       if (cash.error) toast.warning(`${d?.file_name ?? 'Raport'}: ${cash.error} Skan jest w dokumentach, kwoty dodasz w Faktury → Sprzedaż → Sprzedaż z kasy.`, { duration: 12000 })
       return
@@ -926,7 +926,7 @@ export default function ClientDocumentsPage() {
     if (ti?.items?.length) {
       toast.success(
         `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej, jest w „Moje dokumenty” i w „Podatki i ZUS”. Do zapłaty: ${ti.items
-          .map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`)
+          .map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`)
           .join(', ')}.${ti.matched ? ` Przypisano przelewy z wyciągu: ${ti.matched}.` : ''}`,
         { duration: 10000 },
       )
@@ -1319,7 +1319,7 @@ export default function ClientDocumentsPage() {
                               </Badge>
                             )}
                             {doc.record.amount !== null && (
-                              <span className="text-muted-foreground">{money(doc.record.amount, doc.record.currency ?? 'PLN')}</span>
+                              <span className="text-muted-foreground">{money(doc.record.amount, doc.record.currency ?? 'UAH')}</span>
                             )}
                             {doc.record.counterparty && <span className="text-muted-foreground">· {doc.record.counterparty}</span>}
                             {doc.record.paymentMethod && doc.record.paymentMethod in SPOT_METHOD_LABEL && (
@@ -1623,7 +1623,7 @@ export default function ClientDocumentsPage() {
                 {previewDoc.record?.amount !== null && previewDoc.record?.amount !== undefined && (
                   <div>
                     <p className="text-xs text-muted-foreground">Kwota</p>
-                    <p className="font-medium">{money(previewDoc.record.amount, previewDoc.record.currency ?? 'PLN')}</p>
+                    <p className="font-medium">{money(previewDoc.record.amount, previewDoc.record.currency ?? 'UAH')}</p>
                   </div>
                 )}
                 {previewDoc.record?.docDate && (

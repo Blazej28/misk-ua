@@ -145,9 +145,9 @@ export async function loadProjectRevenues(companyId: string, projectIds: string[
   const own = new Set(app.map(r => str(r.ksef_number)).filter(Boolean))
   const toPln = (r: Row) => {
     const net = num(r.net_total)
-    const cur = str(r.currency) ?? 'PLN'
+    const cur = str(r.currency) ?? 'UAH'
     const rate = num(r.exchange_rate)
-    return cur !== 'PLN' && rate > 0 ? Math.round(net * rate * 100) / 100 : net
+    return cur !== 'UAH' && rate > 0 ? Math.round(net * rate * 100) / 100 : net
   }
   return [
     ...app.map(r => ({ project_id: String(r.project_id), net: toPln(r) })),

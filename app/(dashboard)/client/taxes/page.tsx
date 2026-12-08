@@ -38,7 +38,7 @@ interface TaxTx {
   authority: TaxAuthority
 }
 
-const money = (n: number, cur = 'PLN') => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+const money = (n: number, cur = 'UAH') => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 const AUTH_CLASS: Record<TaxAuthority, string> = {
   zus: 'bg-blue-100 text-blue-700 hover:bg-blue-100',
   us: 'bg-orange-100 text-orange-700 hover:bg-orange-100',
@@ -107,7 +107,7 @@ export default function ClientTaxesPage() {
       if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
       const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
       toast.success(
-        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'PLN')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
+        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
         { duration: 10000 },
       )
       await load()
@@ -210,7 +210,7 @@ export default function ClientTaxesPage() {
                             <Badge className={AUTH_CLASS[d.tax_authority]}>{d.tax_authority === 'zus' ? 'ZUS' : 'Urząd'}</Badge>
                           </TableCell>
                           <TableCell className="whitespace-nowrap">{formatDate(d.doc_date ?? d.created_at)}</TableCell>
-                          <TableCell className="whitespace-nowrap text-right">{d.amount !== null ? money(d.amount, d.currency ?? 'PLN') : '—'}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{d.amount !== null ? money(d.amount, d.currency ?? 'UAH') : '—'}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
                               {d.verification_status === 'to_verify' && (

@@ -182,7 +182,7 @@ export async function salesReport(companyId: string, from: string, to: string, s
     if (fa) withXml++
     // stawki VAT z podsumowania faktury
     // (faktura walutowa: kwoty z XML są w walucie, przeliczamy kursem faktury)
-    const fx = (inv.currency ?? 'PLN') !== 'PLN' && num(inv.net_amount) ? m.net / num(inv.net_amount) : 1
+    const fx = (inv.currency ?? 'UAH') !== 'UAH' && num(inv.net_amount) ? m.net / num(inv.net_amount) : 1
     for (const vr of fa?.vatRows ?? []) {
       const rr = rates.get(vr.rate) ?? { rate: vr.rate, net: 0, vat: 0, gross: 0 }
       rr.net += vr.net * fx

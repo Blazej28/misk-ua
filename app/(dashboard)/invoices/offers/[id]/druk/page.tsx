@@ -102,7 +102,7 @@ export default function OfferPrintPage() {
 
   const { offer: o, seller, seller_logo } = data;
   const calc = calcInvoice(o.items, "net");
-  const cur = o.currency || 'PLN';
+  const cur = o.currency || 'UAH';
   const anyDiscount = o.items.some((i) => Number(i.discount_pct) > 0);
   const hasCosting = o.items.some((i) => i.costing);
   const kind = o.doc_kind ?? "offer";
@@ -446,7 +446,7 @@ function InternalCosting({
 }) {
   const settings = o.costing ?? DEFAULT_COSTING;
   const calc = calcInvoice(o.items, "net");
-  const cur = o.currency || 'PLN';
+  const cur = o.currency || 'UAH';
   const th = "border border-neutral-300 px-1 py-1 text-right font-medium";
   const td =
     "whitespace-nowrap border border-neutral-300 px-1 py-0.5 text-right align-top tabular-nums";

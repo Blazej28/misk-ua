@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /**
  * Faktura sprzedaży ze zdjęcia / PDF (wystawiona poza aplikacją, np. ręcznie albo w innym programie) – część bez serwera.
@@ -55,11 +56,11 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "prices": "net", gdy ceny jednostkowe w pozycjach są netto, "gross", gdy brutto,
  "items": [{ "name": nazwa towaru/usługi, "unit": jednostka ("szt.", "kg", "kpl"…), "quantity": ilość, "unit_price": cena jednostkowa (netto albo brutto – zgodnie z "prices"), "vat_rate": stawka VAT (23, 8, 5, 0 albo "zw"), "value": wartość pozycji (netto albo brutto – zgodnie z "prices") }],
  "gross_total": razem do zapłaty brutto,
- "currency": waluta ("PLN"),
+ "currency": waluta ("UAH"),
  "confidence": pewność odczytu numeru, nabywcy i kwot od 0 do 1,
  "note": jedno krótkie zdanie po polsku, co jest nieczytelne albo niepewne (albo null)
 }
-Kwoty jako liczby z kropką ("1 005,29 zł" = 1005.29). Pismo odręczne czytaj starannie. Nie zgaduj — brak danych to null.`
+Kwoty jako liczby z kropką ("1 005,29 грн" = 1005.29). Pismo odręczne czytaj starannie. Nie zgaduj — brak danych to null.`
 
 export interface PhotoItem {
   name: string
@@ -121,7 +122,7 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
       quantity = 1
       unitPrice = value
     }
-    items.push({ name, unit: str(it.unit, 20) ?? 'szt.', quantity, unit_price: unitPrice, vat_rate: vatCode(it.vat_rate) ?? '23' })
+    items.push({ name, unit: str(it.unit, 20) ?? 'szt.', quantity, unit_price: unitPrice, vat_rate: vatCode(it.vat_rate) ?? DEFAULT_VAT })
   }
   const nip = (ai.buyer_nip ?? '').replace(/\D/g, '')
   const ours = (ourNip ?? '').replace(/\D/g, '')
@@ -139,7 +140,7 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
     calcFrom: ai.prices === 'gross' ? 'gross' : 'net',
     items,
     grossTotal: money(ai.gross_total),
-    currency: (str(ai.currency, 3) ?? 'PLN').toUpperCase(),
+    currency: (str(ai.currency, 3) ?? 'UAH').toUpperCase(),
     confidence: ai.confidence,
     note: str(ai.note),
   }
@@ -151,7 +152,7 @@ export function photoWarnings(p: PhotoInvoice, builtGross: number | null): strin
   if (!p.number) w.push('Nie odczytałem numeru faktury – po wystawieniu dostanie kolejny numer z aplikacji. Wpisz oryginalny numer w szkicu.')
   if (!p.buyerNip) w.push('Brak NIP-u nabywcy – sprawdź w szkicu.')
   if (p.grossTotal !== null && builtGross !== null && Math.abs(p.grossTotal - builtGross) >= 0.01)
-    w.push(`Suma z pozycji (${builtGross.toFixed(2).replace('.', ',')} zł) różni się od kwoty na zdjęciu (${p.grossTotal.toFixed(2).replace('.', ',')} zł) – sprawdź pozycje.`)
+    w.push(`Suma z pozycji (${builtGross.toFixed(2).replace('.', ',')} грн) różni się od kwoty na zdjęciu (${p.grossTotal.toFixed(2).replace('.', ',')} грн) – sprawdź pozycje.`)
   if (p.confidence < 0.7 || p.note) w.push(p.note ?? 'Odczyt zdjęcia jest niepewny – sprawdź pozycje i kwoty.')
   return w
 }
@@ -173,8 +174,8 @@ export interface PhotoDraftLine {
   link: string
 }
 
-const plMoney = (n: number, currency = 'PLN') =>
-  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency === 'PLN' ? 'zł' : currency}`
+const plMoney = (n: number, currency = 'UAH') =>
+  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency === 'UAH' ? 'грн' : currency}`
 const plDate = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
 
 /** Krótkie podsumowanie jednego szkicu ze zdjęcia (WhatsApp). */

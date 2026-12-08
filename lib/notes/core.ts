@@ -1,3 +1,4 @@
+import { amountInWordsUa } from '@/lib/country/ua/words-uah'
 /**
  * Noty księgowe (obciążeniowa i uznaniowa) – dokumenty poza VAT i poza KSeF.
  * Służą do obciążenia albo uznania kontrahenta kwotą, która nie jest sprzedażą opodatkowaną VAT:
@@ -101,7 +102,7 @@ export function cleanNote(raw: Record<string, unknown>): { note: NoteInput & { t
       reason,
       title,
       items,
-      currency: /^[A-Z]{3}$/.test(str(raw.currency, 3)) ? str(raw.currency, 3) : 'PLN',
+      currency: /^[A-Z]{3}$/.test(str(raw.currency, 3)) ? str(raw.currency, 3) : 'UAH',
       related_document: str(raw.related_document, 200) || null,
       bank_account: str(raw.bank_account, 60) || null,
       notes: str(raw.notes, 2000) || null,
@@ -110,44 +111,7 @@ export function cleanNote(raw: Record<string, unknown>): { note: NoteInput & { t
   }
 }
 
-/** Kwota słownie (złote i grosze), np. „sto dwadzieścia trzy złote 45/100”. */
-export function amountInWords(value: number, currency = 'PLN'): string {
-  const ones = ['', 'jeden', 'dwa', 'trzy', 'cztery', 'pięć', 'sześć', 'siedem', 'osiem', 'dziewięć']
-  const teens = ['dziesięć', 'jedenaście', 'dwanaście', 'trzynaście', 'czternaście', 'piętnaście', 'szesnaście', 'siedemnaście', 'osiemnaście', 'dziewiętnaście']
-  const tens = ['', '', 'dwadzieścia', 'trzydzieści', 'czterdzieści', 'pięćdziesiąt', 'sześćdziesiąt', 'siedemdziesiąt', 'osiemdziesiąt', 'dziewięćdziesiąt']
-  const hundreds = ['', 'sto', 'dwieście', 'trzysta', 'czterysta', 'pięćset', 'sześćset', 'siedemset', 'osiemset', 'dziewięćset']
-  const groups: [string, string, string][] = [
-    ['', '', ''],
-    ['tysiąc', 'tysiące', 'tysięcy'],
-    ['milion', 'miliony', 'milionów'],
-  ]
-  const form = (n: number, f: [string, string, string]) => {
-    if (n === 1) return f[0]
-    const d = n % 10
-    const t = n % 100
-    return d >= 2 && d <= 4 && !(t >= 12 && t <= 14) ? f[1] : f[2]
-  }
-  const triple = (n: number) => {
-    const h = Math.floor(n / 100)
-    const r = n % 100
-    const parts = [hundreds[h]]
-    if (r >= 10 && r < 20) parts.push(teens[r - 10])
-    else parts.push(tens[Math.floor(r / 10)], ones[r % 10])
-    return parts.filter(Boolean).join(' ')
-  }
-  const abs = Math.abs(round2(value))
-  let zl = Math.floor(abs)
-  const gr = Math.round((abs - zl) * 100)
-  const words: string[] = []
-  if (zl === 0) words.push('zero')
-  for (let g = 0; zl > 0 && g < groups.length; g++) {
-    const n = zl % 1000
-    zl = Math.floor(zl / 1000)
-    if (!n) continue
-    const w = g === 0 ? triple(n) : n === 1 ? groups[g][0] : `${triple(n)} ${form(n, groups[g])}`
-    words.unshift(w)
-  }
-  const whole = Math.floor(abs)
-  const cur = currency === 'PLN' ? form(whole, ['złoty', 'złote', 'złotych']) : currency
-  return `${words.join(' ')} ${cur} ${String(gr).padStart(2, '0')}/100`
+/** Сума прописом (гривні й копійки), np. „сто двадцять три гривні 45 копійок”. */
+export function amountInWords(value: number, currency = 'UAH'): string {
+  return amountInWordsUa(round2(value), currency)
 }

@@ -8,6 +8,7 @@ import { MATERIALS_SQL_HINT, loadMaterialsData, materialsMissing } from '@/lib/i
 import { classifyProductDepartments } from '@/lib/invoicing/product-departments-server'
 import { saveSynonym } from '@/lib/invoicing/offer-synonyms'
 import { departmentBelongs, productFromBody, withoutNewColumns } from '../../products/shared'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const fail = (m: string) => (materialsMissing(m) ? NextResponse.json({ error: MATERIALS_SQL_HINT }, { status: 500 }) : dbError(m))
 
-  const parsed = productFromBody({ name: body.name, unit: body.unit, vat_rate: body.vat_rate ?? '23', net_price: '0', kind: 'service' }, true)
+  const parsed = productFromBody({ name: body.name, unit: body.unit, vat_rate: body.vat_rate ?? DEFAULT_VAT, net_price: '0', kind: 'service' }, true)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const deptId = typeof body.department_id === 'string' && body.department_id ? body.department_id : null
   if (deptId && !/^[0-9a-f-]{36}$/i.test(deptId)) return NextResponse.json({ error: 'Nieznany dział' }, { status: 400 })

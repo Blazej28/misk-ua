@@ -381,7 +381,7 @@ export async function pendingForUser(companyId: string, userId: string, isAdmin:
         number: (r.invoice_number ?? r.number ?? null) as string | null,
         counterparty: (r.seller_name ?? r.buyer_name ?? null) as string | null,
         gross: Number(r.gross_amount ?? r.gross_total ?? 0),
-        currency: String(r.currency || 'PLN'),
+        currency: String(r.currency || 'UAH'),
         issue_date: (r.issue_date as string | null) ?? null,
         path_name: p.name,
         step_name: st.name,

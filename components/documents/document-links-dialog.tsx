@@ -56,7 +56,7 @@ interface Candidate extends Required<Pick<PaymentInfo, 'id' | 'booking_date' | '
   linked: boolean
 }
 
-export const money = (n: number, cur = 'PLN') =>
+export const money = (n: number, cur = 'UAH') =>
   `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 
 async function patchDocument(id: string, body: Record<string, unknown>) {

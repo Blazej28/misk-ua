@@ -107,7 +107,7 @@ export function rankCandidates(tx: Pick<BankTx, 'amount' | 'currency' | 'title' 
   const payer = words(`${tx.counterparty_name ?? ''} ${tx.title ?? ''}`)
   const out: Candidate[] = []
   for (const inv of invoices) {
-    if ((inv.currency || 'PLN') !== (tx.currency || 'PLN')) continue
+    if ((inv.currency || 'UAH') !== (tx.currency || 'UAH')) continue
     const s = paymentSummary(inv)
     if (s.remaining <= 0) continue
     let score = 0

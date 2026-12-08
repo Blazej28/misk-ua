@@ -80,14 +80,14 @@ export function draftPrompt(input: DraftInput, ctx: { materials: DraftMaterial[]
     ...(ctx.departments.length ? ctx.departments.map(d => `- ${d}`) : ['(brak)']),
     '',
     'BAZA MATERIAŁÓW FIRMY (id | nazwa | cena netto za jednostkę):',
-    ...(ctx.materials.length ? ctx.materials.slice(0, 250).map(m => `- ${m.id} | ${m.name}${m.category ? ` (${m.category})` : ''} | ${money(m.unit_price)} zł/${m.unit}`) : ['(brak)']),
+    ...(ctx.materials.length ? ctx.materials.slice(0, 250).map(m => `- ${m.id} | ${m.name}${m.category ? ` (${m.category})` : ''} | ${money(m.unit_price)} грн/${m.unit}`) : ['(brak)']),
     '',
     'ZESTAWY FIRMY (id | nazwa [j.m.] | składniki):',
     ...(ctx.kits.length ? ctx.kits.slice(0, 120).map(k => `- ${k.id} | ${k.name} [${k.unit}] | ${k.items.slice(0, 200)}`) : ['(brak)']),
     '',
     'PODOBNE POZYCJE CENNIKA FIRMY (nazwa [j.m.]: robocizna, mat. pomocniczy):',
     ...(ctx.examples.length
-      ? ctx.examples.slice(0, 40).map(e => `- ${e.name} [${e.unit}]: rob. ${e.labor ?? '—'} zł, pom. ${e.aux ?? '—'} zł${e.department ? ` (dział: ${e.department})` : ''}`)
+      ? ctx.examples.slice(0, 40).map(e => `- ${e.name} [${e.unit}]: rob. ${e.labor ?? '—'} грн, pom. ${e.aux ?? '—'} грн${e.department ? ` (dział: ${e.department})` : ''}`)
       : ['(brak)']),
     '',
     'Odpowiedz wyłącznie JSON:',

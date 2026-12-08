@@ -123,7 +123,7 @@ describe('CSV', () => {
     expect(a.dataset).toBe('invoices')
     const r = buildFromTable(rows, a, 'csv')
     expect(r.invoices[0]).toMatchObject({ number: '1/01/2025', issue_date: '2025-01-07', net_amount: 1234.5, vat_amount: 283.94, gross_amount: 1518.44, counterparty_nip: '5260250274' })
-    expect(r.invoices[1]).toMatchObject({ vat_amount: 23, currency: 'PLN' })
+    expect(r.invoices[1]).toMatchObject({ vat_amount: 23, currency: 'UAH' })
   })
   it('produkty z ceną brutto przeliczoną na netto', () => {
     const rows = parseCsv('Nazwa produktu,Jednostka,Cena brutto,Stawka VAT,PKWiU\nUsługa A,godz.,123,23%,62.01\nKsiążka,szt.,"10,50",5,')
@@ -161,7 +161,7 @@ describe('pomocnicze', () => {
   it('kwoty', () => {
     expect(parseAmount('1.234,56')).toBe(1234.56)
     expect(parseAmount('1,234.56')).toBe(1234.56)
-    expect(parseAmount('-12,5 zł')).toBe(-12.5)
+    expect(parseAmount('-12,5 грн')).toBe(-12.5)
     expect(parseAmount('')).toBeNull()
   })
   it('daty', () => {
@@ -195,7 +195,7 @@ describe('walidacja po stronie serwera', () => {
       (_r, i) => String(i),
     )
     expect(ok).toHaveLength(1)
-    expect(ok[0]).toMatchObject({ currency: 'PLN', invoice_type: 'VAT', items: [] })
+    expect(ok[0]).toMatchObject({ currency: 'UAH', invoice_type: 'VAT', items: [] })
     expect(invalid.map(i => i.ref)).toEqual(['1', '2'])
   })
   it('kontrahent: NIP normalizowany, zły e-mail usuwany', () => {
@@ -203,7 +203,7 @@ describe('walidacja po stronie serwera', () => {
     expect(ok[0]).toMatchObject({ nip: '5260250274', email: null })
   })
   it('produkt: nieznana stawka VAT → null (domyślna 23 przy zapisie)', () => {
-    const { ok } = sanitizeList([{ name: 'P', kind: 'x', vat_rate: '17', currency: 'PLN', net_price: 5 }], productSchema, () => '')
+    const { ok } = sanitizeList([{ name: 'P', kind: 'x', vat_rate: '17', currency: 'UAH', net_price: 5 }], productSchema, () => '')
     expect(ok[0]).toMatchObject({ kind: 'service', vat_rate: null, net_price: 5 })
   })
   it('uzupełnia tylko puste pola istniejącego kontrahenta', () => {

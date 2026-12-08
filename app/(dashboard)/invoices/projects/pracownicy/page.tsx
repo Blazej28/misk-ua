@@ -194,7 +194,7 @@ export default function SiteWorkersPage() {
                       </Button>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{w.hourly_rate !== null ? `${w.hourly_rate} zł/h` : '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{w.hourly_rate !== null ? `${w.hourly_rate} грн/h` : '—'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{w.month_hours}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{when(w.last_entry_at)}</td>
                   <td className="whitespace-nowrap px-1 py-2 text-right">
@@ -486,7 +486,7 @@ function WorkerDialog({
             </select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="w-rate">Stawka godzinowa (zł netto)</Label>
+            <Label htmlFor="w-rate">Stawka godzinowa (грн netto)</Label>
             <Input id="w-rate" inputMode="decimal" placeholder="np. 35" value={rate} onChange={e => setRate(e.target.value)} />
             <p className="text-xs text-muted-foreground">Potrzebna do przeniesienia godzin do kosztów projektu. Podwykonawcę na umowę możesz zostawić bez stawki.</p>
           </div>

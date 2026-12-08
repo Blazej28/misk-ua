@@ -108,7 +108,7 @@ function parseJpkFa(jpk: Node, label: string): ParsedImport {
       net_amount: net,
       vat_amount: vat,
       gross_amount: grossRaw ?? Math.round((net + vat) * 100) / 100,
-      currency: (txt(f.KodWaluty) ?? 'PLN').toUpperCase().slice(0, 3),
+      currency: (txt(f.KodWaluty) ?? 'UAH').toUpperCase().slice(0, 3),
       corrected_number: txt(f.NrFaKorygowanej),
       items: itemsByNumber.get(number) ?? [],
     })
@@ -153,7 +153,7 @@ function parseJpkV7(jpk: Node, label: string): ParsedImport {
       net_amount: net,
       vat_amount: vat,
       gross_amount: Math.round((net + vat) * 100) / 100,
-      currency: 'PLN',
+      currency: 'UAH',
       corrected_number: null,
       items: [],
     })

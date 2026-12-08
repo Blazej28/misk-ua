@@ -133,7 +133,7 @@ export async function saveStatement(opts: {
   }
   const newCount = txs.length
   const uncovered = newCount
-    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs: toMatch.filter(t => !prepaidIds.has(t.id)), currency: txs[0]?.currency ?? 'PLN' }).catch(() => null)
+    ? await notifyUncovered({ companyId, importId: imp.id, fileName: opts.fileName.slice(0, 200), txs: toMatch.filter(t => !prepaidIds.has(t.id)), currency: txs[0]?.currency ?? 'UAH' }).catch(() => null)
     : null
   // Przelewy do US/ZUS: przypisanie do zobowiązań od księgowej, a bez zobowiązania – powiadomienie
   // Karty / BLIK z faktur i paragonów „do zwrotu” albo „brak wyciągu”: sprawdź ponownie na nowym wyciągu

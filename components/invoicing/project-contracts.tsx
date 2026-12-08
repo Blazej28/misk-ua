@@ -464,10 +464,10 @@ function ContractCard({
                   return (
                     <li key={i} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8rem_2rem]">
                       <Input value={d.label} onChange={e => upd({ label: e.target.value })} placeholder="np. media" className="col-span-2 sm:col-span-1" />
-                      <Input inputMode="decimal" value={String(d.value)} onChange={e => upd({ value: e.target.value })} placeholder={d.mode === 'percent' ? '%' : 'zł'} />
+                      <Input inputMode="decimal" value={String(d.value)} onChange={e => upd({ value: e.target.value })} placeholder={d.mode === 'percent' ? '%' : 'грн'} />
                       <select className="h-9 rounded-md border bg-background px-2 text-sm" value={d.mode} onChange={e => upd({ mode: e.target.value as CostRow['mode'] })}>
                         <option value="percent">%</option>
-                        <option value="amount">zł / faktura</option>
+                        <option value="amount">грн / faktura</option>
                       </select>
                       <select
                         className="h-9 rounded-md border bg-background px-2 text-sm"

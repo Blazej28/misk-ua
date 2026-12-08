@@ -79,7 +79,7 @@ const TAX_STATE: Record<string, { text: string; cls: string }> = {
   unpaid: { text: 'nieopłacone', cls: '' },
 }
 
-const money = (v: number, c = 'PLN') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const money = (v: number, c = 'UAH') => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
 /** Operacja z proponowaną fakturą (przycisk z numerem faktury) — do zatwierdzenia jednym kliknięciem. */

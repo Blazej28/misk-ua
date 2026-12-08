@@ -189,7 +189,7 @@ export function purchaseDoubts(
   if (Math.abs(r.net + r.vat - r.gross) > 0.02) out.push('Netto + VAT nie zgadza się z kwotą brutto')
   const linesGross = r.lines.reduce((t, l) => t + l.gross, 0)
   if (r.lines.length && Math.abs(linesGross - r.gross) > 0.05) out.push('Suma pozycji różni się od kwoty dokumentu')
-  if ((r.currency || 'PLN') !== 'PLN') out.push(`Waluta ${r.currency} – sprawdź kurs`)
+  if ((r.currency || 'UAH') !== 'UAH') out.push(`Waluta ${r.currency} – sprawdź kurs`)
   return out
 }
 
@@ -205,6 +205,6 @@ export function saleDoubts(
   else if (p.issueDate > opts.today) out.push('Data wystawienia w przyszłości')
   if (p.buyerNip && !validNip(p.buyerNip)) out.push('Błędny NIP nabywcy')
   if (!p.buyerName) out.push('Brak nazwy nabywcy')
-  if ((p.currency || 'PLN') !== 'PLN') out.push(`Waluta ${p.currency} – sprawdź kurs`)
+  if ((p.currency || 'UAH') !== 'UAH') out.push(`Waluta ${p.currency} – sprawdź kurs`)
   return out
 }

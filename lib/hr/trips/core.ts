@@ -123,7 +123,7 @@ export function settleTrip(i: TripInput): TripResult {
   const lines: string[] = []
   const foreign = i.country !== 'PL'
   const c = foreign ? countryOf(i.country) ?? countryOf('XX')! : null
-  const currency = c?.currency ?? 'PLN'
+  const currency = c?.currency ?? 'UAH'
   const dietRate = c?.diet ?? DOMESTIC_DIET
   const hotelLimit = c?.hotel ?? DOMESTIC_DIET * 20
   const hours = Math.max(0, r2(hoursBetween(i.start, i.end)))

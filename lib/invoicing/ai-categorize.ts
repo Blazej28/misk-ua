@@ -60,7 +60,7 @@ export function buildPrompt(opts: {
   const inv = opts.invoices
     .map(f => {
       const lines = f.lines.length ? `\n   pozycje: ${f.lines.join('; ')}` : '\n   pozycje: (brak danych)'
-      return `${f.i}. dostawca: ${f.seller}${f.nip ? ` (NIP ${f.nip})` : ''}, netto ${f.net.toFixed(2)} zł${lines}`
+      return `${f.i}. dostawca: ${f.seller}${f.nip ? ` (NIP ${f.nip})` : ''}, netto ${f.net.toFixed(2)} грн${lines}`
     })
     .join('\n')
   return `Jesteś księgową. Firma „${opts.companyName}”, branża: ${opts.industry}.

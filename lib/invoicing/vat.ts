@@ -53,8 +53,8 @@ export const VAT_RATES: VatRateDef[] = [
   { code: '0 KR', label: '0% (kraj)', percent: 0, group: '6_1', taxed: false, hint: 'Sprzedaż krajowa ze stawką 0%' },
   { code: '0 WDT', label: '0% WDT', percent: 0, group: '6_2', taxed: false, hint: 'Wewnątrzwspólnotowa dostawa towarów' },
   { code: '0 EX', label: '0% eksport', percent: 0, group: '6_3', taxed: false, hint: 'Eksport towarów' },
-  { code: 'zw', label: 'zw (zwolnione)', percent: 0, group: '7', taxed: false, hint: 'Wymaga podstawy zwolnienia' },
-  { code: 'np I', label: 'np (poza krajem)', percent: 0, group: '8', taxed: false, hint: 'Niepodlegające opodatkowaniu w kraju' },
+  { code: 'zw', label: 'звільнено від ПДВ', percent: 0, group: '7', taxed: false, hint: 'Операції, звільнені від оподаткування (ст. 197 ПКУ)' },
+  { code: 'np I', label: 'не обʼєкт ПДВ', percent: 0, group: '8', taxed: false, hint: 'Операції, що не є обʼєктом оподаткування (ст. 196 ПКУ)' },
   {
     code: 'np II',
     label: 'np (usługi art. 100 ust. 1 pkt 4)',
@@ -66,13 +66,14 @@ export const VAT_RATES: VatRateDef[] = [
   { code: 'marza', label: 'marża (procedura marży)', percent: 0, group: '11', taxed: false, hint: 'Sprzedaż w procedurze marży: bez wykazywania VAT na fakturze' },
   { code: 'oo', label: 'oo (odwrotne obciążenie)', percent: 0, group: '10', taxed: false, hint: 'Podatek rozlicza nabywca' },
   { code: '22', label: '22% (dawna)', percent: 22, group: '1', taxed: true },
-  { code: '7', label: '7%', percent: 7, group: '2', taxed: true },
+  { code: '7', label: '7%', percent: 7, group: '3', taxed: true },
   { code: '4', label: '4% (ryczałt taxi)', percent: 4, group: '4', taxed: true },
   { code: '3', label: '3% (ryczałt taxi)', percent: 3, group: '4', taxed: true },
 ]
 
-/** Stawki pokazywane domyślnie w formularzu (bez dawnych i taxi). */
-export const COMMON_VAT_RATES = VAT_RATES.filter(r => !['22', '4', '3'].includes(r.code))
+/** MiSK Україна: stawki ПДВ w formularzu (ст. 193, 196, 197 ПКУ); polskie stawki tylko przy starych dokumentach. */
+const UA_FORM_CODES = ['20', '14', '7', '0', 'zw', 'np I', 'bez']
+export const COMMON_VAT_RATES = UA_FORM_CODES.map(c => VAT_RATES.find(r => r.code === c)!)
 
 const BY_CODE = new Map(VAT_RATES.map(r => [r.code, r]))
 
@@ -101,7 +102,7 @@ export function getVatRate(code: string): VatRateDef {
     const label = `${String(p).replace('.', ',')}% OSS`
     return { code: ossRateCode(p), label, percent: p, group: '5', taxed: true, hint: 'Procedura OSS: VAT kraju konsumenta' }
   }
-  return BY_CODE.get(code as VatRateCode) ?? BY_CODE.get('23')!
+  return BY_CODE.get(code as VatRateCode) ?? BY_CODE.get('20')!
 }
 
 export function isVatRateCode(code: string): code is VatRateCode {

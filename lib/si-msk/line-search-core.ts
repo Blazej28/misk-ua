@@ -136,10 +136,10 @@ export function describeLines(
         'więc wynik może być niepełny. Powiedz to użytkownikowi.'
       : `Przeszukano treść wszystkich ${coverage.invoices} faktur w tym zakresie.`,
   ]
-  if (!found.length) return [...head, 'Wynik: brak pozycji z tą frazą (0 pozycji, 0,00 zł).'].join('\n')
+  if (!found.length) return [...head, 'Wynik: brak pozycji z tą frazą (0 pozycji, 0,00 грн).'].join('\n')
 
-  const pl = found.filter(l => !l.inv.currency || l.inv.currency === 'PLN')
-  const foreign = found.filter(l => l.inv.currency && l.inv.currency !== 'PLN')
+  const pl = found.filter(l => !l.inv.currency || l.inv.currency === 'UAH')
+  const foreign = found.filter(l => l.inv.currency && l.inv.currency !== 'UAH')
   const regular = pl.filter(l => l.sign > 0)
   const sum = (k: 'net' | 'gross') => r2(pl.reduce((n, l) => n + l.sign * l[k], 0))
   const lines = [

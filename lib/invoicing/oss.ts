@@ -159,7 +159,7 @@ export function buildViuDo(quarter: string, rows: OssInvoiceRow[], eurRates: Rec
   for (const inv of rows) {
     const country = ossCountryCode(inv.oss_country)
     if (!country) continue
-    const cur = (inv.currency || 'PLN').toUpperCase()
+    const cur = (inv.currency || 'UAH').toUpperCase()
     if (cur !== 'EUR' && !eurRates[cur]) {
       missing.add(cur)
       continue

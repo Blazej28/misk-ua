@@ -135,6 +135,8 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   '0% eksport': '0% Ausfuhr',
   'zw (zwolnione)': 'zw (steuerfrei)',
   'без ПДВ': 'ohne USt.',
+  'звільнено від ПДВ': 'steuerfrei',
+  'не обʼєкт ПДВ': 'nicht steuerbar',
   'np (poza krajem)': 'np (nicht im Inland steuerbar)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (Leistungen, Reverse Charge im EU-Ausland)',
   'marża (procedura marży)': 'Differenzbesteuerung',
@@ -253,6 +255,8 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   '0% eksport': '0% export',
   'zw (zwolnione)': 'zw (exempt)',
   'без ПДВ': 'no VAT',
+  'звільнено від ПДВ': 'VAT exempt',
+  'не обʼєкт ПДВ': 'outside the scope of VAT',
   'np (poza krajem)': 'np (outside the scope of Polish VAT)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (services, reverse charge in another EU country)',
   'marża (procedura marży)': 'Margin scheme',
@@ -371,6 +375,8 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   '0% eksport': '0% vývoz',
   'zw (zwolnione)': 'zw (osvobozeno)',
   'без ПДВ': 'bez DPH',
+  'звільнено від ПДВ': 'osvobozeno od DPH',
+  'не обʼєкт ПДВ': 'nepodléhá DPH',
   'np (poza krajem)': 'np (nepodléhá polské DPH)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (služby, přenesení daňové povinnosti v jiném státě EU)',
   'marża (procedura marży)': 'Zvláštní režim (přirážka)',
@@ -451,7 +457,7 @@ export function numberToWordsDe(n: number): string {
   return parts.join(' ')
 }
 
-export function amountInWordsDe(v: number, currency = 'PLN'): string {
+export function amountInWordsDe(v: number, currency = 'UAH'): string {
   const abs = Math.abs(Math.round(v * 100) / 100)
   const whole = Math.floor(abs)
   const cents = Math.round((abs - whole) * 100)

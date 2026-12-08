@@ -68,8 +68,8 @@ describe('grouping by seller', () => {
   })
   it('builds one digest message', () => {
     const m = digestMessage([...invs, { id: '4', invoice_number: 'X', seller_name: 'Alfa', seller_nip: '2222222222', gross_amount: 10, due_date: '2026-11-20' }], '2026-11-23')
-    expect(m.title).toBe('Do zapłaty: 4 faktury, 340,00 zł (po terminie: 1)')
-    expect(m.body.split('\n')[0]).toContain('Alfa: X 10,00 zł, termin 20.11 (3 dni po terminie); FV/1 30,00 zł')
+    expect(m.title).toBe('Do zapłaty: 4 faktury, 340,00 грн (po terminie: 1)')
+    expect(m.body.split('\n')[0]).toContain('Alfa: X 10,00 грн, termin 20.11 (3 dni po terminie); FV/1 30,00 грн')
     expect(m.sellers).toBe(2)
   })
 })

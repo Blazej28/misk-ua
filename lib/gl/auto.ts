@@ -80,9 +80,9 @@ export async function proposeEntries(companyId: string, month: string): Promise<
   const own = new Set<string>()
   for (const s of sales ?? []) {
     if (s.ksef_number) own.add(s.ksef_number)
-    const rate = s.currency && s.currency !== 'PLN' ? num(s.exchange_rate) || 1 : 1
+    const rate = s.currency && s.currency !== 'UAH' ? num(s.exchange_rate) || 1 : 1
     const net = r2(num(s.net_total) * rate)
-    const vat = s.currency && s.currency !== 'PLN' ? r2(num(s.vat_total_pln ?? num(s.vat_total) * rate)) : num(s.vat_total)
+    const vat = s.currency && s.currency !== 'UAH' ? r2(num(s.vat_total_pln ?? num(s.vat_total) * rate)) : num(s.vat_total)
     const gross = r2(net + vat)
     const nip = cleanNip(s.buyer_nip) || null
     const advance = s.kind === 'ZAL' || s.kind === 'KOR_ZAL'

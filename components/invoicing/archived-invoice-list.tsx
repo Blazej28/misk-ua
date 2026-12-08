@@ -59,10 +59,10 @@ function dues(r: ArchivedInvoice) {
 
 const TYPE_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', UPR: 'uproszczona' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
-const fmtMoney = (n: number | null, cur = 'PLN') =>
+const fmtMoney = (n: number | null, cur = 'UAH') =>
   n === null || n === undefined
     ? '—'
-    : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'PLN' ? ' zł' : ` ${cur}`)
+    : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
 
 /** Faktury przeniesione z poprzedniego programu: tylko do wglądu. */
 export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
@@ -118,7 +118,7 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
   const totals = useMemo(
     () =>
       rows
-        .filter(r => r.currency === 'PLN')
+        .filter(r => r.currency === 'UAH')
         .reduce(
           (s, r) => {
             const d = r.payment_status ? dues(r) : { remaining: 0, retentionHeld: 0 }

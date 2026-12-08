@@ -215,7 +215,7 @@ export function PriceItemBuilder({
     () =>
       materials.map(m => ({
         value: m.id,
-        label: `${m.name}${m.brand ? ` ${m.brand}` : ''} · ${fmt(materialUnitPrice(m))} zł/${m.unit}`,
+        label: `${m.name}${m.brand ? ` ${m.brand}` : ''} · ${fmt(materialUnitPrice(m))} грн/${m.unit}`,
         keywords: [m.category, m.brand].filter(Boolean).join(' '),
       })),
     [materials],
@@ -517,7 +517,7 @@ export function PriceItemBuilder({
               <Res label={`Cena / ${unit || 'j.m.'}`} v={res.price} strong />
             </div>
             <p className="text-right text-xs text-muted-foreground">
-              W tej ofercie: {line.quantity.toLocaleString('pl-PL')} {unit} × {fmt(res.price)} = <strong className="text-foreground">{fmt(res.price * line.quantity)} zł netto</strong>. Narzut, koszty stałe i
+              W tej ofercie: {line.quantity.toLocaleString('pl-PL')} {unit} × {fmt(res.price)} = <strong className="text-foreground">{fmt(res.price * line.quantity)} грн netto</strong>. Narzut, koszty stałe i
               zysk są z karty kalkulacji oferty.
             </p>
           </div>

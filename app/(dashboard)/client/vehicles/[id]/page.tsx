@@ -357,7 +357,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                       <TableCell className="whitespace-nowrap">{COST_GROUP_LABEL[l.group]}</TableCell>
                       <TableCell>{l.href ? <Link href={l.href} className="text-primary hover:underline">{l.title || 'Otwórz'}</Link> : l.title}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">
-                        {money(l.amount)} {l.currency === 'PLN' ? 'zł' : l.currency}
+                        {money(l.amount)} {l.currency === 'UAH' ? 'грн' : l.currency}
                       </TableCell>
                     </TableRow>
                   ))}

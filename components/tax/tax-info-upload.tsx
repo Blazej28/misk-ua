@@ -5,7 +5,7 @@ import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 
-const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
 const LABEL: Record<string, string> = { PIT4: 'PIT-4', ZUS_SPOLKA: 'ZUS wspólnicy' }
 
 /**

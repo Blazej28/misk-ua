@@ -235,7 +235,7 @@ export default function NotesPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => set('items', [...f.items, { description: '', amount: '' }])}>
                   <Plus className="mr-1 h-4 w-4" /> Pozycja
                 </Button>
-                <span className="text-sm font-semibold">Razem: {fmt(total)} zł</span>
+                <span className="text-sm font-semibold">Razem: {fmt(total)} грн</span>
               </div>
             </div>
             <div className="space-y-1">
@@ -259,7 +259,7 @@ export default function NotesPage() {
           <CardTitle className="text-base">Wystawione noty</CardTitle>
           {unpaid.length > 0 && (
             <CardDescription>
-              Niezapłacone: {unpaid.length} na {fmt(unpaid.reduce((s, r) => s + Number(r.total), 0))} zł
+              Niezapłacone: {unpaid.length} na {fmt(unpaid.reduce((s, r) => s + Number(r.total), 0))} грн
             </CardDescription>
           )}
         </CardHeader>
@@ -293,7 +293,7 @@ export default function NotesPage() {
                     <TableCell className="max-w-[280px] truncate">{r.title}</TableCell>
                     <TableCell className="text-right">
                       {r.kind === 'credit' ? '−' : ''}
-                      {fmt(Number(r.total))} {r.currency === 'PLN' ? 'zł' : r.currency}
+                      {fmt(Number(r.total))} {r.currency === 'UAH' ? 'грн' : r.currency}
                     </TableCell>
                     <TableCell>
                       {r.status === 'paid' ? (

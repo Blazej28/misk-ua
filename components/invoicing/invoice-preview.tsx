@@ -532,10 +532,10 @@ export function InvoicePreview({
         </div>
       </div>
 
-      {inv.currency !== 'PLN' && inv.exchange_rate && (
+      {inv.currency !== 'UAH' && inv.exchange_rate && (
         <p className={`mt-2 text-right text-[11px] ${MUTED}`} data-pdf-block>
-          {L('Kurs')} {inv.currency} {inv.exchange_rate} (NBP {inv.exchange_rate_table}, {plDate(inv.exchange_rate_date)}); {L('VAT w PLN')}:{' '}
-          {n2(inv.vat_total_pln)} PLN
+          {L('Kurs')} {inv.currency} {inv.exchange_rate} ({inv.exchange_rate_table || 'НБУ'}, {plDate(inv.exchange_rate_date)}); ПДВ у гривнях:{' '}
+          {n2(inv.vat_total_pln)} грн
         </p>
       )}
 

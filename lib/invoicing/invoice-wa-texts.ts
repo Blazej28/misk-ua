@@ -1,19 +1,19 @@
 /**
  * Faktury z WhatsAppa i czatu MiSKI (prośba tekstem / głosem, protokół, zdjęcie): wszystko, co zależy od kraju.
- * Wersja UA: teksty po ukraińsku, bez KSeF, Białej listy VAT i MPP (tylko PL). Waluta i stawki jak w edytorze
- * faktur tej wersji (PLN, domyślnie 23% – moduł faktur UA wystawia jeszcze w PLN; UAH wymaga kursu przy wystawieniu).
+ * Wersja UA: teksty po ukraińsku, bez KSeF, Białej listy VAT i MPP (tylko PL). Waluta гривня (UAH),
+ * stawki ПДВ 20/14/7/0, domyślnie 20% – jak edytor faktur UA (lib/invoicing/home-currency.ts).
  * Wersje PL i SK różnią się tylko tym plikiem i invoice-wa-country.ts. Bez importów serwerowych.
  */
 
 export const IW_COUNTRY = 'UA'
 export const IW_LOCALE = 'uk-UA'
 export const IW_TZ = 'Europe/Kyiv'
-export const IW_CURRENCY = 'PLN'
-export const IW_CURRENCY_SYMBOL = 'zł'
+export const IW_CURRENCY = 'UAH'
+export const IW_CURRENCY_SYMBOL = 'грн'
 /** Stawki rozpoznawane z kwot i w odpowiedzi „ПДВ 20” (jak lista stawek w edytorze faktur UA). */
-export const IW_VAT_RATES = [23, 20, 14, 8, 5, 0]
+export const IW_VAT_RATES = [20, 14, 7, 0]
 export const IW_ZERO_CODE = '0'
-export const IW_DEFAULT_VAT = 23
+export const IW_DEFAULT_VAT = 20
 export const IW_SPLIT_THRESHOLD: number | null = null
 /** KSeF tylko w PL. */
 export const IW_KSEF = false
@@ -47,7 +47,7 @@ export const IW_REPLY = {
   yes: /^(так|ок|окей|ok|вистав|виставляи|підтверджую|згода|tak|wystaw)( (рахунок|будь ласка|вистав))?$/,
   noKsef: /$^/,
   no: /^(ні|нi|скасуи|скасувати|видали|відхили|не виставляи|nie|anuluj)( (чернетку|рахунок))?$/,
-  vat: /^(?:пдв|ставка(?: пдв)?|vat)\s*:?\s*(23|20|14|8|5|0)\s*%?$/,
+  vat: /^(?:пдв|ставка(?: пдв)?|vat)\s*:?\s*(20|14|7|0)\s*%?$/,
   due: /^(?:термін|термін оплати|оплата|termin)\s*:?\s*(\d{1,3})\s*(?:днів|дні|день|dni)?$/,
   project: /^(?:про[еє]кт|projekt)\s*:?\s*(.+)$/,
   projectNone: /^(немає|без про[еє]кту|видали|ні|brak)$/,
@@ -110,7 +110,7 @@ export const IW_T = {
   buyerNotInRegistry: (id: string) => `Код ${id} не знайдено в реєстрі – перевірте його перед виставленням.`,
   buyerIdInvalid: (id: string) => `Код ${id} не схожий на правильний ЄДРПОУ (8 цифр) чи РНОКПП (10 цифр) – перевірте його.`,
   vatFromHistory: (rate: number) => `Ставка ПДВ ${rate}% як у попередніх рахунках для цього покупця.`,
-  vatDefault: 'Ставка ПДВ 23% (за замовчуванням, як у редакторі рахунків) – перевірте, чи не інша (напр. 20%).',
+  vatDefault: 'Ставка ПДВ 20% (основна) – перевірте, чи не інша (14% або 7%). Змінити: *ПДВ 14*.',
   vatWarningPrefix: 'Ставка ПДВ',
   noBankAccount: 'У компанії немає банківського рахунку в застосунку – рахунок буде без номера рахунку для оплати.',
   externalInvoicing: 'Компанія позначена як така, що виставляє рахунки в іншій програмі – номер продовжить її нумерацію.',

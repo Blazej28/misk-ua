@@ -63,7 +63,7 @@ const STATE: Record<State, { text: string; cls: string }> = {
   unpaid: { text: 'Nieopłacone', cls: 'border-slate-200 bg-slate-50 text-slate-700' },
 }
 
-const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' })
+const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
 const plDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
 const r2 = (n: number) => Math.round(n * 100) / 100
 const dueFor = (period: string, day: number) => `${shiftMonth(period, 1)}-${String(day).padStart(2, '0')}`

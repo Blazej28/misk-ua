@@ -117,7 +117,7 @@ export function rankPurchaseCandidates(tx: TxLike, invoices: PurchaseInvoice[]):
   const ref = referencedInvoice(mpp)
   const out: PurchaseCandidate[] = []
   for (const inv of invoices) {
-    if ((inv.currency || 'PLN') !== (tx.currency || 'PLN')) continue
+    if ((inv.currency || 'UAH') !== (tx.currency || 'UAH')) continue
     const remaining = round2(Math.max(0, inv.gross - inv.paid_amount))
     if (remaining <= 0) continue
     let score = 0

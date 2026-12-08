@@ -68,7 +68,7 @@ export function PurchasePayDialog({
 
   const left = Math.max(0, Math.round((Number(invoice.gross_amount) - Number(invoice.paid_amount ?? 0)) * 100) / 100)
   const vat = Math.round(Number(invoice.vat_amount ?? 0) * 100) / 100
-  const currency = invoice.currency || 'PLN'
+  const currency = invoice.currency || 'UAH'
   const title = data?.mpp
     ? `/VAT/${money(vat).replace(/\s/g, '').replace(',', '.')}/IDC/${invoice.seller_nip ?? ''}/INV/${invoice.invoice_number}/TXT/zapłata za fakturę`
     : `Faktura ${invoice.invoice_number}`

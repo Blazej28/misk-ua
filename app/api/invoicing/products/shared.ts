@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isVatRateCode } from '@/lib/invoicing/vat'
 import { num } from '@/lib/invoicing/calc'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /** Walidacja pól produktu z body żądania. `full` = wymagaj nazwy (tworzenie). */
 export function productFromBody(
@@ -23,11 +24,11 @@ export function productFromBody(
     row.net_price = p
   }
   if (full || 'vat_rate' in body) {
-    const r = String(body.vat_rate ?? '23')
+    const r = String(body.vat_rate ?? DEFAULT_VAT)
     if (!isVatRateCode(r)) return { error: 'Nieznana stawka VAT' }
     row.vat_rate = r
   }
-  if (full || 'currency' in body) row.currency = (str(body.currency) ?? 'PLN').toUpperCase().slice(0, 3)
+  if (full || 'currency' in body) row.currency = (str(body.currency) ?? 'UAH').toUpperCase().slice(0, 3)
   if (full || 'pkwiu' in body) row.pkwiu = str(body.pkwiu)
   if (full || 'gtu' in body) {
     const gtu = str(body.gtu)

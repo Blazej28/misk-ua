@@ -207,7 +207,7 @@ export function catalogForPrompt(catalog: CatalogProduct[], synonyms?: Map<strin
         catalogKey(i),
         p.name,
         p.unit,
-        `${Number(p.net_price).toFixed(2)} zł netto`,
+        `${Number(p.net_price).toFixed(2)} грн netto`,
         p.category ?? '',
         p.description ?? '',
         known?.length ? `znane sformułowania klientów: ${known.map(k => `„${k.slice(0, 160)}”`).join('; ')}` : '',

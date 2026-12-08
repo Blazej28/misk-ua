@@ -56,7 +56,7 @@ describe('pewny odczyt czy szkic', () => {
     net: 100,
     vat: 23,
     gross: 123,
-    currency: 'PLN',
+    currency: 'UAH',
     confidence: 0.95,
     note: null,
   }
@@ -72,7 +72,7 @@ describe('pewny odczyt czy szkic', () => {
     expect(d.some(x => x.includes('brutto'))).toBe(true)
   })
   it('sprzedaż: ostrzeżenia odczytu blokują automatyczne wystawienie', () => {
-    const p = { number: 'R 1/06/2026', issueDate: '2026-06-10', buyerNip: '5260250274', buyerName: 'Firma', confidence: 0.95, note: null, currency: 'PLN' }
+    const p = { number: 'R 1/06/2026', issueDate: '2026-06-10', buyerNip: '5260250274', buyerName: 'Firma', confidence: 0.95, note: null, currency: 'UAH' }
     expect(saleDoubts(p, [], { today: '2026-12-02', isPdf: true })).toEqual([])
     expect(saleDoubts(p, ['Brak NIP-u nabywcy'], { today: '2026-12-02' })).toHaveLength(1)
   })

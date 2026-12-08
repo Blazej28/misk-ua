@@ -96,7 +96,7 @@ export default function SiteProtocolsPage() {
                     <TableCell className="max-w-[14rem] truncate">{r.site}</TableCell>
                     <TableCell className="max-w-[14rem] truncate">{r.client_name}</TableCell>
                     <TableCell className="max-w-[10rem] truncate">{r.writer_name}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} zł</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={r.invoice?.status === 'issued'} />
                     </TableCell>

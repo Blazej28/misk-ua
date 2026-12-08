@@ -59,8 +59,8 @@ export function whenLabel(dueDate: string, today: string): string {
   return `${-d} dni po terminie`
 }
 
-const money = (n: number, cur = 'PLN') =>
-  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur === 'PLN' ? 'zł' : cur}`
+const money = (n: number, cur = 'UAH') =>
+  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur === 'UAH' ? 'грн' : cur}`
 const fmtDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 
 export interface SellerGroup<T extends DueInvoice = DueInvoice> {
@@ -101,7 +101,7 @@ export function digestMessage(invoices: DueInvoice[], today: string) {
   const title = `Do zapłaty: ${n} ${word}, ${money(total)}${overdue ? ` (po terminie: ${overdue})` : ''}`
   const lines = groups.map(g => {
     const items = g.invoices
-      .map(i => `${i.invoice_number ?? 'bez numeru'} ${money(remaining(i), i.currency ?? 'PLN')}, termin ${fmtDate(i.due_date)} (${whenLabel(i.due_date, today)})`)
+      .map(i => `${i.invoice_number ?? 'bez numeru'} ${money(remaining(i), i.currency ?? 'UAH')}, termin ${fmtDate(i.due_date)} (${whenLabel(i.due_date, today)})`)
       .join('; ')
     return `${g.name}: ${items}`
   })

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useApp } from '@/lib/context'
 import { api } from './api'
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /**
  * Cykliczna faktura za usługi biura dla firmy-klienta (kafelek w „Moi klienci”, tryb księgowej).
@@ -50,9 +51,11 @@ interface Schedule {
 
 const SELLER_KEY = 'sk-service-fee-seller'
 const VAT_OPTIONS = [
-  { code: '23', label: '23%' },
-  { code: '8', label: '8%' },
-  { code: 'zw', label: 'zw (zwolnione)' },
+  { code: '20', label: '20%' },
+  { code: '14', label: '14%' },
+  { code: '7', label: '7%' },
+  { code: 'zw', label: 'звільнено від ПДВ' },
+  { code: 'bez', label: 'без ПДВ' },
 ]
 const FREQ: Record<string, string> = { monthly: 'co miesiąc', quarterly: 'co kwartał', yearly: 'co rok', weekly: 'co tydzień' }
 
@@ -61,10 +64,10 @@ function firstOfNextMonth() {
   const d = new Date()
   return new Date(Date.UTC(d.getFullYear(), d.getMonth() + 1, 1, 12)).toISOString().slice(0, 10)
 }
-const emptyItem = (): Item => ({ name: 'Usługi księgowe za {okres}', quantity: '1', unit: 'usł.', unit_price: '', vat_rate: '23' })
+const emptyItem = (): Item => ({ name: 'Usługi księgowe za {okres}', quantity: '1', unit: 'usł.', unit_price: '', vat_rate: DEFAULT_VAT })
 const netOf = (items: { quantity: number | string; unit_price: number | string }[]) =>
   items.reduce((a, i) => a + Number(String(i.quantity).replace(',', '.')) * Number(String(i.unit_price).replace(',', '.') || 0), 0)
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 function readSeller(): string | null {
   try {

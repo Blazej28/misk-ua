@@ -64,8 +64,8 @@ const METHOD: Record<string, string> = {
 }
 const SOURCE: Record<string, string> = { manual: 'ręcznie', bank_file: 'z wyciągu', bank_api: 'z banku', import: 'z poprzedniego programu' }
 
-export const money = (n: number, cur = 'PLN') =>
-  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'PLN' }).format(Number(n) || 0)
+export const money = (n: number, cur = 'UAH') =>
+  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
 
 export function paymentBadge(status: string, s?: Pick<Summary, 'retentionWithheld'>) {
   if (status === 'paid') return { label: 'zapłacona', className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' }

@@ -185,7 +185,7 @@ export async function approvePurchase(invoiceId: string, userId: string | null, 
   if (error) return { ok: false, error: error.message }
   if (!done?.length) return { ok: true, alert: null }
   if (inv.document_id) await sb.from('documents').update({ photo_reviewed_at: now, photo_reviewed_by: reviewer }).eq('id', inv.document_id)
-  const pln = (inv.currency ?? 'PLN') === 'PLN'
+  const pln = (inv.currency ?? 'UAH') === 'UAH'
   const alert = await raiseLateAlert({
     companyId: inv.company_id,
     kind: 'purchase',
@@ -222,7 +222,7 @@ export async function approveSale(invoiceId: string, userId: string | null, opts
   const now = new Date().toISOString()
   const docId = (inv.source_protocol as { document_id?: string | null } | null)?.document_id ?? null
   if (docId) await sb.from('documents').update({ photo_reviewed_at: now, photo_reviewed_by: reviewer }).eq('id', docId)
-  const rate = (inv.currency ?? 'PLN') === 'PLN' ? 1 : Number(inv.exchange_rate) || 1
+  const rate = (inv.currency ?? 'UAH') === 'UAH' ? 1 : Number(inv.exchange_rate) || 1
   const alert = await raiseLateAlert({
     companyId: inv.company_id,
     kind: 'sale',

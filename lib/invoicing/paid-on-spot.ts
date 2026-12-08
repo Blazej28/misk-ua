@@ -46,7 +46,7 @@ async function cardOnStatement(companyId: string, gross: number, date: string, c
     .gte('amount', -(gross + 0.01))
     .lte('amount', -(gross - 0.01))
     .limit(50)
-  const txs = ((data ?? []) as BankTx[]).filter(t => (t.currency || 'PLN') === (currency || 'PLN'))
+  const txs = ((data ?? []) as BankTx[]).filter(t => (t.currency || 'UAH') === (currency || 'UAH'))
   const tx = pickCardTx(
     txs.map(t => ({ ...t, amount: Number(t.amount), matched_amount: Number(t.matched_amount ?? 0) })),
     gross,
@@ -92,7 +92,7 @@ export async function applyPaidOnSpotToInvoice(invoiceId: string): Promise<SpotP
     return 'cash'
   }
 
-  const bank = await cardOnStatement(inv.company_id, gross, date, inv.currency ?? 'PLN')
+  const bank = await cardOnStatement(inv.company_id, gross, date, inv.currency ?? 'UAH')
   if (bank.tx && bank.free) {
     await applyPurchaseMatch(bank.tx as BankTx, [{ id: inv.id, amount: gross }], null)
     await supabase.from('ksef_imported_invoices').update({ payment_method: sp.method, refund_status: null }).eq('id', inv.id)
@@ -132,7 +132,7 @@ export async function applyPaidOnSpotToDocument(documentId: string, sp: SpotPaym
     await supabase.from('documents').update({ payment_method: sp.method, paid_at: date, refund_status: null }).eq('id', doc.id)
     return sp.method
   }
-  const bank = await cardOnStatement(doc.company_id, gross, date, doc.currency ?? 'PLN')
+  const bank = await cardOnStatement(doc.company_id, gross, date, doc.currency ?? 'UAH')
   const link = bank.tx && bank.free && !doc.bank_transaction_id ? bank.tx.id : null
   await supabase
     .from('documents')
@@ -167,7 +167,7 @@ export async function recheckSpotRefunds(companyId?: string) {
     const gross = Number(inv.gross_amount ?? 0)
     const date = inv.paid_at ?? inv.issue_date
     if (!date || gross <= 0) continue
-    const bank = await cardOnStatement(inv.company_id, gross, date, inv.currency ?? 'PLN')
+    const bank = await cardOnStatement(inv.company_id, gross, date, inv.currency ?? 'UAH')
     if (bank.tx && bank.free) {
       // Faktura była oznaczona jako zapłacona bez wyciągu: zapłatę liczymy od nowa z operacji bankowej
       await supabase.from('ksef_imported_invoices').update({ paid_amount: null, payment_status: 'unpaid' }).eq('id', inv.id)
@@ -191,7 +191,7 @@ export async function recheckSpotRefunds(companyId?: string) {
     const gross = Math.abs(Number(doc.amount ?? 0))
     const date = doc.paid_at ?? doc.doc_date
     if (!date || gross <= 0) continue
-    const bank = await cardOnStatement(doc.company_id, gross, date, doc.currency ?? 'PLN')
+    const bank = await cardOnStatement(doc.company_id, gross, date, doc.currency ?? 'UAH')
     const link = bank.tx && bank.free && !doc.bank_transaction_id ? bank.tx.id : null
     const next = refundFor(!!bank.tx || !!doc.bank_transaction_id, bank.covers)
     if (next !== doc.refund_status || link) {

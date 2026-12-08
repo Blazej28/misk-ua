@@ -20,7 +20,7 @@ export function toPurchase(r: any): PurchaseInvoice {
     seller_name: r.seller_name ?? null,
     seller_nip: r.seller_nip ?? null,
     issue_date: r.issue_date ?? null,
-    currency: r.currency ?? 'PLN',
+    currency: r.currency ?? 'UAH',
     net: Number(r.net_amount ?? 0),
     vat: Number(r.vat_amount ?? 0),
     gross: Number(r.gross_amount ?? 0),

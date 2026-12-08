@@ -20,7 +20,7 @@ async function describe(invoiceId: string, body: Record<string, unknown>) {
 }
 
 const money = (v: number | string | null | undefined, c?: string | null) =>
-  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'PLN' ? 'zł' : c}`
+  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
 
 /**
  * Faktura od pracownika (WhatsApp / bez uprawnienia „Faktury”): czeka na opis fakturzystki.

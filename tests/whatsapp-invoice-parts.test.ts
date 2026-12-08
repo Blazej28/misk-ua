@@ -49,7 +49,7 @@ describe('UA – можливий дубль і кирилиця', () => {
     const rows = [{ id: '1', number: 'ФВ/1/12/2026', status: 'issued', buyer_name: 'ТОВ «Ромашка»', buyer_nip: null, net_total: 5000, gross_total: 6150, issue_date: '2026-12-05', created_at: '2026-12-05T10:00:00Z' }]
     expect(findSimilarInvoice(rows, { nip: null, name: 'Ромашка' }, 5000)?.id).toBe('1')
     expect(nameScore('ТОВ Ромашка', 'Ромашка')).toBe(1)
-    expect(IW_T.duplicate('ФВ/1/12/2026', '05.12.2026', '6 150,00 zł')).toContain('Можливий дубль')
+    expect(IW_T.duplicate('ФВ/1/12/2026', '05.12.2026', '6 000,00 грн')).toContain('Можливий дубль')
   })
 })
 
@@ -59,11 +59,11 @@ describe('UA – підсумок чернетки', () => {
     companyName: 'Goldfish',
     buyerName: 'ТОВ Ромашка',
     buyerNip: null,
-    items: [{ name: 'Консультації', unit: 'посл.', quantity: 1, unit_price: 5000, net: 5000, vat_rate: '23' }],
+    items: [{ name: 'Консультації', unit: 'посл.', quantity: 1, unit_price: 5000, net: 5000, vat_rate: '20' }],
     net: 5000,
     vat: 1150,
     gross: 6150,
-    currency: 'PLN',
+    currency: 'UAH',
     saleDate: '2026-12-08',
     dueDate: '2026-12-22',
     dueDays: 14,

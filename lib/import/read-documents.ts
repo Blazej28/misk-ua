@@ -53,7 +53,7 @@ export async function invoiceFromFaXml(xml: string, ksefNumber: string | null): 
       net_amount: net,
       vat_amount: vat,
       gross_amount: gross,
-      currency: fa.currency || 'PLN',
+      currency: fa.currency || 'UAH',
       corrected_number: fa.correction?.originalNumbers?.[0] ?? null,
       items:
         kind === 'KOR'

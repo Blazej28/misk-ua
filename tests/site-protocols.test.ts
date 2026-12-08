@@ -26,7 +26,7 @@ describe('protokół odbioru robót od protokolanta', () => {
     expect(cleanItem({ name: 'x', quantity: 2, net: '100' })).toMatchObject({ unit_price: 50, net: 100, unit: 'kpl' })
     expect(cleanItem({ name: '  ', unit_price: 5 })).toBeNull()
     expect(cleanItem({ name: 'x', unit_price: -5 })).toBeNull()
-    expect(parseAmount('1 990,50 zł')).toBe(1990.5)
+    expect(parseAmount('1 990,50 грн')).toBe(1990.5)
   })
 
   it('pola z formularza: daty, okres, suma netto', () => {

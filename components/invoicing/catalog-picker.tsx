@@ -16,7 +16,7 @@ export interface CatalogPickerProduct {
 }
 
 const price = (p: CatalogPickerProduct) =>
-  `${Number(p.net_price).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency && p.currency !== 'PLN' ? p.currency : 'zł'}/${p.unit}`
+  `${Number(p.net_price).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency && p.currency !== 'UAH' ? p.currency : 'грн'}/${p.unit}`
 
 /**
  * Wybór pozycji z cennika z wyszukiwaniem po dowolnym fragmencie nazwy, kategorii lub opisu

@@ -264,7 +264,7 @@ export default function WarehousePage() {
             <Card>
               <CardContent className="p-4">
                 <div className="text-xs text-muted-foreground">Wartość magazynu (netto, ostatnie ceny)</div>
-                <div className="text-2xl font-semibold tabular-nums">{money(totalValue)} zł</div>
+                <div className="text-2xl font-semibold tabular-nums">{money(totalValue)} грн</div>
               </CardContent>
             </Card>
             <Card>
@@ -444,16 +444,16 @@ export default function WarehousePage() {
                             <span className={cn('font-medium text-foreground', low && red)}>
                               stan {qty(i.stock)} {i.unit}
                             </span>
-                            {i.last_price != null && ` · ${money(i.last_price)} zł/${i.unit}`}
+                            {i.last_price != null && ` · ${money(i.last_price)} грн/${i.unit}`}
                           </div>
                           </div>
                         </div>
                         <span className={cn('hidden text-right font-medium tabular-nums lg:block', low && red)}>
                           {qty(i.stock)} {i.unit}
                         </span>
-                        <span className="hidden text-right tabular-nums lg:block">{i.last_price != null ? `${money(i.last_price)} zł` : '—'}</span>
-                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{i.avg_price != null ? `${money(i.avg_price)} zł` : '—'}</span>
-                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{money(Math.max(0, i.stock) * (i.last_price ?? 0))} zł</span>
+                        <span className="hidden text-right tabular-nums lg:block">{i.last_price != null ? `${money(i.last_price)} грн` : '—'}</span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{i.avg_price != null ? `${money(i.avg_price)} грн` : '—'}</span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{money(Math.max(0, i.stock) * (i.last_price ?? 0))} грн</span>
                         <div className="flex justify-end">
                           <Button
                             size="sm"
@@ -699,7 +699,7 @@ export default function WarehousePage() {
                         </Link>
                       ) : null}
                       {m.seller_name ? ` · ${m.seller_name}` : ''}
-                      {m.unit_price != null ? ` · ${money(m.unit_price)} zł/${history?.unit}` : ''}
+                      {m.unit_price != null ? ` · ${money(m.unit_price)} грн/${history?.unit}` : ''}
                       {m.target ? ` · ${m.target}` : ''}
                       {m.note ? ` · ${m.note}` : ''}
                     </div>
@@ -756,7 +756,7 @@ export default function WarehousePage() {
                   <span className="block font-medium">{c.name}</span>
                   <span className="block text-xs text-muted-foreground">
                     {c.category ?? 'Inne'} · stan {qty(c.stock)} {c.unit}
-                    {c.last_price != null && ` · ${money(c.last_price)} zł`}
+                    {c.last_price != null && ` · ${money(c.last_price)} грн`}
                   </span>
                 </span>
               </button>

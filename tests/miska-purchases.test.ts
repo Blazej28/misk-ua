@@ -20,7 +20,7 @@ const inv = (p: Partial<PurchaseInvoice>): PurchaseInvoice => ({
   net: 100,
   vat: 23,
   gross: 123,
-  currency: 'PLN',
+  currency: 'UAH',
   paid: true,
   left: 0,
   category_id: null,
@@ -78,9 +78,9 @@ describe('suma zakupów', () => {
     const parts = selectPurchases(invoices, f)
     const text = describePurchases(parts, f, names)
     expect(text).toContain('Wynik: 3 faktur')
-    expect(text).toMatch(/netto 1\s?700,00 zł/)
-    expect(text).toMatch(/brutto 2\s?091,00 zł/)
-    expect(text).toContain('Nieopłacone z tego: 615,00 zł')
+    expect(text).toMatch(/netto 1\s?700,00 грн/)
+    expect(text).toMatch(/brutto 2\s?091,00 грн/)
+    expect(text).toContain('Nieopłacone z tego: 615,00 грн')
     expect(text).toContain('TOI TOI Polska Sp. z o.o. (NIP 5260300434)')
     expect(text).not.toContain('ORLEN')
     expect(text).toContain('Wg miesięcy:')

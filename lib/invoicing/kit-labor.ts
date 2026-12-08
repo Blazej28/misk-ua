@@ -1,5 +1,5 @@
 /**
- * Propozycja robocizny (zł netto za j.m.) dla zestawów systemów suchej zabudowy (Rigips),
+ * Propozycja robocizny (грн netto za j.m.) dla zestawów systemów suchej zabudowy (Rigips),
  * gdy zestaw trafia do cennika usług. Wartość zapisuje się jako propozycja (na czerwono, do zatwierdzenia).
  * Stawki: montaż rusztu, płyt i izolacji ze szpachlowaniem spoin, bez malowania (rynek 2026, ok. ±20%).
  * Dla innych zestawów zwraca null: robociznę zaproponuje AI albo wpisze użytkownik.
