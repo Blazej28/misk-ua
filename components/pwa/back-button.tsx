@@ -5,17 +5,18 @@ import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { canGoBack, useStandalone } from '@/lib/use-standalone'
+import { canGoBackInApp, goBackInApp } from '@/lib/nav-back'
 
 function useBackTarget(fallback: string | null) {
   const router = useRouter()
   const pathname = usePathname()
   const [hasHistory, setHasHistory] = useState(false)
   useEffect(() => {
-    setHasHistory(canGoBack())
+    setHasHistory(canGoBackInApp())
   }, [pathname])
   const goBack = () => {
-    if (canGoBack()) router.back()
-    else if (fallback) router.push(fallback)
+    // Cofamy tylko na stronę tej aplikacji; inaczej adres zapasowy (lib/nav-back.ts)
+    goBackInApp(fallback, router.push)
   }
   return { hasHistory, goBack, pathname }
 }

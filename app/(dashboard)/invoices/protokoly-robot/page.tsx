@@ -14,6 +14,7 @@ import { ListHeader } from '@/components/invoicing/list-layout'
 import { ProtocolWritersPanel } from '@/components/protocols/protocol-writers-panel'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
 import { matchesSearch } from '@/lib/search-text'
+import { useUrlState } from '@/lib/use-url-state'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
 
 interface Row {
@@ -36,7 +37,8 @@ export default function SiteProtocolsPage() {
   const router = useRouter()
   const companyId = activeCompany?.id
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [q, setQ] = useState('')
+  // Wyszukiwanie w adresie: „Wstecz” z protokołu wraca z tym samym filtrem
+  const [q, setQ] = useUrlState('q')
 
   useEffect(() => {
     if (!companyId) return

@@ -2,6 +2,7 @@
 
 import { useEffect, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { LIST_RESTORE_EVENT } from '@/lib/nav-back'
 
 /**
  * Listy faktur: po powrocie z podglądu faktury lista wraca w to samo miejsce.
@@ -88,6 +89,8 @@ export function useRestoreListScroll(key: string, ready: boolean) {
       return
     }
     const s = saved
+    // Ogólne przywracanie przewinięcia po „Wstecz” (lib/nav-back.ts) ustępuje dokładnemu wierszowi
+    window.dispatchEvent(new Event(LIST_RESTORE_EVENT))
     let stop = false
     let frame = 0
     const start = performance.now()

@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
 import { InfoTip } from '@/components/personal/info-tip'
+import { goBackInApp } from '@/lib/nav-back'
 
 /** Te same formaty, które przyjmuje /api/documents/upload i odczyt AI faktur. */
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
@@ -133,7 +134,7 @@ export default function AddCostPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="sm" onClick={() => router.back()} aria-label="Wróć">
+        <Button variant="ghost" size="sm" onClick={() => goBackInApp('/invoices', router.push)} aria-label="Wróć">
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
