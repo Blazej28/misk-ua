@@ -2,6 +2,7 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { withEffectiveMime } from '@/lib/files/mime'
 import { fileSha256, findSameFile, setFileSha256 } from '@/lib/documents/file-hash'
 import { documentTypeFor } from '@/lib/whatsapp/actions/document'
+import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { normalizeText } from '@/lib/whatsapp/router'
 import { type NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
@@ -355,6 +356,11 @@ export async function POST(request: NextRequest) {
         documentId: insertedDocument?.id
       })
 
+      // Protokół, a firma ma protokolantów: sam trafia do Protokołów (protokolant zleceniodawcy, podpięcie wystawionej faktury)
+      if (documentType === 'protocol' && insertedDocument?.id) {
+        const docId = String(insertedDocument.id)
+        after(() => autoMoveProtocolDocuments(companyId!, [docId]).catch(e => console.warn('[documents] protokół', e)))
+      }
       // Księgowa firmy dostaje powiadomienie o nowym dokumencie (status „Otrzymany” w „Wszystkie dokumenty”)
       after(() =>
         notifyAccountantsNewDocuments({ companyId: companyId!, actorId: __g.access.user.id, source: 'upload', name: String(insertedDocument?.file_name ?? '') || null }),

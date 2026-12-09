@@ -115,19 +115,28 @@ export async function loadSiteProtocol(id: string): Promise<SiteProtocol | null>
   return { ...(data as SiteProtocol), net_total: Number(data.net_total ?? 0), items: (data.items ?? []) as SiteProtocol['items'] }
 }
 
-/** Protokół widziany przez protokolanta: tylko jego własny. 404 dla cudzych (bez zdradzania, że istnieją). */
+/**
+ * Protokół widziany przez protokolanta: jego własny albo (poza szkicem) każdy protokół jego zleceniodawcy w tej firmie
+ * (ten sam NIP co w zaproszeniu). 404 dla pozostałych (bez zdradzania, że istnieją).
+ */
 export async function requireOwnProtocol(id: string): Promise<{ user: SessionUser; writer: WriterRow; protocol: SiteProtocol } | Fail> {
   const user = await getSessionUser()
   if (!user) return fail(401, 'Zaloguj się ponownie')
   const protocol = await loadSiteProtocol(id)
-  if (!protocol || !protocol.writer_id) return fail(404, 'Nie znaleziono protokołu')
-  const { data: w } = await createServiceRoleClient()
+  if (!protocol) return fail(404, 'Nie znaleziono protokołu')
+  const { data: ws } = await createServiceRoleClient()
     .from('protocol_writers')
     .select('id, company_id, user_id, name, email, defaults, status')
-    .eq('id', protocol.writer_id)
-    .maybeSingle()
-  if (!w || w.user_id !== user.id || w.status !== 'active' || w.company_id !== protocol.company_id) return fail(404, 'Nie znaleziono protokołu')
-  return { user, writer: w as WriterRow, protocol }
+    .eq('company_id', protocol.company_id)
+    .eq('user_id', user.id)
+    .eq('status', 'active')
+  const mine = (ws ?? []) as WriterRow[]
+  const own = mine.find(w => w.id === protocol.writer_id)
+  if (own) return { user, writer: own, protocol }
+  const nip = String(protocol.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '')
+  const same = protocol.status !== 'draft' && nip ? mine.find(w => writerClientNip(w.defaults) === nip) : undefined
+  if (same) return { user, writer: same, protocol }
+  return fail(404, 'Nie znaleziono protokołu')
 }
 
 /** Protokół widziany przez firmę: odczyt dla każdego, kto widzi faktury; zmiany wymagają uprawnienia do wystawiania faktur. */
@@ -148,7 +157,7 @@ export async function insertSiteProtocol(row: Record<string, unknown> & { compan
   // Protokół bez protokolanta dla zleceniodawcy, który ma „jedynego protokolanta” – trafia do niego
   if (!row.writer_id && typeof row.client_nip === 'string') {
     const sole = await writerForClient(row.company_id, row.client_nip, true)
-    if (sole) row = { ...row, writer_id: sole }
+    if (sole) row = { ...row, writer_id: sole.id }
   }
   const year = Number(row.protocol_date.slice(0, 4))
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -237,15 +246,38 @@ export function writerClientNip(defaults: unknown): string | null {
  * Protokolant zleceniodawcy o tym NIP-ie: „jedyny protokolant”, a gdy soleOnly=false także
  * jedyny (niewycofany) protokolant z tym NIP-em w zaproszeniu. Przy kilku bez oznaczenia – null.
  */
-export async function writerForClient(companyId: string, nip: string | null | undefined, soleOnly: boolean): Promise<string | null> {
+export async function writerForClient(
+  companyId: string,
+  nip: string | null | undefined,
+  soleOnly: boolean,
+  name?: string | null,
+): Promise<{ id: string; nip: string; name: string | null } | null> {
   const digits = (nip ?? '').replace(/[^0-9A-Za-z]/g, '')
-  if (digits.length < 8) return null
+  const key = clientNameKey(name)
+  if (digits.length < 8 && !key) return null
   const { data } = await createServiceRoleClient().from('protocol_writers').select('id, defaults').eq('company_id', companyId).neq('status', 'revoked')
-  const mine = (data ?? []).filter(w => writerClientNip(w.defaults) === digits)
+  // Po NIP-ie; gdy w dokumencie nie ma NIP-u – po nazwie zleceniodawcy z zaproszenia (bez cudzysłowów i wielkości liter)
+  const mine = (data ?? []).filter(w => {
+    const wNip = writerClientNip(w.defaults)
+    if (!wNip) return false
+    if (digits.length >= 8) return wNip === digits
+    const wKey = clientNameKey(((w.defaults ?? {}) as Record<string, unknown>).client_name as string | null)
+    return !!wKey && (wKey === key || (key.length >= 8 && (wKey.includes(key) || key.includes(wKey))))
+  })
+  const pick = (w: (typeof mine)[number]) => ({
+    id: w.id as string,
+    nip: writerClientNip(w.defaults)!,
+    name: (((w.defaults ?? {}) as Record<string, unknown>).client_name as string | undefined) ?? null,
+  })
   const sole = mine.filter(w => ((w.defaults ?? {}) as Record<string, unknown>).sole_writer === '1')
-  if (sole.length === 1) return sole[0].id as string
+  if (sole.length === 1) return pick(sole[0])
   if (soleOnly || sole.length > 1) return null
-  return mine.length === 1 ? (mine[0].id as string) : null
+  return mine.length === 1 ? pick(mine[0]) : null
+}
+
+/** Nazwa firmy do porównań: same litery i cyfry, małe litery. */
+function clientNameKey(name: string | null | undefined): string {
+  return (name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 }
 
 /**

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileCheck2, Loader2, Search } from 'lucide-react'
+import { FileCheck2, Link2, Loader2, Search, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Input } from '@/components/ui/input'
@@ -47,6 +48,18 @@ export default function SiteProtocolsPage() {
       })
   }, [companyId])
 
+  // „Usuń protokół” z listy (np. dubel) – tylko bez wystawionej faktury
+  const remove = async (r: Row) => {
+    if (!window.confirm(`Usunąć protokół ${r.number}? Tego nie da się cofnąć.`)) return
+    try {
+      await api(`/api/invoicing/site-protocols/${r.id}`, { method: 'DELETE' })
+      setRows(prev => (prev ?? []).filter(x => x.id !== r.id))
+      toast.success(`Usunięto protokół ${r.number}`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   const shown = useMemo(() => (rows ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.writer_name, r.contract_number, r.invoice?.number], q)), [rows, q])
   const waiting = (rows ?? []).filter(r => r.status === 'submitted').length
 
@@ -80,6 +93,7 @@ export default function SiteProtocolsPage() {
                   <TableHead className="text-right">Netto</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Faktura</TableHead>
+                  <TableHead className="w-0" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -99,10 +113,23 @@ export default function SiteProtocolsPage() {
                     <TableCell className="max-w-[9rem] truncate">{r.writer_name ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
                     <TableCell>
-                      <SiteProtocolStatusBadge status={r.status} invoiced={r.invoice?.status === 'issued'} />
+                      <SiteProtocolStatusBadge status={r.status} invoiced={['issued', 'paid'].includes(r.invoice?.status ?? '')} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {r.invoice ? (r.invoice.status === 'draft' ? 'szkic' : r.invoice.number) : '—'}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right" onClick={e => e.stopPropagation()}>
+                      {(!r.invoice || r.invoice.status === 'cancelled') && (
+                        <Button variant="ghost" size="sm" title="Podepnij fakturę" onClick={() => router.push(`/invoices/protokoly-robot/${r.id}?podepnij=1`)}>
+                          <Link2 className="h-4 w-4" />
+                          <span className="sr-only sm:not-sr-only sm:ml-1">Podepnij fakturę</span>
+                        </Button>
+                      )}
+                      {!['issued', 'paid'].includes(r.invoice?.status ?? '') && (
+                        <Button variant="ghost" size="sm" title="Usuń protokół" onClick={() => void remove(r)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

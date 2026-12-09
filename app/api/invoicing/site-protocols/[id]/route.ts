@@ -157,7 +157,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (p.status === 'draft') return NextResponse.json({ error: 'Protokolant jeszcze nie wysłał tego protokołu' }, { status: 409 })
   if (p.invoice_id) {
     const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
-    if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
+    if (inv && ['issued', 'paid'].includes(inv.status)) return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
   }
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = siteProtocolFieldsFromBody(body)
@@ -188,7 +188,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const p = a.protocol
   if (p.invoice_id) {
     const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
-    if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Do protokołu jest wystawiona faktura – najpierw ją odepnij albo anuluj' }, { status: 409 })
+    if (inv && ['issued', 'paid'].includes(inv.status)) return NextResponse.json({ error: 'Do protokołu jest wystawiona faktura – najpierw ją odepnij albo anuluj' }, { status: 409 })
   }
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('site_protocols').delete().eq('id', id)

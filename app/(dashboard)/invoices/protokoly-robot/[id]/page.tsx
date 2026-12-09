@@ -60,6 +60,8 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
       .catch(e => setError((e as Error).message))
   }, [id])
   useEffect(load, [load])
+  // Z listy: „Podepnij fakturę” otwiera od razu okno wyboru faktury
+  const autoLinkOpened = useRef(false)
 
   // „Odczytaj ponownie ze skanu”: numer, przedstawiciele i uwagi jak w oryginale od zleceniodawcy
   const reread = async () => {
@@ -136,10 +138,20 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
     }
   }
 
+  useEffect(() => {
+    if (!data || autoLinkOpened.current) return
+    if (new URLSearchParams(window.location.search).get('podepnij') !== '1') return
+    autoLinkOpened.current = true
+    if (!data.invoice || data.invoice.status === 'cancelled') void openLink()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data])
+
   if (error) return <div className="py-10 text-center text-muted-foreground">{error}</div>
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
   const p = data.protocol
   const invoiceLive = data.invoice && data.invoice.status !== 'cancelled'
+  // Faktura wystawiona albo już opłacona
+  const invoiceIssued = ['issued', 'paid'].includes(data.invoice?.status ?? '')
   const hasScan = !!p.signed_file
   // Podpisany skan jest oryginałem – wtedy pokazujemy tylko skan; bez skanu oryginałem jest protokół z programu
   const showScan = hasScan
@@ -155,7 +167,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           </Link>
         </Button>
         <h1 className="text-xl font-semibold">Protokół {p.number}</h1>
-        <SiteProtocolStatusBadge status={p.status} invoiced={data.invoice?.status === 'issued'} />
+        <SiteProtocolStatusBadge status={p.status} invoiced={invoiceIssued} />
         {data.writer && <span className="text-sm text-muted-foreground">sporządził: {data.writer.name}</span>}
         {data.project && <span className="text-sm text-muted-foreground">projekt: {data.project.name}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
@@ -168,7 +180,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           ) : (
             <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           )}
-          {data.invoice?.status !== 'issued' && (
+          {!invoiceIssued && (
             <Button
               variant="outline"
               disabled={busy}
@@ -217,7 +229,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
               <Unlink className="mr-1.5 h-4 w-4" /> Odepnij fakturę
             </Button>
           )}
-          {data.invoice?.status !== 'issued' && (
+          {!invoiceIssued && (
             <Button variant="ghost" disabled={busy} onClick={() => void removeProtocol()}>
               <Trash2 className="mr-1.5 h-4 w-4" /> Usuń protokół
             </Button>
