@@ -10,6 +10,10 @@ const num = z.preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '
 
 export const PhotoAi = z.object({
   is_invoice: z.boolean().catch(false),
+  is_correction: z.boolean().nullish().catch(null),
+  corrected_number: z.string().nullish().catch(null),
+  corrected_issue_date: z.string().nullish().catch(null),
+  correction_reason: z.string().nullish().catch(null),
   number: z.string().nullish().catch(null),
   issue_date: z.string().nullish().catch(null),
   sale_date: z.string().nullish().catch(null),
@@ -33,6 +37,8 @@ export const PhotoAi = z.object({
     )
     .catch([]),
   gross_total: num.nullish().catch(null),
+  net_total: num.nullish().catch(null),
+  vat_total: num.nullish().catch(null),
   currency: z.string().nullish().catch(null),
   confidence: num.catch(0),
   note: z.string().nullish().catch(null),
@@ -55,7 +61,13 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "paid": czy na fakturze zaznaczono zapłatę (np. "zapłacono", "zapłacono gotówką", do zapłaty 0) – true/false/null,
  "prices": "net", gdy ceny jednostkowe w pozycjach są netto, "gross", gdy brutto,
  "items": [{ "name": nazwa towaru/usługi, "unit": jednostka ("szt.", "kg", "kpl"…), "quantity": ilość, "unit_price": cena jednostkowa (netto albo brutto – zgodnie z "prices"), "vat_rate": stawka VAT (23, 8, 5, 0 albo "zw"), "value": wartość pozycji (netto albo brutto – zgodnie z "prices") }],
- "gross_total": razem do zapłaty brutto,
+ "gross_total": razem do zapłaty brutto (przy korekcie: różnica brutto „do zapłaty / do zwrotu”, ujemna przy zmniejszeniu),
+ "net_total": razem netto (przy korekcie: różnica netto, ujemna przy zmniejszeniu) albo null,
+ "vat_total": razem VAT (przy korekcie: różnica VAT) albo null,
+ "is_correction": czy to faktura KORYGUJĄCA (np. „Розрахунок коригування”, „Коригування”, „Коригуюча накладна/рахунок”, „Faktura korygująca”, kolumny „до коригування / після коригування”) – true/false,
+ "corrected_number": przy korekcie numer faktury korygowanej (pierwotnej), dokładnie jak na dokumencie, albo null,
+ "corrected_issue_date": przy korekcie data wystawienia faktury korygowanej "YYYY-MM-DD" albo null,
+ "correction_reason": przy korekcie przyczyna korekty (krótko) albo null,
  "currency": waluta ("UAH"),
  "confidence": pewność odczytu numeru, nabywcy i kwot od 0 do 1,
  "note": jedno krótkie zdanie po polsku, co jest nieczytelne albo niepewne (albo null)
@@ -86,6 +98,13 @@ export interface PhotoInvoice {
   currency: string
   confidence: number
   note: string | null
+  /** Faktura korygująca (z innego programu) – nie robimy z niej szkicu zwykłej faktury */
+  isCorrection: boolean
+  correctedNumber: string | null
+  correctedIssueDate: string | null
+  correctionReason: string | null
+  netTotal: number | null
+  vatTotal: number | null
 }
 
 const str = (s: string | null | undefined, max = 300) => {
@@ -143,6 +162,12 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
     currency: (str(ai.currency, 3) ?? 'UAH').toUpperCase(),
     confidence: ai.confidence,
     note: str(ai.note),
+    isCorrection: ai.is_correction === true || !!str(ai.corrected_number),
+    correctedNumber: str(ai.corrected_number, 60),
+    correctedIssueDate: isoDate(ai.corrected_issue_date),
+    correctionReason: str(ai.correction_reason, 300),
+    netTotal: money(ai.net_total),
+    vatTotal: money(ai.vat_total),
   }
 }
 

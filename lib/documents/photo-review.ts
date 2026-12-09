@@ -3,7 +3,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { incomeTaxRule } from '@/lib/closing/tax'
 import { buildInvoice, issueInvoice, type InvoiceInput } from '@/lib/invoicing/invoice-service'
 import { createPhotoSalesDraft, readSalesInvoicePhoto } from '@/lib/invoicing/invoice-photo'
-import { photoWarnings } from '@/lib/invoicing/invoice-photo-core'
+import { photoWarnings, type PhotoInvoice } from '@/lib/invoicing/invoice-photo-core'
+import { fileCorrectionMessage } from '@/lib/invoicing/sales-corrections-core'
 import { applyInvoiceMatch, findInvoiceMatch } from './invoice-match'
 import {
   deadlinePassed,
@@ -266,7 +267,9 @@ export async function approvePhotoDocuments(companyId: string, kind: 'sales' | '
 
 // ---------- Automatyczny szkic sprzedaży ----------
 
-export type DraftSaleResult = { ok: true; invoiceId: string; issued: boolean; doubts: string[] } | { ok: false; error: string; skipped?: boolean }
+export type DraftSaleResult =
+  | { ok: true; invoiceId: string; issued: boolean; doubts: string[] }
+  | { ok: false; error: string; skipped?: boolean; /** plik okazał się fakturą korygującą – zapisany jako korekta */ correction?: boolean }
 
 /**
  * Zdjęcie faktury sprzedaży → szkic (oryginalny numer, pozycje, płatność). Pewny odczyt za otwarty okres
@@ -323,6 +326,8 @@ export async function draftPhotoSale(documentId: string, opts: { force?: boolean
   const reading = await readSalesInvoicePhoto({ file: { bytes, mime }, company: { name: company?.name ?? '', nip: company?.nip ?? null }, companyId: doc.company_id })
   if ('error' in reading) return fail(reading.error)
   if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
+  // Faktura korygująca z innego programu: nie robimy z niej zwykłej faktury – zapis jako korekta i połączenie z pierwotną
+  if (reading.isCorrection) return saveCorrectionFromFile(doc, reading)
   const userId = (doc.uploaded_by as string | null) ?? 'auto'
   const draft = await createPhotoSalesDraft({
     companyId: doc.company_id,
@@ -364,6 +369,32 @@ export async function draftPhotoSale(documentId: string, opts: { force?: boolean
   return { ok: true, invoiceId: draft.invoiceId, issued, doubts }
 }
 
+async function saveCorrectionFromFile(
+  doc: { id: string; company_id: string; uploaded_by: string | null; ai_invoice_number: string | null },
+  reading: PhotoInvoice,
+): Promise<DraftSaleResult> {
+  const sb = createServiceRoleClient()
+  const { saveFileCorrection } = await import('@/lib/invoicing/sales-corrections')
+  const r = await saveFileCorrection({
+    companyId: String(doc.company_id),
+    userId: doc.uploaded_by,
+    reading,
+    fileName: reading.number ? `korekta-${reading.number}` : null,
+    documentId: doc.id,
+  })
+  if ('error' in r) {
+    await sb.from('documents').update({ photo_draft_error: r.error.slice(0, 300) }).eq('id', doc.id)
+    return { ok: false, error: r.error }
+  }
+  const message = fileCorrectionMessage({ number: reading.number, correctedNumber: reading.correctedNumber, originalNumber: r.original?.number ?? null, reduced: r.reduced })
+  // Dokument obsłużony: nie wraca do kolejki szkiców (photo_reviewed_at)
+  await sb
+    .from('documents')
+    .update({ photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: 'auto', photo_doubts: [], photo_draft_error: null })
+    .eq('id', doc.id)
+  return { ok: false, skipped: true, error: message, correction: true }
+}
+
 /** Zaległe zdjęcia faktur sprzedaży bez szkicu – w tle (otwarcie listy, cron) */
 export async function draftPendingPhotoSales(opts: { companyId?: string; deadline?: number; max?: number } = {}) {
   const sb = createServiceRoleClient()
@@ -376,6 +407,7 @@ export async function draftPendingPhotoSales(opts: { companyId?: string; deadlin
     .is('ksef_invoice_id', null)
     .is('duplicate_of', null)
     .is('superseded_at', null)
+    .is('photo_reviewed_at', null)
     .not('file_url', 'is', null)
     .gte('created_at', new Date(Date.now() - 180 * 86_400_000).toISOString())
     .or(`photo_draft_at.is.null,photo_draft_at.lt.${new Date(Date.now() - RETRY_MS).toISOString()}`)
