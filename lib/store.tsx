@@ -202,6 +202,18 @@ const DataStoreContext = createContext<DataStore | null>(null)
 
 const STORAGE_KEY = 'superksiegowa_data'
 
+
+// Jedna pozycja na firmę: stary zapis w przeglądarce (sprzed 8.12) mógł mieć tę samą firmę dwa razy,
+// gdy osoba ma w niej dwie role (np. Właściciel i Księgowa) – wtedy w „Zmień firmę” była podwójnie.
+function uniqueById<T extends { id: string }>(list: T[]): T[] {
+  const seen = new Set<string>()
+  return list.filter(item => {
+    if (seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
+}
+
 export function DataStoreProvider({ children }: { children: ReactNode }) {
   // Initialize state from mock data
   const [users, setUsers] = useState<User[]>(mockUsers)
@@ -228,7 +240,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
       if (saved) {
         const data = JSON.parse(saved)
         if (data.users) setUsers(data.users)
-        if (data.companies) setCompanies(data.companies)
+        if (data.companies) setCompanies(uniqueById(data.companies as Company[]))
         if (data.companyUsers) setCompanyUsers(data.companyUsers)
         if (data.invoices) setInvoices(data.invoices)
         if (data.contractors) setContractors(data.contractors)
@@ -866,10 +878,10 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const getApprovalById = useCallback((id: string) => approvals.find(a => a.id === id), [approvals])
 
   const getUserCompanies = useCallback((userId: string): Company[] => {
-    const companyIds = companyUsers
+    const companyIds = new Set(companyUsers
       .filter(cu => cu.user_id === userId)
-      .map(cu => cu.company_id)
-    return companies.filter(c => companyIds.includes(c.id))
+      .map(cu => cu.company_id))
+    return uniqueById(companies.filter(c => companyIds.has(c.id)))
   }, [companyUsers, companies])
 
   const getUserRoleInCompany = useCallback((userId: string, companyId: string): UserRole | undefined => {
@@ -988,13 +1000,13 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           const existingIds = new Set(prev.map(c => c.id))
           const updated = prev.map(c => dbById.get(c.id) ?? c)
           const added = dbCompanies.filter((c: Company) => !existingIds.has(c.id))
-          return [...updated, ...added]
+          return uniqueById([...updated, ...added])
         })
 
-        setCompanyUsers(prev => [
+        setCompanyUsers(prev => uniqueById([
           ...prev.filter(cu => cu.user_id !== userId),
           ...dbCompanyUsers,
-        ])
+        ]))
 
         console.log('[v0] Loaded', dbCompanies.length, 'companies from database for user', userId)
       }
