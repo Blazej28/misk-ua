@@ -56,6 +56,8 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
   if (error) return <div className="py-10 text-center text-muted-foreground">{error}</div>
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
   const p = data.protocol
+  // Po zatwierdzeniu z podpisanym skanem protokolant widzi tylko podpisany oryginał
+  const signedOnly = p.status === 'approved' && !!p.signed_file
   const editable = writerCanEdit(p.status)
 
   const save = async (v: SiteProtocolFormValues, submit: boolean) => {
@@ -115,7 +117,7 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
               </Link>
             </Button>
           )}
-          {!editing && (
+          {!editing && !signedOnly && (
             <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           )}
           {editable && !editing && (
@@ -168,6 +170,14 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
         />
         <ProjectRequestDialog companyId={p.company_id} companyName={data.company_name} open={asking} onOpenChange={setAsking} />
         </>
+      ) : signedOnly ? (
+        // Po zatwierdzeniu protokolant widzi tylko wersję podpisaną (skan), nie swój roboczy wydruk
+        p.signed_file?.mime?.startsWith('image/') ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/api/protokolant/protocols/${id}/file`} alt={`Protokół ${p.number} – podpisany`} className="mx-auto w-full max-w-[210mm] border bg-white" />
+        ) : (
+          <iframe src={`/api/protokolant/protocols/${id}/file`} title={`Protokół ${p.number} – podpisany`} className="h-[297mm] max-h-[85vh] w-full rounded border bg-white" />
+        )
       ) : (
         <div ref={docRef}>
           <SiteProtocolDocument p={p} />

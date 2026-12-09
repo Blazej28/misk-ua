@@ -85,11 +85,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   if (body.action === 'reread') {
+    // Numer, przedstawiciele i uwagi to dane z dokumentu (kwoty się nie zmieniają) – także po wystawieniu faktury
     if (!p.signed_file) return NextResponse.json({ error: 'Ten protokół nie ma skanu' }, { status: 409 })
-    if (p.invoice_id) {
-      const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
-      if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
-    }
     const { data: blob } = await supabase.storage.from(SIGNED_BUCKET).download(p.signed_file.path)
     if (!blob) return NextResponse.json({ error: 'Nie udało się otworzyć pliku' }, { status: 502 })
     const reading = await readProtocol({
@@ -196,6 +193,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('site_protocols').delete().eq('id', id)
   if (error) return dbError(error.message)
-  if (p.signed_file) await supabase.storage.from(SIGNED_BUCKET).remove([p.signed_file.path]).catch(() => undefined)
+  // Plik usuwamy tylko z katalogu protokołów (skan podpięty z faktury zostaje przy fakturze)
+  if (p.signed_file?.path.startsWith(`${p.company_id}/site-protocols/`)) await supabase.storage.from(SIGNED_BUCKET).remove([p.signed_file.path]).catch(() => undefined)
   return NextResponse.json({ ok: true })
 }

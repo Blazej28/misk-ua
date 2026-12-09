@@ -84,6 +84,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('site_protocols').delete().eq('id', id).neq('status', 'approved').is('invoice_id', null)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (a.protocol.signed_file) await supabase.storage.from(SIGNED_BUCKET).remove([a.protocol.signed_file.path]).catch(() => undefined)
+  // Plik usuwamy tylko z katalogu protokołów (skan podpięty z faktury zostaje przy fakturze)
+  if (a.protocol.signed_file?.path.startsWith(`${a.protocol.company_id}/site-protocols/`)) await supabase.storage.from(SIGNED_BUCKET).remove([a.protocol.signed_file.path]).catch(() => undefined)
   return NextResponse.json({ ok: true })
 }

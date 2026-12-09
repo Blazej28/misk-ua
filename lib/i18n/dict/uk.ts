@@ -226,6 +226,7 @@ const dict: Record<string, string> = {
   "Podatki i składki": "Податки та внески",
   "Podepnij fakturę": "Прив'язати рахунок",
   "Podgląd": "Перегляд",
+  "Podpisany protokół – wydrukuj, podpisz i przybij pieczątkę, a skan dodaj tutaj. Będzie oryginałem, a protokolant zobaczy tylko tę wersję": "Підписаний протокол — роздрукуйте, підпишіть і поставте печатку, а скан додайте сюди. Він стане оригіналом, протоколіст бачитиме лише цю версію",
   "Pojazdy": "Транспорт",
   "Pokaż hasło": "Показати пароль",
   "Pokaż księgowej ten rachunek": "Показати рахунок бухгалтеру",

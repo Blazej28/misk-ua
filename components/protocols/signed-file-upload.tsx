@@ -15,15 +15,20 @@ export function SignedFileUpload({
   file,
   editable,
   onChange,
+  apiBase,
+  emptyText = 'Podpisany protokół (skan lub zdjęcie) – opcjonalnie. Trafi do faktury jako podkładka.',
 }: {
   protocolId: string
   file: { name: string } | null
   editable: boolean
   onChange: () => void
+  /** Firma: /api/invoicing/site-protocols/[id]/file (domyślnie protokolant) */
+  apiBase?: string
+  emptyText?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const base = `/api/protokolant/protocols/${protocolId}/file`
+  const base = apiBase ?? `/api/protokolant/protocols/${protocolId}/file`
 
   const upload = async (f: File) => {
     const mime = (f.type || '').toLowerCase().replace('image/jpg', 'image/jpeg')
@@ -75,7 +80,7 @@ export function SignedFileUpload({
         </>
       ) : (
         <span className="min-w-0 flex-1 text-muted-foreground">
-          Podpisany protokół (skan lub zdjęcie) – opcjonalnie. Trafi do faktury jako podkładka.
+          {emptyText}
         </span>
       )}
       {editable && (

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
+import { SignedFileUpload } from '@/components/protocols/signed-file-upload'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
 import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
 import { fmtMoney, plDateShort, type SiteProtocol } from '@/lib/invoicing/site-protocols'
@@ -179,7 +180,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
               <Pencil className="mr-1.5 h-4 w-4" /> Edytuj
             </Button>
           )}
-          {hasScan && data.invoice?.status !== 'issued' && (
+          {hasScan && (
             <Button variant="outline" disabled={busy} onClick={() => void reread()} title="Numer, przedstawiciele i uwagi dokładnie jak w podpisanym skanie">
               <RefreshCw className="mr-1.5 h-4 w-4" /> Odczytaj ponownie ze skanu
             </Button>
@@ -228,6 +229,16 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół ponownie.
         </p>
       )}
+      <div className="print:hidden">
+        <SignedFileUpload
+          protocolId={id}
+          apiBase={`/api/invoicing/site-protocols/${id}/file`}
+          file={p.signed_file}
+          editable
+          onChange={load}
+          emptyText="Podpisany protokół – wydrukuj, podpisz i przybij pieczątkę, a skan dodaj tutaj. Będzie oryginałem, a protokolant zobaczy tylko tę wersję."
+        />
+      </div>
       {showScan ? (
         scanIsImage ? (
           // eslint-disable-next-line @next/next/no-img-element
