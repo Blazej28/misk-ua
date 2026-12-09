@@ -9,7 +9,7 @@ import { mimeFromName } from '@/lib/files/mime'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
 import { createProtocolDraft } from '@/lib/invoicing/protocol-draft'
 import { cleanItem, protocolNet, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
-import { companyBasics, contractorByNip, insertSiteProtocol, invoiceStatusFor, safeFileName, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { autoLinkProtocolInvoices, companyBasics, contractorByNip, insertSiteProtocol, writerForClient, invoiceStatusFor, safeFileName, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
 import { DP_T } from '@/lib/documents/protocol-texts'
 
 export const dynamic = 'force-dynamic'
@@ -113,6 +113,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   // Nazwa zleceniodawcy z kartoteki (ta sama co na fakturach), gdy NIP się zgadza
   const known = await contractorByNip(companyId, reading.buyer_nip)
+  // Bez wybranego protokolanta: trafia do protokolanta tego zleceniodawcy (jedynego albo oznaczonego jako „jedyny”)
+  if (!writerId) writerId = await writerForClient(companyId, reading.buyer_nip, false)
   const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date) ?? now.slice(0, 10)
   const made = await insertSiteProtocol({
     company_id: companyId,
@@ -147,5 +149,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return jsonError(500, made.error)
   }
   await markProtocol()
-  return NextResponse.json({ protocolId: made.id, number: made.number, needsWriter: !hasWork })
+  // Stary protokół: faktura mogła być już wystawiona – podpinamy ją od razu (ten sam NIP i ta sama kwota netto)
+  let invoiceNumber: string | null = null
+  if (hasWork) {
+    await autoLinkProtocolInvoices(companyId).catch(() => 0)
+    const { data: after } = await supabase.from('site_protocols').select('invoice_id').eq('id', made.id).maybeSingle()
+    if (after?.invoice_id) invoiceNumber = (await invoiceStatusFor([after.invoice_id as string])).get(after.invoice_id as string)?.number ?? null
+  }
+  return NextResponse.json({ protocolId: made.id, number: made.number, needsWriter: !hasWork, writerAssigned: !!writerId, invoiceNumber })
 }

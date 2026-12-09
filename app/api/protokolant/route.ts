@@ -53,7 +53,7 @@ export async function GET() {
       protocols: (data ?? []).map(({ invoice_id, ...r }) => {
         const inv = invoice_id ? invoices.get(invoice_id as string) : null
         // Protokolant widzi fakturę dopiero, gdy firma ją wystawi (szkic jest wewnętrzny)
-        return { ...r, net_total: Number(r.net_total ?? 0), company_name: names.get(r.company_id as string) ?? '', invoice: inv && inv.status === 'issued' ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null }
+        return { ...r, net_total: Number(r.net_total ?? 0), company_name: names.get(r.company_id as string) ?? '', invoice: inv && ['issued', 'paid'].includes(inv.status) ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null }
       }),
     },
     { headers: { 'Cache-Control': 'no-store' } },

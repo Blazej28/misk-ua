@@ -57,7 +57,7 @@ export function MoveToProtocolsDialog({
   doc: { id: string; name: string } | null
   companyId: string | null | undefined
   onClose: () => void
-  onDone: (r: { protocolId: string; number: string; existing?: boolean; needsWriter?: boolean }) => void
+  onDone: (r: { protocolId: string; number: string; existing?: boolean; needsWriter?: boolean; invoiceNumber?: string | null }) => void
 }) {
   const [writers, setWriters] = useState<Writer[] | null>(null)
   const [writerId, setWriterId] = useState('')
@@ -77,7 +77,7 @@ export function MoveToProtocolsDialog({
     setBusy(true)
     const t = toast.loading('AI czyta protokół…')
     try {
-      const r = await post<{ protocolId: string; number: string; existing?: boolean; needsWriter?: boolean }>(doc.id, { action: 'move', writer_id: writerId || null })
+      const r = await post<{ protocolId: string; number: string; existing?: boolean; needsWriter?: boolean; invoiceNumber?: string | null }>(doc.id, { action: 'move', writer_id: writerId || null })
       toast.dismiss(t)
       onDone(r)
     } catch (e) {
@@ -104,7 +104,7 @@ export function MoveToProtocolsDialog({
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : (
             <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={writerId} onChange={e => setWriterId(e.target.value)}>
-              <option value="">Bez protokolanta</option>
+              <option value="">Automatycznie (protokolant tego zleceniodawcy)</option>
               {writers.map(w => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -115,7 +115,8 @@ export function MoveToProtocolsDialog({
             </select>
           )}
           <p className="text-xs text-muted-foreground">
-            Protokolant zobaczy ten protokół u siebie i kolejne będzie wysyłał przez aplikację. Nowego protokolanta zaprosisz w Faktury → Protokoły od
+            Gdy nie wybierzesz, protokół trafi do protokolanta zleceniodawcy z protokołu (jeśli jest jeden albo oznaczony jako „jedyny”). Jeśli faktura do
+            tego protokołu jest już wystawiona (ten sam NIP i ta sama kwota netto), podepnie się sama. Protokolant zobaczy ten protokół u siebie i kolejne będzie wysyłał przez aplikację. Nowego protokolanta zaprosisz w Faktury → Protokoły od
             protokolantów → „Zaproś protokolanta”.
           </p>
         </div>

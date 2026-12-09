@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     {
       protocol: { ...p, company_id, signed_file: p.signed_file ? { name: p.signed_file.name, mime: p.signed_file.mime, size: p.signed_file.size } : null },
       company_name: company.name,
-      invoice: inv && inv.status === 'issued' ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null,
+      invoice: inv && ['issued', 'paid'].includes(inv.status) ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

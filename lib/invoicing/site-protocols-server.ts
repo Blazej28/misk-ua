@@ -145,6 +145,11 @@ export async function requireCompanyProtocol(id: string, write = false): Promise
 /** Nowy protokół z kolejnym numerem PR/n/rok. */
 export async function insertSiteProtocol(row: Record<string, unknown> & { company_id: string; protocol_date: string }): Promise<{ id: string; number: string } | { error: string }> {
   const supabase = createServiceRoleClient()
+  // Protokół bez protokolanta dla zleceniodawcy, który ma „jedynego protokolanta” – trafia do niego
+  if (!row.writer_id && typeof row.client_nip === 'string') {
+    const sole = await writerForClient(row.company_id, row.client_nip, true)
+    if (sole) row = { ...row, writer_id: sole }
+  }
   const year = Number(row.protocol_date.slice(0, 4))
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: last } = await supabase
@@ -226,6 +231,49 @@ export function writerClientNip(defaults: unknown): string | null {
   const raw = (defaults ?? {}) as Record<string, unknown>
   const nip = typeof raw.client_nip === 'string' ? raw.client_nip.replace(/[^0-9A-Za-z]/g, '') : ''
   return nip.length >= 8 ? nip : null
+}
+
+/**
+ * Protokolant zleceniodawcy o tym NIP-ie: „jedyny protokolant”, a gdy soleOnly=false także
+ * jedyny (niewycofany) protokolant z tym NIP-em w zaproszeniu. Przy kilku bez oznaczenia – null.
+ */
+export async function writerForClient(companyId: string, nip: string | null | undefined, soleOnly: boolean): Promise<string | null> {
+  const digits = (nip ?? '').replace(/[^0-9A-Za-z]/g, '')
+  if (digits.length < 8) return null
+  const { data } = await createServiceRoleClient().from('protocol_writers').select('id, defaults').eq('company_id', companyId).neq('status', 'revoked')
+  const mine = (data ?? []).filter(w => writerClientNip(w.defaults) === digits)
+  const sole = mine.filter(w => ((w.defaults ?? {}) as Record<string, unknown>).sole_writer === '1')
+  if (sole.length === 1) return sole[0].id as string
+  if (soleOnly || sole.length > 1) return null
+  return mine.length === 1 ? (mine[0].id as string) : null
+}
+
+/**
+ * Po oznaczeniu „jedyny protokolant”: zdejmuje oznaczenie z innych protokolantów tego zleceniodawcy
+ * i przypisuje mu protokoły tego zleceniodawcy, które nie mają protokolanta.
+ */
+export async function applySoleWriter(writerId: string): Promise<void> {
+  const supabase = createServiceRoleClient()
+  const { data: w } = await supabase.from('protocol_writers').select('id, company_id, defaults').eq('id', writerId).maybeSingle()
+  const d = (w?.defaults ?? {}) as Record<string, unknown>
+  const nip = writerClientNip(d)
+  if (!w || !nip || d.sole_writer !== '1') return
+  const { data: others } = await supabase.from('protocol_writers').select('id, defaults').eq('company_id', w.company_id as string).neq('id', writerId)
+  for (const o of others ?? []) {
+    const od = (o.defaults ?? {}) as Record<string, unknown>
+    if (od.sole_writer === '1' && writerClientNip(od) === nip) {
+      const { sole_writer: _s, ...rest } = od
+      await supabase.from('protocol_writers').update({ defaults: rest }).eq('id', o.id as string)
+    }
+  }
+  const { data: orphans } = await supabase
+    .from('site_protocols')
+    .select('id, client_nip')
+    .eq('company_id', w.company_id as string)
+    .is('writer_id', null)
+    .limit(500)
+  const ids = (orphans ?? []).filter(p => String(p.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === nip).map(p => p.id as string)
+  if (ids.length) await supabase.from('site_protocols').update({ writer_id: writerId }).in('id', ids)
 }
 
 /**
@@ -450,7 +498,7 @@ export async function autoLinkProtocolInvoices(companyId: string): Promise<numbe
   const pairs: { protocol: (typeof list)[number]; invoiceId: string }[] = []
   for (const p of list) {
     const cands = (await protocolInvoiceCandidates(p as unknown as SiteProtocol)).filter(c => {
-      if (!c.same_net || c.status !== 'issued' || !c.issue_date) return false
+      if (!c.same_net || !['issued', 'paid'].includes(c.status) || !c.issue_date) return false
       const diff = (Date.parse(c.issue_date) - Date.parse(p.protocol_date as string)) / day
       return diff >= -7 && diff <= 90
     })
