@@ -37,6 +37,8 @@ import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
 import { ForeignTradePanel, type ForeignTradeValues } from './foreign-trade-panel'
 import { FT_RATE_SOURCE, FT_UI } from '@/lib/invoicing/foreign-trade-country'
+import { dueDateByRule, ruleForBuyer } from '@/lib/invoicing/payment-terms'
+import { PT_T } from '@/lib/invoicing/payment-terms-texts'
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 interface Settings {
@@ -324,6 +326,35 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const [advanceIds, setAdvanceIds] = useState<string[]>(fromAdvanceId ? [fromAdvanceId] : [])
   const isAdvance = !isCorrection && kind === 'ZAL'
   const isFinal = !isCorrection && kind === 'ROZ'
+
+  // Termin płatności wg umowy z kontrahentem (Kontrahenci → kartoteka → „Opcje dodatkowe”): tylko nowe faktury
+  const [paymentTerms, setPaymentTerms] = useState<{ contractor_key: string; rule: unknown }[]>([])
+  useEffect(() => {
+    if (!companyId) return
+    let off = false
+    fetch(`/api/invoicing/payment-terms?company_id=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : { terms: [] }))
+      .then(j => !off && setPaymentTerms(j.terms ?? []))
+      .catch(() => undefined)
+    return () => {
+      off = true
+    }
+  }, [companyId])
+  const buyerTerm = useMemo(
+    () => (invoiceId || isCorrection || !paymentTerms.length ? null : ruleForBuyer(paymentTerms, { nip: f.buyer_nip, tax_id: f.buyer_tax_id, name: f.buyer_name })),
+    [paymentTerms, invoiceId, isCorrection, f.buyer_nip, f.buyer_tax_id, f.buyer_name],
+  )
+  const buyerTermDesc = buyerTerm ? PT_T.describe(buyerTerm.rule) : null
+  const termApplied = useRef<string | null>(null)
+  useEffect(() => {
+    if (loading || invoiceId || isCorrection || !f.issue_date) return
+    const k = buyerTerm ? `${buyerTerm.contractor_key}|${JSON.stringify(buyerTerm.rule)}|${f.issue_date}` : null
+    if (k === termApplied.current) return
+    if (buyerTerm) setF(p => ({ ...p, due_date: dueDateByRule(p.issue_date, buyerTerm.rule) }))
+    // Inny nabywca bez reguły: wracamy do zwykłego „X dni”
+    else if (termApplied.current) setF(p => ({ ...p, due_date: addDays(p.issue_date, paymentDays) }))
+    termApplied.current = k
+  }, [buyerTerm, f.issue_date, loading, invoiceId, isCorrection, paymentDays])
 
   // Serie numeracji (np. FMPP/…, OBE/…, …/MM/RRRR): podpowiedź wg ostatniej faktury dla nabywcy
   const [seriesList, setSeriesList] = useState<{ pattern: string; main: boolean; next: string; last: string | null }[]>([])
@@ -1096,6 +1127,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             <div className="space-y-1.5">
               <Label>Termin płatności</Label>
               <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
+              {buyerTermDesc && <p className="text-xs text-muted-foreground">{PT_T.editorHint(buyerTermDesc)}</p>}
             </div>
             {!isCorrection && kind !== 'PRO' && !existing?.number && seriesList.length > 1 && (
               <div className="min-w-0 space-y-1.5">

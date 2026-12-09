@@ -10,6 +10,8 @@ import { sendInvoicesToKsef } from '@/lib/ksef/send-invoices'
 import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invoice-service'
 import { getPricing, getUsage, previousMonth, usageLines, cleanUsageItems } from '@/lib/billing/usage'
 import { getVatRate } from './vat'
+import { dueDateByRule } from './payment-terms'
+import { paymentRuleForBuyer } from './payment-terms-server'
 import {
   appBaseUrl,
   companyTemplates,
@@ -247,13 +249,15 @@ export async function generateFromSchedule(s: Schedule): Promise<{ invoiceId?: s
     usageNote = [usageNote, `Program polecający: ${(e as Error).message}`].filter(Boolean).join('; ')
   }
 
+  // Termin z umowy z kontrahentem (kartoteka kontrahenta → „Opcje dodatkowe”) ma pierwszeństwo przed „X dni” harmonogramu
+  const termRule = await paymentRuleForBuyer(s.company_id, { nip: tpl.buyer_nip ?? null, tax_id: tpl.buyer_tax_id ?? null, name: tpl.buyer_name ?? null }).catch(() => null)
   const input: InvoiceInput = {
     ...(tpl as unknown as InvoiceInput),
     company_id: s.company_id,
     kind: 'VAT',
     issue_date: issueDate,
     sale_date: saleDate,
-    due_date: addDays(issueDate, s.payment_days ?? 14),
+    due_date: termRule ? dueDateByRule(issueDate, termRule) : addDays(issueDate, s.payment_days ?? 14),
     payment_status: 'unpaid',
     paid_amount: 0,
     corrected_invoice_id: null,

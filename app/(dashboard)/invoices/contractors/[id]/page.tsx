@@ -8,11 +8,12 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ContractorComm } from '@/components/client-comm/contractor-comm'
+import { ContractorPaymentTerms } from '@/components/invoicing/contractor-payment-terms'
 import { useApp } from '@/lib/context'
 import { CC_T, fmtMoney } from '@/lib/client-comm/texts'
 import type { ContractorRow } from '@/app/api/invoicing/contractors/route'
 
-/** Kartoteka kontrahenta: dane z dokumentów + zakładka „Komunikacja” (28B). Klucz = ten sam co na liście (nip:/tax:/name:). */
+/** Kartoteka kontrahenta: dane z dokumentów (+ „Opcje dodatkowe”: termin płatności wg umowy) + zakładka „Komunikacja” (28B). Klucz = ten sam co na liście (nip:/tax:/name:). */
 function Card_({ id }: { id: string }) {
   const key = decodeURIComponent(id)
   const { activeCompany } = useApp()
@@ -82,6 +83,11 @@ function Card_({ id }: { id: string }) {
                 )}
               </CardContent>
             </Card>
+            {row && (
+              <div className="mt-3">
+                <ContractorPaymentTerms cid={cid} contractorKey={key} contractorName={name} />
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="komunikacja">
             <ContractorComm cid={cid} contractorKey={key} contractorName={name} defaultEmail={row?.email ?? null} />
