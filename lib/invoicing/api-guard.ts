@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { requireCompanyAccess, type CompanyAccess } from '@/lib/auth/company-access'
 import { isTeamAdminRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
 
@@ -12,7 +12,7 @@ export async function guardCompany(
   permission?: Permission,
   view?: ViewArea,
   module?: ModuleKey,
-): Promise<{ user: { id: string; role?: string }; error?: undefined } | { user?: undefined; error: NextResponse }> {
+): Promise<{ user: { id: string; role?: string }; access: CompanyAccess; error?: undefined } | { user?: undefined; access?: undefined; error: NextResponse }> {
   // Użytkownik z bazy (usunięte konto = 401), dostęp przez company_users, opcjonalnie uprawnienie
   // z panelu Zespół (np. „Tylko podgląd” nie wystawia faktur).
   // Odczyt też wymaga dostępu do obszaru (domyślnie faktury), np. rola Kadry nie widzi faktur
@@ -30,7 +30,7 @@ export async function guardCompany(
       status === 401 ? 'Zaloguj się ponownie' : status === 400 ? 'Brak company_id' : status === 403 && (await isMember(companyId)) ? 'Nie masz uprawnień do tej operacji' : 'Brak dostępu do firmy'
     return { error: NextResponse.json({ error: msg }, { status }) }
   }
-  return { user: { id: g.access.user.id, role: g.access.user.role } }
+  return { user: { id: g.access.user.id, role: g.access.user.role }, access: g.access }
 }
 
 /**

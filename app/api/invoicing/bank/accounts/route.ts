@@ -4,6 +4,8 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { checkAccount, splitPayment, vatFromTitle, type Breakdown } from '@/lib/bank/accounts'
 import { companyAccounts, loadTxs, syncCompanyAccounts } from '@/lib/bank/own-accounts'
 import { round2 } from '@/lib/bank/text'
+import { accountantSeesByDefault, bankVisibility } from '@/lib/bank/accountant-visibility'
+import { isTeamAdminRole } from '@/lib/team'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -26,11 +28,17 @@ export async function GET(request: NextRequest) {
   if (sync.skipped) {
     return NextResponse.json({ error: 'Brak kolumn rachunków w bazie. Uruchom w Supabase skrypt scripts/025-rachunki-bankowe.sql.' }, { status: 503 })
   }
-  const [accounts, txs, imports] = await Promise.all([
+  const [allAccounts, allTxs, imports, vis] = await Promise.all([
     companyAccounts(supabase, companyId!),
     loadTxs(supabase, companyId!),
     supabase.from('bank_imports').select('bank_account_id, created_at, date_to').eq('company_id', companyId!).limit(5000),
+    bankVisibility(companyId!, g.access),
   ])
+  // Księgowa: tylko rachunki udostępnione przez właściciela (u ФОП domyślnie żadne) – reszta nie wychodzi z serwera
+  const accounts = allAccounts.filter(a => vis.sees(a.id))
+  const txs = vis.restricted ? allTxs.filter(t => vis.sees(t.bank_account_id)) : allTxs
+  const byDefault = vis.restricted ? vis.byDefault : null
+  const canShare = g.access.isSuperAdmin || isTeamAdminRole(g.access.role)
 
   // Netto / VAT / brutto z faktur, z którymi rozliczono operacje (sprzedaż, KSeF, zakupy)
   const paid = await invoiceBreakdowns(supabase, txs.filter(t => (t.matched_amount ?? 0) > 0).map(t => t.id))
@@ -60,7 +68,7 @@ export async function GET(request: NextRequest) {
     }
   }
   for (const i of imports.data ?? []) {
-    if (!i.bank_account_id) continue
+    if (!i.bank_account_id || !vis.sees(i.bank_account_id)) continue
     const s = st(i.bank_account_id)
     s.imports++
     if (!s.lastImport || i.created_at > s.lastImport) s.lastImport = i.created_at
@@ -96,7 +104,13 @@ export async function GET(request: NextRequest) {
       ...a,
       check: checkAccount(a.account_number),
       stats: stats.get(a.id) ?? emptyStats(),
+      // Pokaż księgowej ten rachunek: ustawienie widzi i zmienia tylko właściciel / administrator
+      ...(canShare ? { accountant_access: (a as { accountant_access?: boolean | null }).accountant_access ?? null } : {}),
     })),
+    // Właściciel: domyślne ustawienie firmy (forma firmy); księgowa: ile rachunków ukryto
+    can_share_with_accountant: canShare,
+    accountant_default: canShare ? await defaultFor(supabase, companyId!) : byDefault,
+    hidden_from_accountant: vis.restricted ? vis.hiddenIds.length : 0,
     flows: flows.slice(0, 500),
     flow_count: flows.length,
     unassigned: txs.filter(t => !t.bank_account_id).length,
@@ -154,6 +168,12 @@ function addBreakdown(acc: Split, amount: number, title: string | null, parts: B
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any
+
+/** Ustawienie domyślne „księgowa widzi rachunki” dla tej firmy (pełna księgowość – tak, JDG – nie). */
+async function defaultFor(supabase: Db, companyId: string): Promise<boolean> {
+  const { data } = await supabase.from('companies').select('*').eq('id', companyId).maybeSingle()
+  return accountantSeesByDefault(data)
+}
 const num = (v: unknown) => Number(v ?? 0) || 0
 
 /** Rozbicie zapłat na netto i VAT wg faktur, po operacjach z wyciągu. Tabele bez migracji pomijamy. */

@@ -3,6 +3,7 @@ import { unpinTx } from '@/lib/financing/store'
 import { unlinkPayment } from '@/lib/tax/payments'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { txHiddenFromAccountant } from '@/lib/bank/accountant-visibility'
 import { parseRef } from '@/lib/invoicing/payments'
 import { applyMatch, undoMatch, type BankTx } from '@/lib/bank/matching'
 import { applyPurchaseMatch, loadPurchase } from '@/lib/bank/purchase'
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic'
 async function load(id: string) {
   const { data } = await createServiceRoleClient()
     .from('bank_transactions')
-    .select('id, company_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
+    .select('id, company_id, bank_account_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount')
     .eq('id', id)
     .maybeSingle()
   if (!data) return null
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
   const g = await guardCompany(tx.company_id, 'bank')
   if (g.error) return g.error
+  if (await txHiddenFromAccountant(tx.company_id, g.access, (tx as { bank_account_id?: string | null }).bank_account_id)) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
   const body = (await request.json().catch(() => ({}))) as { action?: string; confirm?: boolean; parts?: { source: string; id: string; amount: number }[] }
   const supabase = createServiceRoleClient()
   if (body.action === 'ignore' || body.action === 'restore') {
@@ -128,6 +130,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
   const g = await guardCompany(tx.company_id, 'bank')
   if (g.error) return g.error
+  if (await txHiddenFromAccountant(tx.company_id, g.access, (tx as { bank_account_id?: string | null }).bank_account_id)) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
   try {
     // Przelew do US/ZUS przypisany do zobowiązania od księgowej
     const un = await unlinkPayment(tx.company_id, tx.id)
