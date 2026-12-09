@@ -6,6 +6,8 @@ import crypto from 'crypto'
  */
 
 export const SESSION_COOKIE = 'sk_session'
+/** Prawdziwa sesja czekająca, gdy osoba zalogowana weszła w demo (lib/demo/linked.ts). */
+export const DEMO_RETURN_COOKIE = 'sk_demo_return'
 
 export interface SessionPayload {
   uid: string

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Loader2, RotateCcw, Sparkles, Wand2, X } from 'lucide-react'
+import { CheckCircle2, Loader2, LogIn, RotateCcw, Sparkles, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { useDataStore } from '@/lib/store'
@@ -189,6 +189,15 @@ export function DemoBanner() {
   const [personalize, setPersonalize] = useState(false)
   const isDemo = !!activeCompany?.is_demo
   useDemoWarehouseSeed(isDemo ? activeCompany!.id : null, activeCompany?.demo_kind)
+  // Demo otwarte z prawdziwego konta (np. protokolanta): powrót do niego jednym kliknięciem
+  const [returnTo, setReturnTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isDemo) return
+    fetch('/api/demo/return', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => setReturnTo(j.available ? j.name || '' : null))
+      .catch(() => setReturnTo(null))
+  }, [isDemo])
   if (!isDemo || !activeCompany) return null
   const kind = activeCompany.demo_kind
   // Firma-klient z demo biura rachunkowego (osoba jest tu księgową)
@@ -215,6 +224,17 @@ export function DemoBanner() {
     window.location.href = '/client'
   }
 
+  const backToAccount = async () => {
+    setBusy(true)
+    const r = await fetch('/api/demo/return', { method: 'POST' }).catch(() => null)
+    if (!r?.ok) {
+      setBusy(false)
+      toast.error('Не вдалося повернутися. Увійдіть у свій обліковий запис.')
+      return
+    }
+    window.location.href = '/'
+  }
+
   return (
     <div data-no-i18n className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm print:hidden">
       <Sparkles className="h-4 w-4 shrink-0 text-primary" />
@@ -230,9 +250,16 @@ export function DemoBanner() {
           <Link href="/demo">{t.other}</Link>
         </Button>
         {/* „Spersonalizuj demo” rozpoznaje potrzeby po polsku – w MiSK Україна schowane do czasu wersji ukraińskiej */}
-        <Button size="sm" asChild>
-          <Link href="/register">{t.real}</Link>
-        </Button>
+        {returnTo !== null ? (
+          <Button size="sm" onClick={backToAccount} disabled={busy} title={returnTo ? `Повернутися як ${returnTo}` : undefined}>
+            <LogIn className="mr-1.5 h-3.5 w-3.5" />
+            Повернутися до свого облікового запису
+          </Button>
+        ) : (
+          <Button size="sm" asChild>
+            <Link href="/register">{t.real}</Link>
+          </Button>
+        )}
       </div>
       <PersonalizedSummary companyId={activeCompany.id} />
       <PersonalizeDemoDialog open={personalize} onOpenChange={setPersonalize} companyId={activeCompany.id} userId={currentUser?.id} />

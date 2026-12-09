@@ -4,6 +4,7 @@ import { requireDemoOwner } from '@/lib/demo/api'
 import { requireUser } from '@/lib/auth/company-access'
 import { isDemoKind } from '@/lib/demo/kinds'
 import { createDemoCompany, createDemoOffice, demoOfficeCompanyId } from '@/lib/demo/server'
+import { recordDemoView } from '@/lib/demo/linked'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
   const g = await requireDemoOwner(u.user.id)
   if ('error' in g) return g.error
   const supabase = createServiceRoleClient()
+  // Historia: które dema osoba oglądała (panel superadmina → Leady z demo)
+  await recordDemoView(g.userId, body.kind).catch(() => undefined)
   if (body.kind === 'biuro') {
     // Demo biura rachunkowego: firmy-klienci, w których osoba jest księgową
     const existing = await demoOfficeCompanyId(g.userId)
