@@ -13,7 +13,7 @@ import { invoiceSearchOr } from '@/lib/invoicing/search-filter'
 export const dynamic = 'force-dynamic'
 
 const LIST_COLUMNS: string =
-  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, payment_status, paid_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via, approval_status, approval_step, approval_path_id, oss_country'
+  'id, kind, status, number, issue_date, sale_date, due_date, buyer_name, buyer_nip, buyer_tax_id, currency, net_total, vat_total, gross_total, net_pln, vat_pln, gross_pln, payment_status, paid_amount, offset_amount, ksef_status, ksef_number, ksef_error, corrected_invoice_id, project_id, created_at, created_by, issued_by, created_via, approval_status, approval_step, approval_path_id, oss_country'
 
 /** GET /api/invoicing/invoices?company_id=…&q=…&status=…&ksef=…&from=…&to=… — faktury wystawione w aplikacji. */
 export async function GET(request: NextRequest) {
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
   await ensureKsefExchangeRatesQuietly(companyId)
   let kq = supabase
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, net_pln, vat_pln, gross_pln, payment_status, paid_amount, project_id, imported_at')
+    .select('id, ksef_number, invoice_number, issue_date, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, currency, net_pln, vat_pln, gross_pln, payment_status, paid_amount, offset_amount, project_id, imported_at')
     .eq('company_id', companyId!)
     .eq('subject_type', 'Subject1')
     .neq('review_status', 'hidden')
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
   // Faktury przeniesione z poprzedniego programu (Archiwum): też na liście, z oznaczeniem „import”
   let aq = supabase
     .from('archived_invoices')
-    .select('id, invoice_type, number, issue_date, sale_date, due_date, counterparty_name, counterparty_nip, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, ksef_number, created_at')
+    .select('id, invoice_type, number, issue_date, sale_date, due_date, counterparty_name, counterparty_nip, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, offset_amount, ksef_number, created_at')
     .eq('company_id', companyId!)
     .eq('kind', 'sale')
     .order('issue_date', { ascending: false })
@@ -135,6 +135,7 @@ export async function GET(request: NextRequest) {
       gross_pln: Number(r.gross_pln ?? r.gross_amount ?? 0),
       payment_status: r.payment_status ?? 'unpaid',
       paid_amount: Number(r.paid_amount ?? 0),
+      offset_amount: Number(r.offset_amount ?? 0),
       ksef_status: 'accepted',
       ksef_number: r.ksef_number,
       ksef_error: null,
@@ -169,6 +170,7 @@ export async function GET(request: NextRequest) {
       gross_pln: (r.currency || 'UAH') === 'UAH' ? Number(r.gross_amount ?? 0) : null,
       payment_status: (r.payment_status as string | null) ?? null,
       paid_amount: Number(r.paid_amount ?? 0),
+      offset_amount: Number(r.offset_amount ?? 0),
       ksef_status: r.ksef_number ? 'accepted' : 'none',
       ksef_number: r.ksef_number ?? null,
       ksef_error: null,

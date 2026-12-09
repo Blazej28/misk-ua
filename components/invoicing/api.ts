@@ -48,6 +48,8 @@ export interface SalesInvoiceListRow {
   gross_pln?: number | null
   payment_status: string
   paid_amount: number
+  /** Część rozliczona kompensatą / potrąceniem (nie przelewem ani gotówką) */
+  offset_amount?: number
   ksef_status: string
   ksef_number: string | null
   ksef_error: string | null

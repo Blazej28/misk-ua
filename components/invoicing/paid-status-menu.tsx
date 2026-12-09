@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CheckCircle2, ChevronDown, Clock, Coins } from 'lucide-react'
+import { ArrowLeftRight, Check, CheckCircle2, ChevronDown, Clock, Coins } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { PAID_PILL_BASE, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 import { PAID_TEXTS as T } from '@/lib/invoicing/paid-status-texts'
+import { settledByOffset } from '@/lib/invoicing/offset'
 
 /**
  * Znaczek płatności z menu wyboru: jedno kliknięcie otwiera menu, zmiana wymaga wybrania statusu
@@ -21,14 +22,23 @@ export function PaidStatusMenu({
   paidLabel = T.paid,
   onSetPaid,
   onPartial,
+  onOffset,
+  offsetAmount,
+  paidAmount,
 }: {
   status: string | null | undefined
   paidLabel?: string
   onSetPaid: (paid: boolean) => void
   onPartial?: () => void
+  /** „Rozliczona kompensatą / potrąceniem…” (okno z kwotą, datą i dokumentem) */
+  onOffset?: () => void
+  /** Kwota rozliczona kompensatą (znaczek „kompensata”, gdy pokrywa całą zapłatę) */
+  offsetAmount?: number | null
+  paidAmount?: number | null
 }) {
   const isPaid = status === 'paid'
   const isUnpaid = !isPaid && status !== 'partial'
+  const byOffset = settledByOffset(status, offsetAmount, paidAmount)
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -36,9 +46,9 @@ export function PaidStatusMenu({
           type="button"
           title={T.changeHint}
           onClick={e => e.stopPropagation()}
-          className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(status)}`}
+          className={`${PAID_PILL_BASE} transition hover:ring-2 hover:ring-current/25 ${paidPillClass(status, byOffset)}`}
         >
-          <PaidPillContent status={status} paidLabel={paidLabel} />
+          <PaidPillContent status={status} paidLabel={paidLabel} byOffset={byOffset} />
           <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
         </button>
       </DropdownMenuTrigger>
@@ -62,6 +72,12 @@ export function PaidStatusMenu({
           <DropdownMenuItem onSelect={onPartial}>
             <Coins className="mr-2 h-4 w-4" />
             {T.partialMenu}
+          </DropdownMenuItem>
+        )}
+        {onOffset && !isPaid && (
+          <DropdownMenuItem onSelect={onOffset}>
+            <ArrowLeftRight className="mr-2 h-4 w-4 text-violet-600" />
+            {T.offsetMenu}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

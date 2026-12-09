@@ -18,7 +18,9 @@ import { Button } from '@/components/ui/button'
 import { KsefImportedInvoice } from '@/lib/types'
 import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins } from 'lucide-react'
+import { settledByOffset } from '@/lib/invoicing/offset'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins, ArrowLeftRight } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -94,6 +96,8 @@ interface InvoiceTableProps {
   onSetPaid?: (invoice: KsefImportedInvoice, paid: boolean) => void
   /** „Zapłacono częściowo…” – okno z kwotą */
   onPartialPaid?: (invoice: KsefImportedInvoice) => void
+  /** „Rozliczona kompensatą / potrąceniem…” */
+  onOffset?: (invoice: KsefImportedInvoice) => void
   /** Karta bez pokrycia na wyciągu: „zwrócono” / „do zwrotu” */
   onRefundChange?: (invoice: KsefImportedInvoice, refund: 'to_refund' | 'refunded' | null) => void
   /** Lista „Komu zwrócić” (zakupy do zwrotu pracownikowi) */
@@ -167,6 +171,7 @@ export function InvoiceTable({
   onTogglePaid,
   onSetPaid,
   onPartialPaid,
+  onOffset,
   onRefundChange,
   refundPeople,
   onRefundToChange,
@@ -490,7 +495,22 @@ export function InvoiceTable({
             status={invoice.payment_status}
             onSetPaid={paid => (onSetPaid ? onSetPaid(invoice, paid) : paid !== (invoice.payment_status === 'paid') && onTogglePaid(invoice))}
             onPartial={onPartialPaid ? () => onPartialPaid(invoice) : undefined}
+            onOffset={onOffset ? () => onOffset(invoice) : undefined}
+            offsetAmount={invoice.offset_amount}
+            paidAmount={invoice.paid_amount}
           />
+          {!!invoice.offset_amount && Number(invoice.offset_amount) > 0.005 && (
+            <div
+              className="mt-0.5 max-w-[11rem] whitespace-normal text-[11px] leading-tight text-violet-700 dark:text-violet-400"
+              title={invoice.offset_doc ? PAID_TEXTS.offsetDocShort(invoice.offset_doc) : undefined}
+            >
+              {settledByOffset(invoice.payment_status, invoice.offset_amount, invoice.paid_amount)
+                ? invoice.offset_doc
+                  ? PAID_TEXTS.offsetDocShort(invoice.offset_doc)
+                  : null
+                : PAID_TEXTS.offsetPart(`${formatCurrency(Number(invoice.offset_amount))} ${invoice.currency || PAID_TEXTS.currency}`)}
+            </div>
+          )}
           {invoice.payment_status === 'partial' && invoice.paid_amount != null && (
             <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground" title="Zapłacono / kwota faktury">
               {formatCurrency(Number(invoice.paid_amount))} z {formatCurrency(Number(invoice.gross_amount))} zł
@@ -572,6 +592,12 @@ export function InvoiceTable({
               <DropdownMenuItem onSelect={() => onPartialPaid(invoice)}>
                 <Coins className="mr-2 h-4 w-4" />
                 Zapłacono częściowo…
+              </DropdownMenuItem>
+            )}
+            {onOffset && invoice.payment_status !== 'paid' && (
+              <DropdownMenuItem onSelect={() => onOffset(invoice)}>
+                <ArrowLeftRight className="mr-2 h-4 w-4" />
+                {PAID_TEXTS.offsetMenu}
               </DropdownMenuItem>
             )}
             {onRefundChange && onRefundToChange && invoice.payment_status === 'paid' && !invoice.refund_status && (

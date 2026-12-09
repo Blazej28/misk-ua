@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { ProjectSelect } from './project-select'
 import { InvoiceDeductions } from './invoice-deductions'
 
@@ -33,6 +34,8 @@ interface Payment {
   method: string
   kind: 'payment' | 'retention_release'
   note: string | null
+  /** Kompensata: faktura przeciwstawna / nota kompensacyjna */
+  offset_doc?: string | null
   source: 'manual' | 'bank_file' | 'bank_api' | 'import'
 }
 interface PaymentsData {
@@ -59,7 +62,7 @@ const METHOD: Record<string, string> = {
   transfer: 'przelew',
   cash: 'gotówka',
   card: 'karta',
-  compensation: 'kompensata',
+  compensation: 'взаємозалік',
   other: 'inna',
 }
 const SOURCE: Record<string, string> = { manual: 'ręcznie', bank_file: 'z wyciągu', bank_api: 'z banku', import: 'z poprzedniego programu' }
@@ -86,6 +89,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const [date, setDate] = useState(today())
   const [method, setMethod] = useState('transfer')
   const [note, setNote] = useState('')
+  const [offsetDoc, setOffsetDoc] = useState('')
   const [kind, setKind] = useState<'payment' | 'retention_release'>('payment')
   const [retEdit, setRetEdit] = useState(false)
   const [retMode, setRetMode] = useState<'pct' | 'amount'>('pct')
@@ -154,7 +158,7 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       () =>
         api('/api/invoicing/payments', {
           method: 'POST',
-          body: JSON.stringify({ source, id, amount, payment_date: date, method, note, kind }),
+          body: JSON.stringify({ source, id, amount, payment_date: date, method, note, kind, offset_doc: method === 'compensation' ? offsetDoc : null }),
         }),
       'Dodano wpłatę',
     )
@@ -280,6 +284,12 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
             <Label className="text-xs">Uwagi</Label>
             <Input value={note} onChange={e => setNote(e.target.value)} placeholder="np. rata 1" />
           </div>
+          {method === 'compensation' && (
+            <div className="space-y-1">
+              <Label className="text-xs">{PAID_TEXTS.offsetDoc}</Label>
+              <Input value={offsetDoc} maxLength={200} onChange={e => setOffsetDoc(e.target.value)} placeholder={PAID_TEXTS.offsetDocPlaceholder} />
+            </div>
+          )}
           <div className="flex items-end gap-2">
             <Button size="sm" onClick={addPayment} disabled={busy === 'add'}>
               {busy === 'add' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Zapisz
@@ -428,7 +438,7 @@ function Stat({ label, value, hint, strong }: { label: string; value: string; hi
 /** Jedna wpłata: data i kwota bez zawijania, długi opis z wyciągu skrócony do jednej linii z możliwością rozwinięcia. */
 function PaymentRow({ p, cur, disabled, onDelete }: { p: Payment; cur: string; disabled: boolean; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
-  const note = p.note?.trim() ?? ''
+  const note = [p.note?.trim(), p.offset_doc?.trim() ? PAID_TEXTS.offsetDocShort(p.offset_doc.trim()) : ''].filter(Boolean).join(' · ')
   const long = note.length > 70
   const how = `${METHOD[p.method] ?? p.method} · ${SOURCE[p.source] ?? p.source}`
   return (
