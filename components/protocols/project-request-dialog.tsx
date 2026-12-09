@@ -81,7 +81,7 @@ export function ProjectRequestDialog({
   if (create)
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Dodaj projekt (budowę)</DialogTitle>
             <DialogDescription>
@@ -98,11 +98,12 @@ export function ProjectRequestDialog({
               <Input value={contract} onChange={e => setContract(e.target.value)} placeholder="np. 12/2026" />
             </div>
           </div>
-          <DialogFooter className="gap-2 sm:justify-between">
-            <Button variant="ghost" onClick={() => setForceRequest(true)}>
+          {/* Długi link po lewej zawija się, a przycisk zostaje w oknie (wcześniej stopka rozpychała okno) */}
+          <DialogFooter className="min-w-0 flex-wrap items-center gap-2 sm:justify-between">
+            <Button variant="link" className="h-auto min-w-0 whitespace-normal px-0 text-left text-sm text-muted-foreground" onClick={() => setForceRequest(true)}>
               To projekt innego zleceniodawcy – poproś firmę
             </Button>
-            <Button disabled={busy || !name.trim()} onClick={add}>
+            <Button className="shrink-0" disabled={busy || !name.trim()} onClick={add}>
               {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Dodaj projekt
             </Button>
           </DialogFooter>
@@ -112,7 +113,7 @@ export function ProjectRequestDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Poproś o dostęp do projektu</DialogTitle>
           <DialogDescription>Firma {companyName} dostanie prośbę i przypisze Ci projekt, do którego chcesz sporządzić protokół.</DialogDescription>

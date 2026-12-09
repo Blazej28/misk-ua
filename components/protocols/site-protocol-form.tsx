@@ -141,6 +141,8 @@ export function SiteProtocolForm({
   requestLabel = 'Poproś o inny projekt',
   autoPick,
   itemSuggestions = [],
+  representativeSuggestions = [],
+  saveLabel = 'Zapisz szkic',
 }: {
   initial: SiteProtocolFormValues
   number?: string
@@ -156,6 +158,10 @@ export function SiteProtocolForm({
   autoPick?: string | null
   /** Prace z wcześniejszych protokołów: wybór z listy podstawia jednostkę i stawkę. */
   itemSuggestions?: { name: string; unit: string; unit_price: number }[]
+  /** Wcześniej wpisani przedstawiciele zleceniodawcy do wyboru (pole zawsze można też wpisać ręcznie) */
+  representativeSuggestions?: string[]
+  /** Napis przycisku zapisu (firma: „Zapisz zmiany”). */
+  saveLabel?: string
 }) {
   const [v, setV] = useState<SiteProtocolFormValues>(initial)
   const [preview, setPreview] = useState(false)
@@ -285,8 +291,21 @@ export function SiteProtocolForm({
             <Field label="NIP">
               <Input value={v.client_nip} onChange={e => set('client_nip', e.target.value)} inputMode="numeric" />
             </Field>
-            <Field label="Przedstawiciel">
-              <Input value={v.client_representative} onChange={e => set('client_representative', e.target.value)} />
+            <Field label="Przedstawiciel zleceniodawcy">
+              <Input
+                value={v.client_representative}
+                onChange={e => set('client_representative', e.target.value)}
+                list={representativeSuggestions.length ? 'site-protocol-client-reps' : undefined}
+                placeholder={representativeSuggestions.length ? 'Wpisz albo wybierz z listy' : 'Imię i nazwisko'}
+                autoComplete="off"
+              />
+              {representativeSuggestions.length > 0 && (
+                <datalist id="site-protocol-client-reps">
+                  {representativeSuggestions.map(r => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              )}
             </Field>
             <Field label="Adres" className="sm:col-span-2">
               <Input value={v.client_address} onChange={e => set('client_address', e.target.value)} />
@@ -304,7 +323,7 @@ export function SiteProtocolForm({
             <Field label="NIP">
               <Input value={v.contractor_nip} onChange={e => set('contractor_nip', e.target.value)} inputMode="numeric" />
             </Field>
-            <Field label="W imieniu działa">
+            <Field label="W imieniu działa (przedstawiciel wykonawcy)">
               <Input value={v.contractor_representative} onChange={e => set('contractor_representative', e.target.value)} />
             </Field>
           </CardContent>
@@ -391,7 +410,7 @@ export function SiteProtocolForm({
           <Eye className="mr-1.5 h-4 w-4" /> Podgląd
         </Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => onSave(v, false)}>
-          {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />} Zapisz szkic
+          {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />} {saveLabel}
         </Button>
         {canSubmit && (
           <Button type="button" disabled={busy} onClick={() => onSave(v, true)}>

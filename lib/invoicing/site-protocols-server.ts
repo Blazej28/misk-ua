@@ -158,7 +158,13 @@ export async function insertSiteProtocol(row: Record<string, unknown> & { compan
     const seq = ((last?.number_seq as number | undefined) ?? 0) + 1
     const { data, error } = await supabase
       .from('site_protocols')
-      .insert({ ...row, number: siteProtocolNumber(seq, year), number_seq: seq, number_year: year })
+      .insert({
+        ...row,
+        // Numer z dokumentu zleceniodawcy (protokół przeniesiony z „Moje dokumenty”) zostaje bez zmian
+        number: typeof row.number === 'string' && row.number.trim() ? row.number.trim() : siteProtocolNumber(seq, year),
+        number_seq: seq,
+        number_year: year,
+      })
       .select('id, number')
       .single()
     if (!error) return { id: data.id as string, number: data.number as string }
