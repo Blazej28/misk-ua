@@ -66,15 +66,27 @@ export async function moveDocumentToProtocols(opts: {
   const clientNip = reading.buyer_nip || client?.nip || null
 
   const now = new Date().toISOString()
+  const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date as string | null) ?? now.slice(0, 10)
   const items = reading.items.map(i => cleanItem(i)).filter((i): i is SiteProtocolItem => !!i)
   const hasWork = items.some(i => i.net > 0)
   if (!hasWork && !writerId) return { error: DP_T.noItemsMove, status: 422 }
+  // Ten sam protokół wgrany drugi raz (inny plik, te same dane: zleceniodawca, data, kwota netto) – nie dublujemy
+  if (hasWork && clientNip) {
+    const { data: same } = await supabase
+      .from('site_protocols')
+      .select('id, number, client_nip')
+      .eq('company_id', companyId)
+      .eq('protocol_date', protocolDate)
+      .eq('net_total', protocolNet(items))
+      .limit(10)
+    const dup = (same ?? []).find(x => String(x.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === clientNip.replace(/[^0-9A-Za-z]/g, ''))
+    if (dup) return { protocolId: dup.id as string, number: dup.number as string, existing: true }
+  }
   const path = `${companyId}/site-protocols/from-documents/${crypto.randomUUID().slice(0, 8)}/${safeFileName(name)}`
   const { error: upErr } = await supabase.storage.from(SIGNED_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })
   if (upErr) return { error: DP_T.uploadFailed, status: 500 }
   // Nazwa zleceniodawcy z kartoteki (ta sama co na fakturach), gdy NIP się zgadza
   const known = await contractorByNip(companyId, clientNip)
-  const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date as string | null) ?? now.slice(0, 10)
   const made = await insertSiteProtocol({
     company_id: companyId,
     writer_id: writerId,
@@ -150,10 +162,17 @@ export async function autoMoveProtocolDocuments(companyId: string, onlyIds?: str
     if (!onlyIds && updated - created > 5 * 60_000) continue
     const { data: done } = await supabase.from('site_protocols').select('id').eq('company_id', companyId).eq('signed_file->>document_id', String(doc.id)).limit(1).maybeSingle()
     if (done) continue
+    // Rezerwacja dokumentu (dwie listy otwarte naraz nie mogą przenieść go dwa razy): zmiana updated_at tylko, gdy nikt go nie ruszył
+    const { data: claimed } = await supabase
+      .from('documents')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', String(doc.id))
+      .match(doc.updated_at ? { updated_at: doc.updated_at as string } : {})
+      .select('id')
+    if (!claimed?.length) continue
     const r = await moveDocumentToProtocols({ companyId, doc, userId: (doc.uploaded_by as string | null) ?? null, writerId: null }).catch(e => ({ error: String(e), status: 500 }))
     if ('error' in r) {
       console.warn('[protocol-move] auto move failed', doc.id, r.error)
-      await supabase.from('documents').update({ updated_at: new Date().toISOString() }).eq('id', String(doc.id))
       continue
     }
     if (!r.existing) moved++
