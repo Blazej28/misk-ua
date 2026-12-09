@@ -11,12 +11,15 @@
  */
 export const PRINT_TEMPLATES = {
   'premium-1': { label: 'Elegancki: granat i złote linie' },
+  // 9.12.2026: to samo + wyraźniejszy na papierze: ciemniejsze opisy, mocniejsze ramki, linie kolumn i wierszy w tabelach
+  // (style w app/globals.css pod [data-print-template="premium-2"])
+  'premium-2': { label: 'Elegancki, wyraźny w druku: ramki i linie tabeli' },
 } as const
 
 export type PrintTemplate = keyof typeof PRINT_TEMPLATES
 
 /** Szablon dla nowo wystawianych faktur. */
-export const DEFAULT_PRINT_TEMPLATE: PrintTemplate = 'premium-1'
+export const DEFAULT_PRINT_TEMPLATE: PrintTemplate = 'premium-2'
 
 /**
  * Szablon faktur wystawionych, zanim szablon zapisywał się przy fakturze (przed 7.12.2026):

@@ -22,10 +22,11 @@ type Lang = DocLang
  * Kolory wpisane na stałe (faktura ma zawsze białą kartkę, także w trybie ciemnym i na wydruku).
  */
 const INK = 'text-[#0b1f3a]'
-const MUTED = 'text-[#6b6f7a]'
-const GOLD_TEXT = 'text-[#9a7b45]'
+// inv-muted / inv-gold / inv-hair: zaczepienia dla szablonu „premium-2” (ciemniejsze w druku, app/globals.css)
+const MUTED = 'inv-muted text-[#6b6f7a]'
+const GOLD_TEXT = 'inv-gold text-[#9a7b45]'
 const PANEL = 'bg-[#f7f5f0]'
-const HAIR = 'border-[#e6e0d4]'
+const HAIR = 'inv-hair border-[#e6e0d4]'
 const LABEL = `text-[10px] font-semibold uppercase tracking-[0.14em] ${GOLD_TEXT}`
 
 /** Nagłówek kolumny: polski, a pod nim (mniejszy) drugi język. */
@@ -102,7 +103,7 @@ function ItemsTable({
     <div className="inv-sec mt-4" data-pdf-break>
       {title && <Label pl={title} lang={lang} className="mb-2" />}
       <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full border-collapse text-[11px] tabular-nums" data-repeat-head>
+        <table className="inv-items w-full border-collapse text-[11px] tabular-nums" data-repeat-head>
           <thead>
             <tr className="bg-[#0b1f3a] text-left text-[9.5px] uppercase tracking-[0.06em] text-white">
               <Th lang={lang} pl="Lp." className={`${th} w-7 pl-2.5 text-center`} />
@@ -308,6 +309,7 @@ export function InvoicePreview({
 }) {
   const [dense, setDense] = useState(false)
   const lang = docLang(invoice.doc_language)
+  const template = invoicePrintTemplate(invoice)
   return (
     <A4Pages
       band={
@@ -319,7 +321,7 @@ export function InvoicePreview({
       }
       footer={(page, total) =>
         showAppFooter || total > 1 ? (
-          <div className={`mx-8 mt-auto grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-invoice-footer>
+          <div className={`mx-8 mt-auto grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-invoice-footer data-print-template={template}>
             <span />
             {showAppFooter ? (
               <span className="flex items-center justify-center gap-2">
@@ -473,7 +475,7 @@ function InvoiceSheet({
 
       {/* Sprzedawca i nabywca obok siebie */}
       <div className="inv-sec mt-4 grid grid-cols-2 gap-4" data-pdf-block>
-        <div className={`inv-party rounded-md ${PANEL} px-4 py-3`}>
+        <div className={`inv-party inv-seller rounded-md ${PANEL} px-4 py-3`}>
           <Label pl="Sprzedawca" lang={lang} className="mb-1.5" />
           <p className={`font-bold ${INK}`}>{seller.name || L('(dane firmy pojawią się po wystawieniu)')}</p>
           {seller.address && <p>{seller.address}</p>}
@@ -495,7 +497,7 @@ function InvoiceSheet({
             </p>
           )}
         </div>
-        <div className={`inv-party rounded-md border ${HAIR} px-4 py-3`}>
+        <div className={`inv-party inv-buyer rounded-md border ${HAIR} px-4 py-3`}>
           <Label pl="Nabywca" lang={lang} className="mb-1.5" />
           <p className={`font-bold ${INK}`}>{inv.buyer_name}</p>
           {inv.buyer_address && <p>{inv.buyer_address}</p>}
@@ -581,7 +583,7 @@ function InvoiceSheet({
 
       {/* Podsumowanie stawek i kwota słownie */}
       <div className="inv-sec mt-3 flex justify-end" data-pdf-block>
-        <table className="w-[62%] min-w-[300px] border-collapse text-[11px] tabular-nums">
+        <table className="inv-totals w-[62%] min-w-[300px] border-collapse text-[11px] tabular-nums">
           <thead>
             <tr className={`border-b ${HAIR} ${MUTED}`}>
               <Th lang={lang} pl={isKor ? 'Różnica wg stawki' : isZal ? 'Zaliczka wg stawki' : isRoz ? 'Pozostało wg stawki' : 'Stawka'} className="px-2 py-1.5 text-left align-top font-medium" />
