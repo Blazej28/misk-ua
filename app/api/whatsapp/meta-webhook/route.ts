@@ -21,6 +21,7 @@ import {
   parseMetaWebhook,
   verifyMetaChallenge,
   type MetaIncomingMessage,
+  type MetaStatus,
 } from '@/lib/whatsapp/meta'
 
 // Odczyt dokumentu przez AI i MiSKA działają po odpowiedzi (after) – potrzebują więcej czasu
@@ -275,7 +276,7 @@ async function processSuperAdmin(m: MetaIncomingMessage, from: string, to: strin
 }
 
 /** Statusy wysłanych wiadomości (sent / delivered / read / failed) do historii. */
-async function saveStatuses(statuses: { id: string; status: string; errors: string | null }[]) {
+async function saveStatuses(statuses: MetaStatus[]) {
   const supabase = createServiceRoleClient()
   for (const s of statuses) {
     if (!s.id || !s.status) continue
@@ -287,6 +288,6 @@ async function saveStatuses(statuses: { id: string; status: string; errors: stri
       .then(({ error }) => error && console.error('[whatsapp/meta-webhook] status:', error.message))
     if (s.errors) console.warn('[whatsapp/meta-webhook] błąd dostarczenia', s.id, s.errors)
     // Statusy wiadomości firm do ich klientów (numer firmy albo od MiSK)
-    await applyProviderStatus(s.id, s.status, s.errors).catch(() => undefined)
+    await applyProviderStatus(s.id, s.status, s.errors, s.pricing).catch(() => undefined)
   }
 }

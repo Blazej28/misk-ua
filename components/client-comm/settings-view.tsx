@@ -17,6 +17,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/lib/context'
 import { CHANNELS, EVENTS, ROLE_CHOICES, TEMPLATE_VARS, type CommChannel, type CommEvent, type SenderMode } from '@/lib/client-comm/core'
 import { CC_T, fmtMoney } from '@/lib/client-comm/texts'
+import { CB_T } from '@/lib/comm-billing/texts'
+import { BillingView } from './billing-view'
 import { MessageList, type CommMessage } from './message-list'
 import { MetaSignupButton } from './meta-signup'
 
@@ -115,6 +117,7 @@ function View() {
             <TabsTrigger value="templates">{CC_T.tabs.templates}</TabsTrigger>
             <TabsTrigger value="pending">{CC_T.tabs.pending}</TabsTrigger>
             <TabsTrigger value="historia">{CC_T.tabs.history}</TabsTrigger>
+            <TabsTrigger value="saldo">{CB_T.tab}</TabsTrigger>
           </TabsList>
           <TabsContent value="sender" className="space-y-4">
             {(['whatsapp', 'sms'] as const).map(ch => (
@@ -142,6 +145,9 @@ function View() {
             <ScopeList cid={cid} scope="unassigned" canSend={data.canSend} assign />
             <h3 className="text-sm font-semibold">{CC_T.timeline.title}</h3>
             <ScopeList cid={cid} scope="all" canSend={data.canSend} showContractor />
+          </TabsContent>
+          <TabsContent value="saldo" className="space-y-4">
+            <BillingView cid={cid} canManage={data.canManage} />
           </TabsContent>
         </Tabs>
       )}

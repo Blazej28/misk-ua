@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { BillingAdmin } from '@/components/client-comm/billing-admin'
 
 interface Row {
   id: string
@@ -23,6 +24,9 @@ interface Row {
   account_ref: string | null
   request_note: string | null
   requested_at: string | null
+  number_cost: number | null
+  number_cost_currency: string | null
+  number_price: number | null
 }
 
 /**
@@ -32,6 +36,9 @@ interface Row {
  */
 export default function NimdaClientCommPage() {
   const [rows, setRows] = useState<Row[] | null>(null)
+  const [view, setView] = useState<'numbers' | 'billing'>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'rozliczenia' ? 'billing' : 'numbers',
+  )
   const load = useCallback(() => {
     fetch('/api/nimda/client-comm', { cache: 'no-store' })
       .then(r => r.json())
@@ -44,7 +51,19 @@ export default function NimdaClientCommPage() {
       <Link href="/nimda" className="mb-4 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-white">
         <ArrowLeft className="h-4 w-4" /> Panel
       </Link>
-      <h1 className="mb-1 text-2xl font-bold">Numery firm do klientów</h1>
+      <h1 className="mb-1 text-2xl font-bold">Komunikacja firm z klientami</h1>
+      <div className="mb-4 flex gap-2">
+        <Button size="sm" variant={view === 'numbers' ? 'default' : 'outline'} className={view === 'numbers' ? '' : 'border-zinc-700 bg-transparent'} onClick={() => setView('numbers')}>
+          Numery
+        </Button>
+        <Button size="sm" variant={view === 'billing' ? 'default' : 'outline'} className={view === 'billing' ? '' : 'border-zinc-700 bg-transparent'} onClick={() => setView('billing')}>
+          Rozliczenia SMS i WhatsApp
+        </Button>
+      </div>
+      {view === 'billing' ? (
+        <BillingAdmin />
+      ) : (
+        <>
       <p className="mb-6 max-w-3xl text-sm text-zinc-400">
         Prośby firm o numer od MiSK (WhatsApp / SMS do ich klientów) i numery już przydzielone. Numer musi być kupiony wcześniej (koszt MiSK). Numer MiSKI jest zablokowany.
       </p>
@@ -59,6 +78,8 @@ export default function NimdaClientCommPage() {
           ))}
         </div>
       )}
+        </>
+      )}
     </div>
   )
 }
@@ -71,6 +92,9 @@ function RowEditor({ row, onSaved }: { row: Row; onSaved: () => void }) {
     provider_ref: row.provider_ref ?? '',
     waba_id: row.waba_id ?? '',
     account_ref: row.account_ref ?? '',
+    number_cost: row.number_cost == null ? '' : String(row.number_cost),
+    number_cost_currency: row.number_cost_currency ?? 'USD',
+    number_price: row.number_price == null ? '' : String(row.number_price),
   })
   const save = async (status: string) => {
     const res = await fetch('/api/nimda/client-comm', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: row.id, status, ...f }) })
@@ -100,6 +124,9 @@ function RowEditor({ row, onSaved }: { row: Row; onSaved: () => void }) {
         {f.provider === 'meta' && inp('provider_ref', 'Phone Number ID')}
         {f.provider === 'meta' && inp('waba_id', 'WABA ID')}
         {f.provider === 'twilio' && inp('account_ref', 'Messaging Service SID (opcjonalnie)')}
+        {inp('number_cost', 'Koszt numeru u dostawcy / mies.')}
+        {inp('number_cost_currency', 'Waluta kosztu (USD, EUR…)')}
+        {inp('number_price', 'Opłata dla firmy / mies. (puste = z wariantu)')}
       </div>
       <div className="mt-3 flex gap-2">
         <Button size="sm" onClick={() => save('active')}>

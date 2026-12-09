@@ -29,6 +29,7 @@ import {
 } from './server'
 import { CC_T } from './texts'
 import { CLIENT_WA_TEMPLATES, DEFAULT_WA_TEMPLATE } from './wa-templates'
+import { afterSent, releaseMessage, reserveForMessage } from '@/lib/comm-billing/server'
 
 /**
  * Jedno miejsce wysyłki wiadomości FIRMY do JEJ klienta (28A/28B/28C, także umawianie wizyt 28D).
@@ -151,6 +152,7 @@ interface MessageRow {
   body: string
   attachments: Attachment[] | null
   template_key: string | null
+  purpose: string | null
 }
 
 /**
@@ -162,7 +164,7 @@ export async function dispatchMessage(
   o: { waTemplate?: SendInput['waTemplate']; consentWithdrawn?: boolean; approvedBy?: { id: string; name?: string | null } | null } = {},
 ): Promise<SendOutput> {
   const d = db()
-  const { data: m } = await d.from('customer_messages').select('id, company_id, contractor_key, channel, status, to_address, subject, body, attachments, template_key').eq('id', messageId).maybeSingle()
+  const { data: m } = await d.from('customer_messages').select('id, company_id, contractor_key, channel, status, to_address, subject, body, attachments, template_key, purpose').eq('id', messageId).maybeSingle()
   const msg = m as MessageRow | null
   if (!msg) return { status: 'failed', channel: 'whatsapp', error: CC_T.err.notFound }
   const companyId = msg.company_id
@@ -190,6 +192,27 @@ export async function dispatchMessage(
     reason = 'demo'
   }
   const fullText = withLinks(msg.body, msg.attachments ?? undefined)
+  // Rozliczenie (28E): pakiet albo blokada kwoty z salda PRZED wysyłką; brak środków / limit → wysyłka ręczna
+  let billedPrice: number | null = null
+  if (route.kind !== 'manual' && channel !== 'email') {
+    const bill = await reserveForMessage({
+      messageId: msg.id,
+      companyId,
+      channel,
+      routeKind: route.kind,
+      mode: cfg?.mode,
+      purpose: msg.purpose,
+      to: msg.to_address,
+      text: route.kind === 'api_template' ? '' : fullText,
+    }).catch(e => {
+      console.error('[client-comm] rozliczenie:', (e as Error).message)
+      return { ok: false as const, reason: 'balance' as const }
+    })
+    if (!bill.ok) {
+      route = { kind: 'manual', reason: 'no_sender' }
+      reason = `billing_${bill.reason}`
+    } else if (bill.billed) billedPrice = bill.price
+  }
   const approved = o.approvedBy ? { approved_by: o.approvedBy.id, approved_by_name: o.approvedBy.name ?? null } : {}
 
   if (route.kind === 'manual') {
@@ -212,8 +235,9 @@ export async function dispatchMessage(
     }
     r = await sendViaChannel(cfg, msg, route, fullText, companyId)
   }
-  const cost = estimateCost(channel, route.kind, settings)
+  const cost = billedPrice ?? estimateCost(channel, route.kind, settings)
   if (!r.ok) {
+    if (billedPrice !== null) await releaseMessage(msg.id).catch(e => console.error('[client-comm] zwrot blokady:', (e as Error).message))
     await d.from('customer_messages').update({ provider, status: 'failed', error: r.error.slice(0, 500), from_address: cfg?.sender_number ?? null, sender_channel_id: cfg?.id ?? null, ...approved }).eq('id', msg.id)
     return { status: 'failed', channel, messageId: msg.id, error: r.error }
   }
@@ -233,6 +257,7 @@ export async function dispatchMessage(
       ...approved,
     })
     .eq('id', msg.id)
+  if (billedPrice !== null) await afterSent(msg.id, provider).catch(e => console.error('[client-comm] rozliczenie po wysyłce:', (e as Error).message))
   return { status: 'sent', channel, messageId: msg.id }
 }
 
