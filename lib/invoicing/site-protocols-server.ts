@@ -215,7 +215,17 @@ export interface WriterContract {
   status: string
 }
 
-/** Projekty przypisane protokolantom (writer_id → projekty). */
+/** NIP zleceniodawcy protokolanta z zaproszenia (same cyfry) albo null. */
+export function writerClientNip(defaults: unknown): string | null {
+  const raw = (defaults ?? {}) as Record<string, unknown>
+  const nip = typeof raw.client_nip === 'string' ? raw.client_nip.replace(/[^0-9A-Za-z]/g, '') : ''
+  return nip.length >= 8 ? nip : null
+}
+
+/**
+ * Projekty widoczne dla protokolantów (writer_id → projekty): przypisane przez firmę
+ * oraz wszystkie projekty firmy dla zleceniodawcy z zaproszenia (ten sam NIP).
+ */
 export async function writerProjects(writerIds: string[]): Promise<Map<string, WriterProject[]>> {
   const map = new Map<string, WriterProject[]>()
   if (!writerIds.length) return map
@@ -228,6 +238,21 @@ export async function writerProjects(writerIds: string[]): Promise<Map<string, W
     if (!r.projects || r.projects.company_id !== r.company_id) continue
     const { company_id: _c, ...p } = r.projects
     map.set(r.writer_id, [...(map.get(r.writer_id) ?? []), { ...p, contracts: [] }])
+  }
+  // Projekty zleceniodawcy protokolanta (NIP z zaproszenia): widzi je wszystkie, ale tylko te – nic z innych zleceniodawców
+  const { data: ws } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, defaults').in('id', writerIds)
+  for (const w of ws ?? []) {
+    const nip = writerClientNip(w.defaults)
+    if (!nip) continue
+    const { data: own } = await createServiceRoleClient()
+      .from('projects')
+      .select('id, name, buyer_name, buyer_nip, contract_number, status')
+      .eq('company_id', w.company_id as string)
+      .eq('buyer_nip', nip)
+      .limit(500)
+    const list = map.get(w.id as string) ?? []
+    for (const p of (own ?? []) as Omit<WriterProject, 'contracts'>[]) if (!list.some(x => x.id === p.id)) list.push({ ...p, contracts: [] })
+    if (list.length) map.set(w.id as string, list)
   }
   const projectIds = [...new Set([...map.values()].flat().map(p => p.id))]
   if (projectIds.length) {
@@ -310,8 +335,8 @@ export async function requireWriterContract(contractId: string): Promise<{ stora
   if (!c) return fail(404, 'Nie znaleziono umowy')
   const { data: w } = await supabase.from('protocol_writers').select('id').eq('company_id', c.company_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
   if (!w) return fail(404, 'Nie znaleziono umowy')
-  const { data: link } = await supabase.from('protocol_writer_projects').select('project_id').eq('writer_id', w.id).eq('project_id', c.project_id).maybeSingle()
-  if (!link) return fail(404, 'Nie znaleziono umowy')
+  const visible = (await writerProjects([w.id as string])).get(w.id as string) ?? []
+  if (!visible.some(p => p.id === c.project_id)) return fail(404, 'Nie znaleziono umowy')
   return { storage_path: c.storage_path as string | null, file_name: c.file_name as string | null, mime_type: c.mime_type as string | null }
 }
 

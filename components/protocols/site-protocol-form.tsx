@@ -138,6 +138,9 @@ export function SiteProtocolForm({
   canSubmit = true,
   projects = [],
   onRequestProject,
+  requestLabel = 'Poproś o inny projekt',
+  autoPick,
+  itemSuggestions = [],
 }: {
   initial: SiteProtocolFormValues
   number?: string
@@ -147,6 +150,12 @@ export function SiteProtocolForm({
   /** Projekty, do których protokolant może sporządzać protokoły; gdy są, wybór projektu jest wymagany. */
   projects?: ProtocolProject[]
   onRequestProject?: () => void
+  /** Napis przycisku obok projektu (np. „Dodaj projekt”, gdy protokolant może dodać budowę sam). */
+  requestLabel?: string
+  /** Projekt do wybrania (np. świeżo dodany przez protokolanta). */
+  autoPick?: string | null
+  /** Prace z wcześniejszych protokołów: wybór z listy podstawia jednostkę i stawkę. */
+  itemSuggestions?: { name: string; unit: string; unit_price: number }[]
 }) {
   const [v, setV] = useState<SiteProtocolFormValues>(initial)
   const [preview, setPreview] = useState(false)
@@ -182,6 +191,20 @@ export function SiteProtocolForm({
       }
     })
   }
+  useEffect(() => {
+    if (autoPick && projects.some(p => p.id === autoPick)) pickProject(autoPick)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPick, projects])
+  // Praca wybrana z listy wcześniejszych: jednostka i stawka jak ostatnio (gdy jeszcze puste)
+  const setItemName = (i: number, name: string) => {
+    const hit = itemSuggestions.find(x => x.name.toLowerCase() === name.trim().toLowerCase())
+    setV(prev => ({
+      ...prev,
+      items: prev.items.map((it, j) =>
+        j !== i ? it : { ...it, name, ...(hit && !it.unit_price ? { unit: hit.unit, unit_price: String(hit.unit_price).replace('.', ',') } : {}) },
+      ),
+    }))
+  }
   const total = protocolNet(payload.items)
 
   return (
@@ -191,7 +214,7 @@ export function SiteProtocolForm({
           <CardTitle className="text-base">Budowa i okres</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.length > 0 && (
+          {(projects.length > 0 || onRequestProject) && (
             <Field label="Projekt" className="sm:col-span-2 lg:col-span-3">
               <div className="flex flex-wrap gap-2">
                 <select
@@ -199,7 +222,7 @@ export function SiteProtocolForm({
                   value={v.project_id}
                   onChange={e => pickProject(e.target.value)}
                 >
-                  <option value="">Wybierz projekt…</option>
+                  <option value="">{projects.length ? 'Wybierz projekt…' : 'Brak projektów na liście – wpisz budowę niżej albo dodaj projekt'}</option>
                   {projects.map(p => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -210,7 +233,7 @@ export function SiteProtocolForm({
                 </select>
                 {onRequestProject && (
                   <Button type="button" variant="outline" size="sm" className="h-9" onClick={onRequestProject}>
-                    Poproś o inny projekt
+                    {requestLabel}
                   </Button>
                 )}
               </div>
@@ -298,7 +321,12 @@ export function SiteProtocolForm({
             return (
               <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-md border p-2 sm:border-0 sm:p-0">
                 <Field label={i === 0 ? 'Nazwa elementu, robót' : ''} className="col-span-12 sm:col-span-5">
-                  <Input value={it.name} onChange={e => setItem(i, 'name', e.target.value)} placeholder="np. malowanie mieszkań na gotowo" />
+                  <Input
+                    list={itemSuggestions.length ? 'site-protocol-works' : undefined}
+                    value={it.name}
+                    onChange={e => setItemName(i, e.target.value)}
+                    placeholder={itemSuggestions.length ? 'wybierz z listy albo wpisz' : 'np. malowanie mieszkań na gotowo'}
+                  />
                 </Field>
                 <Field label={i === 0 ? 'Jedn.' : ''} className="col-span-3 sm:col-span-1">
                   <Input list="site-protocol-units" value={it.unit} onChange={e => setItem(i, 'unit', e.target.value)} />
@@ -325,6 +353,15 @@ export function SiteProtocolForm({
               </div>
             )
           })}
+          {itemSuggestions.length > 0 && (
+            <datalist id="site-protocol-works">
+              {itemSuggestions.map(x => (
+                <option key={x.name} value={x.name}>
+                  {`${x.unit} · ${fmtMoney(x.unit_price)} zł`}
+                </option>
+              ))}
+            </datalist>
+          )}
           <datalist id="site-protocol-units">
             {SITE_PROTOCOL_UNITS.map(u => (
               <option key={u} value={u} />
