@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupHistory, merchantKey, type HistoryTx } from '@/lib/bank/history-groups'
+import { chronological, findGroups, groupIndex, merchantKey, type HistoryTx } from '@/lib/bank/history-groups'
 
 const tx = (id: string, amount: number, extra: Partial<HistoryTx> = {}): HistoryTx => ({
   id,
@@ -23,28 +23,39 @@ describe('merchantKey', () => {
   })
 })
 
-describe('groupHistory', () => {
-  it('grupuje operacje rozliczone jedną fakturą', () => {
+describe('findGroups', () => {
+  it('rozpoznaje operacje rozliczone jedną fakturą', () => {
     const pay = { invoice_id: null, ksef_invoice_id: 'k1', amount: 20, number: 'FB-1', purchase: true }
-    const items = groupHistory([
+    const groups = findGroups([
       tx('t1', -20, { status: 'matched', matched_amount: 20, payments: [pay] }),
       tx('t2', -5),
       tx('t3', -20, { status: 'matched', matched_amount: 20, payments: [pay] }),
     ])
-    expect(items.map(i => i.kind)).toEqual(['group', 'tx'])
-    const g = items[0]
-    expect(g.kind === 'group' && g.txs.map(t => t.id)).toEqual(['t1', 't3'])
-    expect(g.kind === 'group' && g.sum).toBe(-40)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].txs.map(t => t.id)).toEqual(['t1', 't3'])
+    expect(groups[0].sum).toBe(-40)
   })
-  it('grupuje ≥3 płatności kartą bez dokumentu u jednego sprzedawcy', () => {
+  it('rozpoznaje ≥3 płatności kartą bez dokumentu u jednego sprzedawcy', () => {
     const fb = (id: string) => tx(id, -20, { title: `DublinFACEBK *${id}X974IE CARD-PAYMENT` })
-    const items = groupHistory([fb('t1'), tx('t2', -417.97, { title: 'ANTHROPIC.COM*CLAUDE' }), fb('t3'), fb('t4')])
-    expect(items).toHaveLength(2)
-    expect(items[0].kind === 'group' && items[0].merchant).toBe('DUBLINFACEBK')
-    expect(items[0].kind === 'group' && items[0].txs).toHaveLength(3)
+    const idx = groupIndex([fb('t1'), tx('t2', -417.97, { title: 'ANTHROPIC.COM*CLAUDE' }), fb('t3'), fb('t4')])
+    expect(idx.get('t2')).toBeUndefined()
+    expect(idx.get('t1')?.merchant).toBe('DUBLINFACEBK')
+    expect(idx.get('t4')?.txs).toHaveLength(3)
   })
   it('nie grupuje dwóch płatności ani operacji z dokumentem', () => {
     const fb = (id: string, docs = false) => tx(id, -20, { title: 'DublinFACEBK *A CARD', docs: docs ? [{ id: 'd', document_type: 'receipt', name: null, counterparty: null, amount: 20 }] : [] })
-    expect(groupHistory([fb('t1'), fb('t2'), fb('t3', true)]).every(i => i.kind === 'tx')).toBe(true)
+    expect(findGroups([fb('t1'), fb('t2'), fb('t3', true)])).toHaveLength(0)
+  })
+})
+
+describe('chronological', () => {
+  it('układa od najnowszej, a ten sam dzień zostawia w kolejności z serwera', () => {
+    const list = [
+      { id: 'a', booking_date: '2026-11-25' },
+      { id: 'b', booking_date: '2026-12-02' },
+      { id: 'c', booking_date: '2026-12-02' },
+      { id: 'd', booking_date: '2026-01-09' },
+    ]
+    expect(chronological(list).map(x => x.id)).toEqual(['b', 'c', 'a', 'd'])
   })
 })

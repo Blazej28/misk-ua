@@ -369,6 +369,7 @@ const dict: Record<string, string> = {
   "poniedziałek": "Montag",
   "przypisanego do konta": "das dem Konto zugeordnet ist",
   "pt": "Fr",
+  "płatność {n} z": "Zahlung {n} von",
   "sie": "Aug",
   "sierpień": "August",
   "sierpnia": "August",

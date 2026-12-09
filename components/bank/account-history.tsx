@@ -1,8 +1,8 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, FileText, Layers, Link2, Loader2, Paperclip, Receipt, X } from 'lucide-react'
+import { FileText, Layers, Link2, Loader2, Paperclip, Receipt, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { api } from '@/components/invoicing/api'
 import { DOCUMENT_TYPE_LABELS } from '@/lib/types'
 import { money } from '@/components/bank/accounts-shared'
-import { groupHistory, isTransfer, needsDocument as open, payHref, type Cand, type Doc, type HistoryTx } from '@/lib/bank/history-groups'
+import { chronological, groupIndex, isTransfer, needsDocument as open, payHref, type Cand, type Doc, type HistoryTx } from '@/lib/bank/history-groups'
 import { CATEGORY_ORDER, txCategory, type TxCategory } from '@/lib/bank/tx-category'
 import { CATEGORY_UI, CategoryIcon } from '@/components/bank/tx-category-ui'
 import { TxNoteChip, TxNotesDialog } from '@/components/bank/tx-notes'
@@ -22,9 +22,10 @@ import { useCommentCounts } from '@/components/comments/comment-count'
  * „Historia rachunku” w szczegółach rachunku: operacje z dokumentami, które je rozliczają.
  *  - numer faktury i podpięty dokument (paragon, zdjęcie, polisa) to link – otwiera podgląd w nowej karcie,
  *  - „Dopnij” przy operacji bez dokumentu: pasujące faktury albo dokumenty z Moich dokumentów,
- *  - płatności zbiorcze: kilka operacji rozliczonych jedną fakturą jest zgrupowanych pod tą fakturą,
- *    a seria płatności kartą u jednego sprzedawcy bez dokumentów (np. reklamy Facebook) – pod sprzedawcą,
- *    z „Dopnij jedną fakturę do wszystkich”,
+ *  - lista zawsze po kolei wg daty (najnowsze na górze), każda operacja we własnym wierszu – jak w banku,
+ *  - płatności zbiorcze: przy operacji opłaconej razem z innymi jedną fakturą znaczek „płatność 2 z 3”,
+ *    a przy serii płatności kartą u jednego sprzedawcy bez dokumentów (np. reklamy Facebook)
+ *    „Dopnij jedną fakturę do wszystkich (N)”,
  *  - kategoria z ikonką i kolorem (wynagrodzenia, dostawcy, zwroty…) i filtr po kategorii,
  *  - „Opisz dla księgowej”: typ (Zwrot, Prywatne…) i komentarze z historią; ?tx=<id> otwiera opis operacji.
  */
@@ -38,7 +39,6 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
   const [cat, setCat] = useState<TxCategory | null>(null)
   const [notesFor, setNotesFor] = useState<HistoryTx | null>(null)
   const { counts: notes, reload: reloadNotes } = useCommentCounts(companyId, 'bank_tx')
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [attach, setAttach] = useState<{ txs: HistoryTx[]; title: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -79,7 +79,9 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
     return CATEGORY_ORDER.filter(c => m.has(c)).map(c => ({ c, ...m.get(c)! }))
   }, [byDir, catOf])
   const shown = useMemo(() => (cat ? byDir.filter(t => catOf(t) === cat) : byDir), [byDir, cat, catOf])
-  const items = useMemo(() => groupHistory(shown), [shown])
+  const items = useMemo(() => chronological(shown), [shown])
+  // Płatności zbiorcze liczone z całej historii rachunku (niezależnie od filtra), lista zostaje chronologiczna
+  const groupOf = useMemo(() => groupIndex(chronological(txs ?? [])), [txs])
   const cur = txs?.[0]?.currency ?? 'PLN'
 
   const unlinkDoc = async (d: Doc) => {
@@ -92,8 +94,33 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
     }
   }
 
-  const row = (t: HistoryTx, nested = false) => (
-    <div key={t.id} className={`flex items-start justify-between gap-3 py-2 text-sm ${nested ? 'pl-4' : ''}`}>
+  // Znaczek płatności zbiorczej przy operacji (zamiast zwijania w grupę, która psuła kolejność)
+  const groupChip = (t: HistoryTx) => {
+    const g = groupOf.get(t.id)
+    if (!g) return null
+    if (g.bare) {
+      if (!open(t)) return null
+      return (
+        <button
+          type="button"
+          onClick={() => setAttach({ txs: g.txs.filter(open), title: g.merchant ?? '' })}
+          title={`${g.merchant}: ${g.txs.length} płatności bez faktury · ${money(g.sum, t.currency)}`}
+          className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-foreground"
+        >
+          <Layers className="h-3 w-3" /> {`Dopnij jedną fakturę do wszystkich (${g.txs.length})`}
+        </button>
+      )
+    }
+    const n = g.txs.length - g.txs.findIndex(x => x.id === t.id)
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={`${g.txs.length} płatności za jedną fakturę · razem ${money(g.sum, t.currency)}`}>
+        <Layers className="h-3 w-3" /> {`płatność ${n} z ${g.txs.length}`}
+      </span>
+    )
+  }
+
+  const row = (t: HistoryTx) => (
+    <div key={t.id} className="flex items-start justify-between gap-3 py-2 text-sm">
       <CategoryIcon category={catOf(t)} className="mt-0.5" />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -132,6 +159,7 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
                 <Paperclip className="h-3 w-3" /> {open(t) ? 'Dopnij fakturę lub paragon' : 'Dopnij kolejny'}
               </button>
             )}
+            {groupChip(t)}
             <TxNoteChip counts={notes[t.id]} onOpen={() => setNotesFor(t)} />
           </div>
         }
@@ -197,54 +225,7 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
           <p className="text-sm text-muted-foreground">Brak operacji.</p>
         ) : (
           <div className="divide-y">
-            {items.map(it => {
-              if (it.kind === 'tx') return row(it.tx)
-              const expanded = openGroups.has(it.key)
-              const sum = it.sum
-              const cur = it.txs[0].currency
-              const gTitle = it.pay ? `${it.pay.purchase ? 'Faktura' : 'Faktura sprzedaży'} ${it.pay.number ?? ''}`.trim() : it.merchant ?? ''
-              const gSub = it.pay
-                ? `${it.pay.party ? `${it.pay.party} · ` : ''}${it.txs.length} płatności za jedną fakturę`
-                : `${it.txs.length} płatności bez faktury`
-              const gHref = it.pay ? payHref(it.pay) : null
-              return (
-                <Fragment key={it.key}>
-                  <div className="py-2 text-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <button
-                        type="button"
-                        className="min-w-0 text-left"
-                        onClick={() => setOpenGroups(s => (s.has(it.key) ? new Set([...s].filter(x => x !== it.key)) : new Set([...s, it.key])))}
-                        aria-expanded={expanded}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Layers className="h-4 w-4 text-muted-foreground" />
-                          <span className="font-medium">{gTitle}</span>
-                          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {it.txs[it.txs.length - 1].booking_date} – {it.txs[0].booking_date} · {gSub}
-                        </div>
-                      </button>
-                      <div className="shrink-0 font-semibold tabular-nums">{money(sum, cur)}</div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {gHref && (
-                        <Link href={gHref} target="_blank" className="inline-flex items-center gap-1 rounded-full border border-emerald-600/30 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300">
-                          <FileText className="h-3 w-3" /> Otwórz fakturę
-                        </Link>
-                      )}
-                      {it.bare && (
-                        <button type="button" onClick={() => setAttach({ txs: it.txs, title: gTitle })} className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-foreground">
-                          <Paperclip className="h-3 w-3" /> Dopnij jedną fakturę do wszystkich
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {expanded && <div className="divide-y border-l-2 border-muted">{it.txs.map(t => row(t, true))}</div>}
-                </Fragment>
-              )
-            })}
+            {items.map(t => row(t))}
           </div>
         )}
         {txs && txs.length >= 300 && (

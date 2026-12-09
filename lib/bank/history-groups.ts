@@ -1,7 +1,8 @@
 /**
- * Grupowanie „Historii rachunku” (szczegóły rachunku): płatności zbiorcze.
- *  - kilka operacji rozliczonych tą samą fakturą → jedna grupa pod fakturą,
- *  - ≥3 operacje bez dokumentu u jednego sprzedawcy (np. płatności kartą za reklamy Facebook) → grupa pod sprzedawcą.
+ * „Historia rachunku” (szczegóły rachunku): lista zawsze chronologiczna, jak w banku (od 9.12.2026 bez zwijania w grupy).
+ * Płatności zbiorcze są rozpoznawane tylko po to, żeby przy operacji pokazać znaczek:
+ *  - kilka operacji rozliczonych tą samą fakturą → „płatność 2 z 3”,
+ *  - ≥3 operacje bez dokumentu u jednego sprzedawcy (np. płatności kartą za reklamy Facebook) → „Dopnij jedną fakturę do wszystkich (N)”.
  */
 
 export interface Pay {
@@ -47,9 +48,16 @@ export interface HistoryTx {
   candidates?: Cand[]
 }
 
-export type HistoryItem =
-  | { kind: 'tx'; tx: HistoryTx }
-  | { kind: 'group'; key: string; bare: boolean; pay?: Pay; merchant?: string; txs: HistoryTx[]; sum: number }
+/** Płatności zbiorcze: kilka operacji z tą samą fakturą albo seria płatności kartą u jednego sprzedawcy bez dokumentu. */
+export interface TxGroup {
+  key: string
+  bare: boolean
+  pay?: Pay
+  merchant?: string
+  /** Operacje grupy od najnowszej (kolejność jak w historii). */
+  txs: HistoryTx[]
+  sum: number
+}
 
 export const payHref = (p: Pay) => (p.invoice_id ? `/invoices/${p.invoice_id}` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}` : null)
 export const payKey = (p: Pay) => (p.invoice_id ? `app:${p.invoice_id}` : p.ksef_invoice_id ? `ksef:${p.ksef_invoice_id}` : null)
@@ -68,8 +76,16 @@ export function merchantKey(t: Pick<HistoryTx, 'title' | 'counterparty_name'>): 
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 
-/** Lista do wyświetlenia (kolejność operacji zachowana; grupa stoi w miejscu swojej najnowszej operacji). */
-export function groupHistory(txs: HistoryTx[]): HistoryItem[] {
+/** Najnowsze na górze, jak w banku (stabilnie – operacje z tego samego dnia zostają w kolejności z serwera). */
+export function chronological<T extends Pick<HistoryTx, 'booking_date'>>(txs: T[]): T[] {
+  return txs
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (a.t.booking_date < b.t.booking_date ? 1 : a.t.booking_date > b.t.booking_date ? -1 : a.i - b.i))
+    .map(x => x.t)
+}
+
+/** Płatności zbiorcze (bez zmiany kolejności listy): ≥2 operacje z tą samą fakturą, ≥3 płatności bez dokumentu u jednego sprzedawcy. */
+export function findGroups(txs: HistoryTx[]): TxGroup[] {
   const byDoc = new Map<string, HistoryTx[]>()
   for (const t of txs) {
     const keys = new Set((t.payments ?? []).map(payKey).filter((k): k is string => !!k))
@@ -82,24 +98,25 @@ export function groupHistory(txs: HistoryTx[]): HistoryItem[] {
     if (k) byMerchant.set(k, [...(byMerchant.get(k) ?? []), t])
   }
   const used = new Set<string>()
-  const groupAt = new Map<string, HistoryItem>()
+  const groups: TxGroup[] = []
   for (const [k, list] of byDoc) {
     if (list.length < 2 || list.some(t => used.has(t.id))) continue
     const pay = list[0].payments!.find(x => payKey(x) === k)!
     for (const t of list) used.add(t.id)
-    groupAt.set(list[0].id, { kind: 'group', key: k, bare: false, pay, txs: list, sum: round2(list.reduce((s, t) => s + t.amount, 0)) })
+    groups.push({ key: k, bare: false, pay, txs: list, sum: round2(list.reduce((s, t) => s + t.amount, 0)) })
   }
   for (const [k, all] of byMerchant) {
     const list = all.filter(t => !used.has(t.id))
     if (list.length < 3) continue
     for (const t of list) used.add(t.id)
-    groupAt.set(list[0].id, { kind: 'group', key: `m:${k}`, bare: true, merchant: k, txs: list, sum: round2(list.reduce((s, t) => s + t.amount, 0)) })
+    groups.push({ key: `m:${k}`, bare: true, merchant: k, txs: list, sum: round2(list.reduce((s, t) => s + t.amount, 0)) })
   }
-  const items: HistoryItem[] = []
-  for (const t of txs) {
-    const g = groupAt.get(t.id)
-    if (g) items.push(g)
-    else if (!used.has(t.id)) items.push({ kind: 'tx', tx: t })
-  }
-  return items
+  return groups
+}
+
+/** Operacja → jej płatność zbiorcza (do znaczka przy wierszu; lista zostaje chronologiczna). */
+export function groupIndex(txs: HistoryTx[]): Map<string, TxGroup> {
+  const m = new Map<string, TxGroup>()
+  for (const g of findGroups(txs)) for (const t of g.txs) m.set(t.id, g)
+  return m
 }
