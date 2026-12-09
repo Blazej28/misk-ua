@@ -23,7 +23,7 @@ export default function EditSalesInvoicePage({ params }: { params: Promise<{ id:
   if (!loaded) return <div className="p-6 text-center text-muted-foreground">Ładowanie…</div>
   if (!companyId) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę.</div>
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <InvoiceEditor key={companyId} companyId={companyId} invoiceId={id} />
     </div>
   )

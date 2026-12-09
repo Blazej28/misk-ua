@@ -77,7 +77,7 @@ export default function KitCalculatorPage() {
     return <div className="mx-auto max-w-3xl p-8 text-muted-foreground">Kalkulator działa razem z kalkulacją cen z kosztów, która nie jest włączona w tej firmie.</div>
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <div className="print:hidden">
         <PriceListTabs active="calc" />
       </div>

@@ -225,7 +225,7 @@ export default function TendersPage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <ListHeader
         title="Przetargi"
         subtitle="Przetargi publiczne z e-Zamówień (Biuletyn Zamówień Publicznych) i z TED (Unia Europejska), pobierane codziennie rano. Ogłoszenia z ostatniego miesiąca z otwartym terminem składania ofert, linki do dokumentów (SWZ) i miejsca złożenia oferty, a także wyniki: kto wygrał i za ile."

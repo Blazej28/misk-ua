@@ -219,7 +219,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   if (mismatch) return <p className="px-4 py-8 text-sm text-muted-foreground">Przełączam firmę…</p>
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>

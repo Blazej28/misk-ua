@@ -53,7 +53,7 @@ export default function ProtocolsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <ListHeader
         title="Protokoły odbioru"
         subtitle="Po zakończeniu prac przy aucie: lista wykonanych prac, zdjęcia przed i po oraz podpis przy wydaniu. Najłatwiej utworzyć protokół z oferty."

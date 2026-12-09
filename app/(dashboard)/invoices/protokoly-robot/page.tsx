@@ -51,7 +51,7 @@ export default function SiteProtocolsPage() {
   const waiting = (rows ?? []).filter(r => r.status === 'submitted').length
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <ListHeader
         title="Protokoły od protokolantów"
         subtitle={`Protokolant sporządza protokół odbioru robót w programie, Ty go zatwierdzasz i jednym kliknięciem robisz z niego fakturę.${waiting ? ` Czeka na zatwierdzenie: ${waiting}.` : ''}`}

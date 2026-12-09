@@ -329,7 +329,7 @@ export default function MaterialsPage() {
   const matOptions = [...(materials ?? [])].sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'pl') || a.name.localeCompare(b.name, 'pl'))
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <PriceListTabs active="materials" />
       <ListHeader
         title="Zużycie materiałów"
