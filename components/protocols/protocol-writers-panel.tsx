@@ -37,7 +37,7 @@ interface Request {
   created_at: string
 }
 
-const EMPTY_FORM = { name: '', email: '', client_name: '', client_nip: '', client_address: '', client_representative: '', site: '', contract_number: '' }
+const EMPTY_FORM = { name: '', email: '', client_name: '', client_nip: '', client_address: '', client_representative: '', site: '', contract_number: '', sole_writer: '' }
 
 /** Lista projektów firmy do zaznaczenia (do których protokolant może sporządzać protokoły). */
 function ProjectChecklist({ projects, value, onChange }: { projects: Project[]; value: string[]; onChange: (ids: string[]) => void }) {
@@ -280,6 +280,11 @@ export function ProtocolWritersPanel({ companyId, companyName }: { companyId: st
                     {w.users?.email ?? w.email ?? ''}
                     {w.defaults?.client_name ? ` · ${w.defaults.client_name}` : ''}
                   </div>
+                  {w.defaults?.sole_writer === '1' && (
+                    <Badge variant="secondary" className="mt-1 font-normal">
+                      Jedyny protokolant tego zleceniodawcy
+                    </Badge>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {w.project_ids.length ? (
                       w.project_ids.map(id => (
@@ -387,6 +392,22 @@ export function ProtocolWritersPanel({ companyId, companyName }: { companyId: st
                 {f('client_address', 'Adres zleceniodawcy', undefined, 'sm:col-span-2')}
                 {f('client_representative', 'Przedstawiciel zleceniodawcy na protokole', 'zwykle ta sama osoba co protokolant', 'sm:col-span-2')}
               </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4"
+                  checked={form.sole_writer === '1'}
+                  disabled={!form.client_nip.trim()}
+                  onChange={e => setForm(prev => ({ ...prev, sole_writer: e.target.checked ? '1' : '' }))}
+                />
+                <span>
+                  Jedyny protokolant tego zleceniodawcy
+                  <span className="block text-xs text-muted-foreground">
+                    Wszystkie protokoły tego zleceniodawcy (także stare, przeniesione z Moich dokumentów) trafią automatycznie do tej osoby. Nowe projekty z tym
+                    NIP-em widzi od razu. Wymaga NIP-u zleceniodawcy.
+                  </span>
+                </span>
+              </label>
               {companyName && form.client_name && sameName(form.client_name, companyName) && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">To nazwa Twojej firmy. Zleceniodawca to firma, dla której wystawiasz fakturę – popraw nazwę.</p>
               )}

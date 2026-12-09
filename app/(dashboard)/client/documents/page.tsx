@@ -2139,6 +2139,8 @@ export default function ClientDocumentsPage() {
           toast.success(
             r.existing
               ? `Ten dokument już jest w Protokołach (${r.number})`
+              : r.invoiceNumber
+                ? `Protokół ${r.number} przeniesiony i podpięty do wystawionej faktury ${r.invoiceNumber}`
               : r.needsWriter
                 ? `Protokół ${r.number} wysłany protokolantowi do uzupełnienia prac`
                 : `Protokół ${r.number} czeka na zatwierdzenie w Protokołach`,

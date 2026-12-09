@@ -4,7 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
 import { appBaseUrl } from '@/lib/invoicing/invoice-email'
 import { cleanWriterDefaults } from '@/lib/invoicing/site-protocols'
-import { companyProjectList, setWriterProjects, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { applySoleWriter, companyProjectList, setWriterProjects, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,5 +67,6 @@ export async function POST(request: NextRequest) {
     const r = await setWriterProjects(data.id as string, companyId!, body.project_ids, g.user.id)
     if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
   }
+  await applySoleWriter(data.id as string)
   return NextResponse.json({ id: data.id, invite_url: `${appBaseUrl(request.nextUrl.origin)}/protokolant/zaproszenie/${token}` })
 }

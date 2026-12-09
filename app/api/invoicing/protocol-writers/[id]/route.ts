@@ -4,7 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
 import { appBaseUrl } from '@/lib/invoicing/invoice-email'
 import { cleanWriterDefaults } from '@/lib/invoicing/site-protocols'
-import { setWriterProjects } from '@/lib/invoicing/site-protocols-server'
+import { applySoleWriter, setWriterProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +46,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
   const { error } = await supabase.from('protocol_writers').update(patch).eq('id', id)
   if (error) return dbError(error.message)
+  await applySoleWriter(id)
   return NextResponse.json({ ok: true })
 }
 
