@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs'
 import { describe, expect, it } from 'vitest'
 import { PDFDocument, degrees } from 'pdf-lib'
 import { parsePlacements, placementMatrix, pngSize, stampPdf, viewToPdf } from '@/lib/stamps/pdf'
@@ -47,6 +48,13 @@ describe('pieczątki – położenie na stronie', () => {
     const again = await PDFDocument.load(out)
     expect(again.getPageCount()).toBe(2)
     expect(out.length).toBeGreaterThan(src.length)
+  })
+  it('PDF zabezpieczony bez hasła do otwarcia (np. z wFirmy) – podpisuje i zapisuje bez zabezpieczenia', async () => {
+    const src = new Uint8Array(readFileSync('tests/fixtures/stamps-zabezpieczony-bez-hasla.pdf'))
+    await expect(PDFDocument.load(src)).rejects.toThrow(/encrypt/i)
+    const out = await stampPdf(src, [{ stampId: ID, page: 0, x: 0.5, y: 0.8, w: 0.3, h: 0.1 }], new Map([[ID, PNG]]))
+    const again = await PDFDocument.load(out)
+    expect(again.getPageCount()).toBe(4)
   })
   it('nazwa wersji z pieczątką nie dubluje dopisku', () => {
     expect(stampedName('Umowa 7.pdf')).toBe('Umowa 7 – підписано печаткою.pdf')
