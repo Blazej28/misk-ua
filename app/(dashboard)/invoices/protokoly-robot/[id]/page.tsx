@@ -38,8 +38,6 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   // „Edytuj”: firma poprawia treść protokołu (np. przedstawicieli zamiast kropek) przed wystawieniem faktury
   const [editing, setEditing] = useState(false)
   const [editNumber, setEditNumber] = useState('')
-  // Podpisany skan jest oryginałem – pokazujemy go domyślnie, wydruk z programu jako druga zakładka
-  const [view, setView] = useState<'scan' | 'print'>('scan')
   const saveEdit = async (v: SiteProtocolFormValues) => {
     setBusy(true)
     try {
@@ -142,7 +140,8 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const p = data.protocol
   const invoiceLive = data.invoice && data.invoice.status !== 'cancelled'
   const hasScan = !!p.signed_file
-  const showScan = hasScan && view === 'scan'
+  // Podpisany skan jest oryginałem – wtedy pokazujemy tylko skan; bez skanu oryginałem jest protokół z programu
+  const showScan = hasScan
   const scanUrl = `/api/invoicing/site-protocols/${id}/file`
   const scanIsImage = !!p.signed_file?.mime?.startsWith('image/')
 
@@ -228,23 +227,6 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         <p className="text-sm text-muted-foreground print:hidden">
           Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół ponownie.
         </p>
-      )}
-      {hasScan && (
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <div className="inline-flex rounded-md border p-0.5">
-            <Button size="sm" variant={view === 'scan' ? 'default' : 'ghost'} onClick={() => setView('scan')}>
-              Oryginał (podpisany skan)
-            </Button>
-            <Button size="sm" variant={view === 'print' ? 'default' : 'ghost'} onClick={() => setView('print')}>
-              Wydruk z programu
-            </Button>
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {view === 'scan'
-              ? 'Oryginał to podpisany skan – jego pobierasz i wysyłasz dalej.'
-              : 'Wydruk przygotowany przez MiSK z danych protokołu (bez podpisów) – do wydrukowania i podpisania.'}
-          </span>
-        </div>
       )}
       {showScan ? (
         scanIsImage ? (

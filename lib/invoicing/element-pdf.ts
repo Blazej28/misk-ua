@@ -93,7 +93,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     cssHeight = el.offsetHeight || 1
     candidates = pageBreakCandidates(el)
     // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
-    dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
+    dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
   } finally {
     restore()
   }
