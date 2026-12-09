@@ -354,3 +354,145 @@ export function contractNumberFor(project: WriterProject | null, wanted: unknown
   if (!nums.length) return undefined
   return typeof wanted === 'string' && nums.includes(wanted.trim()) ? wanted.trim() : nums[0]
 }
+
+/** Faktura, którą można podpiąć do protokołu (ręcznie albo automatycznie). */
+export interface ProtocolInvoiceCandidate {
+  id: string
+  number: string | null
+  status: string
+  issue_date: string | null
+  net_total: number
+  gross_total: number
+  buyer_name: string | null
+  /** Ta sama wartość netto co protokół */
+  same_net: boolean
+}
+
+const nipDigits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
+
+/**
+ * Faktury sprzedaży firmy do tego samego zleceniodawcy (NIP, a bez NIP – nazwa), nieanulowane
+ * i niepodpięte do innego protokołu. Najpierw te z tą samą kwotą netto.
+ */
+export async function protocolInvoiceCandidates(p: Pick<SiteProtocol, 'id' | 'company_id' | 'client_nip' | 'client_name' | 'net_total'>): Promise<ProtocolInvoiceCandidate[]> {
+  const supabase = createServiceRoleClient()
+  let q = supabase
+    .from('sales_invoices')
+    .select('id, number, status, issue_date, net_total, gross_total, buyer_name')
+    .eq('company_id', p.company_id)
+    .neq('status', 'cancelled')
+    .order('issue_date', { ascending: false })
+    .limit(60)
+  const nip = nipDigits(p.client_nip)
+  if (nip.length >= 8) q = q.eq('buyer_nip', nip)
+  else if (p.client_name) q = q.ilike('buyer_name', `%${p.client_name.replace(/["%_]/g, ' ').trim().split(/\s+/).slice(0, 3).join('%')}%`)
+  const { data } = await q
+  const rows = data ?? []
+  if (!rows.length) return []
+  const { data: taken } = await supabase
+    .from('site_protocols')
+    .select('id, invoice_id')
+    .in(
+      'invoice_id',
+      rows.map(r => r.id as string),
+    )
+  const busy = new Set((taken ?? []).filter(t => t.id !== p.id).map(t => t.invoice_id as string))
+  const net = Number(p.net_total ?? 0)
+  return rows
+    .filter(r => !busy.has(r.id as string))
+    .map(r => ({
+      id: r.id as string,
+      number: (r.number as string | null) ?? null,
+      status: r.status as string,
+      issue_date: (r.issue_date as string | null) ?? null,
+      net_total: Number(r.net_total ?? 0),
+      gross_total: Number(r.gross_total ?? 0),
+      buyer_name: (r.buyer_name as string | null) ?? null,
+      same_net: net > 0 && Math.abs(Number(r.net_total ?? 0) - net) < 0.01,
+    }))
+    .sort((a, b) => Number(b.same_net) - Number(a.same_net))
+}
+
+/** Podpina fakturę do protokołu: protokół staje się zatwierdzony (z fakturą). */
+export async function linkProtocolInvoice(p: Pick<SiteProtocol, 'id' | 'status' | 'approved_at'>, invoiceId: string, userId: string | null): Promise<string | null> {
+  const now = new Date().toISOString()
+  const { error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .update({
+      invoice_id: invoiceId,
+      status: 'approved',
+      approved_at: p.approved_at ?? now,
+      ...(p.status !== 'approved' && userId ? { approved_by: userId } : {}),
+      updated_at: now,
+    })
+    .eq('id', p.id)
+  return error?.message ?? null
+}
+
+/**
+ * Automatyczne podpięcie wystawionych wcześniej faktur: protokół bez faktury, ten sam NIP zleceniodawcy,
+ * dokładnie ta sama kwota netto, faktura z okresu od 7 dni przed do 90 dni po dacie protokołu
+ * i tylko jedna taka para (przy wątpliwościach nic się nie dzieje – zostaje „Podepnij fakturę”).
+ */
+export async function autoLinkProtocolInvoices(companyId: string): Promise<number> {
+  const supabase = createServiceRoleClient()
+  const { data: open } = await supabase
+    .from('site_protocols')
+    .select('id, company_id, status, approved_at, protocol_date, client_nip, client_name, net_total')
+    .eq('company_id', companyId)
+    .in('status', ['submitted', 'approved'])
+    .is('invoice_id', null)
+    .gt('net_total', 0)
+    .limit(200)
+  const list = (open ?? []).filter(p => nipDigits(p.client_nip as string | null).length >= 8)
+  if (!list.length) return 0
+  const day = 86_400_000
+  const pairs: { protocol: (typeof list)[number]; invoiceId: string }[] = []
+  for (const p of list) {
+    const cands = (await protocolInvoiceCandidates(p as unknown as SiteProtocol)).filter(c => {
+      if (!c.same_net || c.status !== 'issued' || !c.issue_date) return false
+      const diff = (Date.parse(c.issue_date) - Date.parse(p.protocol_date as string)) / day
+      return diff >= -7 && diff <= 90
+    })
+    if (cands.length === 1) pairs.push({ protocol: p, invoiceId: cands[0].id })
+  }
+  let linked = 0
+  for (const pair of pairs) {
+    // Ta sama faktura pasuje do dwóch protokołów – zostawiamy to człowiekowi
+    if (pairs.filter(x => x.invoiceId === pair.invoiceId).length > 1) continue
+    if (!(await linkProtocolInvoice(pair.protocol as unknown as SiteProtocol, pair.invoiceId, null))) linked++
+  }
+  return linked
+}
+
+/**
+ * Zleceniodawca z kartoteki kontrahentów po NIP – jedna nazwa i adres w protokołach
+ * (AI czyta nazwę z dokumentu różnie, np. z cudzysłowem albo bez).
+ */
+export async function contractorByNip(companyId: string, nip: string | null | undefined): Promise<{ name: string; address: string | null } | null> {
+  const digits = nipDigits(nip)
+  if (digits.length < 8) return null
+  const { data } = await createServiceRoleClient()
+    .from('invoice_contractors')
+    .select('name, nip, address, postal_code, city')
+    .eq('company_id', companyId)
+    .limit(2000)
+  const hit = (data ?? []).find(c => nipDigits(c.nip as string | null) === digits && c.name)
+  if (!hit) {
+    // Nie ma w kartotece: nazwa z ostatniej wystawionej faktury dla tego NIP
+    const { data: inv } = await createServiceRoleClient()
+      .from('sales_invoices')
+      .select('buyer_name, buyer_address, buyer_postal_code, buyer_city')
+      .eq('company_id', companyId)
+      .eq('buyer_nip', digits)
+      .eq('status', 'issued')
+      .order('issue_date', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (!inv?.buyer_name) return null
+    const a = [inv.buyer_address, [inv.buyer_postal_code, inv.buyer_city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    return { name: String(inv.buyer_name), address: a || null }
+  }
+  const addr = [hit.address, [hit.postal_code, hit.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  return { name: String(hit.name), address: addr || null }
+}

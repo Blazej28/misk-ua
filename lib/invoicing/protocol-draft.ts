@@ -229,6 +229,8 @@ async function findProject(
     const hit = projectNamedIn(list, reading.items.map(i => i.name).join(' '))
     return hit ? pick(hit, IW_T.projectByItems) : null
   }
+  // Protokół podaje budowę, której nie ma w Projektach: to nowa budowa – nie zgadujemy po nabywcy (powstanie nowy projekt)
+  if (reading.site) return null
   if (buyerNip) {
     // Poprzednie faktury tego nabywcy przypisane do projektu (z KSeF i z aplikacji)
     const supabase = createServiceRoleClient()
@@ -431,6 +433,8 @@ export async function createProtocolDraft(opts: {
   }
   /** Projekt tylko przy pewnym dopasowaniu (umowa / nazwa inwestycji), bez przypisywania po poprzednich fakturach nabywcy */
   strictProject?: boolean
+  /** Gdy nie ma projektu z tą budową – od razu utwórz nowy (domyślnie tak; false, gdy projekt ustawia wywołujący) */
+  autoCreateProject?: boolean
 }): Promise<ProtocolDraftResult | { error: string }> {
   const ov = opts.overrides ?? {}
   const { companyId, reading } = opts
@@ -570,6 +574,15 @@ export async function createProtocolDraft(opts: {
   }
   if (reading.confidence < 0.7 || reading.note) warnings.push(reading.note ?? IW_T.readingUncertain)
   await supabase.from('sales_invoices').update({ source_protocol: { ...reading, warnings, project_how: project?.how ?? null, project_suggestion: projectSuggestion } }).eq('id', row.id)
+  // Budowy z protokołu nie ma jeszcze w Projektach: tworzymy projekt od razu (z nabywcą i umową), faktura do niego trafia
+  if (projectSuggestion && opts.autoCreateProject !== false) {
+    const made = await setDraftProject(row.id, projectSuggestion, true).catch(e => ({ error: (e as Error).message }))
+    if ('error' in made) console.error('[protocol-draft] nowy projekt:', made.error)
+    else {
+      const i = warnings.findIndex(w => w.startsWith(IW_T.projectNotFoundPrefix))
+      if (i >= 0) warnings.splice(i, 1)
+    }
+  }
 
   return { invoiceId: row.id, summary: await draftSummary(row.id, warnings) }
 }

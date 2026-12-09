@@ -9,7 +9,7 @@ import { mimeFromName } from '@/lib/files/mime'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
 import { createProtocolDraft } from '@/lib/invoicing/protocol-draft'
 import { cleanItem, protocolNet, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
-import { companyBasics, insertSiteProtocol, invoiceStatusFor, safeFileName, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorByNip, insertSiteProtocol, invoiceStatusFor, safeFileName, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
 import { DP_T } from '@/lib/documents/protocol-texts'
 
 export const dynamic = 'force-dynamic'
@@ -111,6 +111,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await supabase.storage.from(SIGNED_BUCKET).remove([path]).catch(() => undefined)
     return jsonError(422, DP_T.noItemsMove)
   }
+  // Nazwa zleceniodawcy z kartoteki (ta sama co na fakturach), gdy NIP się zgadza
+  const known = await contractorByNip(companyId, reading.buyer_nip)
   const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date) ?? now.slice(0, 10)
   const made = await insertSiteProtocol({
     company_id: companyId,
@@ -126,9 +128,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     contract_number: reading.contract_number,
     period_from: isoDate(reading.period_from),
     period_to: isoDate(reading.period_to),
-    client_name: reading.buyer_name,
+    client_name: known?.name ?? reading.buyer_name,
     client_nip: reading.buyer_nip,
-    client_address: reading.buyer_address,
+    client_address: known?.address ?? reading.buyer_address,
     // Numer, przedstawiciele i uwagi dokładnie jak w dokumencie od zleceniodawcy (bez naszych notatek)
     number: reading.protocol_number ?? null,
     client_representative: reading.client_representative ?? null,

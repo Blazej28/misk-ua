@@ -75,8 +75,7 @@ export default function SiteProtocolsPage() {
                 <TableRow>
                   <TableHead>Numer</TableHead>
                   <TableHead>Data</TableHead>
-                  <TableHead>Budowa</TableHead>
-                  <TableHead>Zleceniodawca</TableHead>
+                  <TableHead>Budowa i zleceniodawca</TableHead>
                   <TableHead>Protokolant</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
                   <TableHead>Status</TableHead>
@@ -93,9 +92,11 @@ export default function SiteProtocolsPage() {
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{plDateShort(r.protocol_date)}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.site}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.client_name}</TableCell>
-                    <TableCell className="max-w-[10rem] truncate">{r.writer_name}</TableCell>
+                    <TableCell className="min-w-[10rem] whitespace-normal">
+                      <div className="line-clamp-1 font-medium">{r.site || '—'}</div>
+                      <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>
+                    </TableCell>
+                    <TableCell className="max-w-[9rem] truncate">{r.writer_name ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={r.invoice?.status === 'issued'} />

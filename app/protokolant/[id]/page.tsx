@@ -86,7 +86,7 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
   }
 
   const remove = async () => {
-    if (!window.confirm('Usunąć ten szkic protokołu?')) return
+    if (!window.confirm(`Usunąć protokół ${data?.protocol.number ?? ''}? Tego nie da się cofnąć.`)) return
     try {
       await api(`/api/protokolant/protocols/${id}`, { method: 'DELETE' })
       router.replace('/protokolant')
@@ -128,9 +128,9 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
               <Send className="mr-1.5 h-4 w-4" /> Wyślij do zatwierdzenia
             </Button>
           )}
-          {p.status === 'draft' && (
-            <Button variant="ghost" onClick={remove} aria-label="Usuń szkic">
-              <Trash2 className="h-4 w-4" />
+          {p.status !== 'approved' && !data.invoice && (
+            <Button variant="outline" onClick={remove}>
+              <Trash2 className="mr-1.5 h-4 w-4" /> Usuń protokół
             </Button>
           )}
         </div>

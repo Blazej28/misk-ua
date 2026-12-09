@@ -101,6 +101,9 @@ export default function ProtocolistHome() {
   const newProtocol = (c: Company, projectId?: string) =>
     router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`)
 
+  // Protokolant zna swojego zleceniodawcę – kolumnę z jego nazwą pokazujemy tylko, gdy protokoły są dla kilku zleceniodawców
+  const norm = (v: string | null | undefined) => (v ?? '').replace(/["„”']/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const manyClients = new Set((data?.protocols ?? []).map(r => norm(r.client_name)).filter(Boolean)).size > 1
   const shown = useMemo(() => (data?.protocols ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.company_name, r.invoice?.number], q)), [data, q])
 
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -230,9 +233,7 @@ export default function ProtocolistHome() {
                 <TableRow>
                   <TableHead>Numer</TableHead>
                   <TableHead>Data</TableHead>
-                  <TableHead>Budowa</TableHead>
-                  <TableHead>Zleceniodawca</TableHead>
-                  {data.companies.length > 1 && <TableHead>Dla firmy</TableHead>}
+                  <TableHead>{manyClients ? 'Budowa i zleceniodawca' : 'Budowa'}</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Faktura</TableHead>
@@ -243,9 +244,12 @@ export default function ProtocolistHome() {
                   <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`/protokolant/${r.id}`)}>
                     <TableCell className="whitespace-nowrap font-medium">{r.number}</TableCell>
                     <TableCell className="whitespace-nowrap">{plDateShort(r.protocol_date)}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.site}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.client_name}</TableCell>
-                    {data.companies.length > 1 && <TableCell className="max-w-[12rem] truncate">{r.company_name}</TableCell>}
+                    {/* Jedna zawijana kolumna zamiast trzech – tabela mieści się bez poziomego przewijania */}
+                    <TableCell className="min-w-[10rem] whitespace-normal">
+                      <div className="line-clamp-1 font-medium">{r.site || '—'}</div>
+                      {manyClients && <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>}
+                      {data.companies.length > 1 && <div className="line-clamp-1 text-xs text-muted-foreground">dla: {r.company_name}</div>}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} zł</TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={!!r.invoice} />
