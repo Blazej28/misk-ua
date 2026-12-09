@@ -192,7 +192,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setCurrentUser(user)
           return { success: true }
         }
-        serverError = { error: data.error, code: data.code }
+        // Serwer niedostępny (np. wstrzymany hosting, błąd 5xx, odpowiedź nie-JSON): nie udajemy złego hasła
+        serverError = { error: data.error ?? (res.status === 401 || res.status === 400 ? undefined : `Сервер тимчасово недоступний. Спробуйте за кілька хвилин. (${res.status})`), code: data.code }
         if (res.status === 429 || data.code === 'no_company') {
           return { success: false, ...serverError }
         }
