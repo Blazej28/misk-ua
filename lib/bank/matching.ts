@@ -179,6 +179,10 @@ export function autoPick(tx: Pick<BankTx, 'amount' | 'currency' | 'title' | 'cou
   if (!c.length) return null
   const [best, second] = c
   const numberHit = (x: Candidate) => x.reasons.some(r => r.startsWith('numer'))
+  // Pełny numer faktury w tytule i kwota co do grosza: jedyna taka faktura łączy się od razu (9.12.2026)
+  const title = compact(tx.title)
+  const sure = c.filter(x => (compact(x.number).length >= 5 && /\d/.test(compact(x.number)) && containsToken(title, compact(x.number)) && x.reasons.includes('kwota zgodna')))
+  if (sure.length === 1) return [{ source: sure[0].source, id: sure[0].id, amount: sure[0].amount }]
   const amountHit = (x: Candidate) =>
     x.reasons.includes('kwota zgodna') || x.reasons.includes('kwota bez kaucji') || x.reasons.includes('kwota po potrąceniach z umowy')
   if (numberHit(best) && (amountHit(best) || best.amount === amount) && (!second || second.score < best.score)) {
@@ -230,6 +234,7 @@ export async function applyMatch(tx: BankTx, parts: { source: InvoiceSource; id:
 /** Cofa dopasowanie: usuwa wpłaty (sprzedaż) albo zapłaty faktur zakupowych utworzone z tej operacji. */
 export async function undoMatch(tx: BankTx) {
   const supabase = createServiceRoleClient()
+  await clearAutoMatched(tx.id)
   // Cofnięcie dopasowania odpina też dokumenty (paragony, polisy…) podpięte do tej operacji
   await supabase.from('documents').update({ bank_transaction_id: null }).eq('bank_transaction_id', tx.id)
   if (tx.amount < 0) {
@@ -243,4 +248,22 @@ export async function undoMatch(tx: BankTx) {
     await recalcPayments(p.invoice_id ? { source: 'app', id: p.invoice_id } : { source: 'ksef', id: p.ksef_invoice_id as string })
   }
   await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).eq('id', tx.id)
+}
+
+/**
+ * Znaczek „dopasowane automatycznie” (bank_transactions.auto_matched_at, migracja UA 216).
+ * Bez migracji nic się nie dzieje – dopasowanie działa jak dotąd, tylko bez znaczka.
+ */
+export async function markAutoMatched(ids: string[]) {
+  if (!ids.length) return
+  const supabase = createServiceRoleClient()
+  for (let i = 0; i < ids.length; i += 300) {
+    const { error } = await supabase.from('bank_transactions').update({ auto_matched_at: new Date().toISOString() }).in('id', ids.slice(i, i + 300))
+    if (error) return
+  }
+}
+
+/** Po „Cofnij” znaczek znika, a automat (import, „Dopasuj ponownie”) tej operacji już sam nie łączy. */
+export async function clearAutoMatched(id: string) {
+  await createServiceRoleClient().from('bank_transactions').update({ auto_matched_at: null, auto_match_blocked: true }).eq('id', id).then(() => null, () => null)
 }
