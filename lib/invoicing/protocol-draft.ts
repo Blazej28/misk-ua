@@ -31,6 +31,9 @@ import {
   type DraftSummary,
 } from './protocol-core'
 import { withCompany } from '@/lib/company-link'
+import { dueDateByRule } from './payment-terms'
+import { paymentRuleForBuyer } from './payment-terms-server'
+import { PT_T } from './payment-terms-texts'
 import { classificationInput } from './invoice-service'
 import { classifyTransaction, cleanTransactionType, isoCountry, transactionLabel } from './foreign-trade'
 import { FT_SPECIAL_RATES } from './foreign-trade-country'
@@ -469,6 +472,10 @@ export async function createProtocolDraft(opts: {
   const issueDate = chosenIssue.date
   if (chosenIssue.note) warnings.push(chosenIssue.note)
   const dueDays = ov.dueDays ?? project?.paymentDays ?? buyer?.dueDays ?? DEFAULT_DUE_DAYS
+  // Indywidualny termin z umowy z kontrahentem (kartoteka kontrahenta → „Opcje dodatkowe”), chyba że termin podano wprost
+  const termRule = ov.dueDays == null ? await paymentRuleForBuyer(companyId, { nip: buyer?.nip ?? null, tax_id: buyer?.nip ?? null, name: buyer?.name ?? reading.buyer_name }).catch(() => null) : null
+  const dueDate = termRule ? dueDateByRule(issueDate, termRule) : addDays(issueDate, dueDays)
+  if (termRule) warnings.push(PT_T.draftNote(PT_T.describe(termRule), dueDate))
   const [{ data: accounts }, { data: lastPlace }, { data: company }, { data: settings }] = await Promise.all([
     supabase.from('company_bank_accounts').select('id, kind, is_default').eq('company_id', companyId).order('is_default', { ascending: false }).order('created_at'),
     supabase
@@ -505,7 +512,7 @@ export async function createProtocolDraft(opts: {
     kind: 'VAT',
     issue_date: issueDate,
     sale_date: saleDate,
-    due_date: addDays(issueDate, dueDays),
+    due_date: dueDate,
     place_of_issue: (lastPlace?.place_of_issue as string | undefined) ?? (settings as { default_place_of_issue?: string } | null)?.default_place_of_issue ?? company?.city ?? null,
     payment_method: 'transfer',
     bank_account_id: account?.id ?? null,
@@ -636,11 +643,16 @@ export async function updateProtocolDraft(
     items: d.items.map(i => ({ ...i, vat_rate: patch.vat_rate ?? i.vat_rate })) as InvoiceInput['items'],
   }
   if (patch.due_days !== undefined) input.due_date = addDays(d.inv.issue_date, patch.due_days)
+  // Termin z umowy z kontrahentem liczy się od nowa po zmianie daty wystawienia (zamiast przesuwać o tyle samo dni)
+  const termRule =
+    patch.due_days === undefined && (patch.issue_date || patch.sale_date)
+      ? await paymentRuleForBuyer(d.inv.company_id as string, { nip: d.inv.buyer_nip, tax_id: d.inv.buyer_tax_id, name: d.inv.buyer_name }).catch(() => null)
+      : null
   if (patch.issue_date) {
     // Data wystawienia podana wprost (np. po odmowie wystawienia „wstecz”): termin płatności przesuwa się razem z nią
     const dueDays = d.inv.due_date ? daysBetween(d.inv.issue_date, d.inv.due_date) : DEFAULT_DUE_DAYS
     input.issue_date = patch.issue_date
-    input.due_date = addDays(patch.issue_date, dueDays)
+    input.due_date = termRule ? dueDateByRule(patch.issue_date, termRule) : addDays(patch.issue_date, dueDays)
   }
   const sp0 = (d.inv.source_protocol ?? null) as ({ protocol_date?: string | null; warnings?: string[] } & Record<string, unknown>) | null
   let issueNote: string | null = null
@@ -650,7 +662,7 @@ export async function updateProtocolDraft(
     const chosen = await chooseIssueDate(d.inv.company_id, (d.inv.number_pattern as string | null) ?? null, patch.sale_date, todayPl())
     const dueDays = d.inv.due_date ? daysBetween(d.inv.issue_date, d.inv.due_date) : DEFAULT_DUE_DAYS
     input.issue_date = chosen.date
-    input.due_date = addDays(chosen.date, patch.due_days ?? dueDays)
+    input.due_date = termRule ? dueDateByRule(chosen.date, termRule) : addDays(chosen.date, patch.due_days ?? dueDays)
     issueNote = chosen.note
     // „Na podstawie protokołu odbioru robót z dnia …” – poprawiona data także w uwagach
     if (sp0?.protocol_date && typeof input.notes === 'string') input.notes = input.notes.replace(IW_T.protocolNotesDate(plDate(sp0.protocol_date)), IW_T.protocolNotesDate(plDate(patch.sale_date)))

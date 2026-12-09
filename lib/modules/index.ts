@@ -1,4 +1,5 @@
 import { T as TIRES_T } from '@/lib/przechowalnia/texts'
+import { T as BOOKINGS_T } from '@/lib/bookings/texts'
 
 /**
  * Moduły dodatkowe programu, które właściciel firmy może wyłączyć w Ustawieniach programu.
@@ -56,6 +57,11 @@ export const MODULES = [
     key: 'tire_storage',
     label: TIRES_T.module,
     hint: TIRES_T.moduleHint,
+  },
+  {
+    key: 'bookings',
+    label: BOOKINGS_T.module,
+    hint: BOOKINGS_T.moduleHint,
   },
   {
     key: 'hr',
@@ -136,6 +142,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/wz(\/|$)/, 'wz'],
   [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
   [/^\/przechowalnia(\/|$)/, 'tire_storage'],
+  [/^\/wizyty(\/|$)/, 'bookings'],
   [/^\/hr\/legalizacja(\/|$)/, 'legalization'],
   [/^\/hr(\/|$)/, 'hr'],
   [/^\/client\/reports(\/|$)/, 'reports'],

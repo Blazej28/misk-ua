@@ -1,4 +1,4 @@
--- ROLLBACK UA 213: rozliczanie komunikacji firm z klientami (28E).
+-- ROLLBACK UA 214: rozliczanie komunikacji firm z klientami (28E).
 -- Usuwa tabele salda, pakietów, cennika i księgi (z danymi) oraz nowe kolumny w customer_messages i customer_comm_channels.
 -- Wiadomości i numery z 209 zostają.
 BEGIN;

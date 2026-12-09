@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { AccountingScope } from '@/lib/tax-forms'
 import { T as TIRES_T } from '@/lib/przechowalnia/texts'
+import { T as BOOKINGS_T } from '@/lib/bookings/texts'
 
 export type V2Item = { title: string; href: string; icon: LucideIcon; badge?: number | null }
 export type V2SectionId = 'sprzedaz' | 'koszty' | 'zus' | 'podatki' | 'srodki'
@@ -60,6 +61,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Oferty', icon: FileSignature, href: '/invoices/offers' },
         { title: 'Видаткові накладні', icon: Truck, href: '/invoices/wz' },
         { title: TIRES_T.module, icon: CircleDot, href: '/przechowalnia' },
+        { title: BOOKINGS_T.module, icon: CalendarClock, href: '/wizyty' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },

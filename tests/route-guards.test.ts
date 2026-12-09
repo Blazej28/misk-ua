@@ -30,6 +30,7 @@ const PUBLIC_BY_DESIGN = new Set([
   'i18n/prefill', // jednorazowy klucz (skrót w system_settings)
   'visitor-chat', // czat dla gości: tylko wiedza o programie, bez danych firm, limit na IP
   'visitor-chat/lead', // kontakt zostawiony przez gościa, limit na IP
+  'public/wizyty/[token]', // link klienta do wizyty: losowy token propozycji albo wizyty
   'public/przechowalnia/[token]', // link klienta przechowalni opon: losowy token klienta, tylko jego komplety i prośba o termin
   'demo/start', // „Wypróbuj demo”: zakłada osobne konto demo z własną firmą demo, limit na IP
 ])

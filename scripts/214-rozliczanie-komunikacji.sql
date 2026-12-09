@@ -1,9 +1,9 @@
--- 213: Rozliczanie komunikacji firm z klientami (zadanie 28E): warianty usług, cennik wiadomości wg kanału, kraju
+-- 214: Rozliczanie komunikacji firm z klientami (zadanie 28E): warianty usług, cennik wiadomości wg kanału, kraju
 --   i kategorii (koszt dostawcy osobno od ceny dla klienta), saldo firmy z przedpłatą, pakiety, doładowania, limity
 --   wydatków, księga operacji z kluczem idempotencji, koszty numerów od MiSK.
 --   Rozszerza tabele z 209 (komunikacja z klientami) (customer_messages, customer_comm_channels) – istniejące dane zostają bez zmian.
 --   Wszystko domyślnie WYŁĄCZONE: system_settings 'comm_billing' enabled=false, stawki z przykładu nieaktywne.
---   Wycofanie: 213-rozliczanie-komunikacji-ROLLBACK.sql
+--   Wycofanie: 214-rozliczanie-komunikacji-ROLLBACK.sql
 BEGIN;
 
 -- Warianty usług (Basic / Business / Business Plus): opłaty ustawia superadmin

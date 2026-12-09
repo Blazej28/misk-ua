@@ -47,6 +47,7 @@ export const ONBOARDING_MODULES = [
   'hr',
   'vehicles',
   'tire_storage',
+  'bookings',
   'leases',
   'contracts',
   'insurance',
@@ -69,8 +70,8 @@ const INDUSTRY_MODULES: Record<IndustryKey, string[]> = {
   it: ['projects', 'recurring', 'offers'],
   gastronomia: ['warehouse', 'hr', 'cash_register'],
   produkcja: ['warehouse', 'wz', 'wz_received', 'offers', 'hr', 'projects'],
-  motoryzacja: ['tire_storage', 'warehouse', 'offers', 'cash_register', 'hr'],
-  uroda: ['cash_register', 'recurring'],
+  motoryzacja: ['tire_storage', 'bookings', 'warehouse', 'offers', 'cash_register', 'hr'],
+  uroda: ['bookings', 'cash_register', 'recurring'],
   uslugi: ['offers', 'recurring'],
 }
 
@@ -213,6 +214,7 @@ const MODULE_WORDS: [string, RegExp][] = [
   ['wz', /(видатков[аі] накладн|накладн|відвантаж)/],
   ['site_protocols', /(акт приймання|акт виконаних робіт)/],
   ['tire_storage', /(шиномонтаж|шин(?![а-яіїєґ])|шини|шинн|вулканіз|перевзуван|детейлінг|сто(?![а-яіїєґ])|автосервіс|механік)/],
+  ['bookings', /(запис|бронюван|візит|графік|перукар|барбер|косметол|салон|автомиик|миика|детеилінг)/],
   ['leases', /(лізинг|leasing)/],
   ['contracts', /(договір з клієнт|договори з клієнт|договір з постачальн|контракт)/],
   ['insurance', /(страхов|поліс)/],
