@@ -67,8 +67,11 @@ import {
   Undo2,
   FolderOpen,
   Sparkles,
+  Stamp,
   ClipboardCheck,
 } from 'lucide-react'
+import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import { ST } from '@/lib/stamps/texts'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
@@ -382,6 +385,7 @@ export default function ClientDocumentsPage() {
   // Teczki: filtr („none” = bez teczki), okno przypisania i okno własnych teczek
   const [filterFolder, setFilterFolder] = useState<string>('')
   const [folderDoc, setFolderDoc] = useState<Document | null>(null)
+  const [stampSource, setStampSource] = useState<StampSource | null>(null)
   const [manageFolders, setManageFolders] = useState(false)
   const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
@@ -1552,6 +1556,12 @@ export default function ClientDocumentsPage() {
                               Otwórz w „Moje polisy”
                             </DropdownMenuItem>
                           )}
+                          {doc.record && doc.file_url && (doc.file_type === 'pdf' || /\.pdf$/i.test(doc.file_name || '')) && (
+                            <DropdownMenuItem onClick={() => setStampSource({ kind: 'document', id: doc.record!.id, name: doc.file_name })}>
+                              <Stamp className="h-4 w-4 mr-2" />
+                              {ST.menuItem}
+                            </DropdownMenuItem>
+                          )}
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
                               <ExternalLink className="h-4 w-4 mr-2" />
@@ -2162,6 +2172,9 @@ export default function ClientDocumentsPage() {
             loadStatements()
           }}
         />
+      )}
+      {stampSource && activeCompany && (
+        <StampPdfDialog companyId={activeCompany.id} source={stampSource} onClose={() => setStampSource(null)} onDone={() => loadRecords()} />
       )}
       {folderDoc && activeCompany && (
         <DocumentFolderDialog
