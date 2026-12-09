@@ -42,3 +42,15 @@ describe('termin płatności wg umowy z kontrahentem', () => {
     expect(ruleForBuyer(list, { nip: '9999999999', name: 'Inna' })).toBeNull()
   })
 })
+
+describe('gotowe warunki P15–P90', () => {
+  it('średnio jak w umowach: P30 ≈ 33, P45 ≈ 48, P60 ≈ 63 dni; najdłużej P60 = 79', async () => {
+    const { PAYMENT_PRESETS, maxDaysForRule } = await import('@/lib/invoicing/payment-terms')
+    const by = Object.fromEntries(PAYMENT_PRESETS.map(p => [p.code, p.rule]))
+    expect(dueDateByRule('2026-11-02', by.P45)).toBe('2027-01-03')
+    expect(dueDateByRule('2026-11-30', by.P60)).toBe('2027-01-18')
+    expect(dueDateByRule('2026-11-20', by.P30)).toBe('2026-12-18')
+    expect(maxDaysForRule(by.P15)).toBe(14)
+    expect(maxDaysForRule(by.P60)).toBe(79)
+  })
+})
