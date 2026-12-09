@@ -402,6 +402,15 @@ async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc
   const reading = await readSalesInvoicePhoto({ file: { bytes: m.bytes, mime: m.contentType }, company, companyId: company.id })
   if ('error' in reading) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). ${reading.error} – szkic utworzysz w Faktury → Sprzedaż → „Ze zdjęć”.`
   if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
+  // Faktura korygująca z innego programu: zapis jako korekta (bez szkicu i bez KSeF) i połączenie z fakturą pierwotną
+  if (reading.isCorrection) {
+    const { saveFileCorrection } = await import('@/lib/invoicing/sales-corrections')
+    const { CORRECTION_TEXTS, fileCorrectionMessage } = await import('@/lib/invoicing/sales-corrections-core')
+    const r = await saveFileCorrection({ companyId: company.id, userId: ctx.user!.id, reading, fileName: reading.number ? `korekta-${reading.number}` : null, documentId: doc.id })
+    if ('error' in r) return CORRECTION_TEXTS.saveFailed(nr, r.error)
+    await supabase.from('documents').update({ photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: 'auto', photo_doubts: [] }).eq('id', doc.id)
+    return `✅ ${fileCorrectionMessage({ number: reading.number, correctedNumber: reading.correctedNumber, originalNumber: r.original?.number ?? null, reduced: r.reduced })}`
+  }
   const draft = await createPhotoSalesDraft({
     companyId: company.id,
     userId: ctx.user!.id,
