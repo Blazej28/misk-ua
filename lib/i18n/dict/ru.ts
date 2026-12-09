@@ -357,6 +357,7 @@ const dict: Record<string, string> = {
   "poniedziałek": "понедельник",
   "przypisanego do konta": "привязанного к аккаунту",
   "pt": "пт",
+  "płatność {n} z": "платёж {n} из",
   "sie": "авг",
   "sierpień": "август",
   "sierpnia": "августа",
