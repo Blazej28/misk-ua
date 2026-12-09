@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Undo2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Pencil, Undo2 } from 'lucide-react'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { safeFilePart } from '@/lib/invoicing/print-name'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/components/invoicing/api'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
+import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
 import type { SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 interface Data {
@@ -32,6 +33,24 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const [busy, setBusy] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
+  // „Edytuj”: firma poprawia treść protokołu (np. przedstawicieli zamiast kropek) przed wystawieniem faktury
+  const [editing, setEditing] = useState(false)
+  // Podpisany skan jest oryginałem – pokazujemy go domyślnie, wydruk z programu jako druga zakładka
+  const [view, setView] = useState<'scan' | 'print'>('scan')
+  const saveEdit = async (v: SiteProtocolFormValues) => {
+    setBusy(true)
+    try {
+      const { project_id: _p, ...payload } = protocolPayload(v)
+      await api(`/api/invoicing/site-protocols/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+      toast.success('Zapisano zmiany w protokole')
+      setEditing(false)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const load = useCallback(() => {
     api<Data>(`/api/invoicing/site-protocols/${id}`)
@@ -64,6 +83,10 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
   const p = data.protocol
   const invoiceLive = data.invoice && data.invoice.status !== 'cancelled'
+  const hasScan = !!p.signed_file
+  const showScan = hasScan && view === 'scan'
+  const scanUrl = `/api/invoicing/site-protocols/${id}/file`
+  const scanIsImage = !!p.signed_file?.mime?.startsWith('image/')
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 px-4 py-6">
@@ -78,12 +101,18 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         {data.writer && <span className="text-sm text-muted-foreground">sporządził: {data.writer.name}</span>}
         {data.project && <span className="text-sm text-muted-foreground">projekt: {data.project.name}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
-          <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
-          {p.signed_file && (
-            <Button variant="outline" asChild>
+          {showScan ? (
+            <Button asChild>
               <a href={`/api/invoicing/site-protocols/${id}/file?download=1`}>
-                <Download className="mr-1.5 h-4 w-4" /> Podpisany skan
+                <Download className="mr-1.5 h-4 w-4" /> Pobierz oryginał
               </a>
+            </Button>
+          ) : (
+            <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
+          )}
+          {data.invoice?.status !== 'issued' && (
+            <Button variant="outline" disabled={busy} onClick={() => setEditing(true)}>
+              <Pencil className="mr-1.5 h-4 w-4" /> Edytuj
             </Button>
           )}
           {p.status === 'submitted' && (
@@ -115,9 +144,55 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół ponownie.
         </p>
       )}
-      <div ref={docRef}>
-        <SiteProtocolDocument p={p} className="border" />
-      </div>
+      {hasScan && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="inline-flex rounded-md border p-0.5">
+            <Button size="sm" variant={view === 'scan' ? 'default' : 'ghost'} onClick={() => setView('scan')}>
+              Oryginał (podpisany skan)
+            </Button>
+            <Button size="sm" variant={view === 'print' ? 'default' : 'ghost'} onClick={() => setView('print')}>
+              Wydruk z programu
+            </Button>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {view === 'scan'
+              ? 'Oryginał to podpisany skan – jego pobierasz i wysyłasz dalej.'
+              : 'Wydruk przygotowany przez MiSK z danych protokołu (bez podpisów) – do wydrukowania i podpisania.'}
+          </span>
+        </div>
+      )}
+      {showScan ? (
+        scanIsImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={scanUrl} alt={`Protokół ${p.number} – podpisany skan`} className="mx-auto w-full max-w-[210mm] border bg-white" />
+        ) : (
+          <iframe src={scanUrl} title={`Protokół ${p.number} – podpisany skan`} className="h-[297mm] max-h-[85vh] w-full rounded border bg-white" />
+        )
+      ) : (
+        <div ref={docRef}>
+          <SiteProtocolDocument p={p} className="border" />
+        </div>
+      )}
+      <Dialog open={editing} onOpenChange={v => !busy && setEditing(v)}>
+        <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edytuj protokół {p.number}</DialogTitle>
+            <DialogDescription>
+              Popraw dowolny tekst, np. „Przedstawiciel” zleceniodawcy i „W imieniu działa” u wykonawcy zamiast kropek. Zmiany widać od razu na wydruku.
+            </DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <SiteProtocolForm
+              initial={emptyProtocolForm({ ...p, items: p.items } as unknown as Parameters<typeof emptyProtocolForm>[0])}
+              number={p.number}
+              busy={busy}
+              canSubmit={false}
+              saveLabel="Zapisz zmiany"
+              onSave={v => void saveEdit(v)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent>
           <DialogHeader>

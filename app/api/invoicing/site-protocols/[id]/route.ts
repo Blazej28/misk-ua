@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError } from '@/lib/invoicing/api-guard'
 import { invoiceStatusFor, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
-import { readingFromSiteProtocol, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+import { readingFromSiteProtocol, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 import { createProtocolDraft, setDraftProject } from '@/lib/invoicing/protocol-draft'
 
 export const dynamic = 'force-dynamic'
@@ -92,4 +92,30 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   return NextResponse.json({ error: 'Nieznana operacja' }, { status: 400 })
+}
+
+/**
+ * PATCH /api/invoicing/site-protocols/[id] — firma poprawia treść protokołu przed wystawieniem faktury
+ * (np. przedstawiciele stron zamiast kropek, okres, prace, uwagi). Po wystawionej fakturze – bez zmian.
+ */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await requireCompanyProtocol(id, true)
+  if ('error' in a) return a.error
+  const p = a.protocol
+  if (p.status === 'draft') return NextResponse.json({ error: 'Protokolant jeszcze nie wysłał tego protokołu' }, { status: 409 })
+  if (p.invoice_id) {
+    const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
+    if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
+  }
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const fields = siteProtocolFieldsFromBody(body)
+  if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  if (!Object.keys(fields).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+  const { error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
 }

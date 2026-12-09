@@ -26,6 +26,9 @@ export interface SiteProtocolDoc {
 
 const dots = (v: string | null | undefined) => v || '……………………'
 
+/** Stopka wydruku: w jakim programie sporządzono protokół (tekst wersji kraju). */
+export const PROTOCOL_PROGRAM_FOOTER = 'Sporządzony w programie MiSK · ua.misk.work'
+
 /**
  * Protokół odbioru robót w układzie jak papierowy wzór: nagłówek zleceniodawcy, budowa i umowa,
  * strony, okres, tabela prac (obmiar: jednostka, ilość, stawka, wartość), wartość netto i miejsca na podpisy.
@@ -34,7 +37,8 @@ export function SiteProtocolDocument({ p, className }: { p: SiteProtocolDoc; cla
   const header = (p.client_name ?? '').split(/\s+/).slice(0, 1).join(' ').toUpperCase()
   return (
     <div
-      className={`mx-auto w-full max-w-[210mm] bg-white p-6 text-[13px] leading-snug text-black shadow-sm sm:p-10 print:max-w-none print:p-0 print:shadow-none ${className ?? ''}`}
+      // Kartka A4 (210 × 297 mm): podpisy z miejscem na pieczątki i stopka programu na dole strony
+      className={`mx-auto flex w-full max-w-[210mm] flex-col bg-white p-6 text-[13px] leading-snug text-black shadow-sm sm:min-h-[297mm] sm:p-[15mm] print:min-h-[267mm] print:max-w-none print:p-0 print:shadow-none ${className ?? ''}`}
     >
       {header && <div className="text-center text-2xl font-bold tracking-wide">{header}</div>}
       <div className="mt-1 text-center">
@@ -115,22 +119,25 @@ export function SiteProtocolDocument({ p, className }: { p: SiteProtocolDoc; cla
         </table>
       </div>
       {p.notes && <p className="mt-4 whitespace-pre-wrap">Uwagi: {p.notes}</p>}
-      <div className="mt-16 grid grid-cols-2 gap-10 text-center text-[12px]">
-        <div>
-          <div className="mx-auto h-10 w-48 border-b border-dotted border-black" />
-          <div className="mt-1 font-semibold">ZLECENIODAWCA</div>
-        </div>
-        <div>
-          <div className="mx-auto h-10 w-48 border-b border-dotted border-black" />
-          <div className="mt-1 font-semibold">WYKONAWCA</div>
-        </div>
+      {/* Miejsce na pieczątkę i podpis każdej strony (ok. 4 cm) */}
+      <div className="mt-auto grid grid-cols-2 gap-10 pt-12 text-center text-[12px] break-inside-avoid">
+        {[
+          ['ZLECENIODAWCA', p.client_representative],
+          ['WYKONAWCA', p.contractor_representative],
+        ].map(([who, rep]) => (
+          <div key={who}>
+            <div className="mx-auto flex h-[40mm] w-full max-w-[75mm] items-end justify-center border-b border-dotted border-black pb-1 text-[10px] text-neutral-400">
+              pieczątka i podpis
+            </div>
+            <div className="mt-1 font-semibold">{who}</div>
+            {rep && <div className="text-[11px]">{rep}</div>}
+          </div>
+        ))}
       </div>
-      {(p.submitted_at || p.approved_at) && (
-        <p className="mt-8 border-t pt-2 text-[10px] text-neutral-500">
-          {p.submitted_at && <>Sporządzony w programie {plDateShort(p.submitted_at)}. </>}
-          {p.approved_at && <>Zatwierdzony przez wykonawcę {plDateShort(p.approved_at)}.</>}
-        </p>
-      )}
+      <p className="mt-8 border-t pt-2 text-[10px] text-neutral-500">
+        {PROTOCOL_PROGRAM_FOOTER}
+        {p.submitted_at && <>, {plDateShort(p.submitted_at)}</>}.{p.approved_at && <> Zatwierdzony przez wykonawcę {plDateShort(p.approved_at)}.</>}
+      </p>
     </div>
   )
 }
