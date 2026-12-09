@@ -18,6 +18,7 @@ interface Company {
   company_name: string
   defaults: Record<string, string>
   contractor: { name: string; nip: string | null }
+  contractor_rep?: { name: string | null; fixed: boolean; suggestions: string[] }
   projects: ProtocolProject[]
 }
 
@@ -205,6 +206,7 @@ function NewProtocol() {
         autoPick={added}
         itemSuggestions={suggestions}
         representativeSuggestions={reps}
+        contractorRep={company.contractor_rep}
         initial={emptyProtocolForm({
           ...company.defaults,
           ...(tpl ? {} : fromProject),

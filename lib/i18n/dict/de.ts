@@ -105,6 +105,7 @@ const dict: Record<string, string> = {
   "Integracje": "Integrationen",
   "Jak bezpiecznie się logować": "Sicher anmelden",
   "Jasny": "Hell",
+  "Jednoosobowa działalność – zawsze ta sama osoba": "Einzelunternehmen – immer dieselbe Person",
   "Jedyny protokolant tego zleceniodawcy": "Einziger Protokollführer dieses Auftraggebers",
   "Jej / jego e-mail": "Ihre E-Mail",
   "Język faktury": "Rechnungssprache",

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError } from '@/lib/invoicing/api-guard'
-import { companyBasics, contractorByNip, invoiceStatusFor, linkProtocolInvoice, protocolInvoiceCandidates, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorRepresentative, contractorByNip, invoiceStatusFor, linkProtocolInvoice, protocolInvoiceCandidates, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
 import { readProtocol } from '@/lib/invoicing/protocol-ai'
 import { readingFromSiteProtocol, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 import { createProtocolDraft, setDraftProject } from '@/lib/invoicing/protocol-draft'
@@ -17,9 +17,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const p = a.protocol
   if (p.status === 'draft') return NextResponse.json({ error: 'Protokolant jeszcze nie wysłał tego protokołu' }, { status: 404 })
   const supabase = createServiceRoleClient()
-  const [{ data: writer }, invoices] = await Promise.all([
+  const [{ data: writer }, invoices, contractorRep] = await Promise.all([
     p.writer_id ? supabase.from('protocol_writers').select('name, email').eq('id', p.writer_id).maybeSingle() : Promise.resolve({ data: null }),
     invoiceStatusFor(p.invoice_id ? [p.invoice_id] : []),
+    contractorRepresentative(p.company_id),
   ])
   const { data: project } = p.project_id ? await supabase.from('projects').select('id, name').eq('id', p.project_id).maybeSingle() : { data: null }
   return NextResponse.json({
@@ -27,6 +28,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     writer: writer ?? null,
     project: project ?? null,
     invoice: p.invoice_id ? (invoices.get(p.invoice_id) ?? null) : null,
+    contractor_rep: contractorRep,
   })
 }
 
@@ -169,6 +171,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     fields.number = number
   }
   if (!Object.keys(fields).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+  const rep = await contractorRepresentative(p.company_id)
+  if (rep.fixed && 'contractor_representative' in fields) fields.contractor_representative = rep.name
   const { error } = await createServiceRoleClient()
     .from('site_protocols')
     .update({ ...fields, updated_at: new Date().toISOString() })

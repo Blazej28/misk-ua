@@ -159,6 +159,10 @@ export async function insertSiteProtocol(row: Record<string, unknown> & { compan
     const sole = await writerForClient(row.company_id, row.client_nip, true)
     if (sole) row = { ...row, writer_id: sole.id }
   }
+  // Jednoosobowa działalność: przedstawicielem wykonawcy jest zawsze ta sama osoba
+  const rep = await contractorRepresentative(row.company_id)
+  if (rep.fixed) row = { ...row, contractor_representative: rep.name }
+  else if (!String(row.contractor_representative ?? '').trim() && rep.name) row = { ...row, contractor_representative: rep.name }
   const year = Number(row.protocol_date.slice(0, 4))
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: last } = await supabase
@@ -185,6 +189,32 @@ export async function insertSiteProtocol(row: Record<string, unknown> & { compan
     if (!/duplicate key/i.test(error.message)) return { error: error.message }
   }
   return { error: 'Nie udało się nadać numeru protokołu, spróbuj ponownie' }
+}
+
+/**
+ * „W imieniu działa (przedstawiciel wykonawcy)”: przy jednoosobowej działalności zawsze ta sama osoba (właściciel,
+ * najczęściej wpisywana), w innych firmach podpowiedź – osoba wpisana ostatnio i lista wcześniej wpisanych.
+ */
+export async function contractorRepresentative(companyId: string): Promise<{ name: string | null; fixed: boolean; suggestions: string[] }> {
+  const supabase = createServiceRoleClient()
+  const [{ data: company }, { data: used }] = await Promise.all([
+    supabase.from('companies').select('legal_form').eq('id', companyId).maybeSingle(),
+    supabase
+      .from('site_protocols')
+      .select('contractor_representative')
+      .eq('company_id', companyId)
+      .not('contractor_representative', 'is', null)
+      .order('updated_at', { ascending: false })
+      .limit(200),
+  ])
+  const names = (used ?? []).map(r => String(r.contractor_representative ?? '').replace(/\s+/g, ' ').trim()).filter(n => n && !/^[.…\s]+$/.test(n))
+  const suggestions = [...new Set(names)].slice(0, 20)
+  const jdg = !company?.legal_form || company.legal_form === 'jdg'
+  if (!jdg || !names.length) return { name: suggestions[0] ?? null, fixed: false, suggestions }
+  const count = new Map<string, number>()
+  for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
+  const owner = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  return { name: owner, fixed: true, suggestions: [owner] }
 }
 
 /** Dane firmy (wykonawcy) do podpowiedzi w nowym protokole. */
