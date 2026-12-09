@@ -55,7 +55,7 @@ export default function MileagePrintPage() {
   const cell = 'border border-neutral-400 px-1.5 py-1 align-top'
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 print:p-0">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 print:p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>

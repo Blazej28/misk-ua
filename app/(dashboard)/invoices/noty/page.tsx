@@ -105,7 +105,7 @@ export default function NotesPage() {
 
   const unpaid = (rows ?? []).filter(r => r.status === 'issued')
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           Noty obciążeniowe i uznaniowe

@@ -33,7 +33,7 @@ function NewInvoice() {
     return <div className="p-6 text-center text-muted-foreground">{pending ? 'Przełączanie firmy…' : 'Wybierz firmę, aby wystawić fakturę.'}</div>
   }
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <InvoicingContextBanner />
       <InvoicingModeNotice companyId={activeCompany.id} />
       {serviceClient && <OfficeServiceSummary officeId={activeCompany.id} clientId={serviceClient} month={serviceMonth} />}

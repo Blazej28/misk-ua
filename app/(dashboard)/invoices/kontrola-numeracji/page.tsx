@@ -123,7 +123,7 @@ export default function NumberingCheckPage() {
   const issues = r ? r.gaps.length + r.duplicates.length + r.possible.length : 0
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link href="/invoices?tab=sales">
