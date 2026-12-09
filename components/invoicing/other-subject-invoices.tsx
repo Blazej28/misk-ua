@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { SCROLL_KEY_PURCHASES, useDocLink } from '@/lib/list-scroll'
 import { EyeOff, Loader2, ShoppingCart, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,7 @@ const money = (v: number | string | null | undefined, c?: string | null) =>
  * Nie liczą się same jako koszt ani VAT – użytkownik decyduje: „Przenieś do zakupów” albo „Ukryj”.
  */
 export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
+  const docLink = useDocLink(SCROLL_KEY_PURCHASES)
   const [rows, setRows] = useState<Row[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -93,7 +95,7 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="ghost" asChild>
-                <Link href={`/ksef/${r.id}?from=invoices`}>Podgląd</Link>
+                <Link {...docLink(`/ksef/${r.id}?from=invoices`)}>Podgląd</Link>
               </Button>
               <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => decide(r, 'hide')}>
                 <EyeOff className="mr-1 h-4 w-4" /> Ukryj

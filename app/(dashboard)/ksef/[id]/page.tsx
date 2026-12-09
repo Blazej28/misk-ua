@@ -106,6 +106,21 @@ export default function KsefInvoicePreviewPage({
         : fromReports
           ? '/client/reports'
           : '/ksef'
+  // Napis na strzałce: dokąd wraca
+  const backPath = backHref.split('?')[0]
+  const backLabel = backPath.startsWith('/client/documents')
+    ? 'Moje dokumenty'
+    : backPath.startsWith('/invoices/bank')
+      ? 'Rachunki firmy'
+      : backPath.startsWith('/integrations/payu')
+        ? 'PayU'
+        : backPath.startsWith('/client/reports')
+          ? 'Zestawienia'
+          : backPath === '/ksef'
+            ? 'Faktury z KSeF'
+            : backPath.startsWith('/invoices') || fromInvoices
+              ? 'Faktury'
+              : 'Wstecz'
   const goBack = (e: React.MouseEvent) => {
     // Jeden krok wstecz w historii — wraca do listy w tym samym stanie
     if (window.history.length > 1 && sp.back) {
@@ -202,7 +217,7 @@ export default function KsefInvoicePreviewPage({
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button variant="ghost" className="-ml-2" asChild>
           <Link href={backHref} onClick={goBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : fromReports ? 'Zestawienia' : 'Faktury z KSeF'}
+            <ArrowLeft className="mr-2 h-4 w-4" /> {backLabel}
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">

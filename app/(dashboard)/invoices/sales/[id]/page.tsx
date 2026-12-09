@@ -55,7 +55,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   const [busy, setBusy] = useState<string | null>(null)
   const showAppFooter = useModuleEnabled(data?.invoice.company_id, 'app_footer')
   const projectsOn = useModuleEnabled(data?.invoice.company_id, 'projects')
-  const { mismatch } = useFollowCompany(data?.invoice.company_id)
+  const { mismatch } = useFollowCompany(data?.invoice.company_id, backHref)
 
   // Próba wysyłki może rozpocząć akceptację: odświeżamy wtedy panel akceptacji
   const [apprKey, setApprKey] = useState(0)

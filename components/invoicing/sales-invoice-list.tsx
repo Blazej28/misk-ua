@@ -4,7 +4,7 @@ import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { innerLinkProps, rememberListScroll, rowLinkHandlers, useRestoreListScroll } from '@/lib/list-scroll'
+import { buildListSearch, currentSearchParams, innerLinkProps, rememberListScroll, rowLinkHandlers, SCROLL_KEY_SALES, useRestoreListScroll } from '@/lib/list-scroll'
 import Link from 'next/link'
 import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
@@ -40,7 +40,7 @@ const money = (v: number, c: string) =>
 /** Lista faktur wystawionych w aplikacji. */
 export function SalesInvoiceList({ companyId }: { companyId: string }) {
   // Filtry w adresie: powrót z faktury (i link w nowej karcie) zachowuje miesiąc, status i szukanie
-  const searchParams = useSearchParams()
+  const searchParams = currentSearchParams(useSearchParams())
   const pathname = usePathname()
   const initial = useRef({
     q: searchParams.get('q') ?? '',
@@ -163,22 +163,20 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   }, [load])
 
   // Zapis filtrów w adresie (bez nowego wpisu w historii)
-  const listSearch = (() => {
-    const sp = new URLSearchParams(searchParams.toString())
-    const put = (k: string, v: string | false | null | undefined) => (v ? sp.set(k, v) : sp.delete(k))
-    put('m', !noProject && month !== currentMonth() && month)
-    put('unpaid', unpaid && '1')
-    put('st', status !== 'all' && status)
-    put('ksef', ksef !== 'all' && ksef)
-    put('q', q)
-    return sp.toString()
-  })()
+  const listSearch = buildListSearch(searchParams, 'sales', [
+    ['m', !noProject && month !== currentMonth() && month],
+    ['unpaid', unpaid && '1'],
+    ['st', status !== 'all' && status],
+    ['ksef', ksef !== 'all' && ksef],
+    ['q', q],
+    ['bez_projektu', noProject && '1'],
+  ])
   const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
   useEffect(() => {
     if (listHref !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', listHref)
   }, [listHref, pathname])
   // Po powrocie z faktury: przewiń do wiersza, z którego ją otwarto
-  const scrollKey = 'sales-list-scroll'
+  const scrollKey = SCROLL_KEY_SALES
   useRestoreListScroll(scrollKey, !loading && rows.length > 0)
 
   const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, type MouseEvent } from 'react'
+import { useRouter } from 'next/navigation'
 
 /**
  * Listy faktur: po powrocie z podglądu faktury lista wraca w to samo miejsce.
@@ -11,10 +12,11 @@ import { useEffect, type MouseEvent } from 'react'
  * wczytają się chwilę później. Przewinięcie kółkiem / dotykiem przerywa przywracanie.
  */
 
-type Saved = { y: number; url: string; t: number; row?: string; rowTop?: number }
+type Saved = { y: number; url: string; t: number; row?: string; rowTop?: number; r?: number }
 
 const MAX_AGE_MS = 60 * 60 * 1000
-const KEEP_MS = 2000
+const KEEP_MS = 8000
+const RESTORE_WINDOW_MS = 12_000
 
 const scroller = () => document.querySelector('main.dashboard-main') as HTMLElement | null
 
@@ -63,13 +65,25 @@ export function useRestoreListScroll(key: string, ready: boolean) {
       drop()
       return
     }
-    drop()
+    // Zapis zostaje przez chwilę po powrocie: lista może wczytać się drugi raz (odświeżenie po KSeF,
+    // doczytanie filtrów) i wtedy znowu ustawiamy ten sam wiersz. Ruch użytkownika kończy przywracanie.
+    const now = Date.now()
+    if (!saved.r) {
+      saved.r = now
+      try {
+        sessionStorage.setItem(key, JSON.stringify(saved))
+      } catch {}
+    } else if (now - saved.r > RESTORE_WINDOW_MS) {
+      drop()
+      return
+    }
     const s = saved
     let stop = false
     let frame = 0
     const start = performance.now()
     const cancel = () => {
       stop = true
+      drop()
     }
     const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const
     events.forEach(ev => window.addEventListener(ev, cancel, { passive: true }))
@@ -141,3 +155,66 @@ export const innerLinkProps = {
 
 /** Parametry adresu z filtrami list faktur (sprzedaż i zakupy) – czyszczone przy zmianie zakładki. */
 export const LIST_FILTER_PARAMS = ['m', 'unpaid', 'p', 'kat', 'dost', 'q', 'st', 'od', 'do', 'zr', 'kto', 'odrz', 'zwrot', 'zwrocone', 'zlec', 'ksef', 'bez_projektu'] as const
+
+/**
+ * Aktualne parametry adresu. Zmiana zakładki zapisuje adres przez `history.replaceState`,
+ * a `useSearchParams` widzi to dopiero w następnym renderze – lista zbudowana ze starych
+ * parametrów zgubiłaby `tab=purchases` i „Wstecz” z faktury wracał na Sprzedaż.
+ */
+export function currentSearchParams(fallback: { toString(): string }) {
+  return new URLSearchParams(typeof window === 'undefined' ? fallback.toString() : window.location.search)
+}
+
+/**
+ * Adres listy z filtrami: zakładka zawsze w adresie, stare filtry (z innej zakładki) usunięte,
+ * a potem tylko filtry tej listy.
+ */
+export function buildListSearch(
+  base: { toString(): string },
+  tab: string | undefined,
+  filters: [string, string | false | null | undefined][],
+) {
+  const sp = currentSearchParams(base)
+  for (const k of LIST_FILTER_PARAMS) sp.delete(k)
+  if (tab) sp.set('tab', tab)
+  for (const [k, v] of filters) if (v) sp.set(k, v)
+  return sp.toString()
+}
+
+/** Bieżący adres strony – cel strzałki „Wstecz” w otwartym dokumencie. */
+export const hereHref = () => (typeof window === 'undefined' ? '' : `${window.location.pathname}${window.location.search}`)
+
+/** Dokleja `back=<bieżący adres>` do adresu dokumentu. */
+export function withBack(href: string) {
+  const here = hereHref()
+  if (!here) return href
+  const [path, hash] = href.split('#')
+  const sp = new URLSearchParams(path.includes('?') ? path.slice(path.indexOf('?') + 1) : '')
+  sp.set('back', here)
+  return `${path.split('?')[0]}?${sp.toString()}${hash ? `#${hash}` : ''}`
+}
+
+/** Bezpieczny adres powrotu z `?back=` (tylko ścieżki w aplikacji). */
+export const safeBack = (v: string | null | undefined) => (v && v.startsWith('/') && !v.startsWith('//') ? v : null)
+
+/** Klucze zapisu przewinięcia list faktur (wspólne dla listy i kart nad nią). */
+export const SCROLL_KEY_SALES = 'sales-list-scroll'
+export const SCROLL_KEY_PURCHASES = 'ksef-list-scroll:Subject2'
+
+/**
+ * Link do dokumentu z karty nad listą (np. „Do opisania”): zwykłe kliknięcie zapamiętuje
+ * przewinięcie i otwiera dokument z `?back=<ten adres>`, więc strzałka „Wstecz” wraca
+ * do tej samej zakładki, filtrów i miejsca na ekranie. Ctrl/środkowy klik – nowa karta.
+ */
+export function useDocLink(scrollKey: string) {
+  const router = useRouter()
+  return (href: string) => ({
+    href,
+    onClick: (e: MouseEvent) => {
+      if (wantsNewTab(e)) return
+      e.preventDefault()
+      rememberListScroll(scrollKey)
+      router.push(withBack(href))
+    },
+  })
+}
