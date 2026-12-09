@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
       })
     }
   }
-  // Znaczek „dopasowane automatycznie” (migracja UA 215; bez niej znaczka nie ma)
+  // Znaczek „dopasowane automatycznie” (migracja UA 216; bez niej znaczka nie ma)
   const autoMatched = new Set<string>()
   if (matchedIds.length) {
     for (let i = 0; i < matchedIds.length; i += 300) {

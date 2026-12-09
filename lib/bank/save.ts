@@ -290,7 +290,7 @@ export async function rematchUnmatched(companyId: string, userId: string | null)
     txs.push(...rows)
     if ((data ?? []).length < PAGE) break
   }
-  // Operacje, przy których ktoś cofnął dopasowanie, automat zostawia do ręcznego wyboru (migracja UA 215)
+  // Operacje, przy których ktoś cofnął dopasowanie, automat zostawia do ręcznego wyboru (migracja UA 216)
   const blocked = new Set<string>()
   for (let i = 0; i < txs.length; i += 300) {
     const { data: b, error: bErr } = await supabase.from('bank_transactions').select('id').in('id', txs.slice(i, i + 300).map(t => t.id)).eq('auto_match_blocked', true)

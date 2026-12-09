@@ -251,7 +251,7 @@ export async function undoMatch(tx: BankTx) {
 }
 
 /**
- * Znaczek „dopasowane automatycznie” (bank_transactions.auto_matched_at, migracja UA 215).
+ * Znaczek „dopasowane automatycznie” (bank_transactions.auto_matched_at, migracja UA 216).
  * Bez migracji nic się nie dzieje – dopasowanie działa jak dotąd, tylko bez znaczka.
  */
 export async function markAutoMatched(ids: string[]) {
