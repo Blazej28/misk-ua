@@ -163,6 +163,15 @@ export async function GET(request: NextRequest) {
       })
     }
   }
+  // Znaczek „dopasowane automatycznie” (migracja UA 216; bez niej znaczka nie ma)
+  const autoMatched = new Set<string>()
+  if (matchedIds.length) {
+    for (let i = 0; i < matchedIds.length; i += 300) {
+      const { data: am, error: amErr } = await supabase.from('bank_transactions').select('id').in('id', matchedIds.slice(i, i + 300)).not('auto_matched_at', 'is', null)
+      if (amErr) break
+      for (const r of am ?? []) autoMatched.add(r.id as string)
+    }
+  }
   // Przelewy do US/ZUS: zobowiązanie od księgowej, na które poszły, albo flaga „brak informacji od księgowej”
   const taxIds = rows.filter(r => taxTxKind(r) && r.transfer_kind !== 'own' && r.transfer_kind !== 'vat').map(r => r.id)
   const taxInfo: Record<string, { obligation_id: string; tax_type: string; month: string; amount: number; paid_amount: number; state: string; paid_here: number; settled?: boolean } | null> = {}
@@ -212,7 +221,7 @@ export async function GET(request: NextRequest) {
     }
   }
   return NextResponse.json({
-    transactions: withCandidates.map(r => ({ ...r, payments: payments[r.id] ?? [], docs: docs[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
+    transactions: withCandidates.map(r => ({ ...r, auto_matched: autoMatched.has(r.id), payments: payments[r.id] ?? [], docs: docs[r.id] ?? [], ...(r.id in taxInfo ? { tax: taxInfo[r.id] } : {}) })),
     todo,
     uncovered,
     transfers,

@@ -55,6 +55,8 @@ interface Tx {
   title: string | null
   status: 'new' | 'matched' | 'ignored'
   matched_amount: number
+  /** Rozliczona automatycznie (numer faktury w tytule i ta sama kwota itp.) – bez klikania propozycji */
+  auto_matched?: boolean
   transfer_kind?: 'own' | 'vat' | 'none' | null
   transfer_manual?: boolean
   counter_account_id?: string | null
@@ -507,6 +509,11 @@ function BankStatements() {
                       <span className={`font-semibold tabular-nums ${tx.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(tx.amount, tx.currency)}</span>
                       <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
                       {tx.status === 'matched' && !isPrepaid && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
+                      {tx.status === 'matched' && !isPrepaid && tx.auto_matched && (
+                        <Badge variant="outline" className="gap-1 border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400" title="MiSK сам зіставив цю операцію з рахунком (номер рахунку в призначенні платежу і та сама сума). Якщо це помилка, натисніть «Cofnij».">
+                          <Check className="h-3 w-3" /> зіставлено автоматично
+                        </Badge>
+                      )}
                       {isPrepaid && (
                         <Badge variant="secondary" title="Рахунки цього постачальника списуються з цього поповнення">
                           поповнення передоплати{tx.prepaid?.seller_name ? `: ${tx.prepaid.seller_name}` : ''} · {free > 0.005 ? `залишок ${money(free, tx.currency)}` : 'використано'}

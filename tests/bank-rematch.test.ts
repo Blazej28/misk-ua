@@ -6,14 +6,17 @@ const filters: Record<string, unknown> = {}
 let rows: Record<string, unknown>[] = []
 const applied: string[] = []
 const appliedPurchase: string[] = []
+const marked: string[] = []
 
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {}
-      for (const op of ['select', 'order', 'range']) q[op] = () => q
-      q.eq = (k: string, v: unknown) => { filters[`${table}.${k}`] = v; return q }
-      q.then = (res: (v: unknown) => void) => res({ data: rows.filter(r => r.status === filters['bank_transactions.status']), error: null })
+      const f: Record<string, unknown> = {}
+      for (const op of ['select', 'order', 'range', 'in']) q[op] = () => q
+      q.eq = (k: string, v: unknown) => { filters[`${table}.${k}`] = v; f[k] = v; return q }
+      q.then = (res: (v: unknown) => void) =>
+        res({ data: 'auto_match_blocked' in f ? rows.filter(r => r.auto_match_blocked === true) : rows.filter(r => r.status === f.status), error: null })
       return q
     },
   }),
@@ -22,6 +25,7 @@ vi.mock('@/lib/bank/matching', () => ({
   openInvoices: async () => [{ id: 'inv', source: 'sales', paid_amount: 0 }],
   autoPick: (tx: { id: string }) => [{ source: 'sales', id: 'inv', amount: 1, tx: tx.id }],
   applyMatch: async (tx: { id: string; amount: number }) => { applied.push(tx.id); return tx.amount },
+  markAutoMatched: async (ids: string[]) => { marked.push(...ids) },
 }))
 vi.mock('@/lib/bank/purchase', () => ({
   openPurchaseInvoices: async () => [{ id: 'p', paid_amount: 0 }],
@@ -41,6 +45,7 @@ beforeEach(() => {
   for (const k of Object.keys(filters)) delete filters[k]
   applied.length = 0
   appliedPurchase.length = 0
+  marked.length = 0
   rows = [
     tx('in-new', 100, 'new'),
     tx('out-new', -50, 'new'),
@@ -60,6 +65,17 @@ describe('rematchUnmatched', () => {
     expect(applied).toEqual(['in-new'])
     expect(appliedPurchase).toEqual(['out-new'])
     expect(r).toMatchObject({ checked: 2, incoming: 1, outgoing: 1, matched: 1, matched_purchases: 1, warnings: [] })
+    // znaczek „dopasowane automatycznie”
+    expect(marked.sort()).toEqual(['in-new', 'out-new'])
+  })
+
+  it('pomija operacje, przy których ktoś cofnął dopasowanie', async () => {
+    rows[0].auto_match_blocked = true
+    const { rematchUnmatched } = await import('@/lib/bank/save')
+    const r = await rematchUnmatched('A', 'u1')
+    expect(applied).toEqual([])
+    expect(appliedPurchase).toEqual(['out-new'])
+    expect(r).toMatchObject({ checked: 1 })
   })
 })
 

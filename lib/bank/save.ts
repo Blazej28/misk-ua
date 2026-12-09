@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { ParsedTx } from './parse'
 import { accountKey, assignKeys } from './dedupe'
-import { applyMatch, autoPick, openInvoices, type BankTx } from './matching'
+import { applyMatch, autoPick, markAutoMatched, openInvoices, type BankTx } from './matching'
 import { applyPurchaseMatch, openPurchaseInvoices } from './purchase'
 import { autoPickPurchase } from './purchase-rank'
 import { notifyUncovered } from './coverage'
@@ -186,6 +186,7 @@ export async function autoMatchTransactions(
   let prepaidIds = new Set<string>()
   let prepaidSettled = 0
   const errors: string[] = []
+  const autoIds: string[] = []
 
   let invoices = txs.some(t => t.amount > 0) ? await openInvoices(companyId) : []
   for (const tx of txs) {
@@ -196,6 +197,7 @@ export async function autoMatchTransactions(
       tx.matched_amount = await applyMatch(tx, pick, userId)
       tx.status = 'matched'
       matched++
+      autoIds.push(tx.id)
       // Zaktualizuj lokalnie zapłacone kwoty, żeby kolejna wpłata nie trafiła na tę samą fakturę
       invoices = invoices.map(inv => {
         const p = pick.find(x => x.source === inv.source && x.id === inv.id)
@@ -217,6 +219,7 @@ export async function autoMatchTransactions(
       tx.matched_amount = await applyPurchaseMatch(tx, pick, userId)
       tx.status = 'matched'
       matchedPurchases++
+      autoIds.push(tx.id)
       purchases = purchases.map(inv => {
         const p = pick.find(x => x.id === inv.id)
         return p ? { ...inv, paid_amount: round2(inv.paid_amount + p.amount) } : inv
@@ -230,6 +233,8 @@ export async function autoMatchTransactions(
       } else errors.push(msg)
     }
   }
+
+  await markAutoMatched(autoIds).catch(() => null)
 
   // Wydatki bez faktury na konto przedpłatowe dostawcy (np. поповнення паливної картки ОККО) → zasilenia,
   // a potem czekające faktury tych dostawców schodzą z salda przedpłaty
@@ -285,6 +290,14 @@ export async function rematchUnmatched(companyId: string, userId: string | null)
     txs.push(...rows)
     if ((data ?? []).length < PAGE) break
   }
+  // Operacje, przy których ktoś cofnął dopasowanie, automat zostawia do ręcznego wyboru (migracja UA 216)
+  const blocked = new Set<string>()
+  for (let i = 0; i < txs.length; i += 300) {
+    const { data: b, error: bErr } = await supabase.from('bank_transactions').select('id').in('id', txs.slice(i, i + 300).map(t => t.id)).eq('auto_match_blocked', true)
+    if (bErr) break
+    for (const x of b ?? []) blocked.add(x.id as string)
+  }
+  if (blocked.size) txs.splice(0, txs.length, ...txs.filter(t => !blocked.has(t.id)))
   const r = await autoMatchTransactions(companyId, txs, userId)
   return {
     checked: txs.length,
