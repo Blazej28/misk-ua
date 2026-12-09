@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { companyBasics, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorRepresentative, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -34,6 +34,7 @@ export async function GET() {
       writer_id: m.id,
       defaults: m.defaults,
       contractor: await companyBasics(m.company_id),
+      contractor_rep: await contractorRepresentative(m.company_id),
       projects: projects.get(m.id) ?? [],
       requests: (requests ?? []).filter(r => r.writer_id === m.id).map(({ writer_id: _w, ...r }) => r),
     })),

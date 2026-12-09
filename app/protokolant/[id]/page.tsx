@@ -20,6 +20,7 @@ import { fmtMoney, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site
 interface Data {
   protocol: SiteProtocol
   company_name: string
+  contractor_rep?: { name: string | null; fixed: boolean; suggestions: string[] }
   invoice: { number: string | null; gross_total: number | null; currency: string | null } | null
 }
 
@@ -167,6 +168,7 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
           projects={projects}
           onRequestProject={() => setAsking(true)}
           initial={emptyProtocolForm(p as unknown as Record<string, unknown>)}
+          contractorRep={data.contractor_rep}
         />
         <ProjectRequestDialog companyId={p.company_id} companyName={data.company_name} open={asking} onOpenChange={setAsking} />
         </>

@@ -142,6 +142,7 @@ export function SiteProtocolForm({
   autoPick,
   itemSuggestions = [],
   representativeSuggestions = [],
+  contractorRep,
   saveLabel = 'Zapisz szkic',
 }: {
   initial: SiteProtocolFormValues
@@ -160,6 +161,8 @@ export function SiteProtocolForm({
   itemSuggestions?: { name: string; unit: string; unit_price: number }[]
   /** Wcześniej wpisani przedstawiciele zleceniodawcy do wyboru (pole zawsze można też wpisać ręcznie) */
   representativeSuggestions?: string[]
+  /** Przedstawiciel wykonawcy: przy jednoosobowej działalności zawsze ta sama osoba (fixed), w innych firmach wcześniej wpisane osoby do wyboru */
+  contractorRep?: { name: string | null; fixed: boolean; suggestions: string[] }
   /** Napis przycisku zapisu (firma: „Zapisz zmiany”). */
   saveLabel?: string
 }) {
@@ -168,6 +171,13 @@ export function SiteProtocolForm({
   const set = (k: keyof SiteProtocolFormValues, val: string) => setV(prev => ({ ...prev, [k]: val }))
   const setItem = (i: number, k: keyof SiteProtocolFormValues['items'][number], val: string) =>
     setV(prev => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, [k]: val } : it)) }))
+  // Przedstawiciel wykonawcy: przy jednoosobowej działalności zawsze ta sama osoba; gdzie indziej pusty = ostatnio wpisana osoba
+  const repName = contractorRep?.name ?? ''
+  const repFixed = !!contractorRep?.fixed
+  useEffect(() => {
+    if (!repName) return
+    setV(prev => (repFixed ? (prev.contractor_representative === repName ? prev : { ...prev, contractor_representative: repName }) : prev.contractor_representative.trim() ? prev : { ...prev, contractor_representative: repName }))
+  }, [repName, repFixed])
   const payload = useMemo(() => protocolPayload(v), [v])
   const project = projects.find(x => x.id === v.project_id) ?? null
   const contractNumbers = projectContractNumbers(project)
@@ -324,7 +334,22 @@ export function SiteProtocolForm({
               <Input value={v.contractor_nip} onChange={e => set('contractor_nip', e.target.value)} inputMode="numeric" />
             </Field>
             <Field label="W imieniu działa (przedstawiciel wykonawcy)">
-              <Input value={v.contractor_representative} onChange={e => set('contractor_representative', e.target.value)} />
+              <Input
+                value={contractorRep?.fixed && contractorRep.name ? contractorRep.name : v.contractor_representative}
+                onChange={e => set('contractor_representative', e.target.value)}
+                readOnly={!!contractorRep?.fixed}
+                list={contractorRep?.suggestions.length && !contractorRep.fixed ? 'site-protocol-contractor-reps' : undefined}
+                autoComplete="off"
+              />
+              {contractorRep?.fixed ? (
+                <p className="text-xs text-muted-foreground">Jednoosobowa działalność – zawsze ta sama osoba.</p>
+              ) : contractorRep?.suggestions.length ? (
+                <datalist id="site-protocol-contractor-reps">
+                  {contractorRep.suggestions.map(r => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              ) : null}
             </Field>
           </CardContent>
         </Card>

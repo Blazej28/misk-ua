@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { companyBasics, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorRepresentative, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
@@ -12,12 +12,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const a = await requireOwnProtocol(id)
   if ('error' in a) return a.error
   const { company_id, invoice_id, ...p } = a.protocol
-  const [company, invoices] = await Promise.all([companyBasics(company_id), invoiceStatusFor(invoice_id ? [invoice_id] : [])])
+  const [company, invoices, contractorRep] = await Promise.all([companyBasics(company_id), invoiceStatusFor(invoice_id ? [invoice_id] : []), contractorRepresentative(company_id)])
   const inv = invoice_id ? invoices.get(invoice_id) : null
   return NextResponse.json(
     {
       protocol: { ...p, company_id, signed_file: p.signed_file ? { name: p.signed_file.name, mime: p.signed_file.mime, size: p.signed_file.size } : null },
       company_name: company.name,
+      contractor_rep: contractorRep,
       invoice: inv && ['issued', 'paid'].includes(inv.status) ? { number: inv.number, gross_total: inv.gross_total, currency: inv.currency } : null,
     },
     { headers: { 'Cache-Control': 'no-store' } },
@@ -38,6 +39,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if ('error' in proj) return NextResponse.json({ error: proj.error }, { status: 400 })
   const contract = contractNumberFor(proj.project, 'contract_number' in fields ? fields.contract_number : p.contract_number)
   if (contract !== undefined) fields.contract_number = contract
+  // Jednoosobowa działalność: przedstawicielem wykonawcy jest zawsze ta sama osoba
+  const rep = await contractorRepresentative(p.company_id)
+  if (rep.fixed) fields.contractor_representative = rep.name
   const merged = { ...p, ...fields } as SiteProtocol
   const now = new Date().toISOString()
   const patch: Record<string, unknown> = { ...fields, project_id: proj.project?.id ?? null, updated_at: now }

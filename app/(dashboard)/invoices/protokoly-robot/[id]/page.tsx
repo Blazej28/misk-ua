@@ -20,6 +20,7 @@ import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocol
 import { fmtMoney, plDateShort, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 interface Data {
+  contractor_rep?: { name: string | null; fixed: boolean; suggestions: string[] }
   protocol: SiteProtocol
   writer: { name: string; email: string | null } | null
   project?: { id: string; name: string } | null
@@ -285,6 +286,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
               busy={busy}
               canSubmit={false}
               saveLabel="Zapisz zmiany"
+              contractorRep={data.contractor_rep}
               onSave={v => void saveEdit(v)}
             />
           )}
