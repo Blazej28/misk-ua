@@ -52,6 +52,7 @@ import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { AIFeedbackPanel } from '@/components/ai-feedback-panel'
 import { isSendEnter } from '@/lib/send-on-enter'
+import { goBackInApp } from '@/lib/nav-back'
 
 export default function ConversationPage() {
   const params = useParams()
@@ -223,7 +224,7 @@ export default function ConversationPage() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Chat Header */}
         <div className="flex items-center gap-4 p-4 border-b bg-background">
-          <Button variant="ghost" size="icon" onClick={() => router.push('/ai-center')}>
+          <Button variant="ghost" size="icon" onClick={() => goBackInApp('/ai-center', router.push)}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           

@@ -19,6 +19,7 @@ import { ownAppPath } from '@/lib/own-app-path'
 import { useAuth } from '@/lib/auth'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
 import { InfoTip } from '@/components/personal/info-tip'
+import { useUrlState } from '@/lib/use-url-state'
 
 interface Company {
   company_id: string
@@ -53,7 +54,8 @@ export default function ProtocolistHome() {
   const router = useRouter()
   const { currentUser } = useAuth()
   const [data, setData] = useState<{ companies: Company[]; protocols: Row[]; invitations?: Invitation[] } | null>(null)
-  const [q, setQ] = useState('')
+  // Wyszukiwanie w adresie: „Wstecz” wraca z tym samym filtrem
+  const [q, setQ] = useUrlState('q')
   const [asking, setAsking] = useState<Company | null>(null)
 
   const load = useCallback(() => {

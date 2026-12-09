@@ -16,6 +16,7 @@ import { ListHeader } from '@/components/invoicing/list-layout'
 import { matchesSearch } from '@/lib/search-text'
 import { vehicleLabel } from '@/lib/invoicing/offers'
 import { PROTOCOL_STATUS_LABEL, type WorkProtocol } from '@/lib/invoicing/work-protocols'
+import { useUrlState } from '@/lib/use-url-state'
 
 type Row = Pick<WorkProtocol, 'id' | 'offer_id' | 'number' | 'status' | 'work_date' | 'buyer_name' | 'vehicle' | 'photos' | 'works'>
 const pl = (iso: string) => iso.split('-').reverse().join('.')
@@ -24,7 +25,8 @@ export default function ProtocolsPage() {
   const { activeCompany } = useApp()
   const router = useRouter()
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [q, setQ] = useState('')
+  // Wyszukiwanie w adresie: „Wstecz” wraca z tym samym filtrem
+  const [q, setQ] = useUrlState('q')
   const companyId = activeCompany?.id
 
   useEffect(() => {

@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import { KsefAccessCard } from '@/components/ksef/ksef-access-card'
 import { KsefPermissionsCard } from '@/components/ksef/ksef-permissions-card'
+import { goBackInApp } from '@/lib/nav-back'
 
 export default function KsefIntegrationPage() {
   const { activeCompany } = useApp()
@@ -57,7 +58,7 @@ export default function KsefIntegrationPage() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => router.back()}
+          onClick={() => goBackInApp('/integrations', router.push)}
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
