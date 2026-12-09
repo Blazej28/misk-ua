@@ -79,6 +79,8 @@ export interface MetaStatus {
   status: string
   recipient: string
   errors: string | null
+  /** Rozliczenie Meta (od 7.2025 per wiadomość): czy płatna i w jakiej kategorii – bez kwoty */
+  pricing: { billable: boolean | null; category: string | null; type: string | null } | null
 }
 
 type Json = Record<string, unknown>
@@ -133,7 +135,11 @@ export function parseMetaWebhook(payload: unknown): { messages: MetaIncomingMess
       for (const s of arr(value.statuses)) {
         const o = obj(s)
         const errs = arr(o.errors).map(e => `${str(obj(e).code) || obj(e).code}: ${str(obj(e).title)}`).join('; ')
-        statuses.push({ id: str(o.id), status: str(o.status), recipient: str(o.recipient_id), errors: errs || null })
+        const pr = obj(o.pricing)
+        const pricing = Object.keys(pr).length
+          ? { billable: typeof pr.billable === 'boolean' ? pr.billable : null, category: str(pr.category) || null, type: str(pr.type) || null }
+          : null
+        statuses.push({ id: str(o.id), status: str(o.status), recipient: str(o.recipient_id), errors: errs || null, pricing })
       }
     }
   }

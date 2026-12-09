@@ -6,6 +6,12 @@ import { db } from '@/lib/client-comm/server'
 
 export const dynamic = 'force-dynamic'
 
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || String(v).trim() === '') return null
+  const x = Number(String(v).replace(',', '.'))
+  return Number.isFinite(x) && x >= 0 ? Math.round(x * 10000) / 10000 : null
+}
+
 /** GET – superadmin: prośby firm o numer od MiSK i numery już przydzielone. */
 export async function GET() {
   const a = await requireSuperAdminUser()
@@ -13,7 +19,7 @@ export async function GET() {
   const d = db()
   const { data, error } = await d
     .from('customer_comm_channels')
-    .select('id, company_id, channel, mode, provider, status, sender_number, sender_name, provider_ref, waba_id, account_ref, request_note, requested_at, activated_at, last_error')
+    .select('id, company_id, channel, mode, provider, status, sender_number, sender_name, provider_ref, waba_id, account_ref, request_note, requested_at, activated_at, last_error, number_cost, number_cost_currency, number_price')
     .or('mode.eq.misk,status.eq.pending')
     .order('requested_at', { ascending: false })
     .limit(500)
@@ -53,6 +59,10 @@ export async function PUT(request: NextRequest) {
       waba_id: typeof b.waba_id === 'string' ? b.waba_id.replace(/\D/g, '') || null : null,
       account_ref: typeof b.account_ref === 'string' ? b.account_ref.trim().slice(0, 64) || null : null,
       secret_sealed: null,
+      // Koszt utrzymania numeru u dostawcy (dla statystyk marży) i opłata miesięczna dla firmy (pusta = z wariantu Business Plus)
+      number_cost: numOrNull(b.number_cost),
+      number_cost_currency: /^[A-Z]{3}$/.test(String(b.number_cost_currency ?? '').toUpperCase()) ? String(b.number_cost_currency).toUpperCase() : 'USD',
+      number_price: numOrNull(b.number_price),
       activated_at: status === 'active' ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
     })

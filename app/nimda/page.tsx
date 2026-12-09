@@ -1355,8 +1355,8 @@ export default function NimdaPage() {
                   <MessagesSquare className="h-6 w-6 text-emerald-400" />
                 </div>
                 <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Numery firm do klientów</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Prośby o numer od MiSK (WhatsApp / SMS firm do ich klientów)</p>
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Komunikacja firm z klientami</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Numery od MiSK, cennik SMS/WhatsApp, salda, pakiety i marża</p>
                 </div>
               </div>
             </CardContent>

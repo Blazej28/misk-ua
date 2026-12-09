@@ -1,4 +1,5 @@
 import { sendPushToUser } from '@/lib/push/send'
+import { billingOnStatus } from '@/lib/comm-billing/server'
 import { mergeStatus, normalizeCustomerPhone, providerStatus, type CommChannel } from './core'
 import { storeCustomerFile } from './files'
 import { INBOUND_HOOKS } from './inbound-hooks'
@@ -128,9 +129,16 @@ async function notifyCompany(companyId: string, who: string, text: string, contr
 }
 
 /** Statusy (wysłano / dostarczono / przeczytano / błąd) dla wiadomości firm – z webhooka Meta albo Twilio. */
-export async function applyProviderStatus(providerMessageId: string, status: string, error?: string | null): Promise<void> {
+export async function applyProviderStatus(
+  providerMessageId: string,
+  status: string,
+  error?: string | null,
+  pricing?: { billable?: boolean | null; category?: string | null } | null,
+): Promise<void> {
   const next = providerStatus(status)
   if (!providerMessageId || !next) return
+  // Rozliczenie (28E): doręczona → cena końcowa, nieudana → zwrot blokady. Klucze operacji chronią przed powtórkami webhooka.
+  await billingOnStatus(providerMessageId, next, pricing ?? null).catch(e => console.error('[client-comm] rozliczenie statusu:', (e as Error).message))
   const d = db()
   const { data } = await d.from('customer_messages').select('id, status').eq('provider_message_id', providerMessageId).eq('direction', 'out').limit(1)
   const row = data?.[0]
