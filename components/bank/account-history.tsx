@@ -13,6 +13,10 @@ import { api } from '@/components/invoicing/api'
 import { DOCUMENT_TYPE_LABELS } from '@/lib/types'
 import { money } from '@/components/bank/accounts-shared'
 import { groupHistory, isTransfer, needsDocument as open, payHref, type Cand, type Doc, type HistoryTx } from '@/lib/bank/history-groups'
+import { CATEGORY_ORDER, txCategory, type TxCategory } from '@/lib/bank/tx-category'
+import { CATEGORY_UI, CategoryIcon } from '@/components/bank/tx-category-ui'
+import { TxNoteChip, TxNotesDialog } from '@/components/bank/tx-notes'
+import { useCommentCounts } from '@/components/comments/comment-count'
 
 /**
  * „Historia rachunku” w szczegółach rachunku: operacje z dokumentami, które je rozliczają.
@@ -20,15 +24,20 @@ import { groupHistory, isTransfer, needsDocument as open, payHref, type Cand, ty
  *  - „Dopnij” przy operacji bez dokumentu: pasujące faktury albo dokumenty z Moich dokumentów,
  *  - płatności zbiorcze: kilka operacji rozliczonych jedną fakturą jest zgrupowanych pod tą fakturą,
  *    a seria płatności kartą u jednego sprzedawcy bez dokumentów (np. reklamy Facebook) – pod sprzedawcą,
- *    z „Dopnij jedną fakturę do wszystkich”.
+ *    z „Dopnij jedną fakturę do wszystkich”,
+ *  - kategoria z ikonką i kolorem (wynagrodzenia, dostawcy, zwroty…) i filtr po kategorii,
+ *  - „Opisz dla księgowej”: typ (Zwrot, Prywatne…) i komentarze z historią; ?tx=<id> otwiera opis operacji.
  */
 
 type TxFilter = 'all' | 'in' | 'out'
 const docType = (t: string | null) => (t && (DOCUMENT_TYPE_LABELS as Record<string, string>)[t]) || 'Dokument'
 
-export function AccountHistory({ companyId, accountId, onChanged }: { companyId: string; accountId: string; onChanged?: () => void }) {
+export function AccountHistory({ companyId, accountId, onChanged, openTx }: { companyId: string; accountId: string; onChanged?: () => void; openTx?: string | null }) {
   const [txs, setTxs] = useState<HistoryTx[] | null>(null)
   const [filter, setFilter] = useState<TxFilter>('all')
+  const [cat, setCat] = useState<TxCategory | null>(null)
+  const [notesFor, setNotesFor] = useState<HistoryTx | null>(null)
+  const { counts: notes, reload: reloadNotes } = useCommentCounts(companyId, 'bank_tx')
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [attach, setAttach] = useState<{ txs: HistoryTx[]; title: string } | null>(null)
 
@@ -51,8 +60,27 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
     onChanged?.()
   }
 
-  const shown = useMemo(() => (txs ?? []).filter(t => filter === 'all' || (filter === 'in' ? t.amount > 0 : t.amount < 0)), [txs, filter])
+  // Link z powiadomienia o komentarzu: otwórz opis tej operacji
+  useEffect(() => {
+    if (!openTx || !txs) return
+    const t = txs.find(x => x.id === openTx)
+    if (t) setNotesFor(t)
+  }, [openTx, txs])
+
+  const catOf = useCallback((t: HistoryTx) => txCategory(t, notes[t.id]?.last?.tag), [notes])
+  const byDir = useMemo(() => (txs ?? []).filter(t => filter === 'all' || (filter === 'in' ? t.amount > 0 : t.amount < 0)), [txs, filter])
+  const cats = useMemo(() => {
+    const m = new Map<TxCategory, { n: number; sum: number }>()
+    for (const t of byDir) {
+      const c = catOf(t)
+      const v = m.get(c) ?? { n: 0, sum: 0 }
+      m.set(c, { n: v.n + 1, sum: v.sum + t.amount })
+    }
+    return CATEGORY_ORDER.filter(c => m.has(c)).map(c => ({ c, ...m.get(c)! }))
+  }, [byDir, catOf])
+  const shown = useMemo(() => (cat ? byDir.filter(t => catOf(t) === cat) : byDir), [byDir, cat, catOf])
   const items = useMemo(() => groupHistory(shown), [shown])
+  const cur = txs?.[0]?.currency ?? 'PLN'
 
   const unlinkDoc = async (d: Doc) => {
     try {
@@ -66,7 +94,8 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
 
   const row = (t: HistoryTx, nested = false) => (
     <div key={t.id} className={`flex items-start justify-between gap-3 py-2 text-sm ${nested ? 'pl-4' : ''}`}>
-      <div className="min-w-0 space-y-1">
+      <CategoryIcon category={catOf(t)} className="mt-0.5" />
+      <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums text-muted-foreground">{t.booking_date}</span>
           <span className="truncate font-medium">{t.counterparty_name || (t.title ?? '').split(/\s+/).slice(0, 3).join(' ') || '—'}</span>
@@ -74,7 +103,7 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
           {t.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
         </div>
         {t.title && <div className="truncate text-xs text-muted-foreground">{t.title}</div>}
-        {((t.payments?.length ?? 0) > 0 || (t.docs?.length ?? 0) > 0 || open(t)) && (
+        {
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {(t.payments ?? []).map((p, i) => {
               const href = payHref(p)
@@ -103,8 +132,9 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
                 <Paperclip className="h-3 w-3" /> {open(t) ? 'Dopnij fakturę lub paragon' : 'Dopnij kolejny'}
               </button>
             )}
+            <TxNoteChip counts={notes[t.id]} onOpen={() => setNotesFor(t)} />
           </div>
-        )}
+        }
       </div>
       <div className={`shrink-0 font-semibold tabular-nums ${t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(t.amount, t.currency)}</div>
     </div>
@@ -133,6 +163,32 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
             </button>
           ))}
         </div>
+        {cats.length > 1 && (
+          <div className="flex w-full flex-wrap gap-1.5" role="group" aria-label="Kategoria">
+            {cats.map(({ c, n, sum }) => {
+              const ui = CATEGORY_UI[c]
+              const Icon = ui.icon
+              const on = cat === c
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCat(on ? null : c)}
+                  aria-pressed={on}
+                  title={`${ui.label}: ${n} · ${money(sum, cur)}`}
+                  className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs ${on ? 'border-primary ring-1 ring-primary' : 'border-transparent'} ${ui.cls}`}
+                >
+                  <Icon className="h-3.5 w-3.5" /> {ui.label} <span className="opacity-70">{n}</span>
+                </button>
+              )
+            })}
+            {cat && (
+              <button type="button" onClick={() => setCat(null)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground">
+                <X className="h-3.5 w-3.5" /> Wszystkie kategorie
+              </button>
+            )}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-1">
         {txs === null ? (
@@ -201,6 +257,14 @@ export function AccountHistory({ companyId, accountId, onChanged }: { companyId:
         )}
       </CardContent>
       {attach && <AttachDialog txs={attach.txs} title={attach.title} onClose={() => setAttach(null)} onDone={refresh} />}
+      {notesFor && (
+        <TxNotesDialog
+          txId={notesFor.id}
+          title={`${notesFor.booking_date} · ${notesFor.counterparty_name || notesFor.title || ''} · ${money(notesFor.amount, notesFor.currency)}`}
+          onClose={() => setNotesFor(null)}
+          onChange={reloadNotes}
+        />
+      )}
     </Card>
   )
 }

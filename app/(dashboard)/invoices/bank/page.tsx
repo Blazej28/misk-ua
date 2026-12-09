@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, ArrowRightLeft, Check, ExternalLink, EyeOff, Landmark, Loader2, RefreshCw, Undo2, Upload, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
+import { TxNoteChip, TxNotesDialog } from '@/components/bank/tx-notes'
+import { useCommentCounts } from '@/components/comments/comment-count'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -124,6 +126,9 @@ function BankStatements() {
   const [customUrl, setCustomUrl] = useState('')
   const [matchTx, setMatchTx] = useState<Tx | null>(null)
   const [prepaidTx, setPrepaidTx] = useState<Tx | null>(null)
+  // Opis operacji dla księgowej (komentarze z typem, np. „Zwrot”); ?tx=<id> z powiadomienia otwiera okno
+  const [notesTx, setNotesTx] = useState<Tx | null>(null)
+  const { counts: notes, reload: reloadNotes } = useCommentCounts(cid, 'bank_tx')
   const [busy, setBusy] = useState<string | null>(null)
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
@@ -164,6 +169,12 @@ function BankStatements() {
   useEffect(() => {
     loadAccounts()
   }, [loadAccounts])
+  const wantTx = sp.get('tx')
+  useEffect(() => {
+    if (!wantTx || !rows) return
+    const t = rows.find(r => r.id === wantTx)
+    if (t) setNotesTx(t)
+  }, [wantTx, rows])
   // Wejście z powiadomienia (dzwonek) na już otwartej stronie
   useEffect(() => {
     const f = sp.get('filter') as Filter
@@ -540,6 +551,9 @@ function BankStatements() {
                     </div>
                     <div className="truncate text-sm font-medium">{tx.counterparty_name ?? '—'}</div>
                     <div className="break-words text-sm text-muted-foreground">{tx.title ?? ''}</div>
+                    <div>
+                      <TxNoteChip counts={notes[tx.id]} onOpen={() => setNotesTx(tx)} />
+                    </div>
                     {tx.payments.length > 0 && (
                       <div className="flex flex-wrap gap-2 text-xs">
                         {tx.payments.map((p, i) => (
@@ -623,6 +637,14 @@ function BankStatements() {
         </div>
       )}
 
+      {notesTx && (
+        <TxNotesDialog
+          txId={notesTx.id}
+          title={`${notesTx.booking_date} · ${notesTx.counterparty_name || notesTx.title || ''} · ${money(notesTx.amount, notesTx.currency)}`}
+          onClose={() => setNotesTx(null)}
+          onChange={reloadNotes}
+        />
+      )}
       {prepaidTx && cid && (
         <PrepaidDialog
           companyId={cid}

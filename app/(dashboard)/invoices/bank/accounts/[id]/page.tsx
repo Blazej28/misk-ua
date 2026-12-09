@@ -147,7 +147,7 @@ function AccountDetails() {
         </CardContent>
       </Card>
 
-      {cid && <AccountHistory companyId={cid} accountId={a.id} onChanged={load} />}
+      {cid && <AccountHistory companyId={cid} accountId={a.id} onChanged={load} openTx={sp.get('tx')} />}
 
       {flows.length > 0 && (
         <Card>

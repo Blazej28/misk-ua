@@ -1,0 +1,35 @@
+# Opisy operacji bankowych dla księgowej i kategorie w historii rachunku (9.12.2026). Polski	English	Deutsch	Русский	Українська
+Opisz dla księgowej	Describe for the accountant	Für die Buchhaltung beschreiben	Описать для бухгалтера	Описати для бухгалтера
+Opis operacji dla księgowej	Transaction note for the accountant	Notiz zur Buchung für die Buchhaltung	Описание операции для бухгалтера	Опис операції для бухгалтера
+Wybierz typ i dopisz kilka słów. Księgowa zobaczy opis przy tej operacji, w Wyciągach bankowych i dostanie powiadomienie. Kolejne komentarze tworzą historię	Choose a type and add a few words. The accountant will see the note next to this transaction and in Bank statements and will get a notification. Further comments build a history	Typ wählen und ein paar Worte ergänzen. Die Buchhaltung sieht die Notiz bei dieser Buchung und in den Kontoauszügen und wird benachrichtigt. Weitere Kommentare bilden einen Verlauf	Выберите тип и добавьте пару слов. Бухгалтер увидит описание у этой операции и в банковских выписках и получит уведомление. Следующие комментарии образуют историю	Виберіть тип і допишіть кілька слів. Бухгалтер побачить опис біля цієї операції та у банківських виписках і отримає сповіщення. Наступні коментарі утворюють історію
+Typ operacji	Transaction type	Art der Buchung	Тип операции	Тип операції
+Zwrot	Refund	Rückerstattung	Возврат	Повернення
+Błędna płatność	Wrong payment	Fehlzahlung	Ошибочный платёж	Помилковий платіж
+Prywatne	Private	Privat	Личное	Особисте
+Kaucja / depozyt	Deposit	Kaution / Depot	Залог / депозит	Застава / депозит
+Opłata bankowa	Bank fee	Bankgebühr	Банковская комиссия	Банківська комісія
+Pytanie do księgowej	Question for the accountant	Frage an die Buchhaltung	Вопрос бухгалтеру	Питання до бухгалтера
+Inne	Other	Sonstiges	Другое	Інше
+np. zwrot błędnie wysłanej płatności od dostawcy, zwrot za fakturę…	e.g. supplier refund of a payment sent by mistake, refund for an invoice…	z. B. Rückzahlung einer irrtümlich gesendeten Zahlung vom Lieferanten…	напр. возврат ошибочно отправленного платежа от поставщика…	напр. повернення помилково надісланого платежу від постачальника…
+np. przelew wysłany dwa razy albo na zły rachunek – do zwrotu	e.g. transfer sent twice or to the wrong account – to be returned	z. B. doppelt oder an das falsche Konto gesendet – zurückzufordern	напр. перевод отправлен дважды или не на тот счёт – к возврату	напр. переказ надіслано двічі або не на той рахунок – до повернення
+np. wydatek prywatny opłacony z rachunku firmy	e.g. private expense paid from the company account	z. B. private Ausgabe vom Firmenkonto bezahlt	напр. личный расход, оплаченный со счёта компании	напр. особисті витрати, оплачені з рахунку компанії
+np. kaucja za najem, wadium w przetargu	e.g. rental deposit, tender bid bond	z. B. Mietkaution, Bietungsgarantie	напр. залог за аренду, тендерное обеспечение	напр. застава за оренду, тендерне забезпечення
+np. prowizja, opłata za kartę lub prowadzenie rachunku	e.g. commission, card or account fee	z. B. Provision, Karten- oder Kontoführungsgebühr	напр. комиссия, плата за карту или обслуживание счёта	напр. комісія, плата за картку або обслуговування рахунку
+Napisz, czego nie wiesz o tej operacji	Write what you don't know about this transaction	Schreiben Sie, was Sie zu dieser Buchung nicht wissen	Напишите, что вам неясно в этой операции	Напишіть, що вам незрозуміло в цій операції
+Opisz, czego dotyczy operacja	Describe what the transaction is about	Beschreiben Sie, worum es bei der Buchung geht	Опишите, к чему относится операция	Опишіть, чого стосується операція
+Od klientów	From customers	Von Kunden	От клиентов	Від клієнтів
+Dostawcy	Suppliers	Lieferanten	Поставщики	Постачальники
+Wynagrodzenia	Salaries	Gehälter	Зарплаты	Зарплати
+Honoraria i usługi	Fees and services	Honorare und Dienstleistungen	Гонорары и услуги	Винагороди та послуги
+Podatki i składki	Taxes and contributions	Steuern und Abgaben	Налоги и взносы	Податки та внески
+Zwroty	Refunds	Rückerstattungen	Возвраты	Повернення коштів
+Błędne płatności	Wrong payments	Fehlzahlungen	Ошибочные платежи	Помилкові платежі
+Kaucje i depozyty	Deposits	Kautionen und Depots	Залоги и депозиты	Застави та депозити
+Płatności kartą	Card payments	Kartenzahlungen	Оплаты картой	Оплати карткою
+Gotówka	Cash	Bargeld	Наличные	Готівка
+Opłaty bankowe	Bank fees	Bankgebühren	Банковские комиссии	Банківські комісії
+Przelewy własne	Own transfers	Eigenüberträge	Собственные переводы	Власні перекази
+Inne wpływy	Other income	Sonstige Eingänge	Прочие поступления	Інші надходження
+Inne wydatki	Other expenses	Sonstige Ausgaben	Прочие расходы	Інші витрати
+Wszystkie kategorie	All categories	Alle Kategorien	Все категории	Усі категорії
+Kategoria	Category	Kategorie	Категория	Категорія
