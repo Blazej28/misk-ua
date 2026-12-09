@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { CHANNELS, EVENTS, REF_TYPES, TEMPLATE_VARS, type CommChannel, type CommEvent, type RefType, type TemplateVar } from '@/lib/client-comm/core'
 import { CC_T, fmtDateTime } from '@/lib/client-comm/texts'
+import { CB_T } from '@/lib/comm-billing/texts'
 import { MessageList, type CommMessage } from './message-list'
 
 interface Contact {
@@ -318,7 +319,7 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
         {manual && (
           <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
             <p className="font-medium">{CC_T.compose.manualTitle}</p>
-            {manual.reason && <p className="text-xs">{CC_T.compose.manualWhy[manual.reason] ?? ''}</p>}
+            {manual.reason && <p className="text-xs">{manual.reason.startsWith('billing_') ? `${CB_T.manualBilling}: ${CB_T.reason[manual.reason.slice(8)] ?? ''}` : CC_T.compose.manualWhy[manual.reason] ?? ''}</p>}
             <div className="flex flex-wrap gap-2">
               {manual.link && (
                 <Button size="sm" variant="outline" asChild>

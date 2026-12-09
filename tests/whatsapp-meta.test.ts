@@ -58,7 +58,10 @@ describe('Meta WhatsApp – parsowanie', () => {
                 },
                 { from: '48731282923', id: 'wamid.C', timestamp: '3', type: 'image', image: { id: '1000', mime_type: 'image/jpeg' } },
               ],
-              statuses: [{ id: 'wamid.OUT', status: 'delivered', recipient_id: '48731282923' }],
+              statuses: [
+                { id: 'wamid.OUT', status: 'delivered', recipient_id: '48731282923' },
+                { id: 'wamid.T', status: 'sent', recipient_id: '48600100200', pricing: { billable: true, pricing_model: 'PMP', category: 'utility', type: 'regular' } },
+              ],
             },
           },
         ],
@@ -72,7 +75,10 @@ describe('Meta WhatsApp – parsowanie', () => {
     expect(messages[1].text).toBe('faktura')
     expect(messages[1].media).toEqual([{ id: '999', mimeType: 'application/pdf', fileName: 'fv.pdf' }])
     expect(messages[2].media[0]).toMatchObject({ id: '1000', mimeType: 'image/jpeg', fileName: null })
-    expect(statuses).toEqual([{ id: 'wamid.OUT', status: 'delivered', recipient: '48731282923', errors: null }])
+    expect(statuses).toEqual([
+      { id: 'wamid.OUT', status: 'delivered', recipient: '48731282923', errors: null, pricing: null },
+      { id: 'wamid.T', status: 'sent', recipient: '48600100200', errors: null, pricing: { billable: true, category: 'utility', type: 'regular' } },
+    ])
   })
   it('ignoruje obce obiekty i śmieci', () => {
     expect(parseMetaWebhook({ object: 'page' }).messages).toHaveLength(0)
