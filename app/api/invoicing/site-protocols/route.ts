@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
-import { invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
+import { autoLinkProtocolInvoices, invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +16,8 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
   const g = await guardCompany(companyId, undefined, undefined, 'site_protocols')
   if (g.error) return g.error
+  // Wystawione wcześniej faktury (ten sam NIP i dokładnie ta sama kwota netto) podpinają się same
+  await autoLinkProtocolInvoices(companyId!).catch(() => 0)
   const { data, error } = await createServiceRoleClient()
     .from('site_protocols')
     .select(LIST)
