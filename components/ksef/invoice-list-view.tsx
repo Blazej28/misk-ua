@@ -6,7 +6,7 @@ import { useApp } from '@/lib/context'
 import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { usePageSearch } from '@/lib/page-search'
-import { rememberListScroll, useRestoreListScroll } from '@/lib/list-scroll'
+import { buildListSearch, currentSearchParams, rememberListScroll, SCROLL_KEY_PURCHASES, useRestoreListScroll } from '@/lib/list-scroll'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins } from 'lucide-react'
@@ -83,7 +83,9 @@ export function InvoiceListView({
   const { activeCompany } = useApp()
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
+  const routerParams = useSearchParams()
+  // Świeże parametry (po zmianie zakładki router widzi je dopiero w kolejnym renderze)
+  const searchParams = currentSearchParams(routerParams)
   // Stan listy (miesiąc, „niezapłacone”, strona) trzymamy w adresie,
   // żeby „Wstecz” z podglądu faktury wracał dokładnie tu, a nie do początku.
   const initial = useRef({
@@ -427,26 +429,24 @@ export function InvoiceListView({
   })
 
   // Zapis stanu listy w adresie (bez nowego wpisu w historii)
-  const listSearch = (() => {
-    if (!fixedSubjectType) return searchParams.toString()
-    const sp = new URLSearchParams(searchParams.toString())
-    const put = (k: string, v: string | false | null | undefined) => (v ? sp.set(k, v) : sp.delete(k))
-    sp.set('m', month)
-    put('unpaid', unpaid && '1')
-    put('kat', withCategories && category !== 'all' && category)
-    put('dost', withCategories && seller !== 'all' && seller)
-    put('p', pagination.page > 1 && String(pagination.page))
-    put('q', search)
-    put('st', status)
-    put('od', dateFrom)
-    put('do', dateTo)
-    put('zr', withCategories && origin !== 'all' && origin)
-    put('kto', withCategories && addedBy !== 'all' && addedBy)
-    put('odrz', withCategories && rejectedOnly && '1')
-    put('zwrot', refundOnly && '1')
-    put('zwrocone', refundedOnly && '1')
-    return sp.toString()
-  })()
+  const listSearch = !fixedSubjectType
+    ? searchParams.toString()
+    : buildListSearch(searchParams, fixedSubjectType === 'Subject2' ? 'purchases' : 'sales', [
+        ['m', month],
+        ['unpaid', unpaid && '1'],
+        ['kat', withCategories && category !== 'all' && category],
+        ['dost', withCategories && seller !== 'all' && seller],
+        ['p', pagination.page > 1 && String(pagination.page)],
+        ['q', search],
+        ['st', status],
+        ['od', dateFrom],
+        ['do', dateTo],
+        ['zr', withCategories && origin !== 'all' && origin],
+        ['kto', withCategories && addedBy !== 'all' && addedBy],
+        ['odrz', withCategories && rejectedOnly && '1'],
+        ['zwrot', refundOnly && '1'],
+        ['zwrocone', refundedOnly && '1'],
+      ])
   const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
   useEffect(() => {
     if (!fixedSubjectType) return
@@ -458,7 +458,7 @@ export function InvoiceListView({
     `/ksef/${invoice.id}?from=invoices&back=${encodeURIComponent(listHref)}`
 
   // Po powrocie z podglądu: przewiń do wiersza, z którego otwarto fakturę
-  const scrollKey = `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
+  const scrollKey = fixedSubjectType === 'Subject2' ? SCROLL_KEY_PURCHASES : `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
   useRestoreListScroll(scrollKey, !loading && invoices.length > 0)
 
   /** Zmiana statusu płatności z listy; po zmianie powiadomienie z „Cofnij” (przywraca stan sprzed zmiany). */

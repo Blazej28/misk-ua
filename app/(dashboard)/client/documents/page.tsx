@@ -1,5 +1,6 @@
 'use client'
 
+import { rememberListScroll, useRestoreListScroll, withBack } from '@/lib/list-scroll'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { RecordComments } from '@/components/comments/record-comments'
 import { ModuleOnly } from '@/components/modules/module-only'
@@ -323,6 +324,8 @@ function importToDocument(i: BankImport, companyId: string): Document {
   }
 }
 
+const DOCS_SCROLL_KEY = 'documents-list-scroll'
+
 export default function ClientDocumentsPage() {
   const { activeCompany, viewMode } = useApp()
   const router = useRouter()
@@ -336,6 +339,8 @@ export default function ClientDocumentsPage() {
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const [statementAccount, setStatementAccount] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  // Powrót z dokumentu: lista w tym samym miejscu
+  useRestoreListScroll(DOCS_SCROLL_KEY, !loading)
   const [searchQuery, setSearchQuery] = useState('')
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [imageZoom, setImageZoom] = useState(100)
@@ -754,7 +759,10 @@ export default function ClientDocumentsPage() {
     try {
       const j = await docActionCall(doc.id, { action: 'to_cost' })
       toast.success('Dodano do kosztów. Jest w Faktury → Zakupy, do opisu.')
-      if (j.invoiceId) router.push(`/ksef/${j.invoiceId}?from=invoices`)
+      if (j.invoiceId) {
+        rememberListScroll(DOCS_SCROLL_KEY)
+        router.push(withBack(`/ksef/${j.invoiceId}?from=invoices`))
+      }
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -1305,7 +1313,12 @@ export default function ClientDocumentsPage() {
                                 onClick={e => {
                                   if (!doc.record?.invoiceLink?.href) return
                                   e.stopPropagation()
-                                  router.push(doc.record.invoiceLink.href)
+                                  const href = doc.record.invoiceLink.href
+                                  // Dokument otwarty z listy: strzałka „Wstecz” wraca tu, w to samo miejsce
+                                  if (/^\/(ksef|invoices\/sales)\//.test(href)) {
+                                    rememberListScroll(DOCS_SCROLL_KEY)
+                                    router.push(withBack(href))
+                                  } else router.push(href)
                                 }}
                               >
                                 <FileText className="h-3 w-3" />

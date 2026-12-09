@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { SCROLL_KEY_PURCHASES, useDocLink } from '@/lib/list-scroll'
 import { CheckCircle2, ClipboardList, FolderKanban, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -91,6 +92,7 @@ interface QueueRow {
 
 /** Zakupy: faktury od pracowników czekające na opis (widzi fakturzystka i właściciel). */
 export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
+  const docLink = useDocLink(SCROLL_KEY_PURCHASES)
   const [rows, setRows] = useState<QueueRow[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -151,7 +153,7 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
                 </Button>
               )}
               <Button size="sm" asChild>
-                <Link href={`/ksef/${r.id}?from=invoices`}>Opisz</Link>
+                <Link {...docLink(`/ksef/${r.id}?from=invoices`)}>Opisz</Link>
               </Button>
             </div>
           </li>
