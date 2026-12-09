@@ -10,7 +10,7 @@ import { KIND_LABEL } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
 import { CashSummaryCard } from '@/components/bank/cash-summary-card'
-import { byKind, money, shortAccount, useBankOverview, type Account } from '@/components/bank/accounts-shared'
+import { AccountantHiddenNote, byKind, money, shortAccount, useBankOverview, type Account } from '@/components/bank/accounts-shared'
 
 export default function BankAccountsPage() {
   return (
@@ -55,6 +55,7 @@ function BankAccounts() {
       </div>
 
       {cid && <CashSummaryCard companyId={cid} />}
+      {!!data?.hidden_from_accountant && <AccountantHiddenNote count={data.hidden_from_accountant} any={active.length > 0} />}
 
       {error && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
       {!data && !error && (
@@ -65,7 +66,7 @@ function BankAccounts() {
 
       {data && (
         <>
-          {active.length === 0 && (
+          {active.length === 0 && !data.hidden_from_accountant && (
             <p className="text-sm text-muted-foreground">
               Nie ma jeszcze rachunków. Wgraj wyciąg w zakładce Wyciągi bankowe albo dodaj rachunek w{' '}
               <Link href="/integrations/bank" className="underline">

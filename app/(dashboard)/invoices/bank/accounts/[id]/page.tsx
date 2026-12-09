@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/components/invoicing/api'
 import { AccountMoney } from '@/components/bank/account-money'
@@ -221,6 +222,33 @@ function AccountDetails() {
               ))}
             </select>
           </div>
+          {data.can_share_with_accountant && (
+            <div className="flex items-start justify-between gap-3 rounded-md border p-3 md:col-span-2">
+              <div className="space-y-0.5">
+                <Label htmlFor="acc-accountant">Pokaż księgowej ten rachunek</Label>
+                <p className="text-xs text-muted-foreground">
+                  Księgowa widzi wtedy kafelek, saldo, historię operacji i wyciągi tego rachunku. Bez tego nie widzi ich nigdzie w programie (także MiSKA nie poda jej salda).{' '}
+                  {data.accountant_default
+                    ? 'Domyślnie włączone: firma ma pełną księgowość, więc księgowa księguje wyciągi.'
+                    : 'Domyślnie wyłączone: w JDG (KPiR, ryczałt, karta) księgowa nie potrzebuje sald ani wyciągów.'}
+                  {a.accountant_access != null && (
+                    <>
+                      {' '}
+                      <button type="button" className="underline" disabled={busy} onClick={() => patch(a, { accountant_access: null }, 'Przywrócono ustawienie domyślne')}>
+                        Przywróć domyślne
+                      </button>
+                    </>
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="acc-accountant"
+                checked={a.accountant_access ?? !!data.accountant_default}
+                disabled={busy}
+                onCheckedChange={v => patch(a, { accountant_access: v }, v ? 'Księgowa widzi ten rachunek' : 'Rachunek ukryty przed księgową')}
+              />
+            </div>
+          )}
           {a.source === 'detected' && (
             <div className="md:col-span-2">
               <Button size="sm" variant="ghost" onClick={() => reject(a)} disabled={busy}>

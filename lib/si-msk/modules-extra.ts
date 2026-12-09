@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayInPoland } from '@/lib/insurance/reminders'
 import { escapeData } from '@/lib/si-msk/scope'
+import { bankVisibility } from '@/lib/bank/accountant-visibility'
 import { loadWarehouse } from '@/lib/warehouse/store'
 import { loadCostingSettings } from '@/lib/invoicing/costing-store'
 import { loadMaterialsData, materialsMissing } from '@/lib/invoicing/materials-store'
@@ -236,22 +237,29 @@ export async function recurringData(sb: SupabaseClient, companyId: string, q: st
   ].join('\n')
 }
 
-export async function bankData(sb: SupabaseClient, companyId: string, q: string | null): Promise<string> {
+export async function bankData(sb: SupabaseClient, companyId: string, q: string | null, role: string | null = null): Promise<string> {
   const today = todayInPoland()
   const from = new Date(Date.parse(today + 'T12:00:00Z') - 90 * 86_400_000).toISOString().slice(0, 10)
   const [acc, tx] = await Promise.all([
     sb.from('company_bank_accounts').select('id, name, bank_name, account_number, currency, is_default, status').eq('company_id', companyId).limit(50),
     sb
       .from('bank_transactions')
-      .select('booking_date, amount, currency, counterparty_name, title, status, transfer_kind')
+      .select('bank_account_id, booking_date, amount, currency, counterparty_name, title, status, transfer_kind')
       .eq('company_id', companyId)
       .gte('booking_date', from)
       .order('booking_date', { ascending: false })
       .limit(20000),
   ])
   if (acc.error && tx.error) throw new Error(acc.error.message)
-  const accounts = ((acc.data ?? []) as Row[]).map(a => `- ${s(a.name) || s(a.bank_name) || 'rachunek'} (${s(a.bank_name)}, …${String(a.account_number ?? '').replace(/\s/g, '').slice(-4)}, ${s(a.currency) || 'UAH'})${a.is_default ? ' – domyślny' : ''}`)
-  const rows = ((tx.data ?? []) as Row[]).filter(t => has(q, t.counterparty_name, t.title))
+  // Księgowa: tylko rachunki, które właściciel jej udostępnił (u ФОП domyślnie żadne)
+  const vis = await bankVisibility(companyId, { role })
+  if (vis.restricted && !vis.visibleIds.length) {
+    return 'Власник фірми не відкрив бухгалтеру банківські рахунки (залишки й виписки). Увімкнути можна біля рахунку: Рахунки компанії → рахунок → Налаштування рахунку → Показати рахунок бухгалтеру.'
+  }
+  const accRows = ((acc.data ?? []) as Row[]).filter(a => vis.sees(a.id as string))
+  const txRows = ((tx.data ?? []) as Row[]).filter(t => vis.sees(t.bank_account_id as string | null))
+  const accounts = accRows.map(a => `- ${s(a.name) || s(a.bank_name) || 'rachunek'} (${s(a.bank_name)}, …${String(a.account_number ?? '').replace(/\s/g, '').slice(-4)}, ${s(a.currency) || 'UAH'})${a.is_default ? ' – domyślny' : ''}`)
+  const rows = txRows.filter(t => has(q, t.counterparty_name, t.title))
   const pln = rows.filter(t => (t.currency ?? 'UAH') === 'UAH' && t.transfer_kind !== 'own' && t.transfer_kind !== 'vat')
   const inflow = pln.filter(t => n(t.amount) > 0)
   const outflow = pln.filter(t => n(t.amount) < 0)

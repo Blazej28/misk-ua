@@ -23,6 +23,7 @@ import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPre
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
+import { AccountantHiddenNote } from '@/components/bank/accounts-shared'
 import { PrepaidDialog, PrepaidPanel, settledToast } from '@/components/bank/prepaid'
 
 type AnyCandidate = Candidate | PurchaseCandidate
@@ -111,7 +112,7 @@ function BankStatements() {
   const { activeCompany } = useApp()
   const cid = activeCompany?.id
   const sp = useSearchParams()
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [allAccounts, setAccounts] = useState<Account[]>([])
   const [accountId, setAccountId] = useState<string>('')
   const [filter, setFilter] = useState<Filter>(() => (FILTERS.includes(sp.get('filter') as Filter) ? (sp.get('filter') as Filter) : 'todo'))
   const [importId, setImportId] = useState<string | null>(() => sp.get('import'))
@@ -119,6 +120,9 @@ function BankStatements() {
   const [todo, setTodo] = useState(0)
   const [uncovered, setUncovered] = useState(0)
   const [transfers, setTransfers] = useState(0)
+  // Księgowa: rachunki ukryte przez właściciela (bez salda i wyciągów)
+  const [hiddenFromAccountant, setHiddenFromAccountant] = useState(0)
+  const [visibleIds, setVisibleIds] = useState<string[] | null>(null)
   // Lista operacji: wszystkie rachunki albo jeden (wybór rachunku na górze strony)
   const [viewAccount, setViewAccount] = useState<string>(() => sp.get('account') ?? '')
   const [uploading, setUploading] = useState(false)
@@ -135,6 +139,11 @@ function BankStatements() {
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
+  // Księgowa: tylko rachunki udostępnione przez właściciela (lista z serwera przy operacjach)
+  const accounts = useMemo(() => (visibleIds ? allAccounts.filter(a => visibleIds.includes(a.id)) : allAccounts), [allAccounts, visibleIds])
+  useEffect(() => {
+    if (visibleIds && accountId && !visibleIds.includes(accountId)) setAccountId(visibleIds.find(id => allAccounts.some(a => a.id === id)) ?? '')
+  }, [visibleIds, accountId, allAccounts])
   const account = accounts.find(a => a.id === accountId) ?? null
   const detected = useMemo(() => bankForAccount(account?.account_number), [account])
   const hint = (account?.online_banking_url ? BANKS.find(b => account.online_banking_url?.startsWith(b.url)) : detected)?.exportHint
@@ -157,7 +166,9 @@ function BankStatements() {
     try {
       const imp = importId ? `&import_id=${encodeURIComponent(importId)}` : ''
       const acc = viewAccount ? `&bank_account_id=${encodeURIComponent(viewAccount)}` : ''
-      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number; transfers?: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}${acc}`)
+      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number; transfers?: number; hidden_from_accountant?: number; visible_account_ids?: string[] | null }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}${acc}`)
+      setHiddenFromAccountant(r.hidden_from_accountant ?? 0)
+      setVisibleIds(r.visible_account_ids ?? null)
       setRows(r.transactions)
       setTodo(r.todo)
       setUncovered(r.uncovered ?? 0)
@@ -347,6 +358,8 @@ function BankStatements() {
           <h1 className="text-2xl font-semibold">Wyciągi bankowe <InfoTip icon="help" label="Co tu widać?">Wgraj wyciąg: wpłaty rozliczą faktury sprzedaży, a wydatki faktury zakupowe. Operacje bez faktury trafią do powiadomień.</InfoTip></h1>
         </div>
       </div>
+
+      {hiddenFromAccountant > 0 && <AccountantHiddenNote count={hiddenFromAccountant} any={accounts.length > 0} />}
 
       <Card>
         <CardContent className="grid gap-4 p-4 md:grid-cols-[1fr_auto] md:items-end">

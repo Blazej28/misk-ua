@@ -2,6 +2,7 @@ import { sameUaSupplier, uaSupplierCode } from '@/lib/country/ua'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
+import { bankVisibility, filterTxQuery } from '@/lib/bank/accountant-visibility'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { toPurchase } from '@/lib/bank/purchase'
 import { rankPurchaseCandidates } from '@/lib/bank/purchase-rank'
@@ -42,10 +43,12 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const remaining = Math.max(0, inv.gross - inv.paid_amount)
   if (canBank && migrated && remaining > 0.005) {
     const from = inv.issue_date ? new Date(Date.parse(inv.issue_date) - 30 * 86400000).toISOString().slice(0, 10) : '2000-01-01'
-    const { data: txs } = await supabase
-      .from('bank_transactions')
-      .select('id, booking_date, amount, currency, counterparty_name, title, status, matched_amount')
-      .eq('company_id', row.company_id)
+    // Księgowa: propozycje tylko z rachunków udostępnionych przez właściciela
+    const vis = await bankVisibility(row.company_id, g.access)
+    const { data: txs } = await filterTxQuery(
+      supabase.from('bank_transactions').select('id, booking_date, amount, currency, counterparty_name, title, status, matched_amount').eq('company_id', row.company_id),
+      vis,
+    )
       .eq('status', 'new')
       .lt('amount', 0)
       .gte('booking_date', from)
