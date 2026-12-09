@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { planPages } from '@/lib/invoicing/element-pdf'
+import { planA4Pages } from '@/lib/print/a4-plan'
 import { A4_HEIGHT_PER_WIDTH, shouldSqueeze } from '@/components/invoicing/invoice-preview'
 
 describe('faktura na stronach A4', () => {
@@ -30,5 +31,34 @@ describe('faktura na stronach A4', () => {
       [0, 1000],
       [1000, 2000],
     ])
+  })
+})
+
+describe('kartki A4 faktury (podgląd = PDF = druk)', () => {
+  // Tabela pozycji: nagłówek 200–230, wiersze co 30 px do 1730, potem podsumowanie (blok) 1740–1900
+  const rows = Array.from({ length: 50 }, (_, i) => 230 + i * 30)
+  const head = { headBottom: 230, bottom: 1730, height: 30 }
+  const candidates = [...rows, 1730, 1740, 1900]
+
+  it('druga strona zaczyna się od powtórzonego nagłówka tabeli i ma o tyle mniej miejsca', () => {
+    const pages = planA4Pages(1900, 1000, candidates, [head])
+    expect(pages.length).toBe(2)
+    expect(pages[0].head).toBeNull()
+    expect(rows).toContain(pages[0].to)
+    expect(pages[1].head).toBe(0)
+    expect(pages[1].to - pages[1].from + head.height).toBeLessThanOrEqual(1000)
+  })
+
+  it('trzy strony przy wielu pozycjach, bez cięcia tuż pod nagłówkiem', () => {
+    const pages = planA4Pages(1900, 700, candidates, [head])
+    expect(pages.length).toBe(3)
+    for (const p of pages) expect(p.to).not.toBe(head.headBottom)
+    expect(pages[pages.length - 1].to).toBe(1900)
+  })
+
+  it('nie tnie w środku bloku (podsumowanie, płatności)', () => {
+    // Blok 100–300 z wierszami w środku: granice tylko na krawędziach bloku
+    const pages = planA4Pages(520, 250, [100, 300, 520], [])
+    expect(pages.map(p => p.to)).toEqual([100, 300, 520])
   })
 })
