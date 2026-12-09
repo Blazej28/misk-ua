@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { DEMO_RETURN_COOKIE } from '@/lib/auth/session-token'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-access'
@@ -150,6 +151,8 @@ export async function POST(request: NextRequest) {
     protocol_writer: await isProtocolWriter(dbUser.id, dbUser.email).catch(() => false),
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
+  // Nowe logowanie kończy ewentualny powrót z demo poprzedniej osoby
+  res.cookies.set(DEMO_RETURN_COOKIE, '', { httpOnly: true, path: '/', maxAge: 0 })
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',

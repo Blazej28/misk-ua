@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError } from '@/lib/invoicing/api-guard'
-import { invoiceStatusFor, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
-import { readingFromSiteProtocol, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+import { companyBasics, invoiceStatusFor, requireCompanyProtocol, SIGNED_BUCKET } from '@/lib/invoicing/site-protocols-server'
+import { readProtocol } from '@/lib/invoicing/protocol-ai'
+import { readingFromSiteProtocol, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 import { createProtocolDraft, setDraftProject } from '@/lib/invoicing/protocol-draft'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +49,7 @@ async function makeInvoice(p: SiteProtocol, userId: string): Promise<{ invoiceId
  *  { action: 'approve' } — zatwierdza protokół i od razu tworzy szkic faktury (do sprawdzenia i wystawienia)
  *  { action: 'invoice' } — szkic faktury dla zatwierdzonego protokołu bez faktury (np. gdy poprzedni usunięto)
  *  { action: 'reject', reason } — odsyła protokół protokolantowi do poprawy
+ *  { action: 'reread' } — „Odczytaj ponownie ze skanu”: numer, przedstawiciele i uwagi dokładnie jak w podpisanym skanie
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -57,6 +59,32 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
   const now = new Date().toISOString()
+
+  if (body.action === 'reread') {
+    if (!p.signed_file) return NextResponse.json({ error: 'Ten protokół nie ma skanu' }, { status: 409 })
+    if (p.invoice_id) {
+      const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
+      if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
+    }
+    const { data: blob } = await supabase.storage.from(SIGNED_BUCKET).download(p.signed_file.path)
+    if (!blob) return NextResponse.json({ error: 'Nie udało się otworzyć pliku' }, { status: 502 })
+    const reading = await readProtocol({
+      file: { bytes: new Uint8Array(await blob.arrayBuffer()), mime: p.signed_file.mime },
+      company: await companyBasics(p.company_id),
+      companyId: p.company_id,
+    })
+    if ('error' in reading) return NextResponse.json({ error: reading.error }, { status: 422 })
+    // Tylko dane z dokumentu zleceniodawcy; prace i kwoty zostają (mogły być już poprawione ręcznie)
+    const patch: Record<string, unknown> = { notes: reading.remarks ?? null, updated_at: now }
+    if (reading.protocol_number) patch.number = reading.protocol_number
+    if (reading.client_representative) patch.client_representative = reading.client_representative
+    if (reading.contractor_representative) patch.contractor_representative = reading.contractor_representative
+    if (!p.site && reading.site) patch.site = reading.site
+    if (!p.contract_number && reading.contract_number) patch.contract_number = reading.contract_number
+    const { error } = await supabase.from('site_protocols').update(patch).eq('id', id)
+    if (error) return dbError(error.message)
+    return NextResponse.json({ ok: true, number: (patch.number as string) ?? p.number })
+  }
 
   if (body.action === 'reject') {
     if (p.status !== 'submitted') return NextResponse.json({ error: 'Odesłać do poprawy można tylko protokół czekający na zatwierdzenie' }, { status: 409 })
@@ -92,4 +120,36 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   return NextResponse.json({ error: 'Nieznana operacja' }, { status: 400 })
+}
+
+/**
+ * PATCH /api/invoicing/site-protocols/[id] — firma poprawia treść protokołu przed wystawieniem faktury
+ * (np. przedstawiciele stron zamiast kropek, okres, prace, uwagi). Po wystawionej fakturze – bez zmian.
+ */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await requireCompanyProtocol(id, true)
+  if ('error' in a) return a.error
+  const p = a.protocol
+  if (p.status === 'draft') return NextResponse.json({ error: 'Protokolant jeszcze nie wysłał tego protokołu' }, { status: 409 })
+  if (p.invoice_id) {
+    const inv = (await invoiceStatusFor([p.invoice_id])).get(p.invoice_id)
+    if (inv && inv.status === 'issued') return NextResponse.json({ error: 'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić' }, { status: 409 })
+  }
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  const fields = siteProtocolFieldsFromBody(body)
+  if ('error' in fields) return NextResponse.json({ error: fields.error }, { status: 400 })
+  // Firma może poprawić numer (np. na numer z protokołu zleceniodawcy); protokolant – nie
+  if (typeof body.number === 'string') {
+    const number = body.number.replace(/\s+/g, ' ').trim().slice(0, 60)
+    if (!number) return NextResponse.json({ error: 'Podaj numer protokołu' }, { status: 400 })
+    fields.number = number
+  }
+  if (!Object.keys(fields).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+  const { error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) return dbError(error.message)
+  return NextResponse.json({ ok: true })
 }

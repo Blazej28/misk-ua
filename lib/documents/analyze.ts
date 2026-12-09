@@ -100,7 +100,7 @@ Firma klienta: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ' (NIP 
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót / zestawienie wykonanych prac do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
+ "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót, protokół wykonanych prac / usług, protokół częściowy lub końcowy, protokół zdawczo-odbiorczy, przerób, obmiar, zestawienie lub wykaz wykonanych prac, kosztorys powykonawczy (ukraiński: „акт виконаних робіт”, „акт приймання-передачі”, „акт наданих послуг”, „довідка про вартість робіт”) – wszystko, co opisuje wykonane prace do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
@@ -129,6 +129,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
    "sum_insured": suma ubezpieczenia jako tekst (np. "2 000 000 PLN") albo null
  }
 }
+Dokument z tytułem „Protokół” / „Акт виконаних робіт” / „Акт приймання” (odbioru, wykonanych prac, częściowy, końcowy) albo z tabelą wykonanych prac / robót (ilości, jednostki, stawki lub wartości) to "kind": "protocol" — także bez podpisów i bez numeru, nawet gdy jest w nim kwota do zapłaty. "invoice" tylko dla dokumentu z tytułem faktury i jej numerem.
 Porównuj przede wszystkim NIP, potem nazwę. Paragon bez NIP nabywcy to "unclear". Nie zgaduj — brak danych to null.`
 
 function parseJson(text: string): AiResult | null {

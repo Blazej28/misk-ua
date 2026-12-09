@@ -17,7 +17,7 @@ export async function GET() {
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from('demo_leads')
-    .select('id, user_id, name, email, phone, company_name, demo_kind, consent_contact, status, note, personalization, visits, last_seen_at, created_at')
+    .select('*') // także source_user_id, source_role, views (migracja UA 218), gdy już są
     .order('created_at', { ascending: false })
     .limit(1000)
   if (error) {
@@ -32,7 +32,7 @@ export async function GET() {
   for (const l of (links ?? []) as unknown as { user_id: string; companies: { demo_kind: string } }[]) {
     kinds.set(l.user_id, [...(kinds.get(l.user_id) ?? []), l.companies.demo_kind])
   }
-  const leads = (data ?? []).map(l => ({ ...l, active_demos: l.user_id ? kinds.get(l.user_id) ?? [] : [], account_removed: !l.user_id }))
+  const leads = (data ?? []).map(({ ip_hash: _ip, user_agent: _ua, ...l }) => ({ ...l, active_demos: l.user_id ? kinds.get(l.user_id) ?? [] : [], account_removed: !l.user_id }))
   return NextResponse.json({ success: true, leads }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

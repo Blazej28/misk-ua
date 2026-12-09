@@ -45,6 +45,10 @@ const Ai = z.object({
   vat_rate: num.nullish().catch(null),
   confidence: z.number().min(0).max(1).catch(0),
   note: z.string().nullish().catch(null),
+  protocol_number: z.string().nullish().catch(null),
+  client_representative: z.string().nullish().catch(null),
+  contractor_representative: z.string().nullish().catch(null),
+  remarks: z.string().nullish().catch(null),
 })
 type AiRaw = z.infer<typeof Ai>
 
@@ -74,6 +78,13 @@ export interface ProtocolReading {
   vat_rate: number | null
   confidence: number
   note: string | null
+  /** Numer protokołu dokładnie jak w dokumencie od zleceniodawcy (np. „5/2026”) */
+  protocol_number?: string | null
+  /** Przedstawiciele stron wpisani w dokumencie */
+  client_representative?: string | null
+  contractor_representative?: string | null
+  /** Uwagi wpisane w samym protokole (nie nasze notatki) */
+  remarks?: string | null
 }
 
 export const prompt = (company: { name: string; nip: string | null }) => `Jesteś asystentem polskiego biura rachunkowego firmy budowlanej. Przeczytaj załączony protokół odbioru robót (albo inne zestawienie wykonanych prac do zafakturowania).
@@ -97,6 +108,10 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "net_total": łączna wartość netto do zafakturowania w tym okresie (liczba),
  "vat_rate": stawka VAT, tylko jeśli jest podana w dokumencie (np. 8 albo 23), inaczej null,
  "confidence": pewność odczytu kwot i nabywcy od 0 do 1,
+ "protocol_number": numer protokołu dokładnie tak, jak jest w dokumencie (np. "5/2026", "PO/12/2026"), bez słów "nr" i "protokół", albo null,
+ "client_representative": imię i nazwisko przedstawiciela zleceniodawcy wpisane w protokole albo null,
+ "contractor_representative": imię i nazwisko osoby działającej w imieniu wykonawcy wpisane w protokole albo null,
+ "remarks": treść pola "Uwagi" z protokołu, dosłownie, albo null,
  "note": jedno krótkie zdanie po polsku: co jest niepewne albo czego brakuje (albo null)
 }
 Kwoty zapisuj jako liczby z kropką dziesiętną ("42 650,00 грн" = 42650). Pomijaj pozycje z zerową wartością w tym okresie. Nie zgaduj — brak danych to null.`
@@ -155,6 +170,10 @@ export function toProtocolReading(ai: AiRaw, ourNip?: string | null): ProtocolRe
     vat_rate: vat,
     confidence: ai.confidence,
     note: str(ai.note, 300),
+    protocol_number: str(ai.protocol_number, 60)?.replace(/^(protok[oó]ł\s+)?(odbioru\s+)?(rob[oó]t\s+)?nr\.?\s*/i, '') || null,
+    client_representative: str(ai.client_representative, 200),
+    contractor_representative: str(ai.contractor_representative, 200),
+    remarks: str(ai.remarks, 3000),
   }
 }
 

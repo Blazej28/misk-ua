@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse, after } from 'next/server'
+import { DEMO_RETURN_COOKIE } from '@/lib/auth/session-token'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { normalizeUaPhone } from '@/lib/country/ua/phone'
 import { SESSION_COOKIE, signSession } from '@/lib/auth/session-token'
 import { rememberToMs } from '@/lib/session'
-import { clientIp, escapeHtml, hashIp } from '@/lib/visitor-chat/core'
-import { emailConfigured, sendEmail } from '@/lib/email/send'
-import { DEMO_INFO, isDemoKind, type DemoKind } from '@/lib/demo/kinds'
+import { clientIp, hashIp } from '@/lib/visitor-chat/core'
+import { isDemoKind } from '@/lib/demo/kinds'
+import { notifyDemoLead } from '@/lib/demo/notify'
 import { createDemoCompany, createDemoOffice } from '@/lib/demo/server'
 
 export const dynamic = 'force-dynamic'
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
     return err(500, 'Не вдалося підготувати демо-дані. Спробуйте ще раз за хвилину.')
   }
 
-  after(() => notifyAdmin({ name, email, phone, companyName, kind }).catch(e => console.error('[demo/start] notify:', (e as Error).message)))
+  after(() => notifyDemoLead({ name, email, phone, companyName, kind }).catch(e => console.error('[demo/start] notify:', (e as Error).message)))
 
   const maxAge = rememberToMs('30d')
   const token = signSession({ uid: userId, role: 'company_owner', exp: Date.now() + maxAge, demo: true })
@@ -117,6 +118,8 @@ export async function POST(request: NextRequest) {
     },
     { headers: NO_STORE },
   )
+  // Nowe logowanie kończy ewentualny powrót z demo poprzedniej osoby
+  res.cookies.set(DEMO_RETURN_COOKIE, '', { httpOnly: true, path: '/', maxAge: 0 })
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -125,33 +128,4 @@ export async function POST(request: NextRequest) {
     maxAge: Math.floor(maxAge / 1000),
   })
   return res
-}
-
-/** Powiadomienie superadmina o nowym leadzie z demo (wysyłka wewnętrzna, nie z konta demo). */
-async function notifyAdmin(l: { name: string; email: string; phone: string; companyName: string | null; kind: DemoKind }) {
-  if (!emailConfigured()) return
-  let to = (process.env.DEMO_LEADS_NOTIFY_EMAIL || process.env.VISITOR_LEADS_NOTIFY_EMAIL || '')
-    .split(',')
-    .map(s => s.trim())
-    .filter(Boolean)
-  if (!to.length) {
-    const { data } = await createServiceRoleClient().from('users').select('email').eq('role', 'super_admin').limit(3)
-    to = (data ?? []).map((r: { email: string }) => r.email).filter(Boolean)
-  }
-  if (!to.length) return
-  const rows = [
-    ['Imię i nazwisko', l.name],
-    ['E-mail', l.email],
-    ['Telefon', l.phone],
-    ['Firma', l.companyName ?? '—'],
-    ['Wybrane demo', DEMO_INFO[l.kind].title],
-  ]
-  await sendEmail({
-    to,
-    subject: `Nowa osoba w demo: ${l.name} (${DEMO_INFO[l.kind].title})`,
-    text: rows.map(([k, v]) => `${k}: ${v}`).join('\n'),
-    html: `<p>Nowa osoba weszła w demo.</p><table>${rows
-      .map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#666">${escapeHtml(k)}</td><td><b>${escapeHtml(v)}</b></td></tr>`)
-      .join('')}</table><p>Lista: panel superadmina → Leady z demo.</p>`,
-  })
 }

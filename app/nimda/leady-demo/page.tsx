@@ -25,6 +25,10 @@ interface Lead {
   created_at: string
   active_demos: string[]
   account_removed: boolean
+  /** Osoba weszła w demo z prawdziwego konta (bez formularza) */
+  source_user_id?: string | null
+  source_role?: string | null
+  views?: { at: string; kind: string }[] | null
 }
 
 interface Personalization {
@@ -87,7 +91,7 @@ export default function DemoLeadsPage() {
           </Link>
           <div>
             <h1 className="text-2xl font-bold text-white">Leady z demo</h1>
-            <p className="text-sm text-zinc-400">Osoby, które zostawiły dane w „Wypróbuj demo”. Firmy demo kasują się po 14 dniach bez wejścia, dane zostają tutaj.</p>
+            <p className="text-sm text-zinc-400">Osoby, które zostawiły dane w „Wypróbuj demo” albo weszły w demo ze swojego konta (znaczek „Ma konto w programie”). Firmy demo kasują się po 14 dniach bez wejścia, dane zostają tutaj.</p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={load} className="border-zinc-700 bg-zinc-900 text-zinc-200">
@@ -136,7 +140,10 @@ export default function DemoLeadsPage() {
                       )}
                     </div>
                   </div>
-                  <Badge className={STATUS[l.status].cls}>{STATUS[l.status].label}</Badge>
+                  <div className="flex flex-wrap gap-1.5">
+                    {l.source_user_id && <Badge className="bg-sky-500/20 text-sky-300">Ma konto w programie{l.source_role ? `: ${l.source_role}` : ''}</Badge>}
+                    <Badge className={STATUS[l.status].cls}>{STATUS[l.status].label}</Badge>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-zinc-400">
                   <span>Wybrane demo: {kindLabel(l.demo_kind)}</span>
@@ -151,6 +158,18 @@ export default function DemoLeadsPage() {
                         : 'Firmy demo już skasowane'}
                   </span>
                 </div>
+                {(l.views ?? []).length > 0 && (
+                  <div className="space-y-1 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-zinc-300">
+                    <p className="font-semibold text-sky-300">Historia oglądania demo ({l.views!.length})</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {[...l.views!].reverse().slice(0, 30).map((v, i) => (
+                        <span key={i}>
+                          <span className="text-zinc-500">{dt(v.at)}</span> {kindLabel(v.kind)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {(l.personalization ?? []).length > 0 && (
                   <div className="space-y-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-xs text-zinc-300">
                     <p className="font-semibold text-violet-300">Prośby o personalizację ({l.personalization!.length})</p>

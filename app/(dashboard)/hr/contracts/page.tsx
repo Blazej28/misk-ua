@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, PenLine, Plus, Send, Trash2, Upload } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, PenLine, Plus, Send, Stamp, Trash2, Upload } from 'lucide-react'
+import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import { ST } from '@/lib/stamps/texts'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { EmploymentContract, Employee } from '@/lib/types'
@@ -51,6 +53,8 @@ const SIGN_TONE: Record<SignStatus, string> = {
 
 const sinceDays = (iso: string | null | undefined) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000)) : null)
 
+const isPdfFile = (f: { name: string; mime_type?: string | null }) => f.mime_type === 'application/pdf' || /\.pdf$/i.test(f.name)
+
 const d = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '-')
 
 export default function ContractsPage() {
@@ -66,6 +70,7 @@ export default function ContractsPage() {
   const [onlyPending, setOnlyPending] = useState(false)
   const [esign, setEsign] = useState<{ file: ContractFile; mode: EsignMode } | null>(null)
   const [removing, setRemoving] = useState<ContractFile | null>(null)
+  const [stampSource, setStampSource] = useState<StampSource | null>(null)
   const [registerKey, setRegisterKey] = useState(0)
 
   useEffect(() => {
@@ -314,6 +319,11 @@ export default function ContractsPage() {
                                           <FileSignature className="mr-2 h-4 w-4" /> Podpisz Profilem Zaufanym
                                         </DropdownMenuItem>
                                       )}
+                                      {!f.e_signatures && isPdfFile(f) && (
+                                        <DropdownMenuItem onClick={() => setStampSource({ kind: 'hr_document', id: f.id, name: f.name })}>
+                                          <Stamp className="mr-2 h-4 w-4" /> {ST.menuItem}
+                                        </DropdownMenuItem>
+                                      )}
                                       {f.e_signatures === 1 && (
                                         <>
                                           <DropdownMenuItem onClick={() => setEsign({ file: f, mode: 'share' })}>
@@ -407,6 +417,10 @@ export default function ContractsPage() {
               })
           }}
         />
+      )}
+
+      {stampSource && companyId && (
+        <StampPdfDialog companyId={companyId} source={stampSource} onClose={() => setStampSource(null)} onDone={() => load()} />
       )}
 
       {esign && (

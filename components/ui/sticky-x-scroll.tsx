@@ -55,7 +55,8 @@ export function StickyXScroll({ children, className }: { children: React.ReactNo
         <div
           ref={bar}
           aria-hidden
-          className="sticky bottom-0 z-20 overflow-x-auto overflow-y-hidden bg-card/95 backdrop-blur-sm"
+          // Wyraźny pasek (12 px, zawsze widoczny) zamiast cienkiego / znikającego paska systemu
+          className="sticky bottom-0 z-20 overflow-x-auto overflow-y-hidden border-t bg-card/95 backdrop-blur-sm [scrollbar-color:var(--muted-foreground)_transparent] [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40 hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/60 [&::-webkit-scrollbar-track]:bg-muted/60"
           onScroll={() => sync(bar.current, body.current)}
         >
           <div style={{ width: size.scroll, height: 1 }} />
