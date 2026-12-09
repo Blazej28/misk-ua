@@ -23,6 +23,8 @@ import { InfoTip } from '@/components/personal/info-tip'
 interface Company {
   company_id: string
   company_name: string
+  /** Dane z zaproszenia (zleceniodawca protokolanta). */
+  defaults?: Record<string, string>
   projects: ProtocolProject[]
   requests: { id: string; project_name: string; status: 'pending' | 'approved' | 'rejected'; created_at: string }[]
 }
@@ -150,13 +152,16 @@ export default function ProtocolistHome() {
                   <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
                 </CardTitle>
                 <CardDescription>
-                  {c.projects.length
-                    ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
-                    : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
+                  {c.defaults?.client_nip
+                    ? `Projekty zleceniodawcy ${c.defaults.client_name ?? ''}. Brakuje budowy? Kliknij „Dodaj projekt”.`
+                    : c.projects.length
+                      ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
+                      : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
                 </CardDescription>
               </div>
               <Button variant="outline" size="sm" onClick={() => setAsking(c)}>
-                <Send className="mr-1.5 h-4 w-4" /> Poproś o inny projekt
+                {c.defaults?.client_nip ? <Plus className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
+                {c.defaults?.client_nip ? 'Dodaj projekt' : 'Poproś o inny projekt'}
               </Button>
             </CardHeader>
             {(c.projects.length > 0 || pending.length > 0 || rejected.length > 0) && (
@@ -199,9 +204,11 @@ export default function ProtocolistHome() {
         <ProjectRequestDialog
           companyId={asking.company_id}
           companyName={asking.company_name}
+          clientName={asking.defaults?.client_nip ? asking.defaults.client_name : null}
           open={!!asking}
           onOpenChange={v => !v && setAsking(null)}
           onSent={load}
+          onCreated={load}
         />
       )}
       <div className="relative max-w-sm">

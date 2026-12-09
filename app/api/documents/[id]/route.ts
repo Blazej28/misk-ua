@@ -8,7 +8,7 @@ import { validFolderKey } from '@/lib/contracts/folders'
 export const dynamic = 'force-dynamic'
 
 /** Rodzaje, na które można zmienić dokument w „Moje dokumenty” (bez notatki i raportu z kasy – mają osobne formularze). */
-const CHANGEABLE_TYPES = ['cost_invoice', 'sales_invoice', 'receipt', 'policy', 'contract', 'bank_statement', 'other', 'non_accounting'] as const
+const CHANGEABLE_TYPES = ['cost_invoice', 'sales_invoice', 'receipt', 'policy', 'contract', 'protocol', 'bank_statement', 'other', 'non_accounting'] as const
 
 /**
  * PATCH /api/documents/:id — body { project_id?, bank_transaction_id?, amount?, doc_date?, counterparty?, verification_status?, tax_authority? }

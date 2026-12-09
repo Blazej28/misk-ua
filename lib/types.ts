@@ -602,6 +602,7 @@ export type DocumentType =
   | 'tax_transfer'          // potwierdzenie przelewu podatku
   | 'bank_statement'        // wyciąg bankowy
   | 'contract'              // umowa
+  | 'protocol'              // protokół wykonanych prac (podstawa faktury sprzedaży)
   | 'payroll'               // lista płac
   | 'unreadable'            // nieczytelny
   | 'non_accounting'        // nieksięgowy
@@ -628,6 +629,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   tax_transfer: 'Przelew podatku',
   bank_statement: 'Wyciąg bankowy',
   contract: 'Umowa',
+  protocol: 'Protokół',
   payroll: 'Lista płac',
   unreadable: 'Nieczytelny',
   non_accounting: 'Nieksięgowy',
