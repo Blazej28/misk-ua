@@ -1,4 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
+import { afterMove, moveDocumentToCompany, moveTargetForDocument } from '@/lib/documents/company-move'
+import { CM_T } from '@/lib/documents/company-move-texts'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { roleLabel } from '@/lib/team'
@@ -30,6 +32,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
  * POST /api/documents/:id/action – akcje przy dokumencie w „Moich dokumentach”:
  * { action: 'to_cost' } – „Dodaj do kosztów” (PDF / zdjęcie → AI → Faktury → Zakupy, do opisu), zwraca { invoiceId },
  * { action: 'reject' } / { action: 'restore' } – „Odrzuć” (status „Odrzucony”) / „Przywróć”,
+ * { action: 'move_company', check? } – „Przenieś do firmy z NIP nabywcy” (inna firma tej osoby z identyfikatorem na dokumencie),
  * { action: 'forward', userId, note? } – „Przekaż do…”: powiadomienie w dzwonku (i push) tylko dla wybranej osoby z firmy.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -38,7 +41,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
-  const body = (await request.json().catch(() => ({}))) as { action?: string; userId?: string; note?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; userId?: string; note?: string; check?: boolean }
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase
     .from('documents')
@@ -46,6 +49,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .eq('id', id)
     .single()
   if (!doc) return jsonError(404, 'Nie znaleziono')
+
+  // „Przenieś do firmy z NIP nabywcy”: dokument dla innej firmy tej osoby (check: true – tylko nazwa firmy do potwierdzenia)
+  if (body.action === 'move_company') {
+    const { data: full } = await supabase.from('documents').select('company_id, verification_status, verification_note, ai_contractor_nip, document_type').eq('id', id).single()
+    if (!full || full.verification_status !== 'to_verify') return jsonError(400, CM_T.noTarget)
+    const target = await moveTargetForDocument(g.access.user.id, {
+      company_id: String(full.company_id),
+      verification_note: (full.verification_note as string | null) ?? null,
+      ai_contractor_nip: (full.ai_contractor_nip as string | null) ?? null,
+      document_type: String(full.document_type),
+    })
+    if (!target) return jsonError(404, CM_T.noTarget)
+    if (body.check) return NextResponse.json({ target: { id: target.id, name: target.name, nip: target.nip } })
+    const r = await moveDocumentToCompany(id, target.id)
+    if (!r.ok) return jsonError(409, r.error)
+    after(() => afterMove({ documentId: id, companyId: target.id, type: r.type, userId: g.access.user.id, source: 'app' }).catch(() => undefined))
+    return NextResponse.json({ ok: true, companyId: target.id, companyName: r.companyName })
+  }
 
   if (body.action === 'reject' || body.action === 'restore') {
     const status = body.action === 'reject' ? 'rejected' : 'received'

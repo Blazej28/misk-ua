@@ -69,6 +69,8 @@ export interface DocumentAnalysis {
   date: string | null
   counterparty: string | null
   counterpartyNip: string | null
+  /** Identyfikatory stron z dokumentu (8–10 cyfr) – do sprawdzenia, czy dokument nie jest dla innej firmy tej osoby */
+  partyNips?: { buyer: string | null; seller: string | null; other: string | null }
   number: string | null
   confidence: number | null
   policy: PolicyData | null
@@ -160,6 +162,12 @@ const str = (s: string | null | undefined, max = 300) => {
 const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
 
 /** Ocena: dokument dotyczy firmy tylko wtedy, gdy jest to oczywiste (zgodny NIP albo pewna ocena bez sprzecznego NIP). */
+/** Identyfikator strony: same cyfry, 8–10 (SK: IČO / DIČ / IČ DPH bez „SK”; UA: ЄДРПОУ / РНОКПП). */
+const partyId = (s: string | null | undefined) => {
+  const d = String(s ?? '').replace(/\D/g, '')
+  return d.length >= 8 && d.length <= 10 ? d : null
+}
+
 export function decide(ai: AiResult, companyNip: string | null): Pick<DocumentAnalysis, 'verification' | 'note'> {
   const nip = cleanNip(companyNip)
   const nips = [ai.buyer_nip, ai.seller_nip, ai.other_party_nip].map(cleanNip).filter(n => n.length === 10)
@@ -265,6 +273,7 @@ async function analyzeOnce(opts: {
       date: isoDate(ai.date),
       counterparty,
       counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
+      partyNips: { buyer: partyId(ai.buyer_nip), seller: partyId(ai.seller_nip), other: partyId(ai.other_party_nip) },
       number: str(ai.number, 100),
       confidence: ai.confidence,
       leaseDoc: ai.lease_doc ?? null,

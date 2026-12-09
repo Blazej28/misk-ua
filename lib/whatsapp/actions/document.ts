@@ -16,6 +16,9 @@ import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/docum
 import { saveOtherFile } from '@/lib/documents/save-other-file'
 import { OTHER_FILE_TYPES } from '@/lib/email/inbound-core'
 import { normalizeText } from '../router'
+import { askCompanyMove, findOtherOwnCompany, resolveCompanyMove } from '@/lib/documents/company-move'
+import { parseCompanyMoveReply } from '@/lib/documents/company-nip-core'
+import { CM_T } from '@/lib/documents/company-move-texts'
 
 const appLink = (path: string, companyId: string) =>
   withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
@@ -157,6 +160,16 @@ export async function saveWhatsAppDocument(
       .update({ processed: true, processed_at: new Date().toISOString(), document_type: type, document_id: doc.id })
       .eq('id', ctx.messageId)
   }
+  // Na dokumencie identyfikator innej firmy tej osoby (a nie aktywnej): na WhatsAppie pytamy „uložiť tam?” i wstrzymujemy
+  // księgowanie do odpowiedzi ÁNO/TAK / NIE/НІ; z maila (bez rozmowy) – podpowiedź, jak przenieść dokument
+  const { data: ownIds } = await supabase.from('companies').select('regon').eq('id', companyId).maybeSingle()
+  const otherCompany = await findOtherOwnCompany(ctx.user!.id, analysis.partyNips, { id: companyId, nip: ctx.company!.nip, regon: (ownIds?.regon as string | null) ?? null }).catch(() => null)
+  if (otherCompany && source === 'whatsapp' && (await askCompanyMove({ userId: ctx.user!.id, phone: ctx.phone, documentId: doc.id, targetCompanyId: otherCompany.id }))) {
+    const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'UAH'}` : ''
+    const who = analysis.counterparty ? ` – ${analysis.counterparty}` : ''
+    return `${CM_T.read(`${KIND_LABEL[type] ?? 'dokument'}${who}${analysis.number ? ` ${analysis.number}` : ''}${amount}`)}\n${CM_T.question({ target: otherCompany.name, nip: otherCompany.nip, party: otherCompany.party, current: ctx.company!.name, channel: 'whatsapp' })}`
+  }
+
   // Księgowa firmy: powiadomienie o nowym dokumencie z WhatsApp / e-maila
   await notifyAccountantsNewDocuments({ companyId, actorId: ctx.user!.id, source, name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'dokument'} – ${analysis.counterparty}` : name })
 
@@ -250,6 +263,7 @@ export async function saveWhatsAppDocument(
     if (r.message) line += `\n${r.message}`
   }
   if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') line += `\n⚠️ ${analysis.note}`
+  if (otherCompany) line += `\n${CM_T.emailHint(otherCompany.name, otherCompany.nip)}`
   // Protokół odbioru robót: od razu szkic faktury sprzedaży do zatwierdzenia
   if (analysis.kind === 'protocol' && !opts.skipProtocol) {
     const draft = await protocolFromDocument(ctx, m).catch(e => {
@@ -431,4 +445,21 @@ async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc
     .insert({ company_id: company.id, invoice_id: draft.invoiceId, user_id: ctx.user!.id, phone: ctx.phone, kind: 'photo' })
   if (error) console.error('[whatsapp/document] potwierdzenie szkicu:', error.message)
   return `${formatPhotoDraft(draft.line)}\n\n${error ? 'Zatwierdź szkic w aplikacji (link wyżej).' : PHOTO_DRAFT_QUESTION}`
+}
+
+/**
+ * ÁNO/TAK / NIE/НІ na pytanie „Ten dokument jest dla firmy X – zapisać tam?” (priorytet nad TAK/NIE szkiców faktur,
+ * ale tylko gdy najnowsze pytanie tej osoby dotyczy firmy dokumentu; inaczej odpowiedź idzie dalej).
+ */
+export const documentCompanyReplyAction: WhatsAppAction = {
+  key: 'document_company_reply',
+  priority: 91,
+  match: ctx => !!ctx.user && ctx.media.length === 0 && parseCompanyMoveReply(ctx.normalized) !== null,
+  handle: async ctx => {
+    const answer = parseCompanyMoveReply(ctx.normalized)
+    if (!ctx.user || !answer) return null
+    const r = await resolveCompanyMove({ userId: ctx.user.id, answer, source: 'whatsapp' })
+    if (!r) return null
+    return { intent: answer === 'yes' ? 'document_company_move' : 'document_company_keep', reply: r.reply, background: r.background }
+  },
 }
