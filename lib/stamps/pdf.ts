@@ -4,7 +4,7 @@ import {
   drawObject,
   popGraphicsState,
   pushGraphicsState,
-} from 'pdf-lib'
+} from '@cantoo/pdf-lib'
 
 /**
  * Położenie obrazu na stronie we współrzędnych widoku (tak jak strona wygląda na ekranie, z uwzględnieniem obrotu),
@@ -70,12 +70,7 @@ export function placementMatrix(p: Pick<Placement, 'x' | 'y' | 'w' | 'h'>, box: 
  * Rzuca błąd 'encrypted' dla PDF zabezpieczonego hasłem.
  */
 export async function stampPdf(pdfBytes: Uint8Array, placements: Placement[], images: Map<string, Uint8Array>): Promise<Uint8Array> {
-  let doc: PDFDocument
-  try {
-    doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
-  } catch (e) {
-    throw new Error(/encrypt/i.test((e as Error).message) ? 'encrypted' : 'invalid')
-  }
+  const doc = await loadPdf(pdfBytes)
   const pages = doc.getPages()
   const embedded = new Map<string, Awaited<ReturnType<PDFDocument['embedPng']>>>()
   for (const p of placements) {
@@ -94,6 +89,24 @@ export async function stampPdf(pdfBytes: Uint8Array, placements: Placement[], im
   }
   doc.setModificationDate(new Date())
   return doc.save({ useObjectStreams: false })
+}
+
+/**
+ * Wczytuje PDF. Pliki z programów do faktur (np. wFirma) bywają „zabezpieczone” bez hasła do otwarcia
+ * (tylko ograniczenia drukowania/edycji) – takie odszyfrowujemy pustym hasłem i zapisujemy już bez zabezpieczenia.
+ * Rzuca 'encrypted' (potrzebne hasło do otwarcia) albo 'invalid' (uszkodzony plik).
+ */
+export async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
+  try {
+    return await PDFDocument.load(bytes, { updateMetadata: false })
+  } catch (e) {
+    if (!/encrypt/i.test((e as Error).message)) throw new Error('invalid')
+  }
+  try {
+    return await PDFDocument.load(bytes, { updateMetadata: false, password: '' })
+  } catch {
+    throw new Error('encrypted')
+  }
 }
 
 /** Wymiary PNG z nagłówka IHDR (bez dekodowania); null = to nie PNG. */
