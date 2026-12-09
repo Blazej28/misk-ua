@@ -1,9 +1,11 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
+import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { companyBasics, invoiceStatusFor, pendingWriterInvites, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 /**
  * GET /api/protokolant — panel protokolanta: firmy, dla których sporządza protokoły,
@@ -36,13 +38,37 @@ export async function GET() {
       requests: (requests ?? []).filter(r => r.writer_id === m.id).map(({ writer_id: _w, ...r }) => r),
     })),
   )
-  const { data, error } = await createServiceRoleClient()
+  // Protokoły wgrane przez firmę do „Moje dokumenty”: przenoszą się w tle do Protokołów (widać je po odświeżeniu)
+  after(async () => {
+    for (const cid of new Set(memberships.map(m => m.company_id))) await autoMoveProtocolDocuments(cid).catch(() => 0)
+  })
+  const COLS = 'id, company_id, project_id, number, status, protocol_date, site, client_name, client_nip, net_total, invoice_id, reject_reason, updated_at, number_seq'
+  const { data: ownRows, error } = await createServiceRoleClient()
     .from('site_protocols')
-    .select('id, company_id, project_id, number, status, protocol_date, site, client_name, net_total, invoice_id, reject_reason, updated_at')
+    .select(COLS)
     .in('writer_id', memberships.map(m => m.id))
     .order('protocol_date', { ascending: false })
-    .order('number_seq', { ascending: false })
     .limit(500)
+  // Wszystkie protokoły jego zleceniodawcy w tej firmie (ten sam NIP co w zaproszeniu), także od innych protokolantów i przeniesione z dokumentów
+  const byNip = await Promise.all(
+    memberships.map(async m => {
+      const nip = writerClientNip(m.defaults)
+      if (!nip) return []
+      const { data: rows } = await createServiceRoleClient()
+        .from('site_protocols')
+        .select(COLS)
+        .eq('company_id', m.company_id)
+        .neq('status', 'draft')
+        .not('client_nip', 'is', null)
+        .limit(500)
+      return (rows ?? []).filter(r => String(r.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === nip)
+    }),
+  )
+  const seen = new Set<string>()
+  const data = [...(ownRows ?? []), ...byNip.flat()]
+    .filter(r => (seen.has(r.id as string) ? false : (seen.add(r.id as string), true)))
+    .sort((a, b) => String(b.protocol_date).localeCompare(String(a.protocol_date)) || Number(b.number_seq ?? 0) - Number(a.number_seq ?? 0))
+    .map(({ client_nip: _n, number_seq: _s, ...r }) => r)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const invoices = await invoiceStatusFor((data ?? []).map(r => r.invoice_id as string | null).filter((x): x is string => !!x))
   const names = new Map(memberships.map(m => [m.company_id, m.company_name]))
