@@ -16,6 +16,14 @@ export interface ClientWaTemplate {
 export const CLIENT_WA_TEMPLATES: Record<string, ClientWaTemplate> = {
   /** Ogólne powiadomienie o sprawie klienta (zlecenie, faktura, odbiór). */
   service_update: { name: 'misk_klient_powiadomienie', params: ['company', 'text'] },
+  /**
+   * Umawianie wizyt (28D). Na razie wszystkie korzystają z zatwierdzonego szablonu ogólnego ({{1}} firma, {{2}} treść
+   * z terminami i linkiem). Gdy w Meta zostaną zatwierdzone osobne szablony, wystarczy podmienić tu nazwę.
+   */
+  booking_offer: { name: 'misk_klient_powiadomienie', params: ['company', 'text'] },
+  booking_reminder: { name: 'misk_klient_powiadomienie', params: ['company', 'text'] },
+  booking_slot_freed: { name: 'misk_klient_powiadomienie', params: ['company', 'text'] },
+  booking_confirmed: { name: 'misk_klient_powiadomienie', params: ['company', 'text'] },
 }
 
 export const DEFAULT_WA_TEMPLATE = 'service_update'

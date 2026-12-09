@@ -1,3 +1,4 @@
+import { onCustomerInboundMessage } from '@/lib/bookings/inbound'
 import type { CommChannel } from './core'
 
 /**
@@ -15,4 +16,7 @@ export interface InboundContext {
 }
 export type InboundHook = (ctx: InboundContext) => Promise<{ handled: boolean; reply?: string }>
 
-export const INBOUND_HOOKS: InboundHook[] = []
+export const INBOUND_HOOKS: InboundHook[] = [
+  // Umawianie wizyt (28D): odpowiedzi na propozycje terminów i przypomnienia
+  onCustomerInboundMessage,
+]
