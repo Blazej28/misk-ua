@@ -3,12 +3,14 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Pencil, Undo2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Download, FileText, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { safeFilePart } from '@/lib/invoicing/print-name'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
@@ -35,13 +37,14 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const [reason, setReason] = useState('')
   // „Edytuj”: firma poprawia treść protokołu (np. przedstawicieli zamiast kropek) przed wystawieniem faktury
   const [editing, setEditing] = useState(false)
+  const [editNumber, setEditNumber] = useState('')
   // Podpisany skan jest oryginałem – pokazujemy go domyślnie, wydruk z programu jako druga zakładka
   const [view, setView] = useState<'scan' | 'print'>('scan')
   const saveEdit = async (v: SiteProtocolFormValues) => {
     setBusy(true)
     try {
       const { project_id: _p, ...payload } = protocolPayload(v)
-      await api(`/api/invoicing/site-protocols/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+      await api(`/api/invoicing/site-protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ ...payload, number: editNumber }) })
       toast.success('Zapisano zmiany w protokole')
       setEditing(false)
       load()
@@ -58,6 +61,20 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
       .catch(e => setError((e as Error).message))
   }, [id])
   useEffect(load, [load])
+
+  // „Odczytaj ponownie ze skanu”: numer, przedstawiciele i uwagi jak w oryginale od zleceniodawcy
+  const reread = async () => {
+    setBusy(true)
+    try {
+      const r = await api<{ number: string }>(`/api/invoicing/site-protocols/${id}`, { method: 'POST', body: JSON.stringify({ action: 'reread' }) })
+      toast.success(`Odczytano ze skanu – protokół ${r.number}`)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const act = async (action: 'approve' | 'invoice' | 'reject') => {
     setBusy(true)
@@ -111,8 +128,20 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
             <PrintPdfButtons target={docRef} fileName={`Protokol_${safeFilePart(p.number)}`} primary="print" />
           )}
           {data.invoice?.status !== 'issued' && (
-            <Button variant="outline" disabled={busy} onClick={() => setEditing(true)}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setEditNumber(p.number)
+                setEditing(true)
+              }}
+            >
               <Pencil className="mr-1.5 h-4 w-4" /> Edytuj
+            </Button>
+          )}
+          {hasScan && data.invoice?.status !== 'issued' && (
+            <Button variant="outline" disabled={busy} onClick={() => void reread()} title="Numer, przedstawiciele i uwagi dokładnie jak w podpisanym skanie">
+              <RefreshCw className="mr-1.5 h-4 w-4" /> Odczytaj ponownie ze skanu
             </Button>
           )}
           {p.status === 'submitted' && (
@@ -181,6 +210,13 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
               Popraw dowolny tekst, np. „Przedstawiciel” zleceniodawcy i „W imieniu działa” u wykonawcy zamiast kropek. Zmiany widać od razu na wydruku.
             </DialogDescription>
           </DialogHeader>
+          {editing && (
+            <div className="max-w-xs space-y-1.5">
+              <Label htmlFor="protocol-number">Numer protokołu</Label>
+              <Input id="protocol-number" value={editNumber} onChange={e => setEditNumber(e.target.value)} />
+              <p className="text-xs text-muted-foreground">Przy protokole od zleceniodawcy wpisz numer taki jak na jego dokumencie.</p>
+            </div>
+          )}
           {editing && (
             <SiteProtocolForm
               initial={emptyProtocolForm({ ...p, items: p.items } as unknown as Parameters<typeof emptyProtocolForm>[0])}

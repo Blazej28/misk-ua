@@ -141,6 +141,7 @@ export function SiteProtocolForm({
   requestLabel = 'Poproś o inny projekt',
   autoPick,
   itemSuggestions = [],
+  representativeSuggestions = [],
   saveLabel = 'Zapisz szkic',
 }: {
   initial: SiteProtocolFormValues
@@ -157,6 +158,8 @@ export function SiteProtocolForm({
   autoPick?: string | null
   /** Prace z wcześniejszych protokołów: wybór z listy podstawia jednostkę i stawkę. */
   itemSuggestions?: { name: string; unit: string; unit_price: number }[]
+  /** Wcześniej wpisani przedstawiciele zleceniodawcy do wyboru (pole zawsze można też wpisać ręcznie) */
+  representativeSuggestions?: string[]
   /** Napis przycisku zapisu (firma: „Zapisz zmiany”). */
   saveLabel?: string
 }) {
@@ -289,7 +292,20 @@ export function SiteProtocolForm({
               <Input value={v.client_nip} onChange={e => set('client_nip', e.target.value)} inputMode="numeric" />
             </Field>
             <Field label="Przedstawiciel zleceniodawcy">
-              <Input value={v.client_representative} onChange={e => set('client_representative', e.target.value)} />
+              <Input
+                value={v.client_representative}
+                onChange={e => set('client_representative', e.target.value)}
+                list={representativeSuggestions.length ? 'site-protocol-client-reps' : undefined}
+                placeholder={representativeSuggestions.length ? 'Wpisz albo wybierz z listy' : 'Imię i nazwisko'}
+                autoComplete="off"
+              />
+              {representativeSuggestions.length > 0 && (
+                <datalist id="site-protocol-client-reps">
+                  {representativeSuggestions.map(r => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              )}
             </Field>
             <Field label="Adres" className="sm:col-span-2">
               <Input value={v.client_address} onChange={e => set('client_address', e.target.value)} />

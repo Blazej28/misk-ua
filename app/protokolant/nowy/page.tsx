@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Copy, Loader2 } from 'lucide-react'
+import { ArrowLeft, Copy, FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,6 +35,8 @@ interface Template {
   client_representative: string | null
   contractor_representative: string | null
   items: SiteProtocolItem[]
+  /** Szablon z wgranego pliku: ilości zostają (z dokumentu) */
+  fromFile?: boolean
 }
 
 function NewProtocol() {
@@ -48,6 +50,30 @@ function NewProtocol() {
   const [templates, setTemplates] = useState<Template[]>([])
   const [base, setBase] = useState('')
   const [added, setAdded] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+
+  // „Wgraj plik jako szablon”: własny protokół (PDF / zdjęcie) – AI przepisuje strony, budowę, umowę,
+  // przedstawicieli i prace; potem wszystko można zmienić w formularzu
+  const fromFile = async (file: File) => {
+    if (!company) return
+    setReading(true)
+    try {
+      const fd = new FormData()
+      fd.append('company_id', company.company_id)
+      fd.append('file', file)
+      const res = await fetch('/api/protokolant/templates', { method: 'POST', body: fd })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać pliku')
+      const t = { ...(j.template as Template), fromFile: true }
+      setTemplates(list => [t, ...list.filter(x => x.id !== t.id)])
+      setBase(t.id)
+      toast.success('Odczytano plik – sprawdź i popraw dane w formularzu')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setReading(false)
+    }
+  }
 
   useEffect(() => {
     api<{ companies: Company[] }>('/api/protokolant')
@@ -108,13 +134,15 @@ function NewProtocol() {
         client_address: tpl.client_address ?? '',
         client_representative: tpl.client_representative ?? '',
         contractor_representative: tpl.contractor_representative ?? '',
-        items: (tpl.items ?? []).map(i => ({ ...i, quantity: '' as unknown as number })),
+        items: tpl.fromFile ? (tpl.items ?? []) : (tpl.items ?? []).map(i => ({ ...i, quantity: '' as unknown as number })),
       }
     : {}
   // Prace z wcześniejszych protokołów do wyboru (najnowsza stawka)
   const suggestions = [...new Map(templates.flatMap(t => t.items ?? []).reverse().map(i => [i.name.trim().toLowerCase(), { name: i.name.trim(), unit: i.unit, unit_price: i.unit_price }])).values()]
     .filter(x => x.name)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  // Przedstawiciele zleceniodawcy z zaproszenia i wcześniejszych protokołów – do wyboru, zawsze też do wpisania ręcznie
+  const reps = [...new Set([company.defaults.client_representative, ...templates.map(t => t.client_representative)].map(r => (r ?? '').trim()).filter(Boolean))]
   const clientName = company.defaults.client_nip ? company.defaults.client_name || null : null
   return (
     <div className="space-y-4">
@@ -126,9 +154,9 @@ function NewProtocol() {
         </Button>
         <h1 className="text-xl font-semibold">Nowy protokół odbioru robót · {company.company_name}</h1>
       </div>
-      {templates.length > 0 && (
-        <Card>
+      <Card>
           <CardContent className="flex flex-wrap items-end gap-3 pt-6">
+            {templates.length > 0 && (
             <div className="min-w-[16rem] flex-1 space-y-1.5">
               <Label className="flex items-center gap-1.5">
                 <Copy className="h-4 w-4 text-muted-foreground" /> Zacznij od
@@ -137,19 +165,36 @@ function NewProtocol() {
                 <option value="">Nowy protokół (dane z zaproszenia i projektu)</option>
                 {templates.map(t => (
                   <option key={t.id} value={t.id}>
-                    Na podstawie {t.number} z {plDateShort(t.protocol_date)}
+                    {t.fromFile ? `Z pliku: ${t.number}` : `Na podstawie ${t.number} z ${plDateShort(t.protocol_date)}`}
                     {t.site ? ` · ${t.site}` : ''}
                     {t.client_name ? ` · ${t.client_name}` : ''}
                   </option>
                 ))}
               </select>
             </div>
+            )}
+            <Button variant="outline" disabled={reading} asChild>
+              <label className="cursor-pointer">
+                {reading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileUp className="mr-1.5 h-4 w-4" />}
+                {reading ? 'Czytam plik…' : 'Wgraj swój protokół jako szablon'}
+                <input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  disabled={reading}
+                  onChange={e => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void fromFile(f)
+                  }}
+                />
+              </label>
+            </Button>
             <p className="max-w-md text-xs text-muted-foreground">
-              Szablon podstawi zleceniodawcę, budowę, umowę, przedstawicieli i prace ze stawkami. Wpisz tylko ilości i okres.
+              Szablon podstawi zleceniodawcę, budowę, umowę, przedstawicieli i prace ze stawkami. Wpisz tylko ilości i okres. Możesz też wgrać własny protokół (PDF albo zdjęcie) – dane z niego trafią do formularza do poprawienia.
             </p>
           </CardContent>
         </Card>
-      )}
       <SiteProtocolForm
         key={base || 'new'}
         busy={busy}
@@ -159,6 +204,7 @@ function NewProtocol() {
         requestLabel={clientName ? 'Dodaj projekt' : 'Poproś o inny projekt'}
         autoPick={added}
         itemSuggestions={suggestions}
+        representativeSuggestions={reps}
         initial={emptyProtocolForm({
           ...company.defaults,
           ...(tpl ? {} : fromProject),

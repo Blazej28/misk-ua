@@ -129,11 +129,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     client_name: reading.buyer_name,
     client_nip: reading.buyer_nip,
     client_address: reading.buyer_address,
+    // Numer, przedstawiciele i uwagi dokładnie jak w dokumencie od zleceniodawcy (bez naszych notatek)
+    number: reading.protocol_number ?? null,
+    client_representative: reading.client_representative ?? null,
+    contractor_representative: reading.contractor_representative ?? null,
     contractor_name: company.name || null,
     contractor_nip: company.nip,
     items,
     net_total: protocolNet(items),
-    notes: DP_T.fromDocument(name),
+    notes: reading.remarks ?? null,
     signed_file: { path, name, mime, size: file.bytes.length, document_id: id },
   })
   if ('error' in made) {
