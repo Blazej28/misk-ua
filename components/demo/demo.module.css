@@ -93,6 +93,7 @@
 .submit:disabled { opacity: .55; cursor: default; transform: none; }
 .submit svg { width: 17px; height: 17px; }
 .secondary { width: 100%; display: inline-flex; justify-content: center; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: .92rem; text-decoration: none; }
+button.secondary { background: transparent; cursor: pointer; font-family: inherit; }
 .safe { display: flex; gap: 6px; align-items: flex-start; font-size: .74rem; color: var(--site-muted); line-height: 1.4; }
 .safe svg { width: 14px; height: 14px; flex: none; margin-top: 1px; color: var(--site-accent); }
 
