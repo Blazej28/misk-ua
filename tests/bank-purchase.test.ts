@@ -163,3 +163,32 @@ describe('purchaseMatchWarnings (ręczne łączenie)', () => {
     expect(purchaseMatchWarnings({ title: 'Kwota VAT:196,00 ID Dostawcy:5921843983 Nr faktury lub okres zbiorczości:PRO FORMA 1/10/2026', booking_date: '2026-10-28' }, fs32)).toEqual([])
   })
 })
+
+describe('pewne dopasowanie: pełny numer w tytule i ta sama kwota (9.12.2026)', () => {
+  const met = inv({ id: 'met', number: '023 / 26 / Met-P', seller_name: 'HANDELSGESELLSCHAFT', seller_nip: 'DE119369236', issue_date: '2026-03-03', currency: 'EUR', gross: 150, net: 150, vat: 0 })
+  const met2 = inv({ id: 'met2', number: '030 / 26 / Met-P', seller_name: 'HANDELSGESELLSCHAFT', seller_nip: 'DE119369236', issue_date: '2026-04-06', currency: 'EUR', gross: 150, net: 150, vat: 0 })
+  const hotel = inv({ id: 'h', number: '26-04-01', seller_name: 'Hotel.Pension.Apartaments', seller_nip: null, issue_date: '2026-04-07', currency: 'EUR', gross: 210, net: 210, vat: 0 })
+  const fs6 = inv({ id: 'fs6', number: 'FS/6/2026', seller_name: '3xM Błysk Damian Pielużek', seller_nip: '7712845921', issue_date: '2026-04-16', gross: 3040, net: 3040, vat: 0 })
+  const uta = inv({ id: 'uta', number: '1234910', seller_name: 'UNION-TANK ECKSTEIN GESELLSCHAFT', seller_nip: '5262966924', issue_date: '2026-03-15', gross: 2940.23, vat: 274.9 })
+
+  it('inna nazwa sprzedawcy niż odbiorca, ale numer i kwota się zgadzają → auto', () => {
+    const t = tx({ amount: -150, currency: 'EUR', booking_date: '2026-04-07', title: '023/26/MET-P PICO BELLO HOME FOREIGN-TRANSFER', counterparty_name: 'METALCOOP' })
+    expect(autoPickPurchase(t, [met, met2])?.map(x => x.id)).toEqual(['met'])
+  })
+  it('numer ze spacjami w tytule („RECHNUNG NR. 26 04 01”) → auto', () => {
+    const t = tx({ amount: -210, currency: 'EUR', booking_date: '2026-04-07', title: 'RECHNUNG NR. 26 04 01 FOREIGN-TRANSFER', counterparty_name: 'PHILIPP STEIN' })
+    expect(autoPickPurchase(t, [hotel])?.map(x => x.id)).toEqual(['h'])
+  })
+  it('różne kwoty (8700 zł vs faktura 3040 zł) zostają propozycją', () => {
+    const t = tx({ amount: -8700, booking_date: '2026-04-03', title: 'FS/6/2026 TRANSFER', counterparty_name: '3XM BŁYSK DAMIAN PIELUŻEK' })
+    expect(autoPickPurchase(t, [fs6])).toBeNull()
+  })
+  it('różnica kilku groszy zostaje propozycją', () => {
+    const t = tx({ amount: -2940.2, booking_date: '2026-03-30', title: 'NR. FAKTURY: 1234910 NR. KLIENTA: 43 26 55 TRANSFER', counterparty_name: 'UTA' })
+    expect(autoPickPurchase(t, [uta])).toBeNull()
+  })
+  it('dwie faktury z tym samym numerem i kwotą od różnych sprzedawców → bez auto', () => {
+    const t = tx({ amount: -210, currency: 'EUR', booking_date: '2026-04-07', title: 'RECHNUNG NR. 26 04 01', counterparty_name: 'PHILIPP STEIN' })
+    expect(autoPickPurchase(t, [hotel, { ...hotel, id: 'h2', seller_name: 'Inna Firma GmbH' }])).toBeNull()
+  })
+})

@@ -229,6 +229,9 @@ export function autoPickPurchase(tx: TxLike, invoices: PurchaseInvoice[]): Purch
   const amount = round2(Math.abs(tx.amount) - (tx.matched_amount ?? 0))
   const c = rankPurchaseCandidates(tx, invoices)
   if (!c.length) return null
+  // Pełny numer faktury w tytule i ta sama kwota w tej samej walucie: łączymy od razu (9.12.2026)
+  const sure = surePurchase(tx, c, invoices)
+  if (sure) return [sure]
   const [best, second] = c
   // Wątpliwe dopasowania zostają tylko jako propozycje
   if (best.reasons.includes('w tytule inny numer faktury') || best.reasons.includes('zapłata przed wystawieniem faktury')) return null
@@ -240,6 +243,33 @@ export function autoPickPurchase(tx: TxLike, invoices: PurchaseInvoice[]): Purch
     if (near(sum, amount)) return byNumber.map(x => ({ ...x, amount: x.remaining }))
   }
   return null
+}
+
+/**
+ * Pewne dopasowanie: pełny numer faktury (min. 5 znaków) stoi w tytule przelewu jako osobny ciąg, kwota zgadza się
+ * co do grosza w tej samej walucie i jest to jedyna taka faktura. Nie łączymy, gdy tytuł wskazuje inną fakturę,
+ * zapłacono ponad 7 dni przed wystawieniem albo w tytule jest numer podatkowy inny niż sprzedawcy.
+ * Różne kwoty zostają propozycją.
+ */
+export function surePurchase(tx: TxLike, ranked: PurchaseCandidate[], invoices: PurchaseInvoice[]): PurchaseCandidate | null {
+  const title = compact(`${tx.title ?? ''} ${parseSplitPayment(tx.title)?.invoice ?? ''}`)
+  const hits = ranked.filter(x => {
+    const num = compact(x.number)
+    return (
+      num.length >= 5 &&
+      /\d/.test(num) &&
+      containsToken(title, num) &&
+      x.reasons.includes('kwota zgodna') &&
+      !x.reasons.includes('w tytule inny numer faktury') &&
+      !x.reasons.includes('zapłata przed wystawieniem faktury')
+    )
+  })
+  if (hits.length !== 1) return null
+  const inv = invoices.find(i => i.id === hits[0].id)
+  const nips = (`${tx.title ?? ''}`.match(/\d[\d -]{8,12}\d/g) ?? []).map(cleanNip).filter(n => n.length === 10)
+  const sellerNip = cleanNip(inv?.seller_nip ?? '')
+  if (nips.length && sellerNip.length === 10 && !nips.includes(sellerNip)) return null
+  return hits[0]
 }
 
 /**

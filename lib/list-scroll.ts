@@ -18,7 +18,17 @@ const MAX_AGE_MS = 60 * 60 * 1000
 const KEEP_MS = 8000
 const RESTORE_WINDOW_MS = 12_000
 
-const scroller = () => document.querySelector('main.dashboard-main') as HTMLElement | null
+/**
+ * Element, który naprawdę się przewija. Panel ma `main.dashboard-main` z overflow-auto, ale
+ * jego rodzic ma tylko min-height, więc zwykle przewija się całe okno (main rośnie z treścią).
+ * Bierzemy `main` tylko wtedy, gdy faktycznie ma własny pasek przewijania; inaczej okno.
+ */
+const scroller = () => {
+  const m = document.querySelector('main.dashboard-main') as HTMLElement | null
+  if (!m) return null
+  const oy = getComputedStyle(m).overflowY
+  return (oy === 'auto' || oy === 'scroll') && m.scrollHeight - m.clientHeight > 1 ? m : null
+}
 
 /** Adres bez kolejności parametrów (te same filtry = ten sam adres). */
 const normUrl = (pathname: string, search: string) => {
