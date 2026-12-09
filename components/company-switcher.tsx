@@ -29,7 +29,9 @@ export function CompanySwitcher() {
   const [isOpen, setIsOpen] = useState(false)
   
   // Filter companies by name or NIP
-  const filteredCompanies = userCompanies.filter((company) => {
+  // Każda firma tylko raz, nawet gdy w pamięci przeglądarki trafiła się podwójnie
+  const filteredCompanies = userCompanies.filter((company, index) => {
+    if (userCompanies.findIndex(c => c.id === company.id) !== index) return false
     const query = searchQuery.toLowerCase()
     return (
       company.name.toLowerCase().includes(query) ||
