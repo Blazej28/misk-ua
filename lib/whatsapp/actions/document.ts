@@ -42,6 +42,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   if (/(^|[^\p{L}])(wystaw|вистав|выстав)/u.test(hint) && a?.companyRole !== 'buyer' && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'sales_invoice'
   // „faktura” w dopisku nie mówi, czyja: gdy AI widzi naszą firmę jako sprzedawcę (np. „wystaw faktury z załączników”), to sprzedaż
   if (a?.kind === 'invoice' && a.companyRole === 'seller') return 'sales_invoice'
+  // „protokół / protokol / протокол” w nazwie pliku / opisie: protokół wykonanych prac (z niego wystawia się fakturę), o ile AI nie widzi faktury
+  if (/protok|протокол/.test(hint) && a?.kind !== 'invoice') return 'protocol'
   if (/\bkoszt|\bzakup/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
   if (/\bfaktur/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
   switch (a?.kind) {
@@ -54,7 +56,7 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
     case 'contract':
       return 'contract'
     case 'protocol':
-      return 'other'
+      return 'protocol'
     case 'bank':
       return 'bank_statement'
     default:

@@ -110,7 +110,7 @@ export default function SiteProtocolsPage() {
           </CardContent>
         </Card>
       )}
-      {companyId && <ProtocolWritersPanel companyId={companyId} />}
+      {companyId && <ProtocolWritersPanel companyId={companyId} companyName={activeCompany?.name} />}
     </div>
   )
 }

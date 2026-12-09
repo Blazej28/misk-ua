@@ -9,24 +9,58 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
+import type { ProtocolProject } from './site-protocol-form'
 
-/** Protokolant prosi firmę o dostęp do projektu (budowy), którego nie ma na jego liście. */
+/**
+ * Projekt (budowa), którego nie ma na liście protokolanta:
+ * - gdy firma ustawiła mu zleceniodawcę (clientName), protokolant dodaje projekt sam – od razu z tym zleceniodawcą,
+ * - bez zleceniodawcy prosi firmę o dostęp (firma przypisuje projekt albo go zakłada).
+ */
 export function ProjectRequestDialog({
   companyId,
   companyName,
+  clientName,
   open,
   onOpenChange,
   onSent,
+  onCreated,
 }: {
   companyId: string
   companyName: string
+  /** Zleceniodawca z zaproszenia: wtedy „Dodaj projekt” zamiast prośby. */
+  clientName?: string | null
   open: boolean
   onOpenChange: (v: boolean) => void
   onSent?: () => void
+  onCreated?: (project: ProtocolProject) => void
 }) {
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
+  const [contract, setContract] = useState('')
   const [busy, setBusy] = useState(false)
+  const [forceRequest, setForceRequest] = useState(false)
+  const create = !!clientName && !forceRequest
+
+  const add = async () => {
+    setBusy(true)
+    try {
+      const r = await api<{ project: ProtocolProject; existing?: boolean }>('/api/protokolant/projects', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, name, contract_number: contract }),
+      })
+      toast.success(r.existing ? `Projekt „${r.project.name}” już jest na Twojej liście – wybrano go` : `Dodano projekt „${r.project.name}”`)
+      setName('')
+      setContract('')
+      onOpenChange(false)
+      onCreated?.(r.project)
+    } catch (e) {
+      const msg = (e as Error).message
+      toast.error(msg)
+      if (/Poproś o inny projekt/.test(msg)) setForceRequest(true)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const send = async () => {
     setBusy(true)
@@ -43,6 +77,38 @@ export function ProjectRequestDialog({
       setBusy(false)
     }
   }
+
+  if (create)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Dodaj projekt (budowę)</DialogTitle>
+            <DialogDescription>
+              Projekt dostanie zleceniodawcę {clientName}. Pojawi się od razu na Twojej liście, a firma {companyName} zobaczy go w swoich projektach.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Nazwa projektu lub budowy</Label>
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="np. Central Park, budynek B" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Umowa nr (opcjonalnie)</Label>
+              <Input value={contract} onChange={e => setContract(e.target.value)} placeholder="np. 12/2026" />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="ghost" onClick={() => setForceRequest(true)}>
+              To projekt innego zleceniodawcy – poproś firmę
+            </Button>
+            <Button disabled={busy || !name.trim()} onClick={add}>
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Dodaj projekt
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -7,9 +7,15 @@
 --   Tylko nowe obiekty – istniejące dane bez zmian. Wycofanie: 217-pieczatki-i-podpisy-ROLLBACK.sql
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS public.company_stamps (
+-- typ companies.id różni się między bazami (uuid albo text) – kolumna company_id dostaje ten sam typ
+DO $$
+DECLARE company_type text;
+BEGIN
+  SELECT format_type(a.atttypid, a.atttypmod) INTO company_type
+  FROM pg_attribute a WHERE a.attrelid = 'public.companies'::regclass AND a.attname = 'id' AND NOT a.attisdropped;
+  EXECUTE format($f$CREATE TABLE IF NOT EXISTS public.company_stamps (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id       UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  company_id       %1$s NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   kind             TEXT NOT NULL DEFAULT 'stamp' CHECK (kind IN ('stamp', 'signature', 'stamp_signature')),
   label            TEXT NOT NULL,
   person_name      TEXT,
@@ -18,34 +24,34 @@ CREATE TABLE IF NOT EXISTS public.company_stamps (
   width_px         INTEGER,
   height_px        INTEGER,
   width_mm         NUMERIC(5,1) NOT NULL DEFAULT 40,
-  allowed_user_ids UUID[] NOT NULL DEFAULT '{}',
-  created_by       UUID,
+  allowed_user_ids TEXT[] NOT NULL DEFAULT '{}',
+  created_by       TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at       TIMESTAMPTZ,
   deleted_at       TIMESTAMPTZ,
-  deleted_by       UUID
-);
-CREATE INDEX IF NOT EXISTS company_stamps_company_idx ON public.company_stamps (company_id) WHERE deleted_at IS NULL;
-COMMENT ON TABLE public.company_stamps IS 'Pieczątki i podpisy odwzorowane (skany PNG) do wstawiania na PDF; to nie jest podpis kwalifikowany';
-
-CREATE TABLE IF NOT EXISTS public.company_stamp_uses (
+  deleted_by       TEXT
+)$f$, company_type);
+  EXECUTE format($f$CREATE INDEX IF NOT EXISTS company_stamps_company_idx ON public.company_stamps (company_id) WHERE deleted_at IS NULL$f$, company_type);
+  COMMENT ON TABLE public.company_stamps IS 'Pieczątki i podpisy odwzorowane (skany PNG) do wstawiania na PDF, to nie jest podpis kwalifikowany';
+  EXECUTE format($f$CREATE TABLE IF NOT EXISTS public.company_stamp_uses (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id   UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
-  user_id      UUID,
+  company_id   %1$s NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  user_id      TEXT,
   stamp_ids    UUID[] NOT NULL DEFAULT '{}',
-  source_kind  TEXT NOT NULL,          -- document | hr_document | upload
-  source_id    UUID,
+  source_kind  TEXT NOT NULL,
+  source_id    TEXT,
   source_name  TEXT,
-  result_kind  TEXT NOT NULL,          -- document | hr_document
-  result_id    UUID,
+  result_kind  TEXT NOT NULL,
+  result_id    TEXT,
   file_name    TEXT,
   file_sha256  TEXT,
   placements   JSONB,
   ip           TEXT,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS company_stamp_uses_company_idx ON public.company_stamp_uses (company_id, created_at DESC);
-COMMENT ON TABLE public.company_stamp_uses IS 'Historia podpisów pieczątką/podpisem odwzorowanym: kto, kiedy, jaki dokument';
+)$f$, company_type);
+  EXECUTE format($f$CREATE INDEX IF NOT EXISTS company_stamp_uses_company_idx ON public.company_stamp_uses (company_id, created_at DESC)$f$, company_type);
+  COMMENT ON TABLE public.company_stamp_uses IS 'Historia podpisów pieczątką/podpisem odwzorowanym: kto, kiedy, jaki dokument';
+END $$;
 
 ALTER TABLE public.company_stamps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.company_stamp_uses ENABLE ROW LEVEL SECURITY;
