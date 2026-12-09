@@ -8,6 +8,7 @@ import { isUncovered } from '@/lib/bank/coverage'
 import { paymentState, taxTxKind } from '@/lib/tax/match'
 import { settledPeriods } from '@/lib/tax/payments'
 import { accountForTx, looksLikeTopUp, prepaidAccounts } from '@/lib/bank/prepaid'
+import { bankVisibility, filterTxQuery } from '@/lib/bank/accountant-visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,12 +27,14 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const status = p.get('status') ?? 'todo'
   const supabase = createServiceRoleClient()
+  // Księgowa: tylko operacje z rachunków udostępnionych przez właściciela (w JDG domyślnie żadnych)
+  const vis = await bankVisibility(companyId!, g.access)
   const account = p.get('bank_account_id')
   const importId = p.get('import_id')
   // Kolumny przelewów własnych z migracji 025; bez niej lista działa jak dotąd
   const BASE = 'id, company_id, bank_account_id, booking_date, amount, currency, counterparty_name, counterparty_account, title, status, matched_amount'
   const query = (cols: string, withTransfers: boolean) => {
-    let q = supabase.from('bank_transactions').select(cols).eq('company_id', companyId!).order('booking_date', { ascending: false }).limit(300)
+    let q = filterTxQuery(supabase.from('bank_transactions').select(cols).eq('company_id', companyId!), vis).order('booking_date', { ascending: false }).limit(300)
     if (status === 'todo' || status === 'uncovered') q = q.eq('status', 'new')
     else if (status === 'outgoing' || status === 'tax') q = q.lt('amount', 0)
     else if (status === 'matched' || status === 'ignored') q = q.eq('status', status)
@@ -86,11 +89,10 @@ export async function GET(request: NextRequest) {
   const openRows: (OpenRow & { id: string })[] = []
   const PAGE = 1000
   for (let from = 0; from < 50000; from += PAGE) {
-    let oq = supabase
-      .from('bank_transactions')
-      .select('id, amount, matched_amount, status, title, counterparty_name')
-      .eq('company_id', companyId!)
-      .eq('status', 'new')
+    let oq = filterTxQuery(
+      supabase.from('bank_transactions').select('id, amount, matched_amount, status, title, counterparty_name').eq('company_id', companyId!),
+      vis,
+    ).eq('status', 'new')
     if (hasTransfers) oq = oq.or('transfer_kind.is.null,transfer_kind.eq.none')
     const { data: page, error: pageErr } = await oq.order('id', { ascending: true }).range(from, from + PAGE - 1)
     if (pageErr) break
@@ -103,7 +105,7 @@ export async function GET(request: NextRequest) {
   const uncovered = openRows.filter(isUncovered).length
   let transfers = 0
   if (hasTransfers) {
-    const { count } = await supabase.from('bank_transactions').select('id', { count: 'exact', head: true }).eq('company_id', companyId!).in('transfer_kind', ['own', 'vat'])
+    const { count } = await filterTxQuery(supabase.from('bank_transactions').select('id', { count: 'exact', head: true }).eq('company_id', companyId!), vis).in('transfer_kind', ['own', 'vat'])
     transfers = count ?? 0
   }
 
@@ -214,5 +216,9 @@ export async function GET(request: NextRequest) {
     todo,
     uncovered,
     transfers,
+    hidden_from_accountant: vis.restricted ? vis.hiddenIds.length : 0,
+    accountant_default: vis.restricted ? vis.byDefault : null,
+    // Księgowa: rachunki, które może wybrać na górze strony (reszta ukryta przez właściciela)
+    visible_account_ids: vis.restricted ? vis.visibleIds : null,
   })
 }

@@ -24,6 +24,8 @@ export interface Account {
   stats: Stats
   /** te same liczby osobno w każdym roku (rok daty księgowania) */
   years?: Record<string, Stats>
+  /** „Pokaż księgowej ten rachunek”: null = domyślnie wg formy firmy (tylko dla właściciela / administratora) */
+  accountant_access?: boolean | null
   /** saldo z połączenia z bankiem wobec sumy operacji w MiSK */
   balance_check?: { bank: number; misk: number; diff: number; at: string; currency: string; first: string | null } | null
 }
@@ -49,6 +51,25 @@ export interface Overview {
   flow_count: number
   unassigned: number
   invalid_counterparty: number
+  /** właściciel / administrator: może udostępniać rachunki księgowej */
+  can_share_with_accountant?: boolean
+  /** ustawienie domyślne firmy: czy księgowa widzi rachunki bez wyboru właściciela (pełna księgowość – tak, JDG – nie) */
+  accountant_default?: boolean | null
+  /** księgowa: ile rachunków właściciel przed nią ukrył */
+  hidden_from_accountant?: number
+}
+
+/** Księgowa: informacja, że część rachunków (saldo i wyciągi) jest ukryta przez właściciela firmy. */
+export function AccountantHiddenNote({ count, any }: { count: number; any: boolean }) {
+  if (!count && any) return null
+  return (
+    <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+      {any
+        ? `Właściciel firmy nie udostępnił Ci ${count === 1 ? 'jednego rachunku' : `${count} rachunków`} – nie widzisz ich salda ani wyciągów.`
+        : 'Właściciel firmy nie udostępnił Ci rachunków bankowych – nie widzisz sald ani wyciągów.'}{' '}
+      {'Właściciel może to zmienić w szczegółach rachunku: Ustawienia rachunku → Pokaż księgowej ten rachunek.'}
+    </p>
+  )
 }
 
 export const SOURCE_LABEL: Record<Account['source'], string> = {
