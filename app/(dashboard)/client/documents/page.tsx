@@ -69,9 +69,12 @@ import {
   Sparkles,
   Stamp,
   ClipboardCheck,
+  UserPlus,
 } from 'lucide-react'
 import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
 import { ST } from '@/lib/stamps/texts'
+import { AddToWorkerDialog, type ToWorkerSource } from '@/components/documents/add-to-worker-dialog'
+import { TW } from '@/lib/hr/documents/to-worker-texts'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
@@ -386,6 +389,9 @@ export default function ClientDocumentsPage() {
   const [filterFolder, setFilterFolder] = useState<string>('')
   const [folderDoc, setFolderDoc] = useState<Document | null>(null)
   const [stampSource, setStampSource] = useState<StampSource | null>(null)
+  // ⋯ → „Dodaj do kartoteki pracownika” (osoba z uprawnieniem „Kadry i płace”, moduł Kadry włączony)
+  const [toWorker, setToWorker] = useState<ToWorkerSource | null>(null)
+  const canHr = !!myAccess?.permissions.includes('hr') && moduleOn(myAccess, 'hr')
   const [manageFolders, setManageFolders] = useState(false)
   const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
@@ -1562,6 +1568,12 @@ export default function ClientDocumentsPage() {
                               {ST.menuItem}
                             </DropdownMenuItem>
                           )}
+                          {doc.record && doc.file_url && canHr && doc.category !== 'note' && doc.category !== 'cash_report' && (
+                            <DropdownMenuItem onClick={() => setToWorker({ id: doc.record!.id, name: doc.file_name })}>
+                              <UserPlus className="h-4 w-4 mr-2" />
+                              {TW.menuItem}
+                            </DropdownMenuItem>
+                          )}
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
                               <ExternalLink className="h-4 w-4 mr-2" />
@@ -2177,6 +2189,21 @@ export default function ClientDocumentsPage() {
       )}
       {stampSource && activeCompany && (
         <StampPdfDialog companyId={activeCompany.id} source={stampSource} onClose={() => setStampSource(null)} onDone={() => loadRecords()} />
+      )}
+      {activeCompany && (
+        <AddToWorkerDialog
+          companyId={activeCompany.id}
+          source={toWorker}
+          onClose={() => setToWorker(null)}
+          onRemove={async id => {
+            // pismo poufne: po dodaniu do kartoteki zostaje tylko tam
+            const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
+            const j = await res.json().catch(() => ({}))
+            if (!res.ok || !j.success) toast.error(j.error || TW.removeFailed)
+            else toast.success(TW.removed)
+            await loadRecords()
+          }}
+        />
       )}
       {folderDoc && activeCompany && (
         <DocumentFolderDialog
