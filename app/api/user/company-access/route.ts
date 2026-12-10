@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { canView } from '@/lib/team'
+import { canView, effectiveModuleLevel, moduleLevelFor, PERSON_MODULES, type ModuleLevel } from '@/lib/team'
+import { MODULE_KEYS, type ModuleKey } from '@/lib/modules'
 import { getCompanyModules } from '@/lib/modules/server'
 
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,20 @@ export async function GET(request: NextRequest) {
   const { access } = g
   const role = access.isSuperAdmin ? 'company_owner' : access.role
   const p = access.permissions
+  const companyModules = await getCompanyModules(request.nextUrl.searchParams.get('companyId')!)
+  // Moduły ustawione tej osobie w Dostępach firmy: „Brak dostępu” znika z menu jak moduł wyłączony w firmie
+  const levels = access.moduleLevels ?? {}
+  const personal: Partial<Record<ModuleKey, ModuleLevel>> = {}
+  for (const k of MODULE_KEYS) {
+    const l = moduleLevelFor(levels, k)
+    if (l) personal[k] = l
+  }
+  const modules = { ...companyModules }
+  for (const [k, l] of Object.entries(personal)) if (l === 'none') modules[k as ModuleKey] = false
+  // „Moje dostępy”: faktyczny dostęp do każdego modułu, który da się ustawić osobno
+  const myModules = Object.fromEntries(
+    PERSON_MODULES.filter(m => companyModules[m.key]).map(m => [m.key, access.isSuperAdmin ? 'full' : effectiveModuleLevel(role ?? '', p, levels, m.key)]),
+  )
   return NextResponse.json(
     {
       role: access.role,
@@ -37,8 +52,11 @@ export async function GET(request: NextRequest) {
         team: canView(role, p, 'team'),
         site_workers: canView(role, p, 'site_workers'),
       },
-      // Moduły dodatkowe włączone w firmie (wyłączone znikają z menu i formularzy)
-      modules: await getCompanyModules(request.nextUrl.searchParams.get('companyId')!),
+      // Moduły dodatkowe włączone w firmie i dostępne tej osobie (wyłączone znikają z menu i formularzy)
+      modules,
+      // Moduły wyłączone tylko tej osobie / tylko do podglądu / nadane osobno (Dostępy firmy → Moduły)
+      personalModules: personal,
+      myModules,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

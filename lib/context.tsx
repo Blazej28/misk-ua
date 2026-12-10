@@ -400,3 +400,8 @@ export function useApp() {
   }
   return context
 }
+
+/** Jak useApp, ale bez błędu poza AppProvider (np. panel superadmina) – wtedy null. */
+export function useAppOptional() {
+  return useContext(AppContext)
+}

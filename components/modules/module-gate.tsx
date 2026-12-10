@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { Info, PowerOff } from 'lucide-react'
+import { Eye, Info, Lock, PowerOff } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath, moduleLabel } from '@/lib/modules'
@@ -86,7 +86,45 @@ export function ModuleGate({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-  if (!module || moduleOn(access, module)) return <ScopeGate>{children}</ScopeGate>
+  // Moduł wyłączony tylko tej osobie (Dostępy firmy → Zmień uprawnienia → Moduły)
+  const personal = module ? access?.personalModules?.[module] : undefined
+  if (module && personal === 'none' && !access?.isSuperAdmin) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card>
+          <CardContent className="flex items-start gap-4 p-6">
+            <div className="rounded-xl bg-muted p-2.5">
+              <Lock className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="space-y-2">
+              <p className="font-semibold">Nie masz dostępu do modułu „{moduleLabel(module)}”</p>
+              <p className="text-sm text-muted-foreground">
+                W firmie {activeCompany?.name ?? ''} ten moduł jest dla Ciebie wyłączony. Dostęp nadaje właściciel albo administrator
+                firmy w „Dostępach firmy”.
+              </p>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/client/my-accountants">Zobacz moje dostępy</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+  if (!module || moduleOn(access, module)) {
+    if (module && personal === 'view') {
+      return (
+        <ScopeGate>
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+            <Eye className="h-4 w-4 shrink-0" />
+            Masz tylko podgląd modułu „{moduleLabel(module)}” – zmian nie zapiszesz.
+          </div>
+          {children}
+        </ScopeGate>
+      )
+    }
+    return <ScopeGate>{children}</ScopeGate>
+  }
 
   const canEdit = !!access && (access.isSuperAdmin || access.role === 'company_owner')
   return (

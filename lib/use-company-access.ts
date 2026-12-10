@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { Permission, ViewArea } from '@/lib/team'
+import type { ModuleLevel, Permission, ViewArea } from '@/lib/team'
 import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 
 export interface MyCompanyAccess {
@@ -15,6 +15,10 @@ export interface MyCompanyAccess {
   preview?: { userId: string; name: string; role: string | null } | null
   /** Moduły dodatkowe włączone w firmie (brak = starszy serwer, wszystko włączone). */
   modules?: ModuleFlags
+  /** Poziomy modułów ustawione tej osobie w Dostępach firmy (brak wpisu = wg roli). */
+  personalModules?: Partial<Record<ModuleKey, ModuleLevel>>
+  /** Faktyczny dostęp tej osoby do modułów ustawianych osobno („Moje dostępy”). */
+  myModules?: Partial<Record<ModuleKey, ModuleLevel>>
 }
 
 const cache = new Map<string, MyCompanyAccess>()
@@ -69,6 +73,12 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
 /** Czy moduł jest włączony w danym dostępie. Dopóki nie wiadomo – tak (nic nie znika przez wczytywanie). */
 export function moduleOn(access: MyCompanyAccess | null | undefined, module: ModuleKey): boolean {
   return access?.modules?.[module] !== false
+}
+
+/** Moduł nadany tej osobie osobno (pełny dostęp albo podgląd) – widać go w menu nawet bez obszaru roli. */
+export function moduleGranted(access: MyCompanyAccess | null | undefined, module: ModuleKey | null): boolean {
+  const l = module ? access?.personalModules?.[module] : undefined
+  return l === 'full' || l === 'view'
 }
 
 /** Czy moduł dodatkowy jest włączony w firmie. Dopóki nie wiadomo – tak. */

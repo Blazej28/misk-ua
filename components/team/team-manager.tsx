@@ -48,9 +48,20 @@ import {
   TEAM_ROLE_HINTS,
   TEAM_ROLE_LABELS,
   roleLabel,
+  MODULE_LEVEL_LABELS,
+  PERSON_MODULES,
+  effectiveModuleLevel,
+  moduleTokens,
+  type ModuleLevel,
   type Permission,
   type TeamRole,
 } from '@/lib/team'
+import type { ModuleFlags, ModuleKey } from '@/lib/modules'
+import { isAccountantHiddenModule } from '@/lib/auth/accountant-hidden'
+import { AccessMatrix, type MatrixMember } from '@/components/team/access-matrix'
+import { MyAccess } from '@/components/team/my-access'
+import { MATRIX_TEXTS, MODULES_EDITOR_TEXTS as MT } from '@/lib/team-access-texts'
+import { useAppOptional } from '@/lib/context'
 import { readViewMode, writeViewMode } from '@/lib/view-mode'
 import { useAuth } from '@/lib/auth'
 
@@ -63,6 +74,8 @@ interface Member {
   last_login_at: string | null
   role: string
   permissions: Permission[]
+  /** Poziomy modułów ustawione tej osobie osobno (brak wpisu = wg roli). */
+  modules?: Partial<Record<ModuleKey, ModuleLevel>>
   is_me: boolean
   /** księgowa, której dostęp udostępniła główna księgowa (null = zaproszona przez właściciela) */
   shared_by_name?: string | null
@@ -124,13 +137,19 @@ interface TeamData {
   /** Ta osoba (Właściciel / Administrator) jest też księgową tej firmy. */
   meAccountant?: boolean
   members: Member[]
+  /** Moduły włączone w firmie (do okna „Moduły” i zestawienia). */
+  companyModules?: ModuleFlags
   invitations: Invitation[]
   requests: JoinRequest[]
 }
 
+type Levels = Partial<Record<ModuleKey, ModuleLevel>>
 type Editor =
-  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; accountant?: boolean }
-  | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[] }
+  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; modules?: Levels; accountant?: boolean }
+  | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[]; modules?: Levels }
+
+/** Uprawnienia i poziomy modułów w jednej liście (tak zapisuje je serwer). */
+const accessList = (permissions: Permission[], modules?: Levels) => [...permissions, ...moduleTokens(modules ?? {})]
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('pl-PL')
 
@@ -171,6 +190,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [ksefChecks, setKsefChecks] = useState<Record<string, KsefCheck>>({})
   // Zakładki: „Osoby i uprawnienia” i osobno „Księgowe” (?tab=ksiegowe otwiera księgowe, np. z powiadomienia)
   const [tab, setTab] = useState<'people' | 'accountants'>('people')
+  const [forbidden, setForbidden] = useState(false)
+  const activeCompany = useAppOptional()?.activeCompany ?? null
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('tab') === 'ksiegowe') setTab('accountants')
   }, [])
@@ -210,6 +231,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Błąd')
+      setForbidden(e instanceof Error && /tylko dla właściciela i administratora/.test(e.message))
     }
   }, [companyId])
 
@@ -241,7 +263,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
             companyId,
             email: editor.email,
             role: editor.role,
-            permissions: editor.permissions,
+            permissions: accessList(editor.permissions, editor.modules),
           }),
         })
         if (res.selfAccountant) selfAccountantToast(res.already)
@@ -249,7 +271,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
       } else {
         await call(`/api/team/members/${editor.member.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ role: editor.role, permissions: editor.permissions }),
+          body: JSON.stringify({ role: editor.role, permissions: accessList(editor.permissions, editor.modules) }),
         })
         toast.success('Zapisano uprawnienia')
       }
@@ -338,6 +360,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
   }
 
   if (error) {
+    // Osoba bez prawa zarządzania zespołem widzi swoje dostępy („Moje dostępy”)
+    if (forbidden) return <MyAccess companyId={companyId} companyName={activeCompany?.id === companyId ? activeCompany.name : ''} />
     return (
       <Card>
         <CardContent className="p-6 text-sm text-muted-foreground">{error}</CardContent>
@@ -612,6 +636,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       </Badge>
                     ))
                   )}
+                  {Object.entries(m.modules ?? {}).map(([k, l]) => (
+                    <Badge
+                      key={k}
+                      variant="outline"
+                      className={`text-[11px] font-normal ${l === 'none' ? 'border-rose-300 text-rose-700 dark:text-rose-300' : l === 'view' ? 'border-sky-300 text-sky-700 dark:text-sky-300' : 'border-emerald-300 text-emerald-700 dark:text-emerald-300'}`}
+                    >
+                      {PERSON_MODULES.find(x => x.key === k)?.label ?? k}: {MODULE_LEVEL_LABELS[l as ModuleLevel].toLowerCase()}
+                    </Badge>
+                  ))}
                 </div>
               </div>
               {data.canManage && m.is_me && m.role === 'accountant' && (data.isSuperAdmin || data.myRole !== 'accountant') && (
@@ -674,6 +707,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                           member: m,
                           role: m.role as TeamRole,
                           permissions: [...m.permissions],
+                          modules: { ...(m.modules ?? {}) },
                         })
                       }
                     >
@@ -695,6 +729,22 @@ export function TeamManager({ companyId }: { companyId: string }) {
           ))}
         </CardContent>
       </Card>
+
+      {data.canManage && !accTab && data.members.length > 0 && (
+        <AccessMatrix
+          members={data.members as MatrixMember[]}
+          companyModules={data.companyModules ?? null}
+          canEdit={m => !m.is_me && (m.role !== 'company_owner' || isOwnerActor)}
+          onSave={async (m, permissions, modules) => {
+            await call(`/api/team/members/${m.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ role: m.role, permissions: accessList(permissions, modules) }),
+            })
+            toast.success(MATRIX_TEXTS.saved(m.name))
+            await load()
+          }}
+        />
+      )}
 
       {data.canManage && accTab && data.members.some(m => isAcc(m.role)) && (
         <p className="-mt-3 text-xs text-muted-foreground">{ST.cascadeNote}</p>
@@ -754,7 +804,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
 
       {/* Zaproszenie / zmiana uprawnień */}
       <Dialog open={!!editor} onOpenChange={o => !o && setEditor(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editor?.mode === 'invite' && editor.accountant
@@ -798,7 +848,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     value={editor.role}
                     onValueChange={v => {
                       const role = v as TeamRole
-                      setEditor({ ...editor, role, permissions: [...DEFAULT_PERMISSIONS[role]] })
+                      setEditor({ ...editor, role, permissions: [...DEFAULT_PERMISSIONS[role]], modules: {} })
                     }}
                   >
                     <SelectTrigger>
@@ -864,6 +914,50 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     )
                   })}
                   <p className="text-xs text-muted-foreground">Bez zaznaczeń osoba tylko przegląda dane firmy.</p>
+                  {/* Moduły dla tej osoby osobno: Wg roli / Pełny dostęp / Tylko podgląd / Brak dostępu */}
+                  <div className="space-y-1.5 pt-3">
+                    <Label>{MT.title}</Label>
+                    <p className="text-xs text-muted-foreground">{MT.hint}</p>
+                    <div className="divide-y rounded-md border">
+                      {PERSON_MODULES.filter(m => !data.companyModules || data.companyModules[m.key]).map(mod => {
+                        const hidden = editor.role === 'accountant' && isAccountantHiddenModule(mod.key)
+                        const levels = editor.modules ?? {}
+                        const byRole = effectiveModuleLevel(editor.role, editor.permissions, {}, mod.key)
+                        return (
+                          <div key={mod.key} className="flex items-center justify-between gap-2 px-2 py-1">
+                            <span className="text-xs">{mod.label}</span>
+                            {hidden ? (
+                              <span className="text-[11px] text-muted-foreground">{MT.accountantHidden}</span>
+                            ) : (
+                              <Select
+                                value={levels[mod.key] ?? 'role'}
+                                onValueChange={v => {
+                                  const next = { ...levels }
+                                  if (v === 'role') delete next[mod.key]
+                                  else next[mod.key] = v as ModuleLevel
+                                  setEditor({ ...editor, modules: next })
+                                }}
+                              >
+                                <SelectTrigger className="h-7 w-[170px] text-xs">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="role">
+                                    {MODULE_LEVEL_LABELS.role} ({MT.roleNow}: {MODULE_LEVEL_LABELS[byRole].toLowerCase()})
+                                  </SelectItem>
+                                  {mod.levels.map(l => (
+                                    <SelectItem key={l} value={l}>
+                                      {MODULE_LEVEL_LABELS[l]}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
