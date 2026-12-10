@@ -45,3 +45,18 @@ export function htmlToPlain(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
+
+/**
+ * Cytat w odpowiedzi bez śmieci z wersji tekstowej Outlooka: [cid:image001.jpg@…] (obrazki z treści),
+ * „adres<mailto:adres>” i „tekst<https://…>” (linki doklejone za tekstem), nadmiar pustych linii.
+ */
+export function cleanQuote(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/\[cid:[^\]\n]*\]/gi, '')
+    .replace(/(\S)<(?:mailto|https?|tel):[^>\s]*>/gi, '$1')
+    .replace(/<((?:https?|mailto):[^>\s]+)>/gi, '$1')
+    .replace(/[ \t\u00a0]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

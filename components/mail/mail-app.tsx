@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAppOptional } from '@/lib/context'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
-import { htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
+import { cleanQuote, htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
 import { signatureHtml, type EmailSignature } from '@/lib/email/signature'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
 import type { MailAddress, MailMemberInfo } from '@/lib/mail/types'
@@ -323,7 +323,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       setDraft({ accountId: a.id, to: '', cc: '', subject: '', text: signatureBlock(a), quote: '', source: null })
       return
     }
-    const body = msg.text?.trim() || (msg.html ? htmlToPlain(msg.html) : '')
+    const body = cleanQuote(msg.text?.trim() || (msg.html ? htmlToPlain(msg.html) : ''))
     const own = a.email.toLowerCase()
     if (mode === 'forward') {
       const head = [MT.forwardedHeader, `${MT.from}: ${msg.from ? addrFull(msg.from) : ''}`, `${MT.date}: ${longDate(msg.date)}`, `${MT.subject}: ${msg.subject}`, `${MT.to}: ${addrList(msg.to)}`].join('\n')
