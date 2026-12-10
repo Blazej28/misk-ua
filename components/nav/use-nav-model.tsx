@@ -83,7 +83,7 @@ import { ModeSwitcher } from '@/components/mode-switcher'
 import { isPersonalPath } from '@/components/personal/account-type-switcher'
 import { PersonalNav } from '@/components/personal/personal-nav'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
-import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { moduleGranted, moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
 import { isCompanyAccountantRole, isOwnerToolPath } from '@/lib/auth/accountant-hidden'
 import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
@@ -357,7 +357,8 @@ export function useNavModel() {
       title: 'Firma',
       icon: Building2,
       items: [
-        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
+        // Dostępy firmy: każda osoba (Właściciel i Administrator zarządzają, pozostali widzą „Moje dostępy”)
+        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
@@ -371,11 +372,11 @@ export function useNavModel() {
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
   // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty” i „WZ od dostawców”
-  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy' && href !== '/poczta'
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy' && href !== '/poczta' && href !== '/client/my-accountants'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href) && scopeVisible(item.href) && !ownOnlyHidden(item.href)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false) || moduleGranted(companyAccess, moduleForPath(item.href))) && moduleVisible(item.href) && scopeVisible(item.href) && !ownOnlyHidden(item.href)),
     }))
     .filter(group => group.items.length > 0)
   const visibleTopItems = clientTopItems.filter(item =>

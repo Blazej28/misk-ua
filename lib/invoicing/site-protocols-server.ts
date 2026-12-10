@@ -217,7 +217,12 @@ export async function requireCompanyProtocol(id: string, write = false): Promise
   const protocol = await loadSiteProtocol(id)
   if (!protocol) return fail(404, 'Nie znaleziono protokołu')
   const disabled = await moduleDisabledMessage(protocol.company_id, 'site_protocols')
-  const g = await requireCompanyAccess(protocol.company_id, write ? { permission: 'invoices' } : { view: 'invoices' })
+  const g = await requireCompanyAccess(protocol.company_id, write ? { permission: 'invoices', module: 'site_protocols' } : { view: 'invoices', module: 'site_protocols' })
+  if (g.error && g.error.status === 403) {
+    // Brak dostępu do modułu ustawiony tej osobie w Dostępach firmy (albo tylko podgląd) – mówimy wprost
+    const body = await g.error.clone().json().catch(() => null)
+    if (typeof body?.error === 'string' && /^(Moduł|Модуль|Ви не маєте доступу до модуля)/.test(body.error)) return fail(403, body.error)
+  }
   if (!g.error && disabled) return fail(403, disabled)
   if (!g.error && accountantBlockedModule(g.access.role, 'site_protocols')) return fail(403, ACCOUNTANT_HIDDEN_MESSAGE)
   if (g.error) return fail(g.error.status === 401 ? 401 : 404, g.error.status === 401 ? 'Zaloguj się ponownie' : 'Nie znaleziono protokołu')

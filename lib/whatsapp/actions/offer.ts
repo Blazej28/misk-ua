@@ -1,5 +1,6 @@
 import { createOfferFromInquiry, inquiryDraftSummary, inquiryMime, loadCatalog, looksLikeOfferRequest, readInquiry } from '@/lib/invoicing/offer-ai'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { personModuleBlocked } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { WhatsAppAction } from '../router'
 
@@ -18,7 +19,7 @@ export const offerAction: WhatsAppAction = {
     if (!ctx.permissions.includes('invoices')) {
       return { intent: 'offer', reply: `Nie masz uprawnień do ofert i faktur w firmie ${ctx.company.name}. Poproś właściciela o dostęp.` }
     }
-    const off = await moduleDisabledMessage(ctx.company.id, 'offers')
+    const off = (await moduleDisabledMessage(ctx.company.id, 'offers')) ?? (await personModuleBlocked(ctx.company.id, ctx.user.id, 'offers'))
     if (off) return { intent: 'offer', reply: off }
     const media = ctx.media.find(m => m.bytes && inquiryMime(m.contentType, m.fileName))
     if (!media && ctx.text.length < 60) {

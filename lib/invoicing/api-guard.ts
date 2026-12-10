@@ -22,7 +22,7 @@ export async function guardCompany(
     // Wyłączony moduł: przekazujemy jego komunikat (żeby było wiadomo, gdzie go włączyć)
     if (status === 403 && module) {
       const body = await g.error.clone().json().catch(() => null)
-      if (typeof body?.error === 'string' && body.error.startsWith('Moduł')) {
+      if (typeof body?.error === 'string' && /^(Moduł|Модуль|Ви не маєте доступу до модуля)/.test(body.error)) {
         return { error: NextResponse.json({ error: body.error }, { status }) }
       }
     }

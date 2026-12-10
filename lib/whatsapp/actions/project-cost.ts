@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { personModuleBlocked } from '@/lib/auth/company-access'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
 import { formatAmount, parseProjectCost } from '@/lib/voice/voice-core'
 import { VOICE_LOCALE as L } from '@/lib/voice/voice-locale'
@@ -16,7 +17,7 @@ export const projectCostAction: WhatsAppAction = {
   match: ctx => ctx.media.length === 0 && !!ctx.user && L.intents.projectCost.test(ctx.normalized),
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
-    if (!ctx.permissions.includes('invoices') || (await moduleDisabledMessage(ctx.company.id, 'projects'))) {
+    if (!ctx.permissions.includes('invoices') || (await moduleDisabledMessage(ctx.company.id, 'projects')) || (await personModuleBlocked(ctx.company.id, ctx.user.id, 'projects', false))) {
       return { intent: 'project_cost', reply: L.texts.projectCostForbidden }
     }
     const supabase = createServiceRoleClient()
