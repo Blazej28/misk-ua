@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle, ArrowLeft, Archive, Download, FileInput, Flag, FolderOpen, Forward, Image as ImageIcon, Inbox, Loader2, Mail, MailOpen,
-  Paperclip, Pencil, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Settings, ShieldAlert, Trash2,
+  Paperclip, Pencil, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Settings, ShieldAlert, Trash2, Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,7 @@ import { useApp } from '@/lib/context'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
-import type { FolderRole, MailAddress } from '@/lib/mail/types'
+import type { FolderRole, MailAddress, MailMemberInfo } from '@/lib/mail/types'
 import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type MailListItem, type MailMessage, type MailPresetPublic } from './mail-api'
 import { MailFrame, hasRemoteImages } from './mail-frame'
 import { MailSetupDialog } from './mail-setup-dialog'
@@ -37,9 +37,13 @@ function shortDate(iso: string | null): string {
 const longDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString(MAIL_LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 const sizeLabel = (n: number | null) => (n == null ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`)
 
-export function MailApp() {
+/** scope 'private' = Poczta w części Prywatne (tylko prywatne skrzynki osoby, bez udostępniania). */
+export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }) {
+  const priv = scope === 'private'
   const { activeCompany, currentUser } = useApp()
   const companyId = activeCompany?.id ?? null
+  const title = priv ? MT.privateTitle : MT.pageTitle
+  const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<MailAccountPublic[]>([])
@@ -69,7 +73,7 @@ export function MailApp() {
 
   const loadAccounts = useCallback(async (select?: string | null) => {
     try {
-      const r = await mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>('/api/poczta/accounts')
+      const r = await mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(`/api/poczta/accounts${priv ? '?scope=private' : ''}`)
       setAccounts(r.accounts)
       setPresets(r.presets)
       setMicrosoft(r.microsoft)
@@ -80,7 +84,7 @@ export function MailApp() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [priv])
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -191,7 +195,8 @@ export function MailApp() {
     }
   }
 
-  const signatureBlock = (a: MailAccountPublic | null) => (a?.signature ? `\n\n-- \n${a.signature}` : '')
+  // Podpis osoby, która pisze (we wspólnej skrzynce każdy ma własny)
+  const signatureBlock = (a: MailAccountPublic | null) => (a?.my_signature ? `\n\n-- \n${a.my_signature}` : '')
 
   const startCompose = (mode: 'new' | 'reply' | 'replyAll' | 'forward') => {
     const a = account ?? accounts[0]
@@ -275,6 +280,7 @@ export function MailApp() {
       presets={presets}
       microsoft={microsoft}
       defaultName={currentUser?.name ?? ''}
+      isPrivate={priv}
       onConnected={a => loadAccounts(a.id)}
     />
   )
@@ -282,15 +288,15 @@ export function MailApp() {
   if (loadError || !accounts.length) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-4">
-        <h1 className="text-2xl font-semibold">{MT.pageTitle}</h1>
-        <p className="text-muted-foreground">{MT.pageHint}</p>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <p className="text-muted-foreground">{priv ? MT.privateHint : MT.pageHint}</p>
         {loadError ? (
           <p className="rounded bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{loadError}</p>
         ) : (
           <div className="rounded-lg border p-6 text-center">
             <Mail className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
             <p className="mb-1 font-medium">{MT.noAccounts}</p>
-            <p className="mb-4 text-sm text-muted-foreground">{MT.noAccountsHint}</p>
+            <p className="mb-4 text-sm text-muted-foreground">{priv ? MT.privateNoAccountsHint : MT.noAccountsHint}</p>
             <Button onClick={() => setSetupOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
               {MT.addAccount}
@@ -307,11 +313,12 @@ export function MailApp() {
   return (
     <div className="flex h-[calc(100dvh-7rem)] min-h-[480px] flex-col gap-2 p-2 md:p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-2 text-xl font-semibold">{MT.pageTitle}</h1>
+        <h1 className="mr-2 text-xl font-semibold">{title}</h1>
         <select className="h-9 max-w-[260px] rounded-md border bg-background px-2 text-sm" value={accountId ?? ''} onChange={e => setAccountId(e.target.value)}>
           {accounts.map(a => (
             <option key={a.id} value={a.id}>
               {a.label ? `${a.label} – ${a.email}` : a.email}
+              {a.role === 'member' && a.owner_name ? ` (${MT.sharedBy(a.owner_name)})` : a.shared_count ? ` (${MT.sharedWith(a.shared_count)})` : ''}
             </option>
           ))}
         </select>
@@ -337,8 +344,8 @@ export function MailApp() {
         <div className="flex flex-wrap items-center gap-2 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4" />
           <span className="flex-1">{account.last_error}</span>
-          {account.provider === 'microsoft' ? (
-            <Button size="sm" variant="outline" onClick={() => (window.location.href = `/api/poczta/microsoft/start?email=${encodeURIComponent(account.email)}`)}>
+          {account.role === 'member' ? null : account.provider === 'microsoft' ? (
+            <Button size="sm" variant="outline" onClick={() => (window.location.href = msStart(account.email))}>
               {MT.reconnect}
             </Button>
           ) : (
@@ -537,6 +544,8 @@ export function MailApp() {
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
           account={account}
+          companyId={priv ? null : companyId}
+          companyName={priv ? null : activeCompany?.name ?? null}
           onSaved={a => setAccounts(cur => cur.map(x => (x.id === a.id ? a : x)))}
           onRemoved={() => {
             setSettingsOpen(false)
@@ -562,25 +571,46 @@ function AccountSettingsDialog({
   open,
   onOpenChange,
   account,
+  companyId,
+  companyName,
   onSaved,
   onRemoved,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   account: MailAccountPublic
+  /** Firma, której osobom można udostępnić skrzynkę (null = Prywatne albo brak wybranej firmy). */
+  companyId: string | null
+  companyName: string | null
   onSaved: (a: MailAccountPublic) => void
   onRemoved: () => void
 }) {
+  const owner = account.role === 'owner'
   const [v, setV] = useState({ display_name: '', label: '', signature: '', password: '' })
   const [busy, setBusy] = useState(false)
+  const [people, setPeople] = useState<MailMemberInfo[] | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [shareBusy, setShareBusy] = useState(false)
+  const canShare = owner && !account.is_private
   useEffect(() => {
-    if (open) setV({ display_name: account.display_name ?? '', label: account.label ?? '', signature: account.signature ?? '', password: '' })
-  }, [open, account])
+    if (!open) return
+    setV({ display_name: account.sender_name ?? '', label: account.label ?? '', signature: account.my_signature ?? '', password: '' })
+    setPeople(null)
+    if (canShare && companyId) {
+      mailApi<{ people: MailMemberInfo[] }>(accountUrl(account.id, `/members?companyId=${encodeURIComponent(companyId)}`))
+        .then(r => {
+          setPeople(r.people)
+          setPicked(new Set(r.people.filter(p => p.member).map(p => p.user_id)))
+        })
+        .catch(e => toast.error((e as Error).message))
+    }
+  }, [open, account, canShare, companyId])
 
   const save = async () => {
     setBusy(true)
     try {
-      const r = await mailApi<{ account: MailAccountPublic }>(accountUrl(account.id), { method: 'PATCH', body: JSON.stringify(v) })
+      const body = owner ? v : { display_name: v.display_name, signature: v.signature }
+      const r = await mailApi<{ account: MailAccountPublic }>(accountUrl(account.id), { method: 'PATCH', body: JSON.stringify(body) })
       onSaved(r.account)
       toast.success(MT.saved)
       onOpenChange(false)
@@ -590,12 +620,29 @@ function AccountSettingsDialog({
       setBusy(false)
     }
   }
+  const saveSharing = async () => {
+    if (!companyId) return
+    setShareBusy(true)
+    try {
+      const r = await mailApi<{ account: MailAccountPublic; people: MailMemberInfo[] }>(accountUrl(account.id, '/members'), {
+        method: 'PUT',
+        body: JSON.stringify({ companyId, userIds: Array.from(picked) }),
+      })
+      setPeople(r.people)
+      onSaved(r.account)
+      toast.success(MT.sharingSaved)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setShareBusy(false)
+    }
+  }
   const remove = async () => {
-    if (!window.confirm(MT.disconnectConfirm)) return
+    if (!window.confirm(owner ? MT.disconnectConfirm : MT.leaveConfirm)) return
     setBusy(true)
     try {
       await mailApi(accountUrl(account.id), { method: 'DELETE' })
-      toast.success(MT.disconnected)
+      toast.success(owner ? MT.disconnected : MT.left)
       onRemoved()
     } catch (e) {
       toast.error((e as Error).message)
@@ -611,23 +658,27 @@ function AccountSettingsDialog({
           <DialogTitle>{MT.settings}</DialogTitle>
           <DialogDescription>
             {account.email} · {account.provider === 'microsoft' ? 'Microsoft 365' : account.imap_host}
+            {!owner && account.owner_name ? ` · ${MT.sharedBy(account.owner_name)}` : ''}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {!owner && <p className="rounded bg-muted p-2 text-xs text-muted-foreground">{MT.memberNote}</p>}
+          {owner && (
+            <div className="space-y-1">
+              <Label>{MT.setupLabel}</Label>
+              <Input value={v.label} onChange={e => setV({ ...v, label: e.target.value })} />
+            </div>
+          )}
           <div className="space-y-1">
-            <Label>{MT.setupLabel}</Label>
-            <Input value={v.label} onChange={e => setV({ ...v, label: e.target.value })} />
-          </div>
-          <div className="space-y-1">
-            <Label>{MT.setupName}</Label>
+            <Label>{MT.senderName}</Label>
             <Input value={v.display_name} onChange={e => setV({ ...v, display_name: e.target.value })} />
           </div>
           <div className="space-y-1">
-            <Label>{MT.signature}</Label>
+            <Label>{account.shared_count || !owner ? MT.mySignature : MT.signature}</Label>
             <Textarea rows={4} value={v.signature} onChange={e => setV({ ...v, signature: e.target.value })} />
-            <p className="text-xs text-muted-foreground">{MT.signatureHint}</p>
+            <p className="text-xs text-muted-foreground">{account.shared_count || !owner ? MT.mySignatureHint : MT.signatureHint}</p>
           </div>
-          {account.provider === 'imap' && (
+          {owner && account.provider === 'imap' && (
             <div className="space-y-1">
               <Label>{MT.changePassword}</Label>
               <Input type="password" autoComplete="new-password" value={v.password} onChange={e => setV({ ...v, password: e.target.value })} />
@@ -638,14 +689,65 @@ function AccountSettingsDialog({
               {MT.lastError}: {account.last_error}
             </p>
           )}
-          <p className="text-xs text-muted-foreground">{MT.privacyNote}</p>
-          <div className="flex justify-between gap-2">
-            <Button variant="outline" className="text-red-700" onClick={remove} disabled={busy}>
-              {MT.disconnect}
-            </Button>
+          <div className="flex justify-end">
             <Button onClick={save} disabled={busy}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {MT.save}
+            </Button>
+          </div>
+
+          {canShare && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="flex items-center gap-2 font-medium">
+                <Users className="h-4 w-4" />
+                {MT.sharing}
+                {companyName ? <span className="text-xs font-normal text-muted-foreground">· {companyName}</span> : null}
+              </div>
+              <p className="text-xs text-muted-foreground">{MT.sharingHint}</p>
+              {!companyId ? (
+                <p className="text-xs text-muted-foreground">{MT.sharingNoCompany}</p>
+              ) : people === null ? (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              ) : !people.length ? (
+                <p className="text-xs text-muted-foreground">{MT.sharingNobody}</p>
+              ) : (
+                <>
+                  <div className="max-h-48 space-y-1 overflow-y-auto">
+                    {people.map(p => (
+                      <label key={p.user_id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={picked.has(p.user_id)}
+                          onChange={e =>
+                            setPicked(cur => {
+                              const n = new Set(cur)
+                              if (e.target.checked) n.add(p.user_id)
+                              else n.delete(p.user_id)
+                              return n
+                            })
+                          }
+                        />
+                        <span className="flex-1 truncate">{p.name || p.email}</span>
+                        {p.name && p.email ? <span className="truncate text-xs text-muted-foreground">{p.email}</span> : null}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex justify-end">
+                    <Button size="sm" variant="outline" onClick={saveSharing} disabled={shareBusy}>
+                      {shareBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {MT.save}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          <p className="text-xs text-muted-foreground">{MT.privacyNote}</p>
+          <div className="flex justify-start">
+            <Button variant="outline" className="text-red-700" onClick={remove} disabled={busy}>
+              {owner ? MT.disconnect : MT.leave}
             </Button>
           </div>
         </div>

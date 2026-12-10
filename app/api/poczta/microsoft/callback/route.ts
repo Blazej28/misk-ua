@@ -11,10 +11,10 @@ export const maxDuration = 60
 /** GET /api/poczta/microsoft/callback?code=&state= — powrót z logowania Microsoft: zapis skrzynki (token zaszyfrowany). */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
-  const back = (q: string) => NextResponse.redirect(new URL(`/poczta?${q}`, request.nextUrl.origin))
+  const state = verifyOAuthState(sp.get('state'))
+  const back = (q: string) => NextResponse.redirect(new URL(`${state?.priv ? '/prywatne/poczta' : '/poczta'}?${q}`, request.nextUrl.origin))
   const g = await requireMailUser()
   if (g.error) return back(`error=${encodeURIComponent(MT.errMicrosoft)}`)
-  const state = verifyOAuthState(sp.get('state'))
   if (!state || state.uid !== g.user.id) return back(`error=${encodeURIComponent(MT.errMicrosoft)}`)
   if (sp.get('error')) {
     const desc = sp.get('error_description') ?? ''
@@ -27,9 +27,10 @@ export async function GET(request: NextRequest) {
     const t = await exchangeMicrosoftCode(code, msRedirectUri(request.nextUrl.origin))
     const me = await microsoftProfile(t.access_token)
     if (!me.email) throw new Error(MT.errMicrosoft)
-    const account = await upsertMailAccount(g.user.id, {
+    const accountId = await upsertMailAccount(g.user.id, {
       provider: 'microsoft',
       email: me.email,
+      is_private: !!state.priv,
       display_name: me.name || g.user.name || null,
       secret_sealed: sealMailSecret(t.refresh_token),
       access_sealed: sealMailSecret(t.access_token),
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
       smtp_host: null,
       username: null,
     })
-    return back(`connected=${encodeURIComponent(account.id)}`)
+    return back(`connected=${encodeURIComponent(accountId)}`)
   } catch (e) {
     return back(`error=${encodeURIComponent((e as Error).message || MT.errMicrosoft)}`)
   }

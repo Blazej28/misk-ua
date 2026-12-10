@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { jsonError, requireUser } from '@/lib/auth/company-access'
 import type { SessionUser } from '@/lib/session'
-import { getOwnMailAccount, type MailAccountRow } from './accounts'
+import { getMailAccess, type MailAccess, type MailAccountRow } from './accounts'
 import { MT } from './texts'
 import { MailError } from './types'
 
@@ -15,11 +15,13 @@ export async function requireMailUser(): Promise<Guard<{ user: SessionUser }>> {
   return { user: g.user }
 }
 
-export async function requireMailAccount(accountId: string): Promise<Guard<{ user: SessionUser; account: MailAccountRow }>> {
+/** Skrzynka dostępna dla osoby: własna albo udostępniona (access.role = 'owner' | 'member'). */
+export async function requireMailAccount(accountId: string): Promise<Guard<{ user: SessionUser; account: MailAccountRow; access: MailAccess }>> {
   const g = await requireMailUser()
   if (g.error) return g
   try {
-    return { user: g.user, account: await getOwnMailAccount(g.user.id, accountId) }
+    const access = await getMailAccess(g.user.id, accountId)
+    return { user: g.user, account: access.account, access }
   } catch (e) {
     return { error: mailErrorResponse(e) }
   }

@@ -71,7 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await withMailSession(g.account, s =>
       s.send(
         { to: to.list, cc: cc.list, bcc: bcc.list, subject, html: bodies.html, text: bodies.text, attachments, source },
-        { name: g.account.display_name, address: g.account.email },
+        { name: g.access.senderName, address: g.account.email },
       ),
     )
     return NextResponse.json({ ok: true }, noStore)

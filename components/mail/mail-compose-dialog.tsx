@@ -106,7 +106,7 @@ export function MailComposeDialog({
               <select className="h-9 rounded-md border bg-background px-2 text-sm" value={d.accountId} onChange={e => set({ accountId: e.target.value })}>
                 {accounts.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.display_name ? `${a.display_name} <${a.email}>` : a.email}
+                    {a.sender_name ? `${a.sender_name} <${a.email}>` : a.email}
                   </option>
                 ))}
               </select>

@@ -25,6 +25,7 @@ export function MailSetupDialog({
   presets,
   microsoft,
   defaultName,
+  isPrivate = false,
   onConnected,
 }: {
   open: boolean
@@ -32,6 +33,8 @@ export function MailSetupDialog({
   presets: MailPresetPublic[]
   microsoft: boolean
   defaultName: string
+  /** Skrzynka z części Prywatne (nie pokazuje się w firmie). */
+  isPrivate?: boolean
   onConnected: (a: MailAccountPublic) => void
 }) {
   const [step, setStep] = useState<'email' | 'choose' | 'imap'>('email')
@@ -101,6 +104,7 @@ export function MailSetupDialog({
         method: 'POST',
         body: JSON.stringify({
           email: email.trim(),
+          is_private: isPrivate,
           ...f,
           imap_port: Number(f.imap_port),
           smtp_port: Number(f.smtp_port),
@@ -152,7 +156,7 @@ export function MailSetupDialog({
             <div className="rounded-lg border p-3">
               <p className="mb-1 font-medium">{MT.setupMicrosoft}</p>
               <p className="mb-3 text-sm text-muted-foreground">{microsoft ? MT.setupMicrosoftHint : MT.setupMicrosoftOff}</p>
-              <Button disabled={!microsoft} onClick={() => (window.location.href = `/api/poczta/microsoft/start?email=${encodeURIComponent(email.trim())}`)}>
+              <Button disabled={!microsoft} onClick={() => (window.location.href = `/api/poczta/microsoft/start?email=${encodeURIComponent(email.trim())}${isPrivate ? '&private=1' : ''}`)}>
                 <ShieldCheck className="mr-2 h-4 w-4" />
                 {MT.setupMicrosoft}
               </Button>
