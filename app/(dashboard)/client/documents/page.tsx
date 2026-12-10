@@ -536,6 +536,11 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
   }
+  // „Zatwierdź – wszystko OK” (lista i podgląd): zdejmuje „Do weryfikacji”, dokument zostaje bez zmian
+  const confirmRecord = async (id: string) => {
+    await patchRecord(id, { verification_status: 'ok' }, 'Zatwierdzono – dokument zostaje, ostrzeżenie zdjęte')
+    setPreviewDoc(d => (d?.record && d.record.id === id ? { ...d, record: { ...d.record, verification: 'ok' } } : d))
+  }
   // ⋯ → „Przenieś do firmy z NIP nabywcy”: na dokumencie jest identyfikator innej firmy tej osoby
   const moveToOwnCompany = async (id: string) => {
     try {
@@ -1349,6 +1354,19 @@ export default function ClientDocumentsPage() {
                             <span className="line-clamp-2 max-w-[360px]">Do weryfikacji: {doc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
                           </span>
                         )}
+                        {doc.record?.verification === 'to_verify' && (
+                          <button
+                            type="button"
+                            className="mt-1 inline-flex w-fit items-center gap-1 rounded border border-emerald-600 px-1.5 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                            onClick={e => {
+                              e.stopPropagation()
+                              void confirmRecord(doc.record!.id)
+                            }}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Zatwierdź – wszystko OK
+                          </button>
+                        )}
                         {doc.record?.verification === 'to_verify' && doc.file_url && doc.category !== 'note' && doc.category !== 'cash_report' && (
                           <button
                             type="button"
@@ -1672,7 +1690,25 @@ export default function ClientDocumentsPage() {
               {/* Akcje: co zrobić z dokumentem */}
               {previewDoc.record && (
                 <div className="flex flex-col gap-2 flex-shrink-0">
+                  {previewDoc.record.verification === 'to_verify' && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                      <span className="flex items-start gap-1">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Do weryfikacji: {previewDoc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
+                      </span>
+                      <Button size="sm" className="w-fit bg-emerald-600 text-white hover:bg-emerald-700" disabled={!!docAction} onClick={() => void confirmRecord(previewDoc.record!.id)}>
+                        <CheckCircle2 className="h-4 w-4 mr-1" />
+                        Zatwierdź – wszystko OK
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
+                    {previewDoc.record.invoiceLink?.href && previewDoc.category !== 'sales_invoice' && (
+                      <Button size="sm" variant="outline" onClick={() => router.push(previewDoc.record!.invoiceLink!.href!)} title="Status płatności (do zapłaty / zapłacona) ustawiasz na liście Faktury → Zakupy">
+                        <Receipt className="h-4 w-4 mr-1" />
+                        Otwórz w Zakupach (płatność)
+                      </Button>
+                    )}
                     {!previewDoc.record.invoiceLink &&
                       ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(previewDoc.media_content_type ?? '') &&
                       previewDoc.category !== 'sales_invoice' && (

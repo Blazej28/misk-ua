@@ -57,6 +57,31 @@ export async function GET(request: NextRequest) {
 
     // Szczegóły operacji z wyciągu widzi tylko osoba z uprawnieniem „Rachunki bankowe i wyciągi”
     const canFinance = __g.access.permissions.includes('bank')
+    // „Do weryfikacji, czy dotyczy firmy” przy dokumencie, którego faktura jest już zatwierdzona / opisana / zaksięgowana
+    // w Faktury → Zakupy: zatwierdzenie = potwierdzenie, że dotyczy firmy (czerwony baner nie wisi po zatwierdzeniu).
+    const confirmedIds: string[] = []
+    for (const d of (documents ?? []) as unknown as Record<string, unknown>[]) {
+      const inv = (d.ksef_invoice ?? null) as { review_status?: string | null; booking_type?: string | null; photo_review_status?: string | null; description_status?: string | null; booked_at?: string | null } | null
+      if (d.verification_status !== 'to_verify' || !inv || inv.review_status === 'rejected') continue
+      const confirmed =
+        inv.review_status === 'accepted' ||
+        inv.photo_review_status === 'approved' ||
+        inv.description_status === 'described' ||
+        (!!inv.booking_type && inv.booking_type !== 'none') ||
+        !!inv.booked_at
+      if (!confirmed) continue
+      d.verification_status = 'ok'
+      d.verification_note = `Potwierdzone ręcznie (${new Date().toISOString().slice(0, 10)}, faktura zatwierdzona w Zakupach)`
+      confirmedIds.push(String(d.id))
+    }
+    if (confirmedIds.length) {
+      const { error: confirmError } = await supabase
+        .from('documents')
+        .update({ verification_status: 'ok', verification_note: `Potwierdzone ręcznie (${new Date().toISOString().slice(0, 10)}, faktura zatwierdzona w Zakupach)` })
+        .in('id', confirmedIds)
+        .eq('verification_status', 'to_verify')
+      if (confirmError) console.error('[documents/list] potwierdzenie po zatwierdzeniu faktury:', confirmError.message)
+    }
     const rows = ((documents ?? []) as unknown as Record<string, unknown>[]).map(d => {
       // Status w przepływie klient → księgowa (z faktury z KSeF, gdy dokument jest z nią powiązany)
       const ksef = (d.ksef_invoice ?? null) as { review_status?: string | null; booking_type?: string | null; photo_review_status?: string | null; booked_at?: string | null } | null
