@@ -20,6 +20,7 @@ import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type Mail
 import { MailFrame, hasRemoteImages } from './mail-frame'
 import { MailSetupDialog } from './mail-setup-dialog'
 import { MailComposeDialog, type ComposeDraft } from './mail-compose-dialog'
+import { MailProtocolDialog, isProtocolName, type MailProtocol } from './mail-protocol-dialog'
 import { useMailPrefs } from './mail-prefs'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
@@ -95,6 +96,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [draft, setDraft] = useState<ComposeDraft | null>(null)
   const [savingDoc, setSavingDoc] = useState<string | null>(null)
+  const [protocol, setProtocol] = useState<MailProtocol | null>(null)
   const { prefs, update: updatePrefs, folderPrefs, updateFolders, reset: resetPrefs } = useMailPrefs(currentUser?.id)
   // Szerokości w trakcie przeciągania (zapis na koncie dopiero po puszczeniu)
   const [drag, setDrag] = useState<{ folderW?: number; listW?: number; listH?: number } | null>(null)
@@ -301,13 +303,19 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       const fd = new FormData()
       await appendUploadFile(fd, companyId, file)
       fd.append('companyId', companyId)
-      fd.append('documentType', 'auto')
+      // Protokół po nazwie pliku: zapis jako „Protokół” (nie faktura do Zakupów), potem okno podglądu i podpisu
+      const byName = isProtocolName(filename)
+      fd.append('documentType', byName ? 'protocol' : 'auto')
       fd.append('description', `${MT.from}: ${msg?.from?.address ?? ''}${msg?.subject ? ` – ${msg.subject}` : ''}`.slice(0, 500))
       const up = await fetch('/api/documents/upload', { method: 'POST', body: fd })
       const data = await up.json().catch(() => ({}))
       if (!up.ok || data.success === false) throw new Error(data.error || MT.errGeneric)
       if (data.warning) toast.warning(data.warning)
-      toast.success(`${MT.toDocumentsDone}: ${filename}`)
+      const doc = data.document as { id?: string; document_type?: string } | undefined
+      const mime = (contentType || blob.type || '').toLowerCase()
+      if (doc?.id && doc.document_type === 'protocol' && (mime === 'application/pdf' || mime.startsWith('image/'))) {
+        setProtocol({ docId: String(doc.id), name: filename, previewUrl: attUrl(attId, true), isPdf: mime === 'application/pdf' })
+      } else toast.success(`${MT.toDocumentsDone}: ${filename}`)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -586,7 +594,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
                           <Download className="h-4 w-4" />
                         </a>
                       </IconAction>
-                      <IconAction label={MT.toDocumentsHint} disabled={savingDoc === a.id} onClick={() => toDocuments(a.id, a.filename, a.contentType)}>
+                      <IconAction label={isProtocolName(a.filename) ? MT.toDocumentsProtocolHint : MT.toDocumentsHint} disabled={savingDoc === a.id} onClick={() => toDocuments(a.id, a.filename, a.contentType)}>
                         {savingDoc === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileInput className="h-4 w-4" />}
                       </IconAction>
                     </div>
@@ -815,6 +823,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           }}
         />
       )}
+      <MailProtocolDialog protocol={protocol} companyId={companyId} onClose={() => setProtocol(null)} />
       <MailComposeDialog
         draft={draft}
         accounts={accounts}
