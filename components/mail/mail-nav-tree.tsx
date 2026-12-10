@@ -13,7 +13,8 @@ import { accountUrl, mailApi, type MailAccountPublic, type MailFolder } from './
 import { FolderPane } from './mail-folders'
 import { useMailPrefs } from './mail-prefs'
 import { SenderAvatar } from './mail-ui'
-import { ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
+import { MISK_INBOX_ID, ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
+import { MiskAvatar, loadMiskInbox } from './misk-inbox-panel'
 
 const OPEN_KEY = 'misk-mail-nav-open'
 const FOLDED_KEY = 'misk-mail-nav-folded'
@@ -150,21 +151,25 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     if (nav.live || (fresh && nav.accounts) || busy.current === `a:${ctx}`) return
     busy.current = `a:${ctx}`
     ensureMailCtx(scope, ctx)
-    mailApi<{ accounts: MailAccountPublic[] }>(`/api/poczta/accounts${scope === 'private' ? '?scope=private' : ''}`)
-      .then(r => {
+    Promise.all([
+      mailApi<{ accounts: MailAccountPublic[] }>(`/api/poczta/accounts${scope === 'private' ? '?scope=private' : ''}`),
+      scope === 'company' ? loadMiskInbox(companyId) : Promise.resolve(null),
+    ])
+      .then(([r, misk]) => {
         if (getMailNav(scope).ctx !== ctx) return
-        setMailNav(scope, s => ({ accounts: r.accounts, accountId: s.accountId && r.accounts.some(a => a.id === s.accountId) ? s.accountId : r.accounts[0]?.id ?? null }))
+        const ok = (id: string | null) => !!id && (r.accounts.some(a => a.id === id) || (id === MISK_INBOX_ID && !!misk))
+        setMailNav(scope, s => ({ accounts: r.accounts, misk, accountId: ok(s.accountId) ? s.accountId : r.accounts[0]?.id ?? (misk ? MISK_INBOX_ID : null) }))
         setError(false)
       })
       .catch(() => setError(true))
       .finally(() => {
         busy.current = null
       })
-  }, [nav.live, fresh, nav.accounts, ctx, scope])
+  }, [nav.live, fresh, nav.accounts, ctx, scope, companyId])
 
   // …i foldery wybranej skrzynki, jeśli ich jeszcze nie ma
   useEffect(() => {
-    if (nav.live || !fresh || !accountId || nav.folders[accountId] || busy.current === `f:${accountId}`) return
+    if (nav.live || !fresh || !accountId || accountId === MISK_INBOX_ID || nav.folders[accountId] || busy.current === `f:${accountId}`) return
     busy.current = `f:${accountId}`
     mailApi<{ folders: MailFolder[] }>(accountUrl(accountId, '/folders'))
       .then(r => {
@@ -192,7 +197,32 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       </div>
     )
   }
+  const misk = fresh ? nav.misk : null
+  const miskRow = misk && (
+    <button
+      type="button"
+      onClick={() => go(MISK_INBOX_ID, null)}
+      title={misk.address}
+      data-active={accountId === MISK_INBOX_ID && onMail ? 'true' : undefined}
+      className="nav-subitem flex h-9 w-full min-w-0 items-center gap-2 rounded-[0.55rem] px-1.5 text-left"
+    >
+      <MiskAvatar size={22} />
+      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{MT.miskName}</span>
+      {misk.open > 0 && <span className="shrink-0 rounded-full bg-red-500 px-1.5 text-[10px] font-semibold leading-4 text-white">{misk.open}</span>}
+    </button>
+  )
   if (!accounts.length) {
+    if (misk) {
+      return (
+        <div className="flex flex-col gap-0.5">
+          {miskRow}
+          <Link href={href} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+            <Plus className="h-4 w-4" />
+            {MT.addAccount}
+          </Link>
+        </div>
+      )
+    }
     return (
       <Link href={href} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
         <Plus className="h-4 w-4" />
@@ -219,10 +249,11 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     )
   }
 
-  if (accounts.length === 1) return folderList(accounts[0].id)
+  if (accounts.length === 1 && !misk) return folderList(accounts[0].id)
 
   return (
     <div className="flex flex-col gap-0.5">
+      {miskRow}
       {accounts.map(a => {
         const sel = a.id === accountId
         const isOpen = sel && !folded.includes(a.id)

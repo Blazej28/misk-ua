@@ -24,7 +24,8 @@ import { useMailPrefs } from './mail-prefs'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
 import { IconAction, SenderAvatar, Splitter } from './mail-ui'
-import { ensureMailCtx, getMailNav, mailCtx, setMailFolders, setMailNav, useMailNav } from './mail-nav-store'
+import { MISK_INBOX_ID, ensureMailCtx, getMailNav, mailCtx, setMailFolders, setMailNav, useMailNav } from './mail-nav-store'
+import { MiskAvatar, MiskInboxPanel, loadMiskInbox } from './misk-inbox-panel'
 import { useSidebarOptional } from '@/components/ui/sidebar'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -51,6 +52,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const title = priv ? MT.privateTitle : MT.pageTitle
   const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
   const [loading, setLoading] = useState(true)
+  const [miskReload, setMiskReload] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [presets, setPresets] = useState<MailPresetPublic[]>([])
   const [microsoft, setMicrosoft] = useState(false)
@@ -105,19 +107,25 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
   const loadAccounts = useCallback(async (select?: string | null) => {
     try {
-      const r = await mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(`/api/poczta/accounts${priv ? '?scope=private' : ''}`)
+      // Firmowa Poczta: obok własnych skrzynek także adres MiSK firmy (…@dokumenty…), gdy osoba ma do niego dostęp
+      const [r, misk] = await Promise.all([
+        mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(`/api/poczta/accounts${priv ? '?scope=private' : ''}`),
+        priv ? Promise.resolve(null) : loadMiskInbox(companyId),
+      ])
       ensureMailCtx(scope, ctx)
       setAccounts(r.accounts)
+      setMailNav(scope, { misk })
       setPresets(r.presets)
       setMicrosoft(r.microsoft)
-      setAccountId(cur => (select && r.accounts.some(a => a.id === select) ? select : cur && r.accounts.some(a => a.id === cur) ? cur : r.accounts[0]?.id ?? null))
+      const ok = (id: string | null | undefined) => !!id && (r.accounts.some(a => a.id === id) || (id === MISK_INBOX_ID && !!misk))
+      setAccountId(cur => (ok(select) ? select! : ok(cur) ? cur : r.accounts[0]?.id ?? (misk ? MISK_INBOX_ID : null)))
       setLoadError(null)
     } catch (e) {
       setLoadError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [priv, scope, ctx, setAccounts, setAccountId])
+  }, [priv, scope, ctx, companyId, setAccounts, setAccountId])
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -146,7 +154,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     setItems([])
     setSelId(null)
     setMsg(null)
-    if (accountId) loadFolders(accountId)
+    if (accountId && accountId !== MISK_INBOX_ID) loadFolders(accountId)
   }, [accountId, loadFolders])
 
   const loadList = useCallback(
@@ -359,7 +367,10 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     />
   )
 
-  if (loadError || !accounts.length) {
+  const misk = nav.ctx === ctx ? nav.misk : null
+  const isMisk = accountId === MISK_INBOX_ID && !!misk && !!companyId
+
+  if (loadError || (!accounts.length && !misk)) {
     return (
       <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
         <div className="space-y-1">
@@ -652,18 +663,35 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className="flex h-10 max-w-[320px] items-center gap-2 rounded-xl border bg-card px-2 pr-2.5 text-left shadow-sm transition hover:border-primary/40">
-              <SenderAvatar addr={account ? { name: account.label || account.sender_name || '', address: account.email } : null} size={28} />
+              {isMisk ? <MiskAvatar size={28} /> : <SenderAvatar addr={account ? { name: account.label || account.sender_name || '', address: account.email } : null} size={28} />}
+              {isMisk ? (
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-semibold leading-tight">{MT.miskName}</span>
+                  <span className="block truncate text-[11px] leading-tight text-muted-foreground">{misk!.address}</span>
+                </span>
+              ) : (
               <span className="min-w-0">
                 <span className="block truncate text-[13px] font-semibold leading-tight">{account?.label || account?.email}</span>
                 <span className="block truncate text-[11px] leading-tight text-muted-foreground">
                   {account?.label ? account.email : account?.role === 'member' && account.owner_name ? MT.sharedBy(account.owner_name) : account?.shared_count ? MT.sharedWith(account.shared_count) : account?.sender_name ?? ''}
                 </span>
               </span>
+              )}
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-80">
             <DropdownMenuLabel>{MT.accounts}</DropdownMenuLabel>
+            {misk && (
+              <DropdownMenuItem onClick={() => selectAccount(MISK_INBOX_ID)} className={`gap-2.5 py-2 ${isMisk ? 'bg-primary/10' : ''}`}>
+                <MiskAvatar size={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{MT.miskName}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{misk.address}</span>
+                </span>
+                {misk.open > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10.5px] font-semibold text-white">{misk.open}</span>}
+              </DropdownMenuItem>
+            )}
             {accounts.map(a => (
               <DropdownMenuItem key={a.id} onClick={() => selectAccount(a.id)} className={`gap-2.5 py-2 ${a.id === accountId ? 'bg-primary/10' : ''}`}>
                 <SenderAvatar addr={{ name: a.label || a.sender_name || '', address: a.email }} size={28} />
@@ -682,24 +710,34 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
               <Plus className="mr-2 h-4 w-4" />
               {MT.addAccount}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-              <Settings className="mr-2 h-4 w-4" />
-              {MT.settings}
-            </DropdownMenuItem>
+            {account && (
+              <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+                <Settings className="mr-2 h-4 w-4" />
+                {MT.settings}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <IconAction label={MT.settings} onClick={() => setSettingsOpen(true)}>
-          <Settings className="h-4 w-4" />
-        </IconAction>
-        <div className="ml-auto flex items-center gap-1.5">
-          {layoutMenu}
-          <IconAction label={MT.refresh} disabled={listBusy} onClick={() => accountId && (loadFolders(accountId), loadList(0, false))}>
-            <RefreshCw className={`h-4 w-4 ${listBusy ? 'animate-spin' : ''}`} />
+        {!isMisk && account && (
+          <IconAction label={MT.settings} onClick={() => setSettingsOpen(true)}>
+            <Settings className="h-4 w-4" />
           </IconAction>
-          <Button className="h-10 rounded-xl px-4 shadow-md shadow-primary/25" onClick={() => startCompose('new')}>
-            <Pencil className="mr-2 h-4 w-4" />
-            {MT.newMessage}
-          </Button>
+        )}
+        <div className="ml-auto flex items-center gap-1.5">
+          {!isMisk && layoutMenu}
+          <IconAction
+            label={MT.refresh}
+            disabled={!isMisk && listBusy}
+            onClick={() => (isMisk ? (setMiskReload(k => k + 1), loadAccounts()) : accountId && (loadFolders(accountId), loadList(0, false)))}
+          >
+            <RefreshCw className={`h-4 w-4 ${!isMisk && listBusy ? 'animate-spin' : ''}`} />
+          </IconAction>
+          {accounts.length > 0 && (
+            <Button className="h-10 rounded-xl px-4 shadow-md shadow-primary/25" onClick={() => startCompose('new')}>
+              <Pencil className="mr-2 h-4 w-4" />
+              {MT.newMessage}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -719,8 +757,11 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         </div>
       )}
 
+      {/* Adres MiSK firmy: lista maili przyjętych przez MiSK (bez IMAP) */}
+      {isMisk && <MiskInboxPanel companyId={companyId!} info={misk!} reloadKey={miskReload} hasOwnAccounts={accounts.length > 0} />}
+
       {/* Foldery | lista | podgląd – granice przeciąga się myszką */}
-      <div className="flex min-h-0 flex-1">
+      <div className={`min-h-0 flex-1 ${isMisk ? 'hidden' : 'flex'}`}>
         {!foldersInSidebar && (<>
         <div className={`hidden min-h-0 md:flex ${showMsgOnly && pane === 'off' ? 'md:hidden' : ''}`} style={prefs.foldersCollapsed ? undefined : { width: folderW }}>
           <div className="min-h-0 flex-1">
