@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // Oryginał protokołu i jego kopie z pieczątką/podpisem to osobne dokumenty – fakturę robimy z najnowszej
   // podpisanej wersji (ona idzie jako załącznik faktury) i spinamy z nią cały „ród”, żeby nie powstała druga.
-  const family = action === 'invoice' ? await signedFamily(supabase, companyId, picked) : [picked]
+  const family = await signedFamily(supabase, companyId, picked)
   const doc = family[0] as typeof picked
 
   if (action === 'invoice') {
@@ -66,7 +66,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!w || w.company_id !== companyId || w.status === 'revoked') return jsonError(400, DP_T.badWriter)
       writerId = w.id as string
     }
-    const r = await moveDocumentToProtocols({ companyId, doc, userId: g.access.user.id, writerId })
+    // Faktura już zrobiona z tego protokołu (np. krok 3 w Poczcie) – protokół dostaje ją od razu
+    const linked = [...new Set(family.map(d => d.sales_invoice_id as string | null).filter((x): x is string => !!x))]
+    const st = linked.length ? await invoiceStatusFor(linked) : null
+    const invoiceId = linked.find(x => { const inv = st?.get(x); return inv && inv.status !== 'cancelled' }) ?? null
+    const r = await moveDocumentToProtocols({
+      companyId,
+      doc,
+      userId: g.access.user.id,
+      writerId,
+      approved: body.signed_both === true,
+      invoiceId,
+      familyIds: family.map(d => d.id as string),
+    })
     if ('error' in r) return jsonError(r.status, r.error)
     return NextResponse.json(r)
   }
