@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isDemoRequest } from '@/lib/demo/guard'
-import { listMailAccounts, upsertMailAccount } from '@/lib/mail/accounts'
+import { getMailAccess, listMailAccounts, publicForAccess, upsertMailAccount } from '@/lib/mail/accounts'
 import { mailErrorResponse, noStore, requireMailUser } from '@/lib/mail/api'
 import { microsoftConfigured } from '@/lib/mail/graph'
 import { verifyImapConfig } from '@/lib/mail/imap'
@@ -12,14 +12,14 @@ import { MailError } from '@/lib/mail/types'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-/** GET /api/poczta/accounts — skrzynki zalogowanej osoby (bez haseł), gotowe ustawienia serwerów, czy działa logowanie Microsoft. */
-export async function GET() {
+/** GET /api/poczta/accounts?scope=private — skrzynki (firmowe: własne + udostępnione; private: z części Prywatne) zalogowanej osoby (bez haseł), gotowe ustawienia serwerów, czy działa logowanie Microsoft. */
+export async function GET(request: NextRequest) {
   const g = await requireMailUser()
   if (g.error) return g.error
   try {
     return NextResponse.json(
       {
-        accounts: await listMailAccounts(g.user.id),
+        accounts: await listMailAccounts(g.user.id, request.nextUrl.searchParams.get('scope') === 'private' ? 'private' : 'company'),
         presets: MAIL_PRESETS.map(p => ({ id: p.id, name: p.name, imap: p.imap, smtp: p.smtp, hint: p.hint ?? null })),
         microsoft: microsoftConfigured(),
       },
@@ -38,7 +38,7 @@ const port = (v: unknown, def: number) => {
 
 /**
  * POST /api/poczta/accounts — podłączenie skrzynki hasłem (IMAP/SMTP):
- * { email, password, username?, display_name?, label?, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure }.
+ * { email, password, is_private?, username?, display_name?, label?, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure }.
  * Najpierw próbne logowanie do IMAP i SMTP; hasło zapisujemy zaszyfrowane.
  */
 export async function POST(request: NextRequest) {
@@ -62,9 +62,10 @@ export async function POST(request: NextRequest) {
       smtp: { host: smtpHost, port: port(b.smtp_port, 465), secure: b.smtp_secure !== false },
     }
     await verifyImapConfig(cfg)
-    const account = await upsertMailAccount(g.user.id, {
+    const id = await upsertMailAccount(g.user.id, {
       provider: 'imap',
       email,
+      is_private: b.is_private === true,
       display_name: str(b.display_name) || g.user.name || null,
       label: str(b.label, 80) || null,
       imap_host: cfg.imap.host,
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
       access_sealed: null,
       token_expires_at: null,
     })
+    const account = await publicForAccess(g.user.id, await getMailAccess(g.user.id, id))
     return NextResponse.json({ ok: true, account }, noStore)
   } catch (e) {
     return mailErrorResponse(e)

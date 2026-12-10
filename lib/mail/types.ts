@@ -84,6 +84,25 @@ export interface MailAccountPublic {
   last_error: string | null
   last_used_at: string | null
   created_at: string
+  /** Skrzynka prywatna (część Prywatne) – nie pokazuje się w firmowej Poczcie. */
+  is_private: boolean
+  /** Firma, której osobom udostępniono skrzynkę (wspólna skrzynka biura). */
+  company_id: string | null
+  /** owner = podłączył skrzynkę (hasło, udostępnianie); member = ma dostęp od właściciela. */
+  role: 'owner' | 'member'
+  owner_name: string | null
+  /** Ile osób poza właścicielem ma dostęp. */
+  shared_count: number
+  /** Nadawca i podpis zalogowanej osoby (u współużytkownika – jego własne). */
+  sender_name: string | null
+  my_signature: string | null
+}
+
+export interface MailMemberInfo {
+  user_id: string
+  name: string
+  email: string
+  member: boolean
 }
 
 export class MailError extends Error {
