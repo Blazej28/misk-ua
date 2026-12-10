@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { requireMiskInbox } from '@/lib/mail/misk-inbox'
 import { replyToInboundEmail } from '@/lib/email/inbound'
 import { isTeamAdminRole } from '@/lib/team'
 
@@ -11,9 +11,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; logId?: string; text?: string; signatureUserId?: string | null }
-  const g = await requireCompanyAccess(body.companyId ?? null, { view: 'documents' })
+  const g = await requireMiskInbox(body.companyId ?? null)
   if (g.error) return g.error
-  if (!g.access.isSuperAdmin && !g.access.permissions.some(p => p === 'invoices' || p === 'documents')) {
+  if (!g.granted && !g.access.isSuperAdmin && !g.access.permissions.some(p => p === 'invoices' || p === 'documents')) {
     return NextResponse.json({ error: 'Brak uprawnień do dokumentów w tej firmie.' }, { status: 403 })
   }
   // Stopka innej osoby (np. Właściciel odpisuje stopką handlowca) – tylko Właściciel, Administrator albo superadmin

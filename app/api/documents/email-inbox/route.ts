@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { requireMiskInbox } from '@/lib/mail/misk-inbox'
 import { blockedSenders, companyInboxAddress, recentInboxLog, setCustomInboxAddress } from '@/lib/email/inbound'
 
 /** Adres zmienia tylko Właściciel firmy (i superadmin) – po zmianie stary adres przestaje przyjmować maile. */
@@ -14,7 +15,12 @@ export async function GET(request: NextRequest) {
   const sp = new URL(request.url).searchParams
   const companyId = sp.get('companyId')
   const limit = Number(sp.get('limit')) || 5
-  const g = await requireCompanyAccess(companyId, { view: 'documents' })
+  // Menu konta (sam adres) – jak dotąd; lista maili – dostęp do maili z adresu MiSK (Poczta → „Kto ma dostęp”)
+  if (sp.get('only') !== 'address') {
+    const m = await requireMiskInbox(companyId)
+    if (m.error) return m.error
+  }
+  const g = await requireCompanyAccess(companyId, sp.get('only') === 'address' ? { view: 'documents' } : { ownOnly: true })
   if (g.error) return g.error
   // Menu konta (avatar) potrzebuje tylko adresu – bez listy maili i zablokowanych nadawców
   if (sp.get('only') === 'address') {
