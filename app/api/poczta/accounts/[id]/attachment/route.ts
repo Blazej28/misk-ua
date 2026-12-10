@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const att = sp.get('att') ?? ''
   if (!mid || !att || folder.length > 500 || mid.length > 500 || att.length > 500) return NextResponse.json({ error: MT.errAttachment }, { status: 400 })
   try {
-    const a = await withMailSession(g.account, s => s.attachment(folder, mid, att))
+    const a = await withMailSession(g.account, s => s.attachment(folder, mid, att), 'zalacznik-attachment')
     const bytes = a.content
     const CHUNK = 256 * 1024
     let pos = 0

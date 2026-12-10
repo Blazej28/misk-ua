@@ -18,12 +18,16 @@ export interface MailAttachmentData {
 export interface MailSession {
   folders(): Promise<MailFolder[]>
   list(folder: string, page: number, q?: string | null): Promise<MailListPage>
-  /** Pełna wiadomość; oznacza ją jako przeczytaną. */
-  get(folder: string, id: string): Promise<MailMessage>
+  /** Pełna wiadomość; oznacza ją jako przeczytaną (peek = bez oznaczania, np. wczytanie z wyprzedzeniem). */
+  get(folder: string, id: string, peek?: boolean): Promise<MailMessage>
   attachment(folder: string, id: string, attachmentId: string): Promise<MailAttachmentData>
   setFlags(folder: string, id: string, flags: { seen?: boolean; flagged?: boolean }): Promise<void>
   /** Do kosza; w koszu – usunięcie na stałe. */
   remove(folder: string, id: string): Promise<'trash' | 'deleted'>
   send(mail: OutgoingMail, from: MailAddress): Promise<void>
   close(): Promise<void>
+  /** Połączenie wzięte z puli (bez ponownego logowania). */
+  reused?: boolean
+  /** Połączenie nie nadaje się do ponownego użycia (błąd w trakcie). */
+  markBroken?(): void
 }

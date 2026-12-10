@@ -14,7 +14,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const folder = (sp.get('folder') || (g.account.provider === 'microsoft' ? 'inbox' : 'INBOX')).slice(0, 500)
   const page = Math.max(0, Math.min(500, Number(sp.get('page')) || 0))
   try {
-    return NextResponse.json(await withMailSession(g.account, s => s.list(folder, page, sp.get('q'))), noStore)
+    return NextResponse.json(await withMailSession(g.account, s => s.list(folder, page, sp.get('q')), 'lista'), noStore)
   } catch (e) {
     return mailErrorResponse(e)
   }

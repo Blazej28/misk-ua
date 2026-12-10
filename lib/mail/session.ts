@@ -45,17 +45,23 @@ export async function openMailSession(a: MailAccountRow): Promise<MailSession> {
   }
 }
 
-/** Wykonanie operacji na skrzynce i zamknięcie połączenia; błąd zapisany przy skrzynce. */
-export async function withMailSession<T>(a: MailAccountRow, fn: (s: MailSession) => Promise<T>): Promise<T> {
+/** Wykonanie operacji na skrzynce i zwolnienie połączenia (IMAP wraca do puli na 45 s); błąd zapisany przy skrzynce. Czas w logach: „[poczta] czas”. */
+export async function withMailSession<T>(a: MailAccountRow, fn: (s: MailSession) => Promise<T>, op = 'op'): Promise<T> {
+  const t0 = Date.now()
   const s = await openMailSession(a)
+  const t1 = Date.now()
+  let ok = false
   try {
     const r = await fn(s)
+    ok = true
     if (a.last_error) await noteMailAccountUse(a.id, null)
     return r
   } catch (e) {
+    if (!(e instanceof MailError) || e.code === 'auth' || e.code === 'connect' || (e.status ?? 500) >= 500) s.markBroken?.()
     if (e instanceof MailError && (e.code === 'auth' || e.code === 'expired' || e.code === 'connect')) await noteMailAccountUse(a.id, e.message)
     throw e
   } finally {
     await s.close()
+    console.log(`[poczta] czas ${op} ${a.provider === 'microsoft' ? 'graph' : 'imap'} polaczenie=${t1 - t0}ms${s.reused ? ' (z puli)' : ''} operacja=${Date.now() - t1}ms ${ok ? 'ok' : 'blad'}`)
   }
 }
