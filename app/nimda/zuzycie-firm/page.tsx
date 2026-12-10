@@ -64,6 +64,38 @@ const COLS: Col[] = [
   { key: 'f_m', label: 'Pliki w miesiącu', title: 'Ile plików firma dodała w tym miesiącu (XML z KSeF, Moje dokumenty, załączniki)', value: r => r.files.month_bytes, show: r => size(r.files.month_bytes), csv: r => String(r.files.month_bytes) },
   { key: 'f_t', label: 'Pliki łącznie', title: 'Wszystkie pliki firmy na koniec miesiąca', value: r => r.files.total_bytes, show: r => size(r.files.total_bytes), csv: r => String(r.files.total_bytes) },
   {
+    key: 't_o',
+    label: 'Pobrane pliki',
+    title: 'Pełne pliki otwarte lub pobrane w miesiącu (PDF, oryginały zdjęć, „Pobierz oryginał”) – za to płacimy transfer',
+    value: r => r.transfer?.original_bytes ?? 0,
+    show: r =>
+      r.transfer ? (
+        <span>
+          {size(r.transfer.original_bytes)}
+          <span className="block text-[11px] text-zinc-500">{num(r.transfer.original_count)} razy</span>
+        </span>
+      ) : (
+        '—'
+      ),
+    csv: r => String(r.transfer?.original_bytes ?? ''),
+  },
+  {
+    key: 't_p',
+    label: 'Podglądy zdjęć',
+    title: 'Lekkie podglądy dużych zdjęć pokazane w miesiącu zamiast oryginałów',
+    value: r => r.transfer?.preview_bytes ?? 0,
+    show: r =>
+      r.transfer ? (
+        <span>
+          {size(r.transfer.preview_bytes)}
+          <span className="block text-[11px] text-zinc-500">{num(r.transfer.preview_count)} razy</span>
+        </span>
+      ) : (
+        '—'
+      ),
+    csv: r => String(r.transfer?.preview_bytes ?? ''),
+  },
+  {
     key: 'db',
     label: 'Baza danych',
     title: 'Dane firmy we wszystkich tabelach (stan na dziś, bez plików)',
@@ -173,7 +205,7 @@ export default function CompanyFootprintPage() {
   const totalShow = (key: string) => {
     const v = totals[key] ?? 0
     if (key === 'ai_c' || key === 'own' || key === 'amount') return zl(v)
-    if (key === 'f_m' || key === 'f_t' || key === 'db') return size(v)
+    if (key === 'f_m' || key === 'f_t' || key === 'db' || key === 't_o' || key === 't_p') return size(v)
     return num(v)
   }
 
@@ -186,7 +218,7 @@ export default function CompanyFootprintPage() {
           </Link>
           <h1 className="text-2xl font-bold">Zużycie firm</h1>
           <p className="text-sm text-zinc-400">
-            AI, pliki, baza danych i wiadomości każdej firmy w miesiącu – do szacowania i obciążania kosztami. Cennik:{' '}
+            AI, pliki (przechowywanie i transfer), baza danych i wiadomości każdej firmy w miesiącu – do szacowania i obciążania kosztami. Cennik:{' '}
             <Link href="/nimda/rozliczenia" className="underline hover:text-zinc-200">
               Rozliczenia aplikacji
             </Link>
@@ -225,12 +257,14 @@ export default function CompanyFootprintPage() {
           <Checkbox checked={hideDemo} onCheckedChange={v => setHideDemo(v === true)} /> Ukryj konta demo
         </label>
         {data && !data.db_available && <span className="text-xs text-amber-400">Rozmiar bazy pojawi się po migracji „rozmiar danych firm”.</span>}
+        {data && !data.transfer_available && <span className="text-xs text-amber-400">Pobrane pliki pojawią się po migracji „transfer plików firm”.</span>}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
           ['Koszt AI', totalShow('ai_c')],
           ['Pliki dodane w miesiącu', totalShow('f_m')],
+          ['Pobrane pliki (transfer)', totalShow('t_o')],
           ['Baza danych firm', totalShow('db')],
           ['Wg cennika (netto)', totalShow('amount')],
         ].map(([label, value]) => (
@@ -311,7 +345,8 @@ export default function CompanyFootprintPage() {
       <p className="text-xs text-zinc-500">
         Koszt AI liczony z tokenów i cennika modeli (kurs USD/PLN {data ? data.usd_pln.toLocaleString('pl-PL') : '…'}
         {data?.rate_source === 'fallback' ? ', zapasowy' : ' NBP'}). „Baza danych” to rozmiar wierszy firmy we wszystkich tabelach na dziś
-        (bez indeksów i plików), najedź na wartość, by zobaczyć największe tabele. „Nasz koszt” to AI + opłaty operatora SMS/WhatsApp; hosting i
+        (bez indeksów i plików), najedź na wartość, by zobaczyć największe tabele. „Pobrane pliki” to pełne pliki oddane firmie w miesiącu
+        (transfer Vercel ok. 0,25–0,30 USD/GB), „Podglądy zdjęć” to lekkie wersje dużych zdjęć pokazywane zamiast oryginałów; superadmina nie liczymy. „Nasz koszt” to AI + opłaty operatora SMS/WhatsApp; hosting i
         baza nie są w nim ujęte.
       </p>
     </div>
