@@ -18,6 +18,7 @@ import { useModuleEnabled, useSiteWorkersVisible } from '@/lib/use-company-acces
 import { ProjectContracts } from '@/components/invoicing/project-contracts'
 import { SiteJournal } from '@/components/site-workers/site-journal'
 import { ProjectExpenses, type ProjectExpenseRow } from '@/components/invoicing/project-expenses'
+import { ProjectBudget } from '@/components/invoicing/project-budget'
 
 interface Summary {
   gross: number
@@ -196,6 +197,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           />
         </div>
       )}
+
+      <ProjectBudget projectId={id} refreshKey={`${t.count}:${t.gross}:${ct.count}:${ct.net}:${et.total}`} />
 
       {offBooks && (
         <div className="grid gap-3 sm:grid-cols-3">

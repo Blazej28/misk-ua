@@ -8,6 +8,7 @@ import { getPricing, getUsage, periodOf, usageLines, USAGE_ITEMS, type UsageCoun
  * Zużycie zasobów per firma w miesiącu (superadmin → /nimda/zuzycie-firm), w jednej tabeli:
  * - AI: tokeny MiSKI (ai_assistant_usage) i innych funkcji AI (ai_token_usage) z kosztem wg lib/si-msk/pricing.ts,
  * - pliki: ile bajtów firma dodała w miesiącu i ile trzyma łącznie (company_storage_bytes),
+ * - transfer plików: pełne pliki i lekkie podglądy oddane przez /api/files w miesiącu (company_file_transfer),
  * - baza danych: wiersze i bajty firmy we wszystkich tabelach z company_id (company_data_size, stan na dziś),
  * - WhatsApp z MiSKĄ (whatsapp_messages) oraz wiadomości firmy do jej klientów (customer_messages: SMS/WhatsApp/e-mail),
  * - szacowana kwota zużycia wg cennika z /nimda/rozliczenia.
@@ -25,6 +26,8 @@ export interface CompanyFootprint {
   usage: UsageCounts
   ai: { questions: number; tokens: number; pln: number; unpriced: boolean }
   files: { month_bytes: number; total_bytes: number }
+  /** Transfer plików w miesiącu (otwarcia przez /api/files); null, gdy migracja licznika jeszcze nie weszła */
+  transfer: { original_bytes: number; original_count: number; preview_bytes: number; preview_count: number } | null
   db: { rows: number; bytes: number; top: TableSize[] } | null
   messages: { sms: number; whatsapp: number; email: number; price: number; provider_cost: number }
   amount: number | null
@@ -35,6 +38,7 @@ export interface FootprintReport {
   usd_pln: number
   rate_source: 'nbp' | 'fallback'
   db_available: boolean
+  transfer_available: boolean
   rows: CompanyFootprint[]
 }
 
@@ -81,11 +85,35 @@ async function dataSizes(): Promise<Map<string, { rows: number; bytes: number; t
   return out
 }
 
+type Transfer = NonNullable<CompanyFootprint['transfer']>
+
+/** Transfer plików firm w miesiącu; null, gdy tabeli jeszcze nie ma (migracja nie weszła). */
+async function fileTransfers(month: string): Promise<Map<string, Transfer> | null> {
+  const { data, error } = await createServiceRoleClient()
+    .from('company_file_transfer')
+    .select('company_id, original_bytes, original_count, preview_bytes, preview_count')
+    .eq('month', `${month}-01`)
+  if (error) {
+    if (missing(error.message)) return null
+    throw new Error(error.message)
+  }
+  const out = new Map<string, Transfer>()
+  for (const r of (data ?? []) as ({ company_id: string } & Transfer)[]) {
+    out.set(r.company_id, {
+      original_bytes: Number(r.original_bytes ?? 0),
+      original_count: Number(r.original_count ?? 0),
+      preview_bytes: Number(r.preview_bytes ?? 0),
+      preview_count: Number(r.preview_count ?? 0),
+    })
+  }
+  return out
+}
+
 export async function companyFootprint(month: string): Promise<FootprintReport> {
   const supabase = createServiceRoleClient()
   const p = periodOf(month)
 
-  const [companiesRes, seller, cost, otherAi, msgs, sizes] = await Promise.all([
+  const [companiesRes, seller, cost, otherAi, msgs, sizes, transfers] = await Promise.all([
     supabase.from('companies').select('id, name, nip, is_demo').is('deleted_at', null).order('name'),
     billingCompany(),
     miskaCostReport(month),
@@ -121,6 +149,7 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
       ),
     ),
     dataSizes(),
+    fileTransfers(month),
   ])
   if (companiesRes.error) throw new Error(companiesRes.error.message)
   const pricing = seller ? await getPricing(seller.id) : null
@@ -173,6 +202,7 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
             unpriced: !!(m?.unpriced || o?.unpriced),
           },
           files: { month_bytes: Math.max(0, usage.storage_bytes - before), total_bytes: usage.storage_bytes },
+          transfer: transfers ? (transfers.get(c.id) ?? { original_bytes: 0, original_count: 0, preview_bytes: 0, preview_count: 0 }) : null,
           db: sizes ? (sizes.get(c.id) ?? { rows: 0, bytes: 0, top: [] }) : null,
           messages: { ...msg, price: Math.round(msg.price * 100) / 100, provider_cost: Math.round(msg.provider_cost * 100) / 100 },
           amount,
@@ -181,5 +211,5 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
     )
     rows.push(...chunk)
   }
-  return { month, usd_pln: rate, rate_source: cost.rate.source, db_available: sizes !== null, rows }
+  return { month, usd_pln: rate, rate_source: cost.rate.source, db_available: sizes !== null, transfer_available: transfers !== null, rows }
 }
