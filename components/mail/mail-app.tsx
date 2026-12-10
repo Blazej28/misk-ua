@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, ArrowLeft, Archive, Download, FileInput, Flag, FolderOpen, Forward, Image as ImageIcon, Inbox, Loader2, Mail, MailOpen,
-  Paperclip, Pencil, Plus, RefreshCw, Reply, ReplyAll, Search, Send, Settings, ShieldAlert, Trash2, Users,
+  AlertTriangle, ArrowLeft, ChevronDown, Download, FileInput, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
+  Pencil, Plus, RefreshCw, Reply, ReplyAll, RotateCcw, Search, Settings, Trash2, Users, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -11,36 +11,37 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useApp } from '@/lib/context'
+import { useAppOptional } from '@/lib/context'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
-import type { FolderRole, MailAddress, MailMemberInfo } from '@/lib/mail/types'
+import type { MailAddress, MailMemberInfo } from '@/lib/mail/types'
 import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type MailListItem, type MailMessage, type MailPresetPublic } from './mail-api'
 import { MailFrame, hasRemoteImages } from './mail-frame'
 import { MailSetupDialog } from './mail-setup-dialog'
 import { MailComposeDialog, type ComposeDraft } from './mail-compose-dialog'
+import { useMailPrefs } from './mail-prefs'
+import { MessageRow } from './mail-list'
+import { FolderPane } from './mail-folders'
+import { IconAction, SenderAvatar, Splitter } from './mail-ui'
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
-const ROLE_ICON: Record<FolderRole, typeof Inbox> = { inbox: Inbox, sent: Send, drafts: Pencil, trash: Trash2, junk: ShieldAlert, archive: Archive }
 
 const addr = (a: MailAddress | null | undefined) => (a ? a.name || a.address : MT.unknownSender)
 const addrFull = (a: MailAddress) => (a.name ? `${a.name} <${a.address}>` : a.address)
 const addrList = (l: MailAddress[]) => l.map(addrFull).join(', ')
 
-function shortDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const now = new Date()
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(MAIL_LOCALE, { hour: '2-digit', minute: '2-digit' })
-  return d.toLocaleDateString(MAIL_LOCALE, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
-}
 const longDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString(MAIL_LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 const sizeLabel = (n: number | null) => (n == null ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`)
 
 /** scope 'private' = Poczta w części Prywatne (tylko prywatne skrzynki osoby, bez udostępniania). */
 export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }) {
   const priv = scope === 'private'
-  const { activeCompany, currentUser } = useApp()
+  const app = useAppOptional()
+  const activeCompany = app?.activeCompany ?? null
+  const currentUser = app?.currentUser ?? null
   const companyId = activeCompany?.id ?? null
   const title = priv ? MT.privateTitle : MT.pageTitle
   const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
@@ -67,6 +68,12 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [draft, setDraft] = useState<ComposeDraft | null>(null)
   const [savingDoc, setSavingDoc] = useState<string | null>(null)
+  const { prefs, update: updatePrefs, folderPrefs, updateFolders, reset: resetPrefs } = useMailPrefs(currentUser?.id)
+  // Szerokości w trakcie przeciągania (zapis na koncie dopiero po puszczeniu)
+  const [drag, setDrag] = useState<{ folderW?: number; listW?: number; listH?: number } | null>(null)
+  const folderW = drag?.folderW ?? prefs.folderW
+  const listW = drag?.listW ?? prefs.listW
+  const listH = drag?.listH ?? prefs.listH
 
   const account = accounts.find(a => a.id === accountId) ?? null
   const currentFolder = folders.find(f => f.id === folder) ?? null
@@ -166,14 +173,18 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     }
   }
 
-  const setFlags = async (flags: { seen?: boolean; flagged?: boolean }) => {
-    if (!accountId || !folder || !msg) return
+  /** Flagi wiadomości (z otwartej albo z listy – przyciski przy wierszu). */
+  const setFlagsFor = async (id: string, flags: { seen?: boolean; flagged?: boolean }) => {
+    if (!accountId || !folder) return
+    const before = items.find(x => x.id === id)
     try {
-      await mailApi(accountUrl(accountId, '/message'), { method: 'PATCH', body: JSON.stringify({ folder, id: msg.id, ...flags }) })
-      setItems(cur => cur.map(x => (x.id === msg.id ? { ...x, ...flags } : x)))
-      setMsg({ ...msg, ...flags })
-      if (flags.seen === false) {
-        setFolders(cur => cur.map(f => (f.id === folder ? { ...f, unread: (f.unread ?? 0) + 1 } : f)))
+      await mailApi(accountUrl(accountId, '/message'), { method: 'PATCH', body: JSON.stringify({ folder, id, ...flags }) })
+      setItems(cur => cur.map(x => (x.id === id ? { ...x, ...flags } : x)))
+      if (msg?.id === id) setMsg({ ...msg, ...flags })
+      if (flags.seen !== undefined && before && before.seen !== flags.seen) {
+        setFolders(cur => cur.map(f => (f.id === folder ? { ...f, unread: Math.max(0, (f.unread ?? 0) + (flags.seen ? -1 : 1)) } : f)))
+      }
+      if (flags.seen === false && msg?.id === id) {
         setSelId(null)
         setMsg(null)
       }
@@ -181,19 +192,27 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       toast.error((e as Error).message)
     }
   }
+  const setFlags = (flags: { seen?: boolean; flagged?: boolean }) => msg && setFlagsFor(msg.id, flags)
 
-  const removeMessage = async () => {
-    if (!accountId || !folder || !msg) return
+  const removeById = async (id: string) => {
+    if (!accountId || !folder) return
     try {
-      const r = await mailApi<{ result: 'trash' | 'deleted' }>(accountUrl(accountId, '/message'), { method: 'DELETE', body: JSON.stringify({ folder, id: msg.id }) })
+      const r = await mailApi<{ result: 'trash' | 'deleted' }>(accountUrl(accountId, '/message'), { method: 'DELETE', body: JSON.stringify({ folder, id }) })
       toast.success(r.result === 'trash' ? MT.deleted : MT.deletedForever)
-      setItems(cur => cur.filter(x => x.id !== msg.id))
-      setSelId(null)
-      setMsg(null)
+      const idx = items.findIndex(x => x.id === id)
+      setItems(cur => cur.filter(x => x.id !== id))
+      if (selId === id) {
+        // Jak w Outlooku: po usunięciu otwiera się następna wiadomość
+        const next = items[idx + 1] ?? items[idx - 1]
+        setSelId(null)
+        setMsg(null)
+        if (next && next.id !== id && prefs.pane !== 'off') openMessage(next)
+      }
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+  const removeMessage = () => msg && removeById(msg.id)
 
   // Podpis osoby, która pisze (we wspólnej skrzynce każdy ma własny)
   const signatureBlock = (a: MailAccountPublic | null) => (a?.my_signature ? `\n\n-- \n${a.my_signature}` : '')
@@ -263,6 +282,36 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     }
   }
 
+  // Klawiatura: ↑/↓ (albo k/j) – poprzednia/następna wiadomość, Delete – usuń, R – odpowiedz
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyRef.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null
+    if (draft || setupOpen || settingsOpen || e.ctrlKey || e.metaKey || e.altKey) return
+    if (t && (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]'))) return
+    const idx = items.findIndex(x => x.id === selId)
+    if (e.key === 'ArrowDown' || e.key === 'j') {
+      const next = items[idx + 1] ?? (idx < 0 ? items[0] : undefined)
+      if (next) (e.preventDefault(), openMessage(next), document.querySelector(`[data-mail-row="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' }))
+    } else if (e.key === 'ArrowUp' || e.key === 'k') {
+      const prev = idx > 0 ? items[idx - 1] : undefined
+      if (prev) (e.preventDefault(), openMessage(prev), document.querySelector(`[data-mail-row="${CSS.escape(prev.id)}"]`)?.scrollIntoView({ block: 'nearest' }))
+    } else if (e.key === 'Delete' && selId) {
+      e.preventDefault()
+      removeById(selId)
+    } else if ((e.key === 'r' || e.key === 'R') && msg) {
+      e.preventDefault()
+      startCompose('reply')
+    } else if (e.key === 'Escape' && msg) {
+      setMsg(null)
+      setSelId(null)
+    }
+  }
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+
   const visibleAttachments = useMemo(() => (msg?.attachments ?? []).filter(a => !a.inline), [msg])
 
   if (loading) {
@@ -287,17 +336,21 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
   if (loadError || !accounts.length) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4 p-4">
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        <p className="text-muted-foreground">{priv ? MT.privateHint : MT.pageHint}</p>
+      <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          <p className="text-muted-foreground">{priv ? MT.privateHint : MT.pageHint}</p>
+        </div>
         {loadError ? (
-          <p className="rounded bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{loadError}</p>
+          <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{loadError}</p>
         ) : (
-          <div className="rounded-lg border p-6 text-center">
-            <Mail className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
-            <p className="mb-1 font-medium">{MT.noAccounts}</p>
-            <p className="mb-4 text-sm text-muted-foreground">{priv ? MT.privateNoAccountsHint : MT.noAccountsHint}</p>
-            <Button onClick={() => setSetupOpen(true)}>
+          <div className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/10 via-card to-card p-10 text-center shadow-sm">
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30">
+              <Mail className="h-8 w-8" />
+            </div>
+            <p className="mb-1 text-lg font-semibold">{MT.noAccounts}</p>
+            <p className="mx-auto mb-6 max-w-md text-sm text-muted-foreground">{priv ? MT.privateNoAccountsHint : MT.noAccountsHint}</p>
+            <Button size="lg" className="rounded-xl" onClick={() => setSetupOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
               {MT.addAccount}
             </Button>
@@ -308,234 +361,373 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     )
   }
 
-  const mobileView = msg || msgBusy ? 'msg' : 'list'
+  const fPrefs = folderPrefs(accountId)
+  const pane = prefs.pane
+  const compact = prefs.density === 'compact'
+  // Telefon i podgląd wyłączony: otwarta wiadomość zastępuje listę
+  const showMsgOnly = !!(msg || msgBusy)
+  const unreadInFolder = currentFolder?.unread ?? 0
 
-  return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[480px] flex-col gap-2 p-2 md:p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-2 text-xl font-semibold">{title}</h1>
-        <select className="h-9 max-w-[260px] rounded-md border bg-background px-2 text-sm" value={accountId ?? ''} onChange={e => setAccountId(e.target.value)}>
-          {accounts.map(a => (
-            <option key={a.id} value={a.id}>
-              {a.label ? `${a.label} – ${a.email}` : a.email}
-              {a.role === 'member' && a.owner_name ? ` (${MT.sharedBy(a.owner_name)})` : a.shared_count ? ` (${MT.sharedWith(a.shared_count)})` : ''}
+  const listPanel = (
+    <section className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm ${showMsgOnly ? (pane === 'off' ? 'hidden' : 'hidden md:flex') : 'flex'}`}
+      style={pane === 'right' ? { width: listW } : pane === 'bottom' ? { height: listH } : undefined}
+    >
+      <div className="flex items-center gap-2 border-b px-3 py-2.5">
+        <select className="h-9 max-w-[45%] rounded-lg border bg-background px-2 text-sm md:hidden" value={folder ?? ''} onChange={e => setFolder(e.target.value)}>
+          {folders.map(f => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+              {f.unread ? ` (${f.unread})` : ''}
             </option>
           ))}
         </select>
-        <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)} title={MT.settings}>
+        <div className="hidden min-w-0 flex-1 md:block">
+          <div className="truncate text-[15px] font-semibold leading-tight">{currentFolder?.name ?? ''}</div>
+          <div className="text-[11.5px] text-muted-foreground">{unreadInFolder > 0 ? MT.unreadCount(unreadInFolder) : MT.allRead}</div>
+        </div>
+        <form
+          className="relative min-w-0 flex-1 md:max-w-[220px]"
+          onSubmit={e => {
+            e.preventDefault()
+            setQuery(q.trim())
+          }}
+        >
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={e => (setQ(e.target.value), !e.target.value && setQuery(''))}
+            placeholder={MT.search}
+            className="h-9 w-full rounded-xl border-0 bg-foreground/[0.05] pl-8 pr-7 text-sm outline-none ring-primary/40 placeholder:text-muted-foreground/80 focus:bg-background focus:ring-2"
+          />
+          {q && (
+            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => (setQ(''), setQuery(''))}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </form>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {listError && <p className="p-4 text-sm text-red-700 dark:text-red-300">{listError}</p>}
+        {!listError && !listBusy && !items.length && (
+          <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
+            <MailOpen className="h-8 w-8 opacity-50" />
+            {MT.emptyFolder}
+          </div>
+        )}
+        {items.map(it => (
+          <MessageRow
+            key={it.id}
+            it={it}
+            selected={it.id === selId}
+            compact={compact}
+            avatars={prefs.avatars}
+            previewText={prefs.previewText}
+            showTo={currentFolder?.role === 'sent' || currentFolder?.role === 'drafts'}
+            onOpen={() => openMessage(it)}
+            onFlag={() => setFlagsFor(it.id, { flagged: !it.flagged })}
+            onSeen={() => setFlagsFor(it.id, { seen: !it.seen })}
+            onDelete={() => removeById(it.id)}
+          />
+        ))}
+        {listBusy && (
+          <div className="space-y-px">
+            {Array.from({ length: items.length ? 2 : 7 }).map((_, k) => (
+              <div key={k} className="flex animate-pulse gap-3 px-4 py-3">
+                {prefs.avatars && <div className="h-9 w-9 rounded-full bg-foreground/[0.07]" />}
+                <div className="flex-1 space-y-2 py-0.5">
+                  <div className="h-3 w-1/3 rounded bg-foreground/[0.08]" />
+                  <div className="h-3 w-4/5 rounded bg-foreground/[0.06]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {hasMore && !listBusy && (
+          <div className="p-3 text-center">
+            <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => loadList(page + 1, true)}>
+              {MT.loadMore}
+            </Button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+
+  const readerPanel = (
+    <section className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm ${showMsgOnly ? 'flex' : pane === 'off' ? 'hidden' : 'hidden md:flex'}`}>
+      {msgBusy && (
+        <div className="space-y-4 p-6">
+          <div className="h-6 w-2/3 animate-pulse rounded bg-foreground/[0.08]" />
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 animate-pulse rounded-full bg-foreground/[0.07]" />
+            <div className="flex-1 space-y-2">
+              <div className="h-3 w-1/3 animate-pulse rounded bg-foreground/[0.08]" />
+              <div className="h-3 w-1/4 animate-pulse rounded bg-foreground/[0.06]" />
+            </div>
+          </div>
+          <div className="h-48 animate-pulse rounded-xl bg-foreground/[0.04]" />
+        </div>
+      )}
+      {!msgBusy && !msg && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-foreground/[0.04]">
+            <MailOpen className="h-8 w-8 opacity-60" />
+          </div>
+          <div className="font-medium text-foreground/80">{MT.selectMessage}</div>
+          <div className="max-w-xs text-xs">{MT.keyboardHint}</div>
+        </div>
+      )}
+      {!msgBusy && msg && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* Pasek akcji */}
+          <div className="flex items-center gap-1 border-b px-2 py-1.5">
+            <IconAction label={MT.back} onClick={() => (setMsg(null), setSelId(null))} className={pane === 'off' ? '' : 'md:hidden'}>
+              <ArrowLeft className="h-4 w-4" />
+            </IconAction>
+            <div className="flex items-center rounded-xl bg-foreground/[0.04] p-0.5">
+              <Button size="sm" variant="ghost" className="h-8 rounded-lg px-2.5" onClick={() => startCompose('reply')}>
+                <Reply className="h-4 w-4 lg:mr-1.5" />
+                <span className="hidden lg:inline">{MT.reply}</span>
+              </Button>
+              <IconAction label={MT.replyAll} onClick={() => startCompose('replyAll')}>
+                <ReplyAll className="h-4 w-4" />
+              </IconAction>
+              <IconAction label={MT.forward} onClick={() => startCompose('forward')}>
+                <Forward className="h-4 w-4" />
+              </IconAction>
+            </div>
+            <div className="ml-auto flex items-center gap-0.5">
+              <IconAction label={msg.flagged ? MT.unflag : MT.flag} active={msg.flagged} onClick={() => setFlags({ flagged: !msg.flagged })}>
+                <Flag className={`h-4 w-4 ${msg.flagged ? 'fill-red-500 text-red-500' : ''}`} />
+              </IconAction>
+              <IconAction label={MT.markUnread} onClick={() => setFlags({ seen: false })}>
+                <Mail className="h-4 w-4" />
+              </IconAction>
+              <IconAction label={MT.delete} onClick={removeMessage} className="hover:!text-red-600">
+                <Trash2 className="h-4 w-4" />
+              </IconAction>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {/* Nagłówek wiadomości */}
+            <div className="space-y-4 px-5 pb-4 pt-5">
+              <h2 className="text-xl font-semibold leading-snug tracking-tight">{msg.subject || MT.noSubject}</h2>
+              <div className="flex items-start gap-3">
+                <SenderAvatar addr={msg.from} size={44} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-semibold">{msg.from?.name || msg.from?.address || MT.unknownSender}</span>
+                    {msg.from?.name && <span className="truncate text-sm text-muted-foreground">&lt;{msg.from.address}&gt;</span>}
+                  </div>
+                  <div className="mt-0.5 text-[13px] text-muted-foreground">
+                    {!!msg.to.length && (
+                      <div className="truncate" title={addrList(msg.to)}>
+                        {MT.to}: {addrList(msg.to)}
+                      </div>
+                    )}
+                    {!!msg.cc.length && (
+                      <div className="truncate" title={addrList(msg.cc)}>
+                        {MT.cc}: {addrList(msg.cc)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right text-xs text-muted-foreground">{longDate(msg.date)}</div>
+              </div>
+              {!!visibleAttachments.length && (
+                <div className="flex flex-wrap gap-2">
+                  {visibleAttachments.map(a => (
+                    <div key={a.id} className="group flex max-w-full items-center gap-2.5 rounded-xl border bg-background/60 py-2 pl-2.5 pr-1.5 transition hover:border-primary/40 hover:shadow-sm">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        {/^image\//.test(a.contentType) ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                      </div>
+                      <a href={attUrl(a.id, true)} target="_blank" rel="noreferrer" className="min-w-0">
+                        <div className="max-w-[200px] truncate text-[13px] font-medium hover:underline">{a.filename}</div>
+                        <div className="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
+                      </a>
+                      <IconAction label={MT.download}>
+                        <a href={attUrl(a.id)} className="inline-flex h-8 w-8 items-center justify-center" aria-label={MT.download}>
+                          <Download className="h-4 w-4" />
+                        </a>
+                      </IconAction>
+                      <IconAction label={MT.toDocumentsHint} disabled={savingDoc === a.id} onClick={() => toDocuments(a.id, a.filename, a.contentType)}>
+                        {savingDoc === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileInput className="h-4 w-4" />}
+                      </IconAction>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {hasRemoteImages(msg.html) && !showImages && (
+                <div className="flex items-center gap-2 rounded-xl bg-foreground/[0.04] px-3 py-2 text-xs text-muted-foreground">
+                  <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="flex-1">{MT.imagesBlocked}</span>
+                  <Button size="sm" variant="outline" className="h-7 rounded-lg px-2.5 text-xs" onClick={() => setShowImages(true)}>
+                    {MT.showImages}
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="mx-3 mb-3 h-[max(420px,calc(100%-12rem))] overflow-hidden rounded-xl border bg-white">
+              <MailFrame html={msg.html} text={msg.text} showImages={showImages} />
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+
+  const layoutMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="ghost" className="h-9 rounded-xl px-2.5" title={MT.layout}>
+          <LayoutPanelLeft className="h-4 w-4 md:mr-1.5" />
+          <span className="hidden md:inline">{MT.layout}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>{MT.layoutReading}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={pane} onValueChange={v => updatePrefs({ pane: v as typeof pane })}>
+          <DropdownMenuRadioItem value="right">{MT.layoutRight}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="bottom">{MT.layoutBottom}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="off">{MT.layoutOff}</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{MT.layoutDensity}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={prefs.density} onValueChange={v => updatePrefs({ density: v as typeof prefs.density })}>
+          <DropdownMenuRadioItem value="comfortable">{MT.layoutComfortable}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="compact">{MT.layoutCompact}</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={prefs.avatars} onCheckedChange={v => updatePrefs({ avatars: !!v })}>
+          {MT.layoutAvatars}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={prefs.previewText} onCheckedChange={v => updatePrefs({ previewText: !!v })}>
+          {MT.layoutPreviewText}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={!prefs.foldersCollapsed} onCheckedChange={v => updatePrefs({ foldersCollapsed: !v })}>
+          {MT.layoutShowFolders}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={resetPrefs}>
+          <RotateCcw className="mr-2 h-4 w-4" />
+          {MT.layoutReset}
+        </DropdownMenuItem>
+        <p className="px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">{MT.layoutSavedHint}</p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  return (
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[520px] flex-col gap-3 p-2 md:p-4">
+      {/* Nagłówek */}
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-1 text-2xl font-semibold tracking-tight">{title}</h1>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="flex h-10 max-w-[320px] items-center gap-2 rounded-xl border bg-card px-2 pr-2.5 text-left shadow-sm transition hover:border-primary/40">
+              <SenderAvatar addr={account ? { name: account.label || account.sender_name || '', address: account.email } : null} size={28} />
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold leading-tight">{account?.label || account?.email}</span>
+                <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                  {account?.label ? account.email : account?.role === 'member' && account.owner_name ? MT.sharedBy(account.owner_name) : account?.shared_count ? MT.sharedWith(account.shared_count) : account?.sender_name ?? ''}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-80">
+            <DropdownMenuLabel>{MT.accounts}</DropdownMenuLabel>
+            {accounts.map(a => (
+              <DropdownMenuItem key={a.id} onClick={() => setAccountId(a.id)} className={`gap-2.5 py-2 ${a.id === accountId ? 'bg-primary/10' : ''}`}>
+                <SenderAvatar addr={{ name: a.label || a.sender_name || '', address: a.email }} size={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{a.label || a.email}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {a.label ? a.email : ''}
+                    {a.role === 'member' && a.owner_name ? ` ${MT.sharedBy(a.owner_name)}` : a.shared_count ? ` ${MT.sharedWith(a.shared_count)}` : ''}
+                  </span>
+                </span>
+                {a.last_error && <AlertTriangle className="h-4 w-4 text-amber-500" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setSetupOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              {MT.addAccount}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+              <Settings className="mr-2 h-4 w-4" />
+              {MT.settings}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <IconAction label={MT.settings} onClick={() => setSettingsOpen(true)}>
           <Settings className="h-4 w-4" />
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setSetupOpen(true)} title={MT.addAccount}>
-          <Plus className="h-4 w-4" />
-        </Button>
-        <div className="ml-auto flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => accountId && (loadFolders(accountId), loadList(0, false))} disabled={listBusy}>
-            <RefreshCw className={`h-4 w-4 md:mr-1 ${listBusy ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">{MT.refresh}</span>
-          </Button>
-          <Button size="sm" onClick={() => startCompose('new')}>
-            <Pencil className="mr-1 h-4 w-4" />
+        </IconAction>
+        <div className="ml-auto flex items-center gap-1.5">
+          {layoutMenu}
+          <IconAction label={MT.refresh} disabled={listBusy} onClick={() => accountId && (loadFolders(accountId), loadList(0, false))}>
+            <RefreshCw className={`h-4 w-4 ${listBusy ? 'animate-spin' : ''}`} />
+          </IconAction>
+          <Button className="h-10 rounded-xl px-4 shadow-md shadow-primary/25" onClick={() => startCompose('new')}>
+            <Pencil className="mr-2 h-4 w-4" />
             {MT.newMessage}
           </Button>
         </div>
       </div>
 
       {account?.last_error && (
-        <div className="flex flex-wrap items-center gap-2 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4" />
           <span className="flex-1">{account.last_error}</span>
           {account.role === 'member' ? null : account.provider === 'microsoft' ? (
-            <Button size="sm" variant="outline" onClick={() => (window.location.href = msStart(account.email))}>
+            <Button size="sm" variant="outline" className="rounded-lg" onClick={() => (window.location.href = msStart(account.email))}>
               {MT.reconnect}
             </Button>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
+            <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setSettingsOpen(true)}>
               {MT.reconnect}
             </Button>
           )}
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 gap-2 md:grid-cols-[200px_minmax(260px,360px)_1fr]">
-        {/* Foldery */}
-        <div className={`min-h-0 overflow-y-auto rounded-lg border p-1 ${mobileView === 'msg' ? 'hidden md:block' : 'hidden md:block'}`}>
-          {folders.map(f => {
-            const Icon = f.role ? ROLE_ICON[f.role] : FolderOpen
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFolder(f.id)}
-                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${f.id === folder ? 'bg-primary/10 font-medium text-primary' : 'hover:bg-muted'}`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="flex-1 truncate">{f.name}</span>
-                {!!f.unread && f.role !== 'sent' && f.role !== 'trash' && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{f.unread}</span>}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Lista */}
-        <div className={`min-h-0 flex-col rounded-lg border ${mobileView === 'msg' ? 'hidden md:flex' : 'flex'}`}>
-          <div className="flex gap-1 border-b p-1">
-            <select className="h-9 rounded-md border bg-background px-1 text-sm md:hidden" value={folder ?? ''} onChange={e => setFolder(e.target.value)}>
-              {folders.map(f => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                  {f.unread ? ` (${f.unread})` : ''}
-                </option>
-              ))}
-            </select>
-            <form
-              className="relative flex-1"
-              onSubmit={e => {
-                e.preventDefault()
-                setQuery(q.trim())
-              }}
-            >
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" value={q} onChange={e => (setQ(e.target.value), !e.target.value && setQuery(''))} placeholder={MT.search} />
-            </form>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {listError && <p className="p-3 text-sm text-red-700 dark:text-red-300">{listError}</p>}
-            {!listError && !listBusy && !items.length && <p className="p-4 text-sm text-muted-foreground">{MT.emptyFolder}</p>}
-            {items.map(it => {
-              const showTo = currentFolder?.role === 'sent' || currentFolder?.role === 'drafts'
-              return (
-                <button
-                  key={it.id}
-                  type="button"
-                  onClick={() => openMessage(it)}
-                  className={`block w-full border-b px-3 py-2 text-left ${it.id === selId ? 'bg-primary/10' : 'hover:bg-muted/60'}`}
-                >
-                  <div className="flex items-center gap-2">
-                    {!it.seen && <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />}
-                    <span className={`flex-1 truncate text-sm ${it.seen ? '' : 'font-semibold'}`}>{showTo ? `${MT.to}: ${it.to.map(t => addr(t)).join(', ')}` : addr(it.from)}</span>
-                    {it.flagged && <Flag className="h-3 w-3 text-red-600" />}
-                    {it.hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground" />}
-                    <span className="shrink-0 text-xs text-muted-foreground">{shortDate(it.date)}</span>
-                  </div>
-                  <div className={`truncate text-sm ${it.seen ? 'text-muted-foreground' : 'font-medium'}`}>{it.subject || MT.noSubject}</div>
-                  {it.preview && <div className="truncate text-xs text-muted-foreground">{it.preview}</div>}
-                </button>
-              )
-            })}
-            {listBusy && (
-              <div className="flex justify-center p-3">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </div>
-            )}
-            {hasMore && !listBusy && (
-              <div className="p-2 text-center">
-                <Button size="sm" variant="ghost" onClick={() => loadList(page + 1, true)}>
-                  {MT.loadMore}
-                </Button>
-              </div>
-            )}
+      {/* Foldery | lista | podgląd – granice przeciąga się myszką */}
+      <div className="flex min-h-0 flex-1">
+        <div className={`hidden min-h-0 md:flex ${showMsgOnly && pane === 'off' ? 'md:hidden' : ''}`} style={prefs.foldersCollapsed ? undefined : { width: folderW }}>
+          <div className="min-h-0 flex-1">
+            <FolderPane
+              folders={folders}
+              current={folder}
+              onSelect={setFolder}
+              prefs={fPrefs}
+              onChange={fn => accountId && updateFolders(accountId, fn)}
+              collapsed={prefs.foldersCollapsed}
+              onCollapsedChange={v => updatePrefs({ foldersCollapsed: v })}
+            />
           </div>
         </div>
-
-        {/* Wiadomość */}
-        <div className={`min-h-0 flex-col rounded-lg border ${mobileView === 'msg' ? 'flex' : 'hidden md:flex'}`}>
-          {msgBusy && (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-          )}
-          {!msgBusy && !msg && (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-              <MailOpen className="h-8 w-8" />
-              {MT.selectMessage}
-            </div>
-          )}
-          {!msgBusy && msg && (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex flex-wrap items-center gap-1 border-b p-1">
-                <Button size="sm" variant="ghost" className="md:hidden" onClick={() => (setMsg(null), setSelId(null))}>
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => startCompose('reply')}>
-                  <Reply className="mr-1 h-4 w-4" />
-                  <span className="hidden lg:inline">{MT.reply}</span>
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => startCompose('replyAll')} title={MT.replyAll}>
-                  <ReplyAll className="h-4 w-4 lg:mr-1" />
-                  <span className="hidden xl:inline">{MT.replyAll}</span>
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => startCompose('forward')}>
-                  <Forward className="mr-1 h-4 w-4" />
-                  <span className="hidden lg:inline">{MT.forward}</span>
-                </Button>
-                <div className="ml-auto flex gap-1">
-                  <Button size="sm" variant="ghost" title={msg.flagged ? MT.unflag : MT.flag} onClick={() => setFlags({ flagged: !msg.flagged })}>
-                    <Flag className={`h-4 w-4 ${msg.flagged ? 'fill-red-600 text-red-600' : ''}`} />
-                  </Button>
-                  <Button size="sm" variant="ghost" title={MT.markUnread} onClick={() => setFlags({ seen: false })}>
-                    <Mail className="h-4 w-4" />
-                  </Button>
-                  <Button size="sm" variant="ghost" title={MT.delete} onClick={removeMessage}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-              <div className="space-y-1 border-b p-3 text-sm">
-                <div className="text-base font-semibold">{msg.subject || MT.noSubject}</div>
-                <div>
-                  <span className="text-muted-foreground">{MT.from}: </span>
-                  {msg.from ? addrFull(msg.from) : MT.unknownSender}
-                </div>
-                {!!msg.to.length && (
-                  <div className="truncate">
-                    <span className="text-muted-foreground">{MT.to}: </span>
-                    {addrList(msg.to)}
-                  </div>
-                )}
-                {!!msg.cc.length && (
-                  <div className="truncate">
-                    <span className="text-muted-foreground">{MT.cc}: </span>
-                    {addrList(msg.cc)}
-                  </div>
-                )}
-                <div className="text-xs text-muted-foreground">{longDate(msg.date)}</div>
-              </div>
-              {!!visibleAttachments.length && (
-                <div className="space-y-1 border-b p-2">
-                  <div className="text-xs font-medium text-muted-foreground">{MT.attachments}</div>
-                  {visibleAttachments.map(a => (
-                    <div key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
-                      <Paperclip className="h-3 w-3 shrink-0" />
-                      <a href={attUrl(a.id, true)} target="_blank" rel="noreferrer" className="max-w-[280px] truncate text-primary underline">
-                        {a.filename}
-                      </a>
-                      <span className="text-xs text-muted-foreground">{sizeLabel(a.size)}</span>
-                      <a href={attUrl(a.id)} className="inline-flex items-center text-xs text-muted-foreground hover:text-foreground" title={MT.download}>
-                        <Download className="h-3 w-3" />
-                      </a>
-                      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" title={MT.toDocumentsHint} disabled={savingDoc === a.id} onClick={() => toDocuments(a.id, a.filename, a.contentType)}>
-                        {savingDoc === a.id ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <FileInput className="mr-1 h-3 w-3" />}
-                        {MT.toDocuments}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {hasRemoteImages(msg.html) && !showImages && (
-                <div className="flex items-center gap-2 border-b bg-muted/40 p-2 text-xs text-muted-foreground">
-                  <ImageIcon className="h-3 w-3" />
-                  <span className="flex-1">{MT.imagesBlocked}</span>
-                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setShowImages(true)}>
-                    {MT.showImages}
-                  </Button>
-                </div>
-              )}
-              <div className="min-h-0 flex-1 p-1">
-                <MailFrame html={msg.html} text={msg.text} showImages={showImages} />
-              </div>
-            </div>
-          )}
-        </div>
+        {!prefs.foldersCollapsed && (
+          <Splitter dir="x" label={MT.layoutDrag} onMove={d => setDrag({ folderW: Math.min(420, Math.max(180, prefs.folderW + d)) })} onEnd={() => (drag?.folderW && updatePrefs({ folderW: drag.folderW }), setDrag(null))} />
+        )}
+        {prefs.foldersCollapsed && <div className="hidden w-2 md:block" />}
+        {pane === 'bottom' ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {listPanel}
+            <Splitter dir="y" label={MT.layoutDrag} onMove={d => setDrag({ listH: Math.min(900, Math.max(160, prefs.listH + d)) })} onEnd={() => (drag?.listH && updatePrefs({ listH: drag.listH }), setDrag(null))} />
+            {readerPanel}
+          </div>
+        ) : pane === 'right' ? (
+          <>
+            {listPanel}
+            <Splitter dir="x" label={MT.layoutDrag} onMove={d => setDrag({ listW: Math.min(760, Math.max(280, prefs.listW + d)) })} onEnd={() => (drag?.listW && updatePrefs({ listW: drag.listW }), setDrag(null))} />
+            {readerPanel}
+          </>
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-1">
+            {showMsgOnly ? readerPanel : <div className="flex min-h-0 min-w-0 flex-1 [&>section]:!w-auto [&>section]:flex-1">{listPanel}</div>}
+          </div>
+        )}
       </div>
 
       {setup}

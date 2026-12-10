@@ -9,6 +9,8 @@ export interface MailPresetPublic {
   imap: { host: string; port: number; secure: boolean }
   smtp: { host: string; port: number; secure: boolean }
   hint: string | null
+  /** Domeny adresów tego dostawcy (np. onet.pl, op.pl) – do podpowiedzi „włącz IMAP”. */
+  domains?: string[]
 }
 
 export async function mailApi<T>(url: string, init?: RequestInit): Promise<T> {
