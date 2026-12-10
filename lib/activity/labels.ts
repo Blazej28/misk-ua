@@ -109,6 +109,7 @@ const LABELS: Record<string, string> = {
   '/ksiegowosc/rozrachunki': 'Rozrachunki i windykacja',
   '/ksiegowosc/sprawozdania': 'Sprawozdania i zamknięcie roku',
   '/messages': 'Wiadomości',
+  '/poczta': 'Poczta',
   '/missing': 'Brakujące dokumenty',
   '/monthly-settlement': 'Rozliczenie miesięczne',
   '/my-link': 'Mój link polecający',
