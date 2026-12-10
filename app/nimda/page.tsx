@@ -1730,21 +1730,15 @@ export default function NimdaPage() {
                 Kody referencyjne księgowych
               </CardTitle>
               <CardDescription>
-                Zarządzanie wszystkimi kodami referencyjnymi w systemie
+                Link polecający biura (przypisanie klienta do księgowej)
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 <p className="text-zinc-400">
-                  Przejdź do panelu ustawień aby zarządzać kodami referencyjnymi:
+                  Link biura tworzy się i kopiuje na stronie „Mój link”:
                 </p>
                 <div className="flex gap-2">
-                  <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
-                    <Link href="/settings/accountant-referral-codes">
-                      <Key className="h-4 w-4 mr-2" />
-                      Zarządzaj kodami
-                    </Link>
-                  </Button>
                   <Button asChild variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white">
                     <Link href="/my-link">
                       <FileText className="h-4 w-4 mr-2" />
