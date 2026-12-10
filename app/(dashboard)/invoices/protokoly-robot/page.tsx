@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileCheck2, Loader2, Search } from 'lucide-react'
+import { FileCheck2, Link2, Loader2, Search, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import { ListHeader } from '@/components/invoicing/list-layout'
 import { ProtocolWritersPanel } from '@/components/protocols/protocol-writers-panel'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
 import { matchesSearch } from '@/lib/search-text'
+import { useUrlState } from '@/lib/use-url-state'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
 
 interface Row {
@@ -35,7 +37,8 @@ export default function SiteProtocolsPage() {
   const router = useRouter()
   const companyId = activeCompany?.id
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [q, setQ] = useState('')
+  // Wyszukiwanie w adresie: „Wstecz” z protokołu wraca z tym samym filtrem
+  const [q, setQ] = useUrlState('q')
 
   useEffect(() => {
     if (!companyId) return
@@ -47,11 +50,23 @@ export default function SiteProtocolsPage() {
       })
   }, [companyId])
 
+  // „Usuń protokół” z listy (np. dubel) – tylko bez wystawionej faktury
+  const remove = async (r: Row) => {
+    if (!window.confirm(`Usunąć protokół ${r.number}? Tego nie da się cofnąć.`)) return
+    try {
+      await api(`/api/invoicing/site-protocols/${r.id}`, { method: 'DELETE' })
+      setRows(prev => (prev ?? []).filter(x => x.id !== r.id))
+      toast.success(`Usunięto protokół ${r.number}`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   const shown = useMemo(() => (rows ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.writer_name, r.contract_number, r.invoice?.number], q)), [rows, q])
   const waiting = (rows ?? []).filter(r => r.status === 'submitted').length
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <ListHeader
         title="Protokoły od protokolantów"
         subtitle={`Protokolant sporządza protokół odbioru robót w programie, Ty go zatwierdzasz i jednym kliknięciem robisz z niego fakturę.${waiting ? ` Czeka na zatwierdzenie: ${waiting}.` : ''}`}
@@ -75,12 +90,12 @@ export default function SiteProtocolsPage() {
                 <TableRow>
                   <TableHead>Numer</TableHead>
                   <TableHead>Data</TableHead>
-                  <TableHead>Budowa</TableHead>
-                  <TableHead>Zleceniodawca</TableHead>
+                  <TableHead>Budowa i zleceniodawca</TableHead>
                   <TableHead>Protokolant</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Faktura</TableHead>
+                  <TableHead className="w-0" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -93,15 +108,30 @@ export default function SiteProtocolsPage() {
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{plDateShort(r.protocol_date)}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.site}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.client_name}</TableCell>
-                    <TableCell className="max-w-[10rem] truncate">{r.writer_name}</TableCell>
+                    <TableCell className="min-w-[10rem] whitespace-normal">
+                      <div className="line-clamp-1 font-medium">{r.site || '—'}</div>
+                      <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>
+                    </TableCell>
+                    <TableCell className="max-w-[9rem] truncate">{r.writer_name ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
                     <TableCell>
-                      <SiteProtocolStatusBadge status={r.status} invoiced={r.invoice?.status === 'issued'} />
+                      <SiteProtocolStatusBadge status={r.status} invoiced={['issued', 'paid'].includes(r.invoice?.status ?? '')} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {r.invoice ? (r.invoice.status === 'draft' ? 'szkic' : r.invoice.number) : '—'}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right" onClick={e => e.stopPropagation()}>
+                      {(!r.invoice || r.invoice.status === 'cancelled') && (
+                        <Button variant="ghost" size="sm" title="Podepnij fakturę" onClick={() => router.push(`/invoices/protokoly-robot/${r.id}?podepnij=1`)}>
+                          <Link2 className="h-4 w-4" />
+                          <span className="sr-only sm:not-sr-only sm:ml-1">Podepnij fakturę</span>
+                        </Button>
+                      )}
+                      {!['issued', 'paid'].includes(r.invoice?.status ?? '') && (
+                        <Button variant="ghost" size="sm" title="Usuń protokół" onClick={() => void remove(r)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -110,7 +140,7 @@ export default function SiteProtocolsPage() {
           </CardContent>
         </Card>
       )}
-      {companyId && <ProtocolWritersPanel companyId={companyId} />}
+      {companyId && <ProtocolWritersPanel companyId={companyId} companyName={activeCompany?.name} />}
     </div>
   )
 }

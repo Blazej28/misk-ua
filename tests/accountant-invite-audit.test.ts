@@ -398,6 +398,12 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     // karta „Historia dostępów” – tylko właściciel / administrator
     const h = await (await accessHistory(req('/api/team/access-history?companyId=A'))).json()
     expect(h.entries).toHaveLength(4)
+    // zaproszenie i przyjęcie mają ten sam invitation_id – karta łączy je w jeden wpis
+    const invE = h.entries.find((e: Row) => e.action === 'invited')
+    const grE = h.entries.find((e: Row) => e.action === 'granted')
+    expect(invE.invitationId).toBeTruthy()
+    expect(grE.invitationId).toBe(invE.invitationId)
+    expect(invE.inviteStatus).toBe('accepted')
     as('acc')
     expect((await accessHistory(req('/api/team/access-history?companyId=A'))).status).toBe(403)
   })

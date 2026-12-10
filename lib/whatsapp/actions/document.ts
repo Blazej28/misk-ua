@@ -16,6 +16,8 @@ import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/docum
 import { saveOtherFile } from '@/lib/documents/save-other-file'
 import { OTHER_FILE_TYPES } from '@/lib/email/inbound-core'
 import { normalizeText } from '../router'
+import { findOtherOwnCompany } from '@/lib/documents/company-move'
+import { CM_T } from '@/lib/documents/company-move-texts'
 
 const appLink = (path: string, companyId: string) =>
   withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
@@ -42,6 +44,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
   if (/(^|[^\p{L}])(wystaw|вистав|выстав)/u.test(hint) && a?.companyRole !== 'buyer' && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'sales_invoice'
   // „faktura” w dopisku nie mówi, czyja: gdy AI widzi naszą firmę jako sprzedawcę (np. „wystaw faktury z załączników”), to sprzedaż
   if (a?.kind === 'invoice' && a.companyRole === 'seller') return 'sales_invoice'
+  // „protokół / protokol / протокол” w nazwie pliku / opisie: protokół wykonanych prac (z niego wystawia się fakturę), o ile AI nie widzi faktury
+  if (/protok|протокол/.test(hint) && a?.kind !== 'invoice') return 'protocol'
   if (/\bkoszt|\bzakup/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
   if (/\bfaktur/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
   switch (a?.kind) {
@@ -54,7 +58,7 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
     case 'contract':
       return 'contract'
     case 'protocol':
-      return 'other'
+      return 'protocol'
     case 'bank':
       return 'bank_statement'
     default:
@@ -72,8 +76,20 @@ export async function saveWhatsAppDocument(
   index: number,
   opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email'; hint?: string } = {},
 ): Promise<string> {
+  const note = { routed: '' }
+  const line = await saveDocumentInner(ctx, m, index, opts, note)
+  return note.routed ? `${note.routed}\n${line}` : line
+}
+
+async function saveDocumentInner(
+  ctx: WaContext,
+  m: WaMedia,
+  index: number,
+  opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email'; hint?: string },
+  note: { routed: string },
+): Promise<string> {
   const source = opts.source ?? 'whatsapp'
-  const companyId = ctx.company!.id
+  let companyId = ctx.company!.id
   const supabase = createServiceRoleClient()
   const bytes = m.bytes!
   // Podpowiedź rodzaju: treść tej wiadomości, a przy kolejnych zdjęciach z jednej paczki – podpis pierwszego
@@ -108,6 +124,20 @@ export async function saveWhatsAppDocument(
     companyId,
   })
   const type = documentTypeFor(analysis, hintNorm)
+
+  // NIP (IČO/DIČ, ЄДРПОУ/РНОКПП) nabywcy / sprzedawcy innej firmy tej osoby, a nie aktywnej: zapis od razu w tamtej firmie
+  // (z jej uprawnieniami), a nie w firmie wybranej ostatnio w rozmowie
+  const { data: ownIds } = await supabase.from('companies').select('regon').eq('id', companyId).maybeSingle()
+  const target = await findOtherOwnCompany(ctx.user!.id, analysis.partyNips, { id: companyId, nip: ctx.company!.nip, regon: (ownIds?.regon as string | null) ?? null }).catch(() => null)
+  if (target) {
+    const twin = await findSameFile(target.id, sha)
+    if (twin) return CM_T.sameInTarget(target.name, plDateTime(twin.created_at))
+    note.routed = CM_T.routed({ target: target.name, nip: target.nip, party: target.party, current: ctx.company!.name })
+    ctx = { ...ctx, company: { id: target.id, name: target.name, nip: target.companyNip }, permissions: target.permissions }
+    companyId = target.id
+    analysis.verification = 'ok'
+    analysis.note = CM_T.movedNote
+  }
 
   const { data: doc, error } = await supabase
     .from('documents')
@@ -400,6 +430,15 @@ async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc
   const reading = await readSalesInvoicePhoto({ file: { bytes: m.bytes, mime: m.contentType }, company, companyId: company.id })
   if ('error' in reading) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). ${reading.error} – szkic utworzysz w Faktury → Sprzedaż → „Ze zdjęć”.`
   if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
+  // Faktura korygująca z innego programu: zapis jako korekta (bez szkicu i bez KSeF) i połączenie z fakturą pierwotną
+  if (reading.isCorrection) {
+    const { saveFileCorrection } = await import('@/lib/invoicing/sales-corrections')
+    const { CORRECTION_TEXTS, fileCorrectionMessage } = await import('@/lib/invoicing/sales-corrections-core')
+    const r = await saveFileCorrection({ companyId: company.id, userId: ctx.user!.id, reading, fileName: reading.number ? `korekta-${reading.number}` : null, documentId: doc.id })
+    if ('error' in r) return CORRECTION_TEXTS.saveFailed(nr, r.error)
+    await supabase.from('documents').update({ photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: 'auto', photo_doubts: [] }).eq('id', doc.id)
+    return `✅ ${fileCorrectionMessage({ number: reading.number, correctedNumber: reading.correctedNumber, originalNumber: r.original?.number ?? null, reduced: r.reduced })}`
+  }
   const draft = await createPhotoSalesDraft({
     companyId: company.id,
     userId: ctx.user!.id,

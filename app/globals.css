@@ -765,3 +765,81 @@ html[data-brand-color].dark ::selection {
     display: table-header-group;
   }
 }
+
+/*
+ * Kartki A4 (components/print/a4-pages.tsx – faktura): na ekranie pomniejszone na wąskim oknie,
+ * na wydruku każda kartka = jedna strona (margines 24 pt z @page, jak w podglądzie i w PDF).
+ */
+.a4-stack {
+  transform-origin: top left;
+}
+@media screen {
+  .a4-stack {
+    transform: scale(var(--a4-scale, 1));
+  }
+}
+@media print {
+  .a4-pages {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .a4-stack {
+    transform: none !important;
+    gap: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+  }
+  .a4-page {
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+    /* Granatowe paski i tła jak w podglądzie, także gdy w oknie drukowania wyłączone „Grafika tła” */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .a4-page:last-child {
+    break-after: auto;
+  }
+}
+
+/*
+ * Szablon faktury „premium-2” (lib/invoicing/print-template.ts): ten sam wygląd co „premium-1”,
+ * ale wyraźny po wydrukowaniu – ciemniejsze opisy, mocniejsze ramki stron i nabywcy,
+ * linie kolumn i wierszy w tabeli pozycji i w podsumowaniu. Faktury z „premium-1” wyglądają jak dawniej.
+ */
+[data-print-template='premium-2'] .inv-muted {
+  color: #3c4150 !important;
+}
+[data-print-template='premium-2'] .inv-gold {
+  color: #7a5c28 !important;
+}
+[data-print-template='premium-2'] .inv-hair {
+  border-color: #b3a78f !important;
+}
+[data-print-template='premium-2'] .inv-seller {
+  border: 1px solid #b3a78f;
+}
+[data-print-template='premium-2'] .inv-buyer {
+  border: 1.5px solid #0b1f3a !important;
+}
+[data-print-template='premium-2'] table.inv-items,
+[data-print-template='premium-2'] table.inv-totals {
+  border: 1px solid #0b1f3a;
+}
+[data-print-template='premium-2'] table.inv-items td + td,
+[data-print-template='premium-2'] table.inv-totals td + td,
+[data-print-template='premium-2'] table.inv-totals th + th {
+  border-left: 1px solid #c9bea8;
+}
+[data-print-template='premium-2'] table.inv-items th + th {
+  border-left: 1px solid rgb(255 255 255 / 0.3);
+}
+[data-print-template='premium-2'] table.inv-items tbody tr,
+[data-print-template='premium-2'] table.inv-totals tr {
+  border-bottom: 1px solid #c9bea8;
+}
+[data-print-template='premium-2'] [data-amount-due] {
+  border: 2px solid #0b1f3a;
+}

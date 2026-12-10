@@ -81,6 +81,23 @@ export function fixA4Width(el: HTMLElement): () => void {
  */
 export async function downloadElementPdf(el: HTMLElement, fileName: string): Promise<void> {
   const [{ toPng }, { PDFDocument, rgb }] = await Promise.all([import('html-to-image'), import('pdf-lib')])
+  // Dokument już podzielony na kartki A4 (components/print/a4-pages.tsx, np. faktura): każda kartka = strona PDF,
+  // dokładnie tak jak w podglądzie (te same granice stron, nagłówek tabeli, stopka i numer strony)
+  if (el.querySelector('[data-a4-page]')) {
+    await nextFrame()
+    await nextFrame()
+    await waitForRender(el)
+    const sheets = [...el.querySelectorAll<HTMLElement>('[data-a4-page]')]
+    const pdf = await PDFDocument.create()
+    for (const sheet of sheets) {
+      const dataUrl = await toPng(sheet, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0', boxShadow: 'none' } })
+      const png = await pdf.embedPng(await fetch(dataUrl).then(r => r.arrayBuffer()))
+      const page = pdf.addPage([595.28, 841.89])
+      page.drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 })
+    }
+    saveBlob(await pdf.save(), fileName)
+    return
+  }
   const restore = fixA4Width(el)
   let cssHeight: number
   let candidates: number[]
@@ -93,7 +110,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     cssHeight = el.offsetHeight || 1
     candidates = pageBreakCandidates(el)
     // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
-    dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
+    dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
   } finally {
     restore()
   }
@@ -120,7 +137,10 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
       page.drawRectangle({ x: 0, y: 0, width: W, height: sliceBottom, color: rgb(1, 1, 1) })
     }
   }
-  const bytes = await pdf.save()
+  saveBlob(await pdf.save(), fileName)
+}
+
+function saveBlob(bytes: Uint8Array, fileName: string) {
   const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

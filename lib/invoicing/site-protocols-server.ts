@@ -115,19 +115,28 @@ export async function loadSiteProtocol(id: string): Promise<SiteProtocol | null>
   return { ...(data as SiteProtocol), net_total: Number(data.net_total ?? 0), items: (data.items ?? []) as SiteProtocol['items'] }
 }
 
-/** Protokół widziany przez protokolanta: tylko jego własny. 404 dla cudzych (bez zdradzania, że istnieją). */
+/**
+ * Protokół widziany przez protokolanta: jego własny albo (poza szkicem) każdy protokół jego zleceniodawcy w tej firmie
+ * (ten sam NIP co w zaproszeniu). 404 dla pozostałych (bez zdradzania, że istnieją).
+ */
 export async function requireOwnProtocol(id: string): Promise<{ user: SessionUser; writer: WriterRow; protocol: SiteProtocol } | Fail> {
   const user = await getSessionUser()
   if (!user) return fail(401, 'Zaloguj się ponownie')
   const protocol = await loadSiteProtocol(id)
-  if (!protocol || !protocol.writer_id) return fail(404, 'Nie znaleziono protokołu')
-  const { data: w } = await createServiceRoleClient()
+  if (!protocol) return fail(404, 'Nie znaleziono protokołu')
+  const { data: ws } = await createServiceRoleClient()
     .from('protocol_writers')
     .select('id, company_id, user_id, name, email, defaults, status')
-    .eq('id', protocol.writer_id)
-    .maybeSingle()
-  if (!w || w.user_id !== user.id || w.status !== 'active' || w.company_id !== protocol.company_id) return fail(404, 'Nie znaleziono protokołu')
-  return { user, writer: w as WriterRow, protocol }
+    .eq('company_id', protocol.company_id)
+    .eq('user_id', user.id)
+    .eq('status', 'active')
+  const mine = (ws ?? []) as WriterRow[]
+  const own = mine.find(w => w.id === protocol.writer_id)
+  if (own) return { user, writer: own, protocol }
+  const nip = String(protocol.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '')
+  const same = protocol.status !== 'draft' && nip ? mine.find(w => writerClientNip(w.defaults) === nip) : undefined
+  if (same) return { user, writer: same, protocol }
+  return fail(404, 'Nie znaleziono protokołu')
 }
 
 /** Protokół widziany przez firmę: odczyt dla każdego, kto widzi faktury; zmiany wymagają uprawnienia do wystawiania faktur. */
@@ -145,6 +154,15 @@ export async function requireCompanyProtocol(id: string, write = false): Promise
 /** Nowy protokół z kolejnym numerem PR/n/rok. */
 export async function insertSiteProtocol(row: Record<string, unknown> & { company_id: string; protocol_date: string }): Promise<{ id: string; number: string } | { error: string }> {
   const supabase = createServiceRoleClient()
+  // Protokół bez protokolanta dla zleceniodawcy, który ma „jedynego protokolanta” – trafia do niego
+  if (!row.writer_id && typeof row.client_nip === 'string') {
+    const sole = await writerForClient(row.company_id, row.client_nip, true)
+    if (sole) row = { ...row, writer_id: sole.id }
+  }
+  // Jednoosobowa działalność: przedstawicielem wykonawcy jest zawsze ta sama osoba
+  const rep = await contractorRepresentative(row.company_id)
+  if (rep.fixed) row = { ...row, contractor_representative: rep.name }
+  else if (!String(row.contractor_representative ?? '').trim() && rep.name) row = { ...row, contractor_representative: rep.name }
   const year = Number(row.protocol_date.slice(0, 4))
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: last } = await supabase
@@ -158,13 +176,45 @@ export async function insertSiteProtocol(row: Record<string, unknown> & { compan
     const seq = ((last?.number_seq as number | undefined) ?? 0) + 1
     const { data, error } = await supabase
       .from('site_protocols')
-      .insert({ ...row, number: siteProtocolNumber(seq, year), number_seq: seq, number_year: year })
+      .insert({
+        ...row,
+        // Numer z dokumentu zleceniodawcy (protokół przeniesiony z „Moje dokumenty”) zostaje bez zmian
+        number: typeof row.number === 'string' && row.number.trim() ? row.number.trim() : siteProtocolNumber(seq, year),
+        number_seq: seq,
+        number_year: year,
+      })
       .select('id, number')
       .single()
     if (!error) return { id: data.id as string, number: data.number as string }
     if (!/duplicate key/i.test(error.message)) return { error: error.message }
   }
   return { error: 'Nie udało się nadać numeru protokołu, spróbuj ponownie' }
+}
+
+/**
+ * „W imieniu działa (przedstawiciel wykonawcy)”: przy jednoosobowej działalności zawsze ta sama osoba (właściciel,
+ * najczęściej wpisywana), w innych firmach podpowiedź – osoba wpisana ostatnio i lista wcześniej wpisanych.
+ */
+export async function contractorRepresentative(companyId: string): Promise<{ name: string | null; fixed: boolean; suggestions: string[] }> {
+  const supabase = createServiceRoleClient()
+  const [{ data: company }, { data: used }] = await Promise.all([
+    supabase.from('companies').select('legal_form').eq('id', companyId).maybeSingle(),
+    supabase
+      .from('site_protocols')
+      .select('contractor_representative')
+      .eq('company_id', companyId)
+      .not('contractor_representative', 'is', null)
+      .order('updated_at', { ascending: false })
+      .limit(200),
+  ])
+  const names = (used ?? []).map(r => String(r.contractor_representative ?? '').replace(/\s+/g, ' ').trim()).filter(n => n && !/^[.…\s]+$/.test(n))
+  const suggestions = [...new Set(names)].slice(0, 20)
+  const jdg = !company?.legal_form || company.legal_form === 'jdg'
+  if (!jdg || !names.length) return { name: suggestions[0] ?? null, fixed: false, suggestions }
+  const count = new Map<string, number>()
+  for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
+  const owner = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  return { name: owner, fixed: true, suggestions: [owner] }
 }
 
 /** Dane firmy (wykonawcy) do podpowiedzi w nowym protokole. */
@@ -215,7 +265,83 @@ export interface WriterContract {
   status: string
 }
 
-/** Projekty przypisane protokolantom (writer_id → projekty). */
+/** NIP zleceniodawcy protokolanta z zaproszenia (same cyfry) albo null. */
+export function writerClientNip(defaults: unknown): string | null {
+  const raw = (defaults ?? {}) as Record<string, unknown>
+  const nip = typeof raw.client_nip === 'string' ? raw.client_nip.replace(/[^0-9A-Za-z]/g, '') : ''
+  return nip.length >= 8 ? nip : null
+}
+
+/**
+ * Protokolant zleceniodawcy o tym NIP-ie: „jedyny protokolant”, a gdy soleOnly=false także
+ * jedyny (niewycofany) protokolant z tym NIP-em w zaproszeniu. Przy kilku bez oznaczenia – null.
+ */
+export async function writerForClient(
+  companyId: string,
+  nip: string | null | undefined,
+  soleOnly: boolean,
+  name?: string | null,
+): Promise<{ id: string; nip: string; name: string | null } | null> {
+  const digits = (nip ?? '').replace(/[^0-9A-Za-z]/g, '')
+  const key = clientNameKey(name)
+  if (digits.length < 8 && !key) return null
+  const { data } = await createServiceRoleClient().from('protocol_writers').select('id, defaults').eq('company_id', companyId).neq('status', 'revoked')
+  // Po NIP-ie; gdy w dokumencie nie ma NIP-u – po nazwie zleceniodawcy z zaproszenia (bez cudzysłowów i wielkości liter)
+  const mine = (data ?? []).filter(w => {
+    const wNip = writerClientNip(w.defaults)
+    if (!wNip) return false
+    if (digits.length >= 8) return wNip === digits
+    const wKey = clientNameKey(((w.defaults ?? {}) as Record<string, unknown>).client_name as string | null)
+    return !!wKey && (wKey === key || (key.length >= 8 && (wKey.includes(key) || key.includes(wKey))))
+  })
+  const pick = (w: (typeof mine)[number]) => ({
+    id: w.id as string,
+    nip: writerClientNip(w.defaults)!,
+    name: (((w.defaults ?? {}) as Record<string, unknown>).client_name as string | undefined) ?? null,
+  })
+  const sole = mine.filter(w => ((w.defaults ?? {}) as Record<string, unknown>).sole_writer === '1')
+  if (sole.length === 1) return pick(sole[0])
+  if (soleOnly || sole.length > 1) return null
+  return mine.length === 1 ? pick(mine[0]) : null
+}
+
+/** Nazwa firmy do porównań: same litery i cyfry, małe litery. */
+function clientNameKey(name: string | null | undefined): string {
+  return (name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+/**
+ * Po oznaczeniu „jedyny protokolant”: zdejmuje oznaczenie z innych protokolantów tego zleceniodawcy
+ * i przypisuje mu protokoły tego zleceniodawcy, które nie mają protokolanta.
+ */
+export async function applySoleWriter(writerId: string): Promise<void> {
+  const supabase = createServiceRoleClient()
+  const { data: w } = await supabase.from('protocol_writers').select('id, company_id, defaults').eq('id', writerId).maybeSingle()
+  const d = (w?.defaults ?? {}) as Record<string, unknown>
+  const nip = writerClientNip(d)
+  if (!w || !nip || d.sole_writer !== '1') return
+  const { data: others } = await supabase.from('protocol_writers').select('id, defaults').eq('company_id', w.company_id as string).neq('id', writerId)
+  for (const o of others ?? []) {
+    const od = (o.defaults ?? {}) as Record<string, unknown>
+    if (od.sole_writer === '1' && writerClientNip(od) === nip) {
+      const { sole_writer: _s, ...rest } = od
+      await supabase.from('protocol_writers').update({ defaults: rest }).eq('id', o.id as string)
+    }
+  }
+  const { data: orphans } = await supabase
+    .from('site_protocols')
+    .select('id, client_nip')
+    .eq('company_id', w.company_id as string)
+    .is('writer_id', null)
+    .limit(500)
+  const ids = (orphans ?? []).filter(p => String(p.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === nip).map(p => p.id as string)
+  if (ids.length) await supabase.from('site_protocols').update({ writer_id: writerId }).in('id', ids)
+}
+
+/**
+ * Projekty widoczne dla protokolantów (writer_id → projekty): przypisane przez firmę
+ * oraz wszystkie projekty firmy dla zleceniodawcy z zaproszenia (ten sam NIP).
+ */
 export async function writerProjects(writerIds: string[]): Promise<Map<string, WriterProject[]>> {
   const map = new Map<string, WriterProject[]>()
   if (!writerIds.length) return map
@@ -228,6 +354,21 @@ export async function writerProjects(writerIds: string[]): Promise<Map<string, W
     if (!r.projects || r.projects.company_id !== r.company_id) continue
     const { company_id: _c, ...p } = r.projects
     map.set(r.writer_id, [...(map.get(r.writer_id) ?? []), { ...p, contracts: [] }])
+  }
+  // Projekty zleceniodawcy protokolanta (NIP z zaproszenia): widzi je wszystkie, ale tylko te – nic z innych zleceniodawców
+  const { data: ws } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, defaults').in('id', writerIds)
+  for (const w of ws ?? []) {
+    const nip = writerClientNip(w.defaults)
+    if (!nip) continue
+    const { data: own } = await createServiceRoleClient()
+      .from('projects')
+      .select('id, name, buyer_name, buyer_nip, contract_number, status')
+      .eq('company_id', w.company_id as string)
+      .eq('buyer_nip', nip)
+      .limit(500)
+    const list = map.get(w.id as string) ?? []
+    for (const p of (own ?? []) as Omit<WriterProject, 'contracts'>[]) if (!list.some(x => x.id === p.id)) list.push({ ...p, contracts: [] })
+    if (list.length) map.set(w.id as string, list)
   }
   const projectIds = [...new Set([...map.values()].flat().map(p => p.id))]
   if (projectIds.length) {
@@ -310,8 +451,8 @@ export async function requireWriterContract(contractId: string): Promise<{ stora
   if (!c) return fail(404, 'Nie znaleziono umowy')
   const { data: w } = await supabase.from('protocol_writers').select('id').eq('company_id', c.company_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
   if (!w) return fail(404, 'Nie znaleziono umowy')
-  const { data: link } = await supabase.from('protocol_writer_projects').select('project_id').eq('writer_id', w.id).eq('project_id', c.project_id).maybeSingle()
-  if (!link) return fail(404, 'Nie znaleziono umowy')
+  const visible = (await writerProjects([w.id as string])).get(w.id as string) ?? []
+  if (!visible.some(p => p.id === c.project_id)) return fail(404, 'Nie znaleziono umowy')
   return { storage_path: c.storage_path as string | null, file_name: c.file_name as string | null, mime_type: c.mime_type as string | null }
 }
 
@@ -322,4 +463,146 @@ export function contractNumberFor(project: WriterProject | null, wanted: unknown
   if (project.contract_number && !nums.includes(project.contract_number)) nums.push(project.contract_number)
   if (!nums.length) return undefined
   return typeof wanted === 'string' && nums.includes(wanted.trim()) ? wanted.trim() : nums[0]
+}
+
+/** Faktura, którą można podpiąć do protokołu (ręcznie albo automatycznie). */
+export interface ProtocolInvoiceCandidate {
+  id: string
+  number: string | null
+  status: string
+  issue_date: string | null
+  net_total: number
+  gross_total: number
+  buyer_name: string | null
+  /** Ta sama wartość netto co protokół */
+  same_net: boolean
+}
+
+const nipDigits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
+
+/**
+ * Faktury sprzedaży firmy do tego samego zleceniodawcy (NIP, a bez NIP – nazwa), nieanulowane
+ * i niepodpięte do innego protokołu. Najpierw te z tą samą kwotą netto.
+ */
+export async function protocolInvoiceCandidates(p: Pick<SiteProtocol, 'id' | 'company_id' | 'client_nip' | 'client_name' | 'net_total'>): Promise<ProtocolInvoiceCandidate[]> {
+  const supabase = createServiceRoleClient()
+  let q = supabase
+    .from('sales_invoices')
+    .select('id, number, status, issue_date, net_total, gross_total, buyer_name')
+    .eq('company_id', p.company_id)
+    .neq('status', 'cancelled')
+    .order('issue_date', { ascending: false })
+    .limit(60)
+  const nip = nipDigits(p.client_nip)
+  if (nip.length >= 8) q = q.eq('buyer_nip', nip)
+  else if (p.client_name) q = q.ilike('buyer_name', `%${p.client_name.replace(/["%_]/g, ' ').trim().split(/\s+/).slice(0, 3).join('%')}%`)
+  const { data } = await q
+  const rows = data ?? []
+  if (!rows.length) return []
+  const { data: taken } = await supabase
+    .from('site_protocols')
+    .select('id, invoice_id')
+    .in(
+      'invoice_id',
+      rows.map(r => r.id as string),
+    )
+  const busy = new Set((taken ?? []).filter(t => t.id !== p.id).map(t => t.invoice_id as string))
+  const net = Number(p.net_total ?? 0)
+  return rows
+    .filter(r => !busy.has(r.id as string))
+    .map(r => ({
+      id: r.id as string,
+      number: (r.number as string | null) ?? null,
+      status: r.status as string,
+      issue_date: (r.issue_date as string | null) ?? null,
+      net_total: Number(r.net_total ?? 0),
+      gross_total: Number(r.gross_total ?? 0),
+      buyer_name: (r.buyer_name as string | null) ?? null,
+      same_net: net > 0 && Math.abs(Number(r.net_total ?? 0) - net) < 0.01,
+    }))
+    .sort((a, b) => Number(b.same_net) - Number(a.same_net))
+}
+
+/** Podpina fakturę do protokołu: protokół staje się zatwierdzony (z fakturą). */
+export async function linkProtocolInvoice(p: Pick<SiteProtocol, 'id' | 'status' | 'approved_at'>, invoiceId: string, userId: string | null): Promise<string | null> {
+  const now = new Date().toISOString()
+  const { error } = await createServiceRoleClient()
+    .from('site_protocols')
+    .update({
+      invoice_id: invoiceId,
+      status: 'approved',
+      approved_at: p.approved_at ?? now,
+      ...(p.status !== 'approved' && userId ? { approved_by: userId } : {}),
+      updated_at: now,
+    })
+    .eq('id', p.id)
+  return error?.message ?? null
+}
+
+/**
+ * Automatyczne podpięcie wystawionych wcześniej faktur: protokół bez faktury, ten sam NIP zleceniodawcy,
+ * dokładnie ta sama kwota netto, faktura z okresu od 7 dni przed do 90 dni po dacie protokołu
+ * i tylko jedna taka para (przy wątpliwościach nic się nie dzieje – zostaje „Podepnij fakturę”).
+ */
+export async function autoLinkProtocolInvoices(companyId: string): Promise<number> {
+  const supabase = createServiceRoleClient()
+  const { data: open } = await supabase
+    .from('site_protocols')
+    .select('id, company_id, status, approved_at, protocol_date, client_nip, client_name, net_total')
+    .eq('company_id', companyId)
+    .in('status', ['submitted', 'approved'])
+    .is('invoice_id', null)
+    .gt('net_total', 0)
+    .limit(200)
+  const list = (open ?? []).filter(p => nipDigits(p.client_nip as string | null).length >= 8)
+  if (!list.length) return 0
+  const day = 86_400_000
+  const pairs: { protocol: (typeof list)[number]; invoiceId: string }[] = []
+  for (const p of list) {
+    const cands = (await protocolInvoiceCandidates(p as unknown as SiteProtocol)).filter(c => {
+      if (!c.same_net || !['issued', 'paid'].includes(c.status) || !c.issue_date) return false
+      const diff = (Date.parse(c.issue_date) - Date.parse(p.protocol_date as string)) / day
+      return diff >= -7 && diff <= 90
+    })
+    if (cands.length === 1) pairs.push({ protocol: p, invoiceId: cands[0].id })
+  }
+  let linked = 0
+  for (const pair of pairs) {
+    // Ta sama faktura pasuje do dwóch protokołów – zostawiamy to człowiekowi
+    if (pairs.filter(x => x.invoiceId === pair.invoiceId).length > 1) continue
+    if (!(await linkProtocolInvoice(pair.protocol as unknown as SiteProtocol, pair.invoiceId, null))) linked++
+  }
+  return linked
+}
+
+/**
+ * Zleceniodawca z kartoteki kontrahentów po NIP – jedna nazwa i adres w protokołach
+ * (AI czyta nazwę z dokumentu różnie, np. z cudzysłowem albo bez).
+ */
+export async function contractorByNip(companyId: string, nip: string | null | undefined): Promise<{ name: string; address: string | null } | null> {
+  const digits = nipDigits(nip)
+  if (digits.length < 8) return null
+  const { data } = await createServiceRoleClient()
+    .from('invoice_contractors')
+    .select('name, nip, address, postal_code, city')
+    .eq('company_id', companyId)
+    .limit(2000)
+  const hit = (data ?? []).find(c => nipDigits(c.nip as string | null) === digits && c.name)
+  if (!hit) {
+    // Nie ma w kartotece: nazwa z ostatniej wystawionej faktury dla tego NIP
+    const { data: inv } = await createServiceRoleClient()
+      .from('sales_invoices')
+      .select('buyer_name, buyer_address, buyer_postal_code, buyer_city')
+      .eq('company_id', companyId)
+      .eq('buyer_nip', digits)
+      .eq('status', 'issued')
+      .order('issue_date', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (!inv?.buyer_name) return null
+    const a = [inv.buyer_address, [inv.buyer_postal_code, inv.buyer_city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    return { name: String(inv.buyer_name), address: a || null }
+  }
+  const addr = [hit.address, [hit.postal_code, hit.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  return { name: String(hit.name), address: addr || null }
 }

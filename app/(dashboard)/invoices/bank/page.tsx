@@ -23,6 +23,7 @@ import { announceImport, isPdf, PdfPreviewDialog, type ImportResult, type PdfPre
 import { checkAccount, KIND_LABEL, prettyAccount, tailOf, type AccountKind } from '@/lib/bank/accounts'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
+import { AccountantHiddenNote } from '@/components/bank/accounts-shared'
 import { PrepaidDialog, PrepaidPanel, settledToast } from '@/components/bank/prepaid'
 
 type AnyCandidate = Candidate | PurchaseCandidate
@@ -54,6 +55,8 @@ interface Tx {
   title: string | null
   status: 'new' | 'matched' | 'ignored'
   matched_amount: number
+  /** Rozliczona automatycznie (numer faktury w tytule i ta sama kwota itp.) – bez klikania propozycji */
+  auto_matched?: boolean
   transfer_kind?: 'own' | 'vat' | 'none' | null
   transfer_manual?: boolean
   counter_account_id?: string | null
@@ -109,7 +112,7 @@ function BankStatements() {
   const { activeCompany } = useApp()
   const cid = activeCompany?.id
   const sp = useSearchParams()
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [allAccounts, setAccounts] = useState<Account[]>([])
   const [accountId, setAccountId] = useState<string>('')
   const [filter, setFilter] = useState<Filter>(() => (FILTERS.includes(sp.get('filter') as Filter) ? (sp.get('filter') as Filter) : 'todo'))
   const [importId, setImportId] = useState<string | null>(() => sp.get('import'))
@@ -117,6 +120,9 @@ function BankStatements() {
   const [todo, setTodo] = useState(0)
   const [uncovered, setUncovered] = useState(0)
   const [transfers, setTransfers] = useState(0)
+  // Księgowa: rachunki ukryte przez właściciela (bez salda i wyciągów)
+  const [hiddenFromAccountant, setHiddenFromAccountant] = useState(0)
+  const [visibleIds, setVisibleIds] = useState<string[] | null>(null)
   // Lista operacji: wszystkie rachunki albo jeden (wybór rachunku na górze strony)
   const [viewAccount, setViewAccount] = useState<string>(() => sp.get('account') ?? '')
   const [uploading, setUploading] = useState(false)
@@ -133,6 +139,11 @@ function BankStatements() {
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
+  // Księgowa: tylko rachunki udostępnione przez właściciela (lista z serwera przy operacjach)
+  const accounts = useMemo(() => (visibleIds ? allAccounts.filter(a => visibleIds.includes(a.id)) : allAccounts), [allAccounts, visibleIds])
+  useEffect(() => {
+    if (visibleIds && accountId && !visibleIds.includes(accountId)) setAccountId(visibleIds.find(id => allAccounts.some(a => a.id === id)) ?? '')
+  }, [visibleIds, accountId, allAccounts])
   const account = accounts.find(a => a.id === accountId) ?? null
   const detected = useMemo(() => bankForAccount(account?.account_number), [account])
   const hint = (account?.online_banking_url ? BANKS.find(b => account.online_banking_url?.startsWith(b.url)) : detected)?.exportHint
@@ -155,7 +166,9 @@ function BankStatements() {
     try {
       const imp = importId ? `&import_id=${encodeURIComponent(importId)}` : ''
       const acc = viewAccount ? `&bank_account_id=${encodeURIComponent(viewAccount)}` : ''
-      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number; transfers?: number }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}${acc}`)
+      const r = await api<{ transactions: Tx[]; todo: number; uncovered: number; transfers?: number; hidden_from_accountant?: number; visible_account_ids?: string[] | null }>(`/api/invoicing/bank/transactions?company_id=${cid}&status=${filter}${imp}${acc}`)
+      setHiddenFromAccountant(r.hidden_from_accountant ?? 0)
+      setVisibleIds(r.visible_account_ids ?? null)
       setRows(r.transactions)
       setTodo(r.todo)
       setUncovered(r.uncovered ?? 0)
@@ -346,6 +359,8 @@ function BankStatements() {
         </div>
       </div>
 
+      {hiddenFromAccountant > 0 && <AccountantHiddenNote count={hiddenFromAccountant} any={accounts.length > 0} />}
+
       <Card>
         <CardContent className="grid gap-4 p-4 md:grid-cols-[1fr_auto] md:items-end">
           <div className="space-y-1">
@@ -494,6 +509,11 @@ function BankStatements() {
                       <span className={`font-semibold tabular-nums ${tx.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(tx.amount, tx.currency)}</span>
                       <span className="text-sm text-muted-foreground">{tx.booking_date}</span>
                       {tx.status === 'matched' && !isPrepaid && <Badge variant="secondary">{free > 0.005 ? `rozliczono ${money(tx.matched_amount, tx.currency)}` : 'rozliczona'}</Badge>}
+                      {tx.status === 'matched' && !isPrepaid && tx.auto_matched && (
+                        <Badge variant="outline" className="gap-1 border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400" title="MiSK сам зіставив цю операцію з рахунком (номер рахунку в призначенні платежу і та сама сума). Якщо це помилка, натисніть «Cofnij».">
+                          <Check className="h-3 w-3" /> зіставлено автоматично
+                        </Badge>
+                      )}
                       {isPrepaid && (
                         <Badge variant="secondary" title="Рахунки цього постачальника списуються з цього поповнення">
                           поповнення передоплати{tx.prepaid?.seller_name ? `: ${tx.prepaid.seller_name}` : ''} · {free > 0.005 ? `залишок ${money(free, tx.currency)}` : 'використано'}

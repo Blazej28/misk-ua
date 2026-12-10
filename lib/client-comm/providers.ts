@@ -104,11 +104,16 @@ export async function metaExchangeCode(code: string): Promise<{ ok: true; token:
 
 /** Rejestracja numeru w Cloud API (po Embedded Signup, poza trybem współistnienia z aplikacją WhatsApp Business). */
 export async function metaRegisterNumber(phoneNumberId: string, token: string, pin: string): Promise<boolean> {
+  return (await metaRegisterNumberDetailed(phoneNumberId, token, pin)).ok
+}
+
+/** Rejestracja numeru w Cloud API z komunikatem błędu Meta (ręczne podłączenie numeru firmy z PIN-em). */
+export async function metaRegisterNumberDetailed(phoneNumberId: string, token: string, pin: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await graph(`${encodeURIComponent(phoneNumberId)}/register`, token, { method: 'POST', json: { messaging_product: 'whatsapp', pin } })
-    return r.ok
-  } catch {
-    return false
+    return r.ok ? { ok: true } : { ok: false, error: `Meta ${r.status}: ${str(obj(r.data.error).message) || 'error'}` }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
   }
 }
 

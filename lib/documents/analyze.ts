@@ -69,6 +69,8 @@ export interface DocumentAnalysis {
   date: string | null
   counterparty: string | null
   counterpartyNip: string | null
+  /** Identyfikatory stron z dokumentu (8–10 cyfr) – do sprawdzenia, czy dokument nie jest dla innej firmy tej osoby */
+  partyNips?: { buyer: string | null; seller: string | null; other: string | null }
   number: string | null
   confidence: number | null
   policy: PolicyData | null
@@ -100,7 +102,7 @@ Firma klienta: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ' (NIP 
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót / zestawienie wykonanych prac do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
+ "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót, protokół wykonanych prac / usług, protokół częściowy lub końcowy, protokół zdawczo-odbiorczy, przerób, obmiar, zestawienie lub wykaz wykonanych prac, kosztorys powykonawczy (ukraiński: „акт виконаних робіт”, „акт приймання-передачі”, „акт наданих послуг”, „довідка про вартість робіт”) – wszystko, co opisuje wykonane prace do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
@@ -129,6 +131,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
    "sum_insured": suma ubezpieczenia jako tekst (np. "2 000 000 PLN") albo null
  }
 }
+Dokument z tytułem „Protokół” / „Акт виконаних робіт” / „Акт приймання” (odbioru, wykonanych prac, częściowy, końcowy) albo z tabelą wykonanych prac / robót (ilości, jednostki, stawki lub wartości) to "kind": "protocol" — także bez podpisów i bez numeru, nawet gdy jest w nim kwota do zapłaty. "invoice" tylko dla dokumentu z tytułem faktury i jej numerem.
 Porównuj przede wszystkim NIP, potem nazwę. Paragon bez NIP nabywcy to "unclear". Nie zgaduj — brak danych to null.`
 
 function parseJson(text: string): AiResult | null {
@@ -159,6 +162,12 @@ const str = (s: string | null | undefined, max = 300) => {
 const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
 
 /** Ocena: dokument dotyczy firmy tylko wtedy, gdy jest to oczywiste (zgodny NIP albo pewna ocena bez sprzecznego NIP). */
+/** Identyfikator strony: same cyfry, 8–10 (SK: IČO / DIČ / IČ DPH bez „SK”; UA: ЄДРПОУ / РНОКПП). */
+const partyId = (s: string | null | undefined) => {
+  const d = String(s ?? '').replace(/\D/g, '')
+  return d.length >= 8 && d.length <= 10 ? d : null
+}
+
 export function decide(ai: AiResult, companyNip: string | null): Pick<DocumentAnalysis, 'verification' | 'note'> {
   const nip = cleanNip(companyNip)
   const nips = [ai.buyer_nip, ai.seller_nip, ai.other_party_nip].map(cleanNip).filter(n => n.length === 10)
@@ -264,6 +273,7 @@ async function analyzeOnce(opts: {
       date: isoDate(ai.date),
       counterparty,
       counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
+      partyNips: { buyer: partyId(ai.buyer_nip), seller: partyId(ai.seller_nip), other: partyId(ai.other_party_nip) },
       number: str(ai.number, 100),
       confidence: ai.confidence,
       leaseDoc: ai.lease_doc ?? null,

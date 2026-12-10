@@ -1,5 +1,6 @@
 'use client'
 
+import { rememberListScroll, useRestoreListScroll, withBack } from '@/lib/list-scroll'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { RecordComments } from '@/components/comments/record-comments'
 import { ModuleOnly } from '@/components/modules/module-only'
@@ -66,7 +67,14 @@ import {
   Undo2,
   FolderOpen,
   Sparkles,
+  Stamp,
+  ClipboardCheck,
+  UserPlus,
 } from 'lucide-react'
+import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import { ST } from '@/lib/stamps/texts'
+import { AddToWorkerDialog, type ToWorkerSource } from '@/components/documents/add-to-worker-dialog'
+import { TW } from '@/lib/hr/documents/to-worker-texts'
 import { Textarea } from '@/components/ui/textarea'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { ProjectSelect } from '@/components/invoicing/project-select'
@@ -82,7 +90,10 @@ import { useFileDrop } from '@/lib/files/use-file-drop'
 import { withEffectiveMime } from '@/lib/files/mime'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { CashierCard } from '@/components/invoicing/cashier-card'
-import { useCompanyAccess } from '@/lib/use-company-access'
+import { CM_T } from '@/lib/documents/company-move-texts'
+import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
+import { MoveToProtocolsDialog, canMakeInvoiceFrom, invoiceFromDocument } from '@/components/documents/protocol-actions'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
@@ -188,6 +199,7 @@ const DOC_KINDS: { value: string; label: string }[] = [
   { value: 'policy', label: 'Polisa ubezpieczeniowa' },
   { value: 'note', label: 'Notatka' },
   { value: 'contract', label: 'Umowa' },
+  { value: 'protocol', label: 'Protokół (odbioru / wykonanych prac)' },
   { value: 'other', label: 'Inny dokument' },
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
 ]
@@ -199,6 +211,7 @@ const RETYPE_KINDS: { value: string; label: string }[] = [
   { value: 'receipt', label: 'Paragon (zakup)' },
   { value: 'policy', label: 'Polisa ubezpieczeniowa' },
   { value: 'contract', label: 'Umowa' },
+  { value: 'protocol', label: 'Protokół (odbioru / wykonanych prac)' },
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
   { value: 'other', label: 'Inny dokument' },
   { value: 'non_accounting', label: 'Nie do księgowania' },
@@ -323,6 +336,8 @@ function importToDocument(i: BankImport, companyId: string): Document {
   }
 }
 
+const DOCS_SCROLL_KEY = 'documents-list-scroll'
+
 export default function ClientDocumentsPage() {
   const { activeCompany, viewMode } = useApp()
   const router = useRouter()
@@ -336,6 +351,8 @@ export default function ClientDocumentsPage() {
   const [previews, setPreviews] = useState<PdfPreview[]>([])
   const [statementAccount, setStatementAccount] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  // Powrót z dokumentu: lista w tym samym miejscu
+  useRestoreListScroll(DOCS_SCROLL_KEY, !loading)
   const [searchQuery, setSearchQuery] = useState('')
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [imageZoom, setImageZoom] = useState(100)
@@ -363,12 +380,19 @@ export default function ClientDocumentsPage() {
   const cashierPanel = cashOn && !!myAccess?.permissions.includes('cash_reports') && (!!myAccess?.ownOnly || !myAccess?.view.invoices)
   // Pracownik (widzi tylko swoje dokumenty) nie układa teczek
   const viewOwnOnly = !!myAccess?.ownOnly
+  // Protokół → faktura: kto wystawia faktury; „Przenieś do Protokołów”: moduł protokolantów (nie dla księgowej)
+  const canInvoice = !!myAccess?.permissions.includes('invoices')
+  const canSiteProtocols = canInvoice && moduleOn(myAccess, 'site_protocols') && !isCompanyAccountantRole(myAccess?.role)
   const docKinds = DOC_KINDS.filter(k => k.value !== 'cash_report' || canAddCash)
   const [linksDoc, setLinksDoc] = useState<DocRecord | null>(null)
   const [filterProject, setFilterProject] = useState<string>('')
   // Teczki: filtr („none” = bez teczki), okno przypisania i okno własnych teczek
   const [filterFolder, setFilterFolder] = useState<string>('')
   const [folderDoc, setFolderDoc] = useState<Document | null>(null)
+  const [stampSource, setStampSource] = useState<StampSource | null>(null)
+  // ⋯ → „Dodaj do kartoteki pracownika” (osoba z uprawnieniem „Kadry i płace”, moduł Kadry włączony)
+  const [toWorker, setToWorker] = useState<ToWorkerSource | null>(null)
+  const canHr = !!myAccess?.permissions.includes('hr') && moduleOn(myAccess, 'hr')
   const [manageFolders, setManageFolders] = useState(false)
   const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
@@ -512,6 +536,35 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
   }
+  // ⋯ → „Przenieś do firmy z NIP nabywcy”: na dokumencie jest identyfikator innej firmy tej osoby
+  const moveToOwnCompany = async (id: string) => {
+    try {
+      const check = await fetch(`/api/documents/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'move_company', check: true }) })
+      const c = await check.json().catch(() => ({}))
+      if (!check.ok || !c.target) throw new Error(c.error || CM_T.ui.checkFailed)
+      if (!window.confirm(CM_T.ui.confirm(c.target.name, c.target.nip))) return
+      const res = await fetch(`/api/documents/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'move_company' }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.ok) throw new Error(j.error || CM_T.ui.failed)
+      toast.success(CM_T.ui.done(j.companyName))
+      await loadRecords()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : CM_T.ui.failed)
+    }
+  }
+  // Plik z WhatsAppa, którego nie zapisano jako dokument (wiersz z rozmowy): usunięcie wiadomości z plikiem
+  const deleteWhatsAppFile = async (id: string, name: string) => {
+    if (!window.confirm(`Видалити файл «${name}», надісланий через WhatsApp? Він зникне з «Мої документи» та з історії розмови WhatsApp у застосунку.`)) return
+    try {
+      const res = await fetch(`/api/documents/whatsapp/${id}`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Не вдалося видалити файл')
+      setDocuments(ds => ds.filter(d => d.id !== id))
+      toast.success('Файл із WhatsApp видалено')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не вдалося видалити файл')
+    }
+  }
   const deleteRecord = async (id: string, name: string): Promise<boolean> => {
     if (!window.confirm(`Usunąć dokument „${name}”? Plik zostanie usunięty na stałe.`)) return false
     try {
@@ -576,6 +629,28 @@ export default function ClientDocumentsPage() {
       setReanalyzing(null)
     }
   }
+  // ⋯ → „Wystaw fakturę na podstawie” (protokół / inny dokument) → szkic faktury sprzedaży do sprawdzenia
+  const [invoicing, setInvoicing] = useState<string | null>(null)
+  const invoiceFromDoc = async (doc: Document) => {
+    if (invoicing || !doc.record) return
+    setInvoicing(doc.record.id)
+    const t = toast.loading('AI czyta protokół i przygotowuje szkic faktury…')
+    try {
+      const r = await invoiceFromDocument(doc.record.id)
+      toast.dismiss(t)
+      toast.success(r.existing ? 'Szkic faktury z tego dokumentu już jest – otwieram go' : 'Szkic faktury gotowy – sprawdź dane i kliknij „Wystaw”')
+      rememberListScroll(DOCS_SCROLL_KEY)
+      router.push(withBack(`/invoices/sales/${r.invoiceId}`))
+    } catch (e) {
+      toast.dismiss(t)
+      toast.error((e as Error).message, { duration: 10000 })
+      await loadRecords()
+    } finally {
+      setInvoicing(null)
+    }
+  }
+  // ⋯ → „Przenieś do Protokołów”
+  const [moveDoc, setMoveDoc] = useState<{ id: string; name: string } | null>(null)
   const projectName = (id: string | null | undefined) => (id ? projects.find(p => p.id === id)?.name ?? 'Projekt' : null)
 
   const openStatement = (doc: Document) => {
@@ -700,6 +775,7 @@ export default function ClientDocumentsPage() {
       'invoice': 'Faktura',
       'receipt': 'Paragon',
       'contract': 'Umowa',
+      'protocol': 'Protokół',
       'other': 'Inne',
       'unknown': 'Nieznany',
       'bank_statement': 'Wyciąg bankowy',
@@ -754,7 +830,10 @@ export default function ClientDocumentsPage() {
     try {
       const j = await docActionCall(doc.id, { action: 'to_cost' })
       toast.success('Dodano do kosztów. Jest w Faktury → Zakupy, do opisu.')
-      if (j.invoiceId) router.push(`/ksef/${j.invoiceId}?from=invoices`)
+      if (j.invoiceId) {
+        rememberListScroll(DOCS_SCROLL_KEY)
+        router.push(withBack(`/ksef/${j.invoiceId}?from=invoices`))
+      }
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -1221,25 +1300,26 @@ export default function ClientDocumentsPage() {
             </div>
           ) : (
             <StickyXScroll>
-            <Table containerClassName="overflow-visible">
+            {/* Zwarta tabela: mniejsze odstępy i zawijane długie nazwy, żeby Status i Akcje mieściły się bez przewijania */}
+            <Table containerClassName="overflow-visible" className="text-[13px] [&_td]:px-2 [&_th]:px-2 [&_th]:tracking-normal">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Źródło</TableHead>
+                  <TableHead className="w-8" title="Źródło">Źr.</TableHead>
                   <TableHead>Nazwa / Opis</TableHead>
                   <TableHead>Kategoria</TableHead>
                   <TableHead>Teczka</TableHead>
                   <TableHead>
-                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'doc_desc' ? 'doc_asc' : 'doc_desc')}>
-                      Dotyczy {sortBy === 'doc_desc' ? '↓' : sortBy === 'doc_asc' ? '↑' : ''}
+                    <button type="button" className="hover:text-foreground" title="Sortuj po dacie dokumentu" onClick={() => setSortBy(sortBy === 'doc_desc' ? 'doc_asc' : 'doc_desc')}>
+                      Dotyczy {sortBy === 'doc_desc' ? '↓' : sortBy === 'doc_asc' ? '↑' : <span className="opacity-40">↕</span>}
                     </button>
                   </TableHead>
                   <TableHead>
-                    <button type="button" className="hover:text-foreground" onClick={() => setSortBy(sortBy === 'added_desc' ? 'added_asc' : 'added_desc')}>
-                      Data dodania {sortBy === 'added_desc' ? '↓' : sortBy === 'added_asc' ? '↑' : ''}
+                    <button type="button" className="hover:text-foreground" title="Sortuj po dacie dodania" onClick={() => setSortBy(sortBy === 'added_desc' ? 'added_asc' : 'added_desc')}>
+                      Dodano {sortBy === 'added_desc' ? '↓' : sortBy === 'added_asc' ? '↑' : <span className="opacity-40">↕</span>}
                     </button>
                   </TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Akcje</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Akcje</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1252,9 +1332,9 @@ export default function ClientDocumentsPage() {
                     <TableCell>
                       {getSourceIcon(doc.source, doc.category)}
                     </TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="min-w-[200px] max-w-[340px] whitespace-normal font-medium">
                       <div className="flex flex-col">
-                        <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="flex flex-wrap items-center gap-1.5 break-words [overflow-wrap:anywhere]">
                           {doc.file_name}
                           <CommentCount counts={docComments[doc.id]} />
                         </span>
@@ -1283,6 +1363,20 @@ export default function ClientDocumentsPage() {
                             {REANALYZE_TEXTS.label}
                           </button>
                         )}
+                        {doc.category === 'protocol' && canInvoice && canMakeInvoiceFrom(doc) && (
+                          <button
+                            type="button"
+                            className="mt-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                            disabled={invoicing === doc.record?.id}
+                            onClick={e => {
+                              e.stopPropagation()
+                              void invoiceFromDoc(doc)
+                            }}
+                          >
+                            {invoicing === doc.record?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Receipt className="h-3 w-3" />}
+                            Wystaw fakturę z protokołu
+                          </button>
+                        )}
                         {doc.record && (
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal">
                             {doc.record.taxAuthority && (
@@ -1305,7 +1399,12 @@ export default function ClientDocumentsPage() {
                                 onClick={e => {
                                   if (!doc.record?.invoiceLink?.href) return
                                   e.stopPropagation()
-                                  router.push(doc.record.invoiceLink.href)
+                                  const href = doc.record.invoiceLink.href
+                                  // Dokument otwarty z listy: strzałka „Wstecz” wraca tu, w to samo miejsce
+                                  if (/^\/(ksef|invoices\/sales)\//.test(href)) {
+                                    rememberListScroll(DOCS_SCROLL_KEY)
+                                    router.push(withBack(href))
+                                  } else router.push(href)
                                 }}
                               >
                                 <FileText className="h-3 w-3" />
@@ -1357,7 +1456,7 @@ export default function ClientDocumentsPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>{getCategoryLabel(doc.category)}</TableCell>
+                    <TableCell className="min-w-[80px] whitespace-normal">{getCategoryLabel(doc.category)}</TableCell>
                     <TableCell onClick={e => e.stopPropagation()}>
                       {(() => {
                         const f = folderOf(doc)
@@ -1381,7 +1480,7 @@ export default function ClientDocumentsPage() {
                             disabled={!canFile}
                             onClick={() => setFolderDoc(doc)}
                             title={f.auto ? 'Teczka nadana automatycznie – kliknij, żeby zmienić' : 'Kliknij, żeby zmienić teczkę'}
-                            className="inline-flex max-w-[14rem] flex-col items-start rounded-md bg-emerald-50 px-2 py-0.5 text-left text-xs text-emerald-800 enabled:hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            className="inline-flex max-w-[9rem] flex-col items-start rounded-md bg-emerald-50 px-2 py-0.5 text-left text-xs text-emerald-800 enabled:hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
                           >
                             <span className="font-medium">{folderLabel(f.key, docFolders.folders)}</span>
                             {contract && <span className="truncate text-[11px] opacity-80">→ {contract.title}</span>}
@@ -1394,7 +1493,12 @@ export default function ClientDocumentsPage() {
                         <span title={`${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}>
                           {doc.period.from.slice(0, 7) === doc.period.to.slice(0, 7)
                             ? new Date(doc.period.to).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-                            : `${formatDate(doc.period.from)} – ${formatDate(doc.period.to)}`}
+                            : (
+                              <>
+                                {formatDate(doc.period.from)} –<br />
+                                {formatDate(doc.period.to)}
+                              </>
+                            )}
                         </span>
                       ) : doc.doc_date ? (
                         formatDate(doc.doc_date)
@@ -1407,7 +1511,7 @@ export default function ClientDocumentsPage() {
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Akcje">
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -1445,10 +1549,28 @@ export default function ClientDocumentsPage() {
                               {REANALYZE_TEXTS.label}
                             </DropdownMenuItem>
                           )}
+                          {canInvoice && canMakeInvoiceFrom(doc) && (
+                            <DropdownMenuItem disabled={invoicing === doc.record!.id} onClick={() => invoiceFromDoc(doc)}>
+                              <Receipt className="h-4 w-4 mr-2" />
+                              Wystaw fakturę na podstawie
+                            </DropdownMenuItem>
+                          )}
+                          {canSiteProtocols && canMakeInvoiceFrom(doc) && (
+                            <DropdownMenuItem onClick={() => setMoveDoc({ id: doc.record!.id, name: doc.file_name })}>
+                              <ClipboardCheck className="h-4 w-4 mr-2" />
+                              Przenieś do Protokołów
+                            </DropdownMenuItem>
+                          )}
                           {doc.record?.refundStatus === 'to_refund' && (
                             <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { refund_status: 'refunded' }, 'Oznaczono: zwrócono płacącemu')}>
                               <CheckCircle2 className="h-4 w-4 mr-2" />
                               Zwrócono płacącemu
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record?.verification === 'to_verify' && /NIP nabywcy \d{8,10}/.test(doc.record.verificationNote ?? '') && (
+                            <DropdownMenuItem onClick={() => moveToOwnCompany(doc.record!.id)}>
+                              <Building2 className="h-4 w-4 mr-2" />
+                              Перенести до фірми з кодом покупця
                             </DropdownMenuItem>
                           )}
                           {doc.record?.verification === 'to_verify' && (
@@ -1476,6 +1598,18 @@ export default function ClientDocumentsPage() {
                               Otwórz w „Moje polisy”
                             </DropdownMenuItem>
                           )}
+                          {doc.record && doc.file_url && (doc.file_type === 'pdf' || /\.pdf$/i.test(doc.file_name || '')) && (
+                            <DropdownMenuItem onClick={() => setStampSource({ kind: 'document', id: doc.record!.id, name: doc.file_name })}>
+                              <Stamp className="h-4 w-4 mr-2" />
+                              {ST.menuItem}
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record && doc.file_url && canHr && doc.category !== 'note' && doc.category !== 'cash_report' && (
+                            <DropdownMenuItem onClick={() => setToWorker({ id: doc.record!.id, name: doc.file_name })}>
+                              <UserPlus className="h-4 w-4 mr-2" />
+                              {TW.menuItem}
+                            </DropdownMenuItem>
+                          )}
                           {doc.file_url && (
                             <DropdownMenuItem onClick={() => window.open(doc.file_url, '_blank')}>
                               <ExternalLink className="h-4 w-4 mr-2" />
@@ -1495,6 +1629,12 @@ export default function ClientDocumentsPage() {
                             >
                               <Download className="h-4 w-4 mr-2" />
                               Pobierz
+                            </DropdownMenuItem>
+                          )}
+                          {!doc.record && doc.source === 'whatsapp' && (
+                            <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => deleteWhatsAppFile(doc.id, doc.file_name)}>
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Видалити
                             </DropdownMenuItem>
                           )}
                           {doc.record && (
@@ -1517,18 +1657,18 @@ export default function ClientDocumentsPage() {
 
       {/* Modal podglądu dokumentu */}
       <Dialog open={!!previewDoc} onOpenChange={(open) => !open && closePreview()}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overscroll-contain flex flex-col">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col">
           <DialogHeader className="flex-shrink-0 min-w-0">
-            <DialogTitle className="flex items-center gap-2 min-w-0 break-all pr-6">
+            <DialogTitle className="flex items-start gap-2 min-w-0 break-words [overflow-wrap:anywhere] pr-6">
               {previewDoc?.source === 'whatsapp' && (
-                <MessageSquare className="h-5 w-5 text-green-600" />
+                <MessageSquare className="h-5 w-5 shrink-0 text-green-600" />
               )}
-              {previewDoc?.file_name || 'Podgląd dokumentu'}
+              <span className="min-w-0">{previewDoc?.file_name || 'Podgląd dokumentu'}</span>
             </DialogTitle>
           </DialogHeader>
           
           {previewDoc && (
-            <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4">
               {/* Akcje: co zrobić z dokumentem */}
               {previewDoc.record && (
                 <div className="flex flex-col gap-2 flex-shrink-0">
@@ -1604,7 +1744,7 @@ export default function ClientDocumentsPage() {
                 />
               )}
               {/* Informacje o dokumencie */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0 [&>*]:min-w-0 [overflow-wrap:anywhere]">
                 <div>
                   <p className="text-xs text-muted-foreground">Kategoria</p>
                   <p className="font-medium">{getCategoryLabel(previewDoc.category)}</p>
@@ -1675,9 +1815,9 @@ export default function ClientDocumentsPage() {
                 {previewDoc.sender_phone && (
                   <div>
                     <p className="text-xs text-muted-foreground">Nadawca</p>
-                    <p className="font-medium flex items-center gap-1">
-                      <Phone className="h-3 w-3" />
-                      {previewDoc.sender_phone}
+                    <p className="font-medium flex items-center gap-1 min-w-0">
+                      <Phone className="h-3 w-3 shrink-0" />
+                      <span className="min-w-0 break-all">{previewDoc.sender_phone.replace(/^whatsapp:/i, '')}</span>
                     </p>
                   </div>
                 )}
@@ -2044,6 +2184,26 @@ export default function ClientDocumentsPage() {
         </DialogContent>
       </Dialog>
 
+      <MoveToProtocolsDialog
+        doc={moveDoc}
+        companyId={activeCompany?.id}
+        onClose={() => setMoveDoc(null)}
+        onDone={r => {
+          setMoveDoc(null)
+          toast.success(
+            r.existing
+              ? `Ten dokument już jest w Protokołach (${r.number})`
+              : r.invoiceNumber
+                ? `Protokół ${r.number} przeniesiony i podpięty do wystawionej faktury ${r.invoiceNumber}`
+              : r.needsWriter
+                ? `Protokół ${r.number} wysłany protokolantowi do uzupełnienia prac`
+                : `Protokół ${r.number} czeka na zatwierdzenie w Protokołach`,
+            { action: { label: 'Otwórz', onClick: () => router.push(`/invoices/protokoly-robot/${r.protocolId}`) }, duration: 10000 },
+          )
+          void loadRecords()
+        }}
+      />
+
       {linksDoc && (
         <DocumentLinksDialog
           key={linksDoc.id}
@@ -2066,6 +2226,24 @@ export default function ClientDocumentsPage() {
           onSaved={() => {
             setPreviews(p => p.slice(1))
             loadStatements()
+          }}
+        />
+      )}
+      {stampSource && activeCompany && (
+        <StampPdfDialog companyId={activeCompany.id} source={stampSource} onClose={() => setStampSource(null)} onDone={() => loadRecords()} />
+      )}
+      {activeCompany && (
+        <AddToWorkerDialog
+          companyId={activeCompany.id}
+          source={toWorker}
+          onClose={() => setToWorker(null)}
+          onRemove={async id => {
+            // pismo poufne: po dodaniu do kartoteki zostaje tylko tam
+            const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
+            const j = await res.json().catch(() => ({}))
+            if (!res.ok || !j.success) toast.error(j.error || TW.removeFailed)
+            else toast.success(TW.removed)
+            await loadRecords()
           }}
         />
       )}

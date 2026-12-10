@@ -23,6 +23,7 @@ export interface EsignFile {
   id: string
   worker_id: string
   name: string
+  mime_type?: string | null
   signed?: boolean
   e_signatures?: number | null
   signed_from_id?: string | null

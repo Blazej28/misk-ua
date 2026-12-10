@@ -88,7 +88,7 @@ export async function askSiMsk(opts: {
   const modules = siModulesFor(opts.role, opts.permissions, opts.isSuperAdmin)
   const draftState = newDraftState()
   const tools = {
-    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, opts.companyId, modules, data.missing) } : {}),
+    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, opts.companyId, modules, data.missing, opts.isSuperAdmin ? null : opts.role) } : {}),
     ...(sections.includes('costs')
       ? { suma_zakupow: purchaseTool(supabase, opts.companyId, data.missing), pozycje_faktur: lineSearchTool(supabase, opts.companyId, data.missing) }
       : {}),

@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { canUseAccountantMode } from '@/lib/view-mode'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,7 +36,18 @@ const money = (v: number | null, cur: string | null) =>
  * zakupu z KSeF z jednym statusem: Otrzymany → Do weryfikacji → (Wymaga wyjaśnienia) → Zatwierdzony → Zaksięgowany.
  */
 function AllDocumentsView() {
-  const { viewMode, activeCompany } = useApp()
+  const { viewMode, setViewMode, currentUser, activeCompany } = useApp()
+  const router = useRouter()
+  const canAccountant = canUseAccountantMode(currentUser?.role, currentUser?.company_accountant)
+
+  // Lista jest w panelu księgowej. W trybie użytkownika (np. po kliknięciu powiadomienia dla księgowej
+  // albo otwarciu zapamiętanego adresu) księgowa przechodzi na ten widok bez zmiany swojego trybu domyślnego,
+  // a klient trafia do „Moich dokumentów” zamiast pustej strony z komunikatem.
+  useEffect(() => {
+    if (viewMode !== 'client' || !currentUser) return
+    if (canAccountant) setViewMode('accountant', { persist: false })
+    else router.replace('/client/documents')
+  }, [viewMode, currentUser, canAccountant, setViewMode, router])
   const activeCompanyId = activeCompany?.id ?? null
   const fromOffice = useSearchParams()?.get('scope') === 'mine'
   const [scope, setScope] = useState<'company' | 'mine'>('company')

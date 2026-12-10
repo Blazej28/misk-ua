@@ -13,6 +13,7 @@ import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
 import { transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { invoicePrintTemplate } from '@/lib/invoicing/print-template'
+import { A4Pages } from '@/components/print/a4-pages'
 
 type Lang = DocLang
 
@@ -21,10 +22,11 @@ type Lang = DocLang
  * Kolory wpisane na stałe (faktura ma zawsze białą kartkę, także w trybie ciemnym i na wydruku).
  */
 const INK = 'text-[#0b1f3a]'
-const MUTED = 'text-[#6b6f7a]'
-const GOLD_TEXT = 'text-[#9a7b45]'
+// inv-muted / inv-gold / inv-hair: zaczepienia dla szablonu „premium-2” (ciemniejsze w druku, app/globals.css)
+const MUTED = 'inv-muted text-[#6b6f7a]'
+const GOLD_TEXT = 'inv-gold text-[#9a7b45]'
 const PANEL = 'bg-[#f7f5f0]'
-const HAIR = 'border-[#e6e0d4]'
+const HAIR = 'inv-hair border-[#e6e0d4]'
 const LABEL = `text-[10px] font-semibold uppercase tracking-[0.14em] ${GOLD_TEXT}`
 
 /** Nagłówek kolumny: polski, a pod nim (mniejszy) drugi język. */
@@ -97,10 +99,11 @@ function ItemsTable({
   const n2 = (v: number | string | null | undefined) => fmt2(v, loc)
   const qty = (v: number | string) => fmtQty(v, loc)
   return (
-    <div className="inv-sec mt-4">
+    // data-pdf-break: strona może się zacząć przed tytułem tabeli; data-repeat-head: nagłówek kolumn na każdej stronie
+    <div className="inv-sec mt-4" data-pdf-break>
       {title && <Label pl={title} lang={lang} className="mb-2" />}
       <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full border-collapse text-[11px] tabular-nums">
+        <table className="inv-items w-full border-collapse text-[11px] tabular-nums" data-repeat-head>
           <thead>
             <tr className="bg-[#0b1f3a] text-left text-[9.5px] uppercase tracking-[0.06em] text-white">
               <Th lang={lang} pl="Lp." className={`${th} w-7 pl-2.5 text-center`} />
@@ -211,6 +214,12 @@ export const A4_HEIGHT_PER_WIDTH = (841.89 - 48) / (595.28 - 48)
 /** Do ilu procent ponad jedną stronę faktura jest ściskana, żeby zmieściła się na jednej kartce. */
 export const SQUEEZE_LIMIT = 1.2
 
+/** Ściśnięcie, gdy treść wystaje poza miejsce na jednej stronie, ale najwyżej o 20%. */
+export function squeezeForPage(height: number, pageHeight: number): boolean {
+  if (!pageHeight) return false
+  return height > pageHeight && height <= pageHeight * SQUEEZE_LIMIT
+}
+
 /**
  * Gęstość faktury: „ściśnięta”, gdy w zwykłym układzie wystaje nieco poza jedną stronę A4
  * (do 20%) – wtedy mniejsze odstępy i wiersze pozwalają zmieścić ją na jednej kartce.
@@ -218,43 +227,55 @@ export const SQUEEZE_LIMIT = 1.2
  */
 export function shouldSqueeze(height: number, width: number): boolean {
   if (!width) return false
-  const page = width * A4_HEIGHT_PER_WIDTH
-  return height > page && height <= page * SQUEEZE_LIMIT
+  return squeezeForPage(height, width * A4_HEIGHT_PER_WIDTH)
 }
 
-function useAutoDensity() {
+/**
+ * Liczy ściśnięcie na pierwszej kopii faktury (miejsce na treść = okno strony A4 bez paska i stopki)
+ * i zgłasza wynik, żeby wszystkie strony rysowały się tak samo.
+ */
+function useAutoDensity(onDense: ((dense: boolean) => void) | null) {
   const ref = useRef<HTMLDivElement>(null)
+  const cb = useRef(onDense)
+  cb.current = onDense
+  const active = !!onDense
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !active) return
     let frame = 0
     const evaluate = () => {
+      const page = el.closest<HTMLElement>('[data-a4-slot]')?.clientHeight || el.offsetWidth * A4_HEIGHT_PER_WIDTH
       // Pomiar zawsze w zwykłym układzie, potem decyzja (bez przeskakiwania tam i z powrotem)
       el.removeAttribute('data-dense')
-      if (!shouldSqueeze(el.offsetHeight, el.offsetWidth)) return
-      el.setAttribute('data-dense', '')
-      // Ściśnięcie nie wystarczyło – zostaje zwykły układ na dwóch stronach (bez niepotrzebnego ścisku)
-      if (el.offsetHeight > el.offsetWidth * A4_HEIGHT_PER_WIDTH) el.removeAttribute('data-dense')
+      let dense = squeezeForPage(el.offsetHeight, page)
+      if (dense) {
+        el.setAttribute('data-dense', '')
+        // Ściśnięcie nie wystarczyło – zostaje zwykły układ na dwóch stronach (bez niepotrzebnego ścisku)
+        if (el.offsetHeight > page) {
+          el.removeAttribute('data-dense')
+          dense = false
+        }
+      }
+      cb.current?.(dense)
     }
     evaluate()
-    const ro = new ResizeObserver(() => {
+    const schedule = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(evaluate)
-    })
+    }
+    const ro = new ResizeObserver(schedule)
     // Zmiana treści (pozycje, logo, kody QR) zmienia wysokość
-    const mo = new MutationObserver(() => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(evaluate)
-    })
+    const mo = new MutationObserver(schedule)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
-    el.querySelectorAll('img').forEach(img => img.addEventListener('load', evaluate))
+    el.addEventListener('load', schedule, true)
     ro.observe(el)
     return () => {
       cancelAnimationFrame(frame)
       ro.disconnect()
       mo.disconnect()
+      el.removeEventListener('load', schedule, true)
     }
-  }, [])
+  }, [active])
   return ref
 }
 
@@ -268,9 +289,13 @@ function Detail({ pl, lang, children, wide }: { pl: string; lang: Lang; children
   )
 }
 
-/** Wizualizacja faktury do podglądu i druku (białe tło także w trybie ciemnym). */
+/**
+ * Wizualizacja faktury do podglądu i druku (białe tło także w trybie ciemnym), zawsze jako kartki A4:
+ * widać granice stron, długa faktura dzieli się na 2–3 strony między pozycjami (nagłówek tabeli powtórzony),
+ * na każdej stronie pasek u góry, stopka MiSK i numer strony „1/2”. To samo w podglądzie, „Pobierz PDF” i „Drukuj”.
+ */
 export function InvoicePreview({
-  invoice: inv,
+  invoice,
   items,
   showAppFooter = true,
   duplicateDate,
@@ -281,6 +306,57 @@ export function InvoicePreview({
   duplicateDate?: string
   /** Dopisek o aplikacji (Ustawienia programu → Informacja o aplikacji na dokumentach). */
   showAppFooter?: boolean
+}) {
+  const [dense, setDense] = useState(false)
+  const lang = docLang(invoice.doc_language)
+  const template = invoicePrintTemplate(invoice)
+  return (
+    <A4Pages
+      band={
+        // Górny pasek: granat i złota linia (na każdej stronie)
+        <div className="shrink-0">
+          <div className="h-1.5 bg-[#0b1f3a]" />
+          <div className="mb-5 h-px bg-[#b08d57]" />
+        </div>
+      }
+      footer={(page, total) =>
+        showAppFooter || total > 1 ? (
+          <div className={`mx-8 mt-auto grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-invoice-footer data-print-template={template}>
+            <span />
+            {showAppFooter ? (
+              <span className="flex items-center justify-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/images/misk-napis.png" alt="MiSK" width={52} height={21} className="h-[21px] w-auto" />
+                <span>{docMain('Wystawiono w MiSK – Moja Interaktywna Super Księgowa', lang)} · misk.work</span>
+              </span>
+            ) : (
+              <span />
+            )}
+            <span className="text-right tabular-nums" data-page-number>
+              {total > 1 ? `${page}/${total}` : ''}
+            </span>
+          </div>
+        ) : null
+      }
+      render={primary => <InvoiceSheet invoice={invoice} items={items} duplicateDate={duplicateDate} dense={dense} onDense={primary ? setDense : null} />}
+    />
+  )
+}
+
+/** Treść faktury (bez paska i stopki, które są na każdej stronie A4). */
+function InvoiceSheet({
+  invoice: inv,
+  items,
+  duplicateDate,
+  dense,
+  onDense,
+}: {
+  invoice: SalesInvoice
+  items: SalesInvoiceItem[]
+  duplicateDate?: string
+  dense: boolean
+  /** Tylko na pierwszej kopii: zgłasza, czy fakturę trzeba ścisnąć */
+  onDense: ((dense: boolean) => void) | null
 }) {
   const isKor = inv.kind === 'KOR'
   const isZal = inv.kind === 'ZAL'
@@ -312,7 +388,7 @@ export function InvoicePreview({
   const showTransferTitle = issued && inv.payment_method === 'transfer' && !!inv.number && inv.payment_status !== 'paid' && !(isKor && gross <= 0)
   const payLabel = isKor ? (gross < 0 ? 'Do zwrotu' : 'Do zapłaty') : inv.payment_status === 'paid' ? 'Zapłacono' : 'Do zapłaty'
   const payAmount = Math.abs(inv.payment_status === 'paid' || isKor ? gross : due)
-  const sheetRef = useAutoDensity()
+  const sheetRef = useAutoDensity(onDense)
   // Szablon zapisany przy fakturze (stare faktury: szablon z wdrożenia). Jest jeden wygląd – 'premium-1';
   // kolejny szablon dostanie własny klucz i gałąź tutaj, a faktury wystawione wcześniej zostaną przy swoim.
   const template = invoicePrintTemplate(inv)
@@ -324,13 +400,9 @@ export function InvoicePreview({
       data-no-i18n
       lang={loc.slice(0, 2)}
       data-print-template={template}
-      className={`invoice-sheet ksef-print relative mx-auto max-w-[210mm] overflow-hidden bg-white px-8 pb-6 pt-0 text-[12px] leading-snug text-neutral-800 shadow-sm print:max-w-none print:p-0 print:shadow-none`}
+      data-dense={dense ? '' : undefined}
+      className="invoice-sheet ksef-print relative overflow-hidden bg-white px-8 pb-2 pt-0 text-[12px] leading-snug text-neutral-800"
     >
-      {/* Wydruk: A4 z marginesem 24 pt jak w „Pobierz PDF”, więc szerokość treści na kartce = w podglądzie i ściśnięcie liczy się tak samo */}
-      <style>{'@media print { @page { size: A4; margin: 24pt; } }'}</style>
-      {/* Górny pasek: granat i złota linia */}
-      <div className="-mx-8 h-1.5 bg-[#0b1f3a] print:mx-0" />
-      <div className="-mx-8 mb-5 h-px bg-[#b08d57] print:mx-0" />
 
       {/* Nagłówek: logo (albo nazwa sprzedawcy) i numer faktury; po prawej daty i numer KSeF jak na wzorze KSeF */}
       <div className="flex flex-wrap items-stretch justify-between gap-6 border-b-2 border-[#0b1f3a] pb-4" data-pdf-block>
@@ -403,7 +475,7 @@ export function InvoicePreview({
 
       {/* Sprzedawca i nabywca obok siebie */}
       <div className="inv-sec mt-4 grid grid-cols-2 gap-4" data-pdf-block>
-        <div className={`inv-party rounded-md ${PANEL} px-4 py-3`}>
+        <div className={`inv-party inv-seller rounded-md ${PANEL} px-4 py-3`}>
           <Label pl="Sprzedawca" lang={lang} className="mb-1.5" />
           <p className={`font-bold ${INK}`}>{seller.name || L('(dane firmy pojawią się po wystawieniu)')}</p>
           {seller.address && <p>{seller.address}</p>}
@@ -425,7 +497,7 @@ export function InvoicePreview({
             </p>
           )}
         </div>
-        <div className={`inv-party rounded-md border ${HAIR} px-4 py-3`}>
+        <div className={`inv-party inv-buyer rounded-md border ${HAIR} px-4 py-3`}>
           <Label pl="Nabywca" lang={lang} className="mb-1.5" />
           <p className={`font-bold ${INK}`}>{inv.buyer_name}</p>
           {inv.buyer_address && <p>{inv.buyer_address}</p>}
@@ -511,7 +583,7 @@ export function InvoicePreview({
 
       {/* Podsumowanie stawek i kwota słownie */}
       <div className="inv-sec mt-3 flex justify-end" data-pdf-block>
-        <table className="w-[62%] min-w-[300px] border-collapse text-[11px] tabular-nums">
+        <table className="inv-totals w-[62%] min-w-[300px] border-collapse text-[11px] tabular-nums">
           <thead>
             <tr className={`border-b ${HAIR} ${MUTED}`}>
               <Th lang={lang} pl={isKor ? 'Różnica wg stawki' : isZal ? 'Zaliczka wg stawki' : isRoz ? 'Pozostało wg stawki' : 'Stawka'} className="px-2 py-1.5 text-left align-top font-medium" />
@@ -676,13 +748,6 @@ export function InvoicePreview({
         </div>
       )}
 
-      {showAppFooter && (
-        <div className={`inv-sec mt-5 flex items-center justify-center gap-2 border-t ${HAIR} pt-2.5 text-[9.5px] ${MUTED}`} data-pdf-block>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/misk-napis.png" alt="MiSK" width={52} height={21} className="h-[21px] w-auto" />
-          <span>{docMain('Wystawiono w MiSK – Moja Interaktywna Super Księgowa', lang)} · misk.work</span>
-        </div>
-      )}
     </div>
   )
 }

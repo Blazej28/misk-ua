@@ -233,6 +233,8 @@ function ChannelCard(p: { cid: string; channel: 'whatsapp' | 'sms'; row: PublicC
                 {field('waba_id', CC_T.waOwn.wabaId)}
                 <div className="md:col-span-2">{field('token', CC_T.waOwn.token, 'password')}</div>
                 <p className="text-xs text-muted-foreground md:col-span-2">{CC_T.waOwn.tokenHint}</p>
+                {field('pin', CC_T.waOwn.pin, 'password')}
+                <p className="text-xs text-muted-foreground md:col-span-2">{CC_T.waOwn.pinHint}</p>
                 <div>
                   <Button size="sm" disabled={disabled} onClick={() => run('own_meta')}>
                     {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

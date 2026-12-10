@@ -54,6 +54,11 @@ export async function POST(request: NextRequest) {
   try {
     if (body.dataset === 'invoices') {
       const result = await importInvoices(ctx, items)
+      // Korekty in minus z innego programu zmniejszają kwotę do zapłaty faktur pierwotnych (każda paczka – korekta może być w innej)
+      if (!dryRun) {
+        const { settleSalesCorrections } = await import('@/lib/invoicing/sales-corrections')
+        await settleSalesCorrections(companyId!).catch(e => console.error('[import] korekty sprzedaży:', (e as Error).message))
+      }
       // Po imporcie faktur (ostatnia paczka z pliku): kontrola ciągłości numeracji z powiadomieniem właściciela i księgowej
       if (!dryRun && body.check_numbering === true) {
         const { runNumberingCheckQuietly } = await import('@/lib/invoicing/numbering-check-server')

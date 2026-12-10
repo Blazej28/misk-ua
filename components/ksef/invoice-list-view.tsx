@@ -6,7 +6,8 @@ import { useApp } from '@/lib/context'
 import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { usePageSearch } from '@/lib/page-search'
-import { rememberListScroll, useRestoreListScroll } from '@/lib/list-scroll'
+import { buildListSearch, currentSearchParams, rememberListScroll, SCROLL_KEY_PURCHASES, useRestoreListScroll } from '@/lib/list-scroll'
+import { flashRows, newIds, PURCHASES_CHANGED, useLiveList } from '@/lib/live-list'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins } from 'lucide-react'
@@ -39,6 +40,8 @@ import { api } from '@/components/invoicing/api'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
 import { PartialPaymentDialog, type PartialPaymentTarget } from '@/components/ksef-inbox/partial-payment-dialog'
+import { OffsetDialog } from '@/components/invoicing/offset-dialog'
+import { purchaseRemaining, type OffsetInput } from '@/lib/invoicing/offset'
 import type { PartialResult } from '@/lib/ksef/partial-payment'
 import {
   Pagination,
@@ -83,7 +86,9 @@ export function InvoiceListView({
   const { activeCompany } = useApp()
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
+  const routerParams = useSearchParams()
+  // Świeże parametry (po zmianie zakładki router widzi je dopiero w kolejnym renderze)
+  const searchParams = currentSearchParams(routerParams)
   // Stan listy (miesiąc, „niezapłacone”, strona) trzymamy w adresie,
   // żeby „Wstecz” z podglądu faktury wracał dokładnie tu, a nie do początku.
   const initial = useRef({
@@ -121,6 +126,7 @@ export function InvoiceListView({
   const [loading, setLoading] = useState(true)
   const [selectedInvoice, setSelectedInvoice] = useState<KsefImportedInvoice | null>(null)
   const [partialFor, setPartialFor] = useState<KsefImportedInvoice | null>(null)
+  const [offsetFor, setOffsetFor] = useState<KsefImportedInvoice | null>(null)
   const [detailPanelOpen, setDetailPanelOpen] = useState(false)
 
   // Filters
@@ -204,11 +210,12 @@ export function InvoiceListView({
   // Fetch invoices
   // Odpowiedź starszego zapytania (np. sprzed ostatniej litery) nie nadpisuje nowszej
   const fetchSeq = useRef(0)
-  const fetchInvoices = async (page: number = 1) => {
+  const fetchInvoices = async (page: number = 1, silent = false) => {
     // Bez wybranej firmy API odpowiada 400 – czekamy, aż firma się wczyta (inaczej fałszywy „Błąd pobierania faktur”)
     if (!activeCompany?.id) return
     const seq = ++fetchSeq.current
-    setLoading(true)
+    // Ciche odświeżenie (w tle) nie pokazuje „Ładowanie…” – lista nie mruga
+    if (!silent) setLoading(true)
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -238,6 +245,11 @@ export function InvoiceListView({
 
       const data = await response.json()
       if (seq !== fetchSeq.current) return
+      // W tle doszły nowe faktury (np. z WhatsAppa): krótko je podświetlamy
+      if (silent) {
+        const fresh = newIds(invoicesRef.current.map(i => i.id), ((data.invoices || []) as KsefImportedInvoice[]).map(i => i.id))
+        if (fresh.length && invoicesRef.current.length) flashRows(fresh)
+      }
       setInvoices(data.invoices || [])
       if (data.sellers) setSellers(data.sellers)
       setRejectedCount(data.rejectedCount ?? 0)
@@ -259,7 +271,7 @@ export function InvoiceListView({
     } catch (error) {
       console.error('[v0] Fetch invoices error:', error)
       // Przerwane żądanie (zmiana strony, wygaszony ekran telefonu) to nie błąd
-      if ((error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
+      if (!silent && (error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
     } finally {
       if (seq === fetchSeq.current) setLoading(false)
     }
@@ -273,15 +285,32 @@ export function InvoiceListView({
     firstLoad.current = false
   }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, refundedOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
 
-  // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
+  // Lista na bieżąco (lib/live-list.ts): karta nad listą zatwierdziła / przeniosła fakturę do zakupów →
+  // przejście na jej miesiąc, odświeżenie i podświetlenie wiersza; w tle ciche odświeżanie co minutę
+  // i po powrocie na kartę przeglądarki (dokumenty z WhatsAppa / e-maila).
   const refetchRef = useRef<() => void>(() => {})
   refetchRef.current = () => fetchInvoices(pagination.page)
+  const invoicesRef = useRef<KsefImportedInvoice[]>([])
+  invoicesRef.current = invoices
+  const pendingFlash = useRef<string[]>([])
   useEffect(() => {
-    if (fixedSubjectType !== 'Subject2') return
-    const on = () => refetchRef.current()
-    window.addEventListener('ksef-purchases-changed', on)
-    return () => window.removeEventListener('ksef-purchases-changed', on)
-  }, [fixedSubjectType])
+    if (!pendingFlash.current.length) return
+    const ids = pendingFlash.current
+    if (!ids.some(id => invoices.some(i => i.id === id))) return
+    pendingFlash.current = []
+    flashRows(ids, { scroll: true })
+  }, [invoices])
+  useLiveList({
+    enabled: !!activeCompany?.id,
+    event: fixedSubjectType === 'Subject2' ? PURCHASES_CHANGED : undefined,
+    refresh: silent => fetchInvoices(pagination.page, silent),
+    onChanged: d => {
+      pendingFlash.current = d.ids ?? []
+      const datesLocked = refundOnly || refundedOnly
+      if (d.month && month !== 'all' && month !== d.month && !datesLocked) setMonth(d.month)
+      else fetchInvoices(pagination.page)
+    },
+  })
 
   useEffect(() => {
     if (!withCategories || !activeCompany?.id) return
@@ -427,26 +456,24 @@ export function InvoiceListView({
   })
 
   // Zapis stanu listy w adresie (bez nowego wpisu w historii)
-  const listSearch = (() => {
-    if (!fixedSubjectType) return searchParams.toString()
-    const sp = new URLSearchParams(searchParams.toString())
-    const put = (k: string, v: string | false | null | undefined) => (v ? sp.set(k, v) : sp.delete(k))
-    sp.set('m', month)
-    put('unpaid', unpaid && '1')
-    put('kat', withCategories && category !== 'all' && category)
-    put('dost', withCategories && seller !== 'all' && seller)
-    put('p', pagination.page > 1 && String(pagination.page))
-    put('q', search)
-    put('st', status)
-    put('od', dateFrom)
-    put('do', dateTo)
-    put('zr', withCategories && origin !== 'all' && origin)
-    put('kto', withCategories && addedBy !== 'all' && addedBy)
-    put('odrz', withCategories && rejectedOnly && '1')
-    put('zwrot', refundOnly && '1')
-    put('zwrocone', refundedOnly && '1')
-    return sp.toString()
-  })()
+  const listSearch = !fixedSubjectType
+    ? searchParams.toString()
+    : buildListSearch(searchParams, fixedSubjectType === 'Subject2' ? 'purchases' : 'sales', [
+        ['m', month],
+        ['unpaid', unpaid && '1'],
+        ['kat', withCategories && category !== 'all' && category],
+        ['dost', withCategories && seller !== 'all' && seller],
+        ['p', pagination.page > 1 && String(pagination.page)],
+        ['q', search],
+        ['st', status],
+        ['od', dateFrom],
+        ['do', dateTo],
+        ['zr', withCategories && origin !== 'all' && origin],
+        ['kto', withCategories && addedBy !== 'all' && addedBy],
+        ['odrz', withCategories && rejectedOnly && '1'],
+        ['zwrot', refundOnly && '1'],
+        ['zwrocone', refundedOnly && '1'],
+      ])
   const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
   useEffect(() => {
     if (!fixedSubjectType) return
@@ -458,7 +485,7 @@ export function InvoiceListView({
     `/ksef/${invoice.id}?from=invoices&back=${encodeURIComponent(listHref)}`
 
   // Po powrocie z podglądu: przewiń do wiersza, z którego otwarto fakturę
-  const scrollKey = `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
+  const scrollKey = fixedSubjectType === 'Subject2' ? SCROLL_KEY_PURCHASES : `ksef-list-scroll:${fixedSubjectType ?? 'all'}`
   useRestoreListScroll(scrollKey, !loading && invoices.length > 0)
 
   /** Zmiana statusu płatności z listy; po zmianie powiadomienie z „Cofnij” (przywraca stan sprzed zmiany). */
@@ -510,6 +537,38 @@ export function InvoiceListView({
           : prev.map(i => (i.id === target.id ? { ...i, payment_status: r.payment_status, paid_amount: r.paid_amount } : i)),
       )
       toast.success(r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : r.payment_status === 'paid' ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
+    }
+  }
+
+  /** „Rozliczona kompensatą / potrąceniem…”: kwota, data i dokument; potem „Cofnij” przywraca stan sprzed zmiany. */
+  const saveOffset = async (invoice: KsefImportedInvoice, input: OffsetInput) => {
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Błąd zapisu')
+      return j as { invoice?: Partial<KsefImportedInvoice>; previous_payment?: Record<string, unknown> }
+    }
+    try {
+      const j = await patch({ offset: input })
+      const full = j.invoice?.payment_status === 'paid'
+      setInvoices(prev =>
+        unpaid && full
+          ? prev.filter(i => i.id !== invoice.id)
+          : prev.map(i => (i.id === invoice.id ? { ...i, ...(j.invoice ?? {}) } : i)),
+      )
+      const label = invoice.invoice_number || PAID_TEXTS.invoice
+      toastWithUndo(full ? PAID_TEXTS.markedOffset(label) : PAID_TEXTS.markedOffsetPart(label), async () => {
+        const back = await patch({ restore_payment: j.previous_payment ?? { payment_status: invoice.payment_status ?? 'unpaid' } })
+        if (unpaid && full) await fetchInvoices(pagination.page)
+        else setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, ...(back.invoice ?? {}) } : i)))
+      })
     } catch (e) {
       toast.error((e as Error).message)
       throw e
@@ -968,6 +1027,7 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         onSetPaid={fixedSubjectType ? setPaid : undefined}
         onPartialPaid={fixedSubjectType ? setPartialFor : undefined}
+        onOffset={fixedSubjectType ? setOffsetFor : undefined}
         onRefundChange={withCategories ? changeRefund : undefined}
         refundPeople={withCategories ? refundPeople : undefined}
         onRefundToChange={withCategories ? changeRefundTo : undefined}
@@ -1068,6 +1128,11 @@ export function InvoiceListView({
         />
       )}
       <PartialPaymentDialog invoice={partialFor} onOpenChange={o => !o && setPartialFor(null)} onConfirm={savePartial} />
+      <OffsetDialog
+        target={offsetFor ? { number: offsetFor.invoice_number, currency: offsetFor.currency ?? null, remaining: purchaseRemaining(offsetFor) } : null}
+        onOpenChange={o => !o && setOffsetFor(null)}
+        onConfirm={input => (offsetFor ? saveOffset(offsetFor, input) : Promise.resolve())}
+      />
 
       <InvoiceDetailPanel
         invoice={selectedInvoice}

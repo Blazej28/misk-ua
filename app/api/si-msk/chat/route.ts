@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
   const draftState = newDraftState()
   const nip = invoiceTool ? ((await supabase.from('companies').select('nip').eq('id', companyId!).maybeSingle()).data?.nip as string | null | undefined) ?? null : null
   const tools = {
-    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing) } : {}),
+    ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }
       : {}),

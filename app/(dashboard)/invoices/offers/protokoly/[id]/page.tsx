@@ -142,7 +142,7 @@ export default function ProtocolPage() {
   const setW = (i: number, patch: Partial<ProtocolWork>) => setWorks(prev => prev.map((w, k) => (k === i ? { ...w, ...patch } : w)))
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={e => upload(e.target.files)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

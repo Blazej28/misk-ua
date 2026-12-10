@@ -198,6 +198,8 @@ export function cleanWriterDefaults(v: unknown): Record<string, string> {
     const s = str(r[k], max)
     if (s) out[k] = s
   }
+  // „Jedyny protokolant tego zleceniodawcy”: dostaje automatycznie protokoły i projekty z tym NIP-em
+  if (out.client_nip && (r.sole_writer === true || r.sole_writer === '1' || r.sole_writer === 'true')) out.sole_writer = '1'
   return out
 }
 

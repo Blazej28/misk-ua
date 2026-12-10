@@ -97,7 +97,7 @@ export default function SiteWorkersPage() {
   const sel = [...picked]
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <Link href="/invoices/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { txHiddenFromAccountant } from '@/lib/bank/accountant-visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,10 +15,11 @@ const DAY = 86_400_000
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = createServiceRoleClient()
-  const { data: tx } = await supabase.from('bank_transactions').select('id, company_id, booking_date, amount, counterparty_name, title').eq('id', id).maybeSingle()
+  const { data: tx } = await supabase.from('bank_transactions').select('id, company_id, bank_account_id, booking_date, amount, counterparty_name, title').eq('id', id).maybeSingle()
   if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
   const g = await guardCompany(tx.company_id, undefined, 'bank')
   if (g.error) return g.error
+  if (await txHiddenFromAccountant(tx.company_id, g.access, tx.bank_account_id)) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
 
   const amount = Math.abs(Number(tx.amount))
   const ref = Date.parse(tx.booking_date)

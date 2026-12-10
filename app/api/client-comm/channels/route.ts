@@ -48,7 +48,7 @@ export async function PUT(request: NextRequest) {
   }
   if (action === 'own_meta') {
     if (channel !== 'whatsapp') return fail(CC_T.err.badChannel)
-    const r = await connectOwnMeta(g.companyId, { phoneNumberId: s(b.phone_number_id, 40), wabaId: s(b.waba_id, 40), token: s(b.token, 2000), userId: g.user.id })
+    const r = await connectOwnMeta(g.companyId, { phoneNumberId: s(b.phone_number_id, 40), wabaId: s(b.waba_id, 40), token: s(b.token, 2000), pin: s(b.pin, 12), userId: g.user.id })
     return 'error' in r ? fail(r.error) : NextResponse.json({ ok: true, number: r.number })
   }
   if (action === 'own_smsapi') {

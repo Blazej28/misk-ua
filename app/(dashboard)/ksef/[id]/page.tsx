@@ -4,6 +4,7 @@ import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useBackLabel } from '@/components/nav/back-nav'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Camera, Copy, Download, FileText, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -106,13 +107,23 @@ export default function KsefInvoicePreviewPage({
         : fromReports
           ? '/client/reports'
           : '/ksef'
-  const goBack = (e: React.MouseEvent) => {
-    // Jeden krok wstecz w historii — wraca do listy w tym samym stanie
-    if (window.history.length > 1 && sp.back) {
-      e.preventDefault()
-      router.back()
-    }
-  }
+  // Napis na strzałce: dokąd wraca
+  const backPath = backHref.split('?')[0]
+  const backLabel = backPath.startsWith('/client/documents')
+    ? 'Moje dokumenty'
+    : backPath.startsWith('/invoices/bank')
+      ? 'Rachunki firmy'
+      : backPath.startsWith('/integrations/payu')
+        ? 'PayU'
+        : backPath.startsWith('/client/reports')
+          ? 'Zestawienia'
+          : backPath === '/ksef'
+            ? 'Faktury z KSeF'
+            : backPath.startsWith('/invoices') || fromInvoices
+              ? 'Faktury'
+              : 'Wstecz'
+  // Strzałka cofa tam, skąd przyszedł użytkownik (components/nav/back-nav.tsx)
+  const arrowLabel = useBackLabel(backHref, backLabel)
   const [meta, setMeta] = useState<Meta | null>(null)
   const [photo, setPhoto] = useState<PhotoFile | null>(null)
   const [describeInfo, setDescribeInfo] = useState<DescribeInfo | null>(null)
@@ -201,8 +212,8 @@ export default function KsefInvoicePreviewPage({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Button variant="ghost" className="-ml-2" asChild>
-          <Link href={backHref} onClick={goBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> {fromInvoices ? 'Faktury' : fromReports ? 'Zestawienia' : 'Faktury z KSeF'}
+          <Link href={backHref}>
+            <ArrowLeft className="mr-2 h-4 w-4" /> {arrowLabel}
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">

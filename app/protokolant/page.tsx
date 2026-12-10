@@ -19,10 +19,13 @@ import { ownAppPath } from '@/lib/own-app-path'
 import { useAuth } from '@/lib/auth'
 import { fmtMoney, plDateShort, type SiteProtocolStatus } from '@/lib/invoicing/site-protocols'
 import { InfoTip } from '@/components/personal/info-tip'
+import { useUrlState } from '@/lib/use-url-state'
 
 interface Company {
   company_id: string
   company_name: string
+  /** Dane z zaproszenia (zleceniodawca protokolanta). */
+  defaults?: Record<string, string>
   projects: ProtocolProject[]
   requests: { id: string; project_name: string; status: 'pending' | 'approved' | 'rejected'; created_at: string }[]
 }
@@ -51,7 +54,8 @@ export default function ProtocolistHome() {
   const router = useRouter()
   const { currentUser } = useAuth()
   const [data, setData] = useState<{ companies: Company[]; protocols: Row[]; invitations?: Invitation[] } | null>(null)
-  const [q, setQ] = useState('')
+  // Wyszukiwanie w adresie: „Wstecz” wraca z tym samym filtrem
+  const [q, setQ] = useUrlState('q')
   const [asking, setAsking] = useState<Company | null>(null)
 
   const load = useCallback(() => {
@@ -99,6 +103,9 @@ export default function ProtocolistHome() {
   const newProtocol = (c: Company, projectId?: string) =>
     router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`)
 
+  // Protokolant zna swojego zleceniodawcę – kolumnę z jego nazwą pokazujemy tylko, gdy protokoły są dla kilku zleceniodawców
+  const norm = (v: string | null | undefined) => (v ?? '').replace(/["„”']/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const manyClients = new Set((data?.protocols ?? []).map(r => norm(r.client_name)).filter(Boolean)).size > 1
   const shown = useMemo(() => (data?.protocols ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.company_name, r.invoice?.number], q)), [data, q])
 
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -150,13 +157,16 @@ export default function ProtocolistHome() {
                   <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
                 </CardTitle>
                 <CardDescription>
-                  {c.projects.length
-                    ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
-                    : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
+                  {c.defaults?.client_nip
+                    ? `Projekty zleceniodawcy ${c.defaults.client_name ?? ''}. Brakuje budowy? Kliknij „Dodaj projekt”.`
+                    : c.projects.length
+                      ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
+                      : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
                 </CardDescription>
               </div>
               <Button variant="outline" size="sm" onClick={() => setAsking(c)}>
-                <Send className="mr-1.5 h-4 w-4" /> Poproś o inny projekt
+                {c.defaults?.client_nip ? <Plus className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
+                {c.defaults?.client_nip ? 'Dodaj projekt' : 'Poproś o inny projekt'}
               </Button>
             </CardHeader>
             {(c.projects.length > 0 || pending.length > 0 || rejected.length > 0) && (
@@ -199,9 +209,11 @@ export default function ProtocolistHome() {
         <ProjectRequestDialog
           companyId={asking.company_id}
           companyName={asking.company_name}
+          clientName={asking.defaults?.client_nip ? asking.defaults.client_name : null}
           open={!!asking}
           onOpenChange={v => !v && setAsking(null)}
           onSent={load}
+          onCreated={load}
         />
       )}
       <div className="relative max-w-sm">
@@ -223,9 +235,7 @@ export default function ProtocolistHome() {
                 <TableRow>
                   <TableHead>Numer</TableHead>
                   <TableHead>Data</TableHead>
-                  <TableHead>Budowa</TableHead>
-                  <TableHead>Zleceniodawca</TableHead>
-                  {data.companies.length > 1 && <TableHead>Dla firmy</TableHead>}
+                  <TableHead>{manyClients ? 'Budowa i zleceniodawca' : 'Budowa'}</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Faktura</TableHead>
@@ -236,9 +246,12 @@ export default function ProtocolistHome() {
                   <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`/protokolant/${r.id}`)}>
                     <TableCell className="whitespace-nowrap font-medium">{r.number}</TableCell>
                     <TableCell className="whitespace-nowrap">{plDateShort(r.protocol_date)}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.site}</TableCell>
-                    <TableCell className="max-w-[14rem] truncate">{r.client_name}</TableCell>
-                    {data.companies.length > 1 && <TableCell className="max-w-[12rem] truncate">{r.company_name}</TableCell>}
+                    {/* Jedna zawijana kolumna zamiast trzech – tabela mieści się bez poziomego przewijania */}
+                    <TableCell className="min-w-[10rem] whitespace-normal">
+                      <div className="line-clamp-1 font-medium">{r.site || '—'}</div>
+                      {manyClients && <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>}
+                      {data.companies.length > 1 && <div className="line-clamp-1 text-xs text-muted-foreground">dla: {r.company_name}</div>}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} zł</TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={!!r.invoice} />

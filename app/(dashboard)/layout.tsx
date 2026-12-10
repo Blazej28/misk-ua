@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth'
 import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
+import { ErrorReporter } from '@/components/activity/error-reporter'
 import { ValueSurvey } from '@/components/value-survey/value-survey'
 import { OnboardingGate, OnboardingSuggestion } from '@/components/onboarding/onboarding-gate'
 import { PrivacyConsentGate } from '@/components/privacy/privacy-consent-gate'
@@ -87,6 +88,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     <AppProvider initialUserId={currentUser?.id}>
       <KsefDailySync />
       <ActivityTracker />
+      <ErrorReporter />
       <ValueSurvey />
       <FileDropGuard />
       <PrivacyConsentGate />
@@ -103,7 +105,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <div className="contents print:hidden">
             <AppHeader />
           </div>
-          <main className="flex-1 overflow-auto p-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-6 dashboard-main">
+          <main className="flex-1 overflow-auto px-4 pt-2 pb-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-3 lg:pb-6 dashboard-main">
             <BrandColorApplier />
             <PreviewAsBar />
             <SupportAccessDialog />

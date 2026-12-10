@@ -7,6 +7,7 @@ import { ThemeVariantProvider } from '@/components/theme-variant-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { LanguageProvider } from '@/components/language-provider'
 import { PublicBackButton } from '@/components/pwa/back-button'
+import { BackNav } from '@/components/nav/back-nav'
 import { InstallPromptCatcher } from '@/components/pwa/install-prompt-catcher'
 import { DesktopModeNotice } from '@/components/pwa/desktop-mode-notice'
 import { UI_SCALE_INIT_SCRIPT } from '@/lib/ui-scale'
@@ -57,6 +58,7 @@ export default function RootLayout({
                 <DesktopModeNotice />
                 {children}
                 <MiskaSplashHost />
+                <BackNav />
                 <PublicBackButton />
                 <InstallPromptCatcher />
                 <Toaster richColors position="top-right" />

@@ -19,6 +19,8 @@ import d from '@/components/demo/demo.module.css'
 /** Teksty strony demo MiSK Україна (uk domyślny, ru, en). Strona ma data-no-i18n, więc nie przechodzi przez słownik z polskiego. */
 const T = {
   uk: {
+    realAs: 'Ви увійшли як', realAs2: 'Нічого не потрібно заповнювати: демо відкриється одним кліком. Ваш обліковий запис і компанії залишаться без змін, а з демо ви повернетеся кнопкою «Повернутися до свого облікового запису».',
+    myApp: 'Моя програма', backToAccount: 'Повернутися до свого облікового запису', backFail: 'Не вдалося повернутися. Увійдіть у свій обліковий запис.',
     back: 'Назад', home: 'Головна', login: 'Увійти', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
     h1a: 'Подивіться MiSK', h1b: 'у такій компанії, як ваша', h1c: '.',
     lead: 'Оберіть демо, залиште контакт і за кілька секунд увійдете як власник: рахунки, банк, склад, податковий календар, працівники, авто і поліси. Ведете бухгалтерське бюро? Оберіть «Бухгалтерське бюро» і увійдіть як бухгалтер із трьома клієнтами.',
@@ -33,6 +35,8 @@ const T = {
     safe: (d: number) => `Нічого не надсилається насправді (e-mail, SMS і WhatsApp вимкнені). Демо-компанія зникає через ${d} днів без входу.`,
   },
   ru: {
+    realAs: 'Вы вошли как', realAs2: 'Ничего не нужно заполнять: демо откроется одним кликом. Ваш аккаунт и компании останутся без изменений, а из демо вы вернётесь кнопкой «Вернуться в свой аккаунт».',
+    myApp: 'Моя программа', backToAccount: 'Вернуться в свой аккаунт', backFail: 'Не удалось вернуться. Войдите в свой аккаунт.',
     back: 'Назад', home: 'Главная', login: 'Войти', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
     h1a: 'Посмотрите MiSK', h1b: 'в такой компании, как ваша', h1c: '.',
     lead: 'Выберите демо, оставьте контакт и через несколько секунд войдёте как владелец: счета, банк, склад, налоговый календарь, работники, авто и полисы. Ведёте бухгалтерское бюро? Выберите «Бухгалтерское бюро» и войдите как бухгалтер с тремя клиентами.',
@@ -47,6 +51,8 @@ const T = {
     safe: (d: number) => `Ничего не отправляется по-настоящему (e-mail, SMS и WhatsApp отключены). Демо-компания исчезает через ${d} дней без входа.`,
   },
   en: {
+    realAs: 'You are logged in as', realAs2: 'No need to fill anything in: the demo opens with one click. Your account and companies stay unchanged, and you come back from the demo with “Back to my account”.',
+    myApp: 'My app', backToAccount: 'Back to my account', backFail: 'Could not go back. Please log in to your account.',
     back: 'Back', home: 'Home', login: 'Log in', small: 'Моя Інтерактивна', big: 'Супер Бухгалтерка',
     h1a: 'See MiSK', h1b: 'in a business like yours', h1c: '.',
     lead: 'Pick a demo, leave your contact details and in a few seconds you are in as the owner: invoices, bank, stock, tax calendar, employees, vehicles and policies. Running an accounting firm? Pick “Accounting firm” and log in as the accountant with three clients.',
@@ -78,6 +84,17 @@ export default function DemoPage() {
   const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }))
 
   const loggedDemo = !isLoading && !!currentUser?.is_demo
+  // Osoba zalogowana na prawdziwym koncie (np. protokolant, księgowa): demo jednym kliknięciem, bez formularza
+  const loggedReal = !isLoading && !!currentUser && !currentUser.is_demo && !currentUser.preview_by
+  // W demo otwartym z prawdziwego konta: do kogo wrócić
+  const [returnTo, setReturnTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (!loggedDemo) return
+    fetch('/api/demo/return', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => setReturnTo(j.available ? j.name || '' : null))
+      .catch(() => setReturnTo(null))
+  }, [loggedDemo])
   const title = kind ? demoKindText(kind, lang).title : null
 
   const back = () => (window.history.length > 1 ? router.back() : router.push('/welcome'))
@@ -120,6 +137,35 @@ export default function DemoPage() {
     }
   }
 
+  const enterLogged = async () => {
+    if (!kind) return setError(t.chooseFirst)
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await fetch('/api/demo/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.companyId || !j.demoUserId) {
+        setError(j.error ?? t.failed)
+        setBusy(false)
+        return
+      }
+      enterDemoCompany(j.demoUserId, j.companyId, j.accountant === true)
+    } catch {
+      setError(t.noConn)
+      setBusy(false)
+    }
+  }
+
+  const backToAccount = async () => {
+    setBusy(true)
+    const r = await fetch('/api/demo/return', { method: 'POST' }).catch(() => null)
+    if (!r?.ok) {
+      setBusy(false)
+      return setError(t.backFail)
+    }
+    window.location.href = '/'
+  }
+
   const addDemo = async () => {
     if (!kind || !currentUser) return setError(t.chooseFirst)
     setBusy(true)
@@ -156,9 +202,15 @@ export default function DemoPage() {
             <Link href="/welcome" className={s.navHide}>
               {t.home}
             </Link>
-            <Link href="/login" className={`${s.btn} ${s.btnSm} ${s.btnLine} ${d.nowrap}`}>
-              {t.login}
-            </Link>
+            {loggedReal ? (
+              <Link href="/" className={`${s.btn} ${s.btnSm} ${s.btnLine} ${d.nowrap}`}>
+                {t.myApp}
+              </Link>
+            ) : (
+              <Link href="/login" className={`${s.btn} ${s.btnSm} ${s.btnLine} ${d.nowrap}`}>
+                {t.login}
+              </Link>
+            )}
           </nav>
         </div>
       </header>
@@ -190,9 +242,29 @@ export default function DemoPage() {
           <section ref={formRef} className={d.formCard} aria-labelledby="step-2">
             <div className={d.colTitle}>
               <b>02</b>
-              <h2 id="step-2">{loggedDemo ? t.step2demo : t.step2}</h2>
+              <h2 id="step-2">{loggedDemo || loggedReal ? t.step2demo : t.step2}</h2>
             </div>
-            {loggedDemo ? (
+            {isLoading ? (
+              <div className={d.stack}>
+                <Loader2 className="animate-spin" />
+              </div>
+            ) : loggedReal ? (
+              <div className={d.stack}>
+                <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>{t.chosen}: <b>{title}</b></span> : <span>{t.chooseFirst}</span>}</div>
+                <p className={d.hint}>
+                  {t.realAs} <b>{currentUser!.name || currentUser!.email}</b> ({currentUser!.email}). {t.realAs2}
+                </p>
+                {error && <p className={d.error}>{error}</p>}
+                <button type="button" className={d.submit} onClick={enterLogged} disabled={busy || !kind}>
+                  {busy ? <Loader2 className="animate-spin" /> : null}
+                  {busy ? t.preparing : title ? `${t.enter}: ${title}` : t.enter}
+                  {!busy && <ArrowRight />}
+                </button>
+                <Link href="/" className={d.secondary}>
+                  {t.backToApp}
+                </Link>
+              </div>
+            ) : loggedDemo ? (
               <div className={d.stack}>
                 <div className={cn(d.chosen, !kind && d.chosenEmpty)}>{title ? <span>{t.chosen}: <b>{title}</b></span> : <span>{t.chooseFirst}</span>}</div>
                 <p className={d.hint}>
@@ -203,9 +275,15 @@ export default function DemoPage() {
                   {busy ? <Loader2 className="animate-spin" /> : null}
                   {title ? `${t.enter}: ${title}` : t.enter} {!busy && <ArrowRight />}
                 </button>
-                <Link href="/client" className={d.secondary}>
-                  {t.backToApp}
-                </Link>
+                {returnTo !== null ? (
+                  <button type="button" className={d.secondary} onClick={backToAccount} disabled={busy}>
+                    {t.backToAccount}{returnTo ? ` (${returnTo})` : ''}
+                  </button>
+                ) : (
+                  <Link href="/client" className={d.secondary}>
+                    {t.backToApp}
+                  </Link>
+                )}
               </div>
             ) : (
               <form onSubmit={start}>

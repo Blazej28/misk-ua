@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, FolderKanban, Loader2, RefreshCw, UserMinus, UserPlus, X } from 'lucide-react'
+import { Check, Copy, FolderKanban, Pencil, Loader2, RefreshCw, UserMinus, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -36,7 +37,7 @@ interface Request {
   created_at: string
 }
 
-const EMPTY_FORM = { name: '', email: '', client_name: '', client_nip: '', client_address: '', client_representative: '', site: '', contract_number: '' }
+const EMPTY_FORM = { name: '', email: '', client_name: '', client_nip: '', client_address: '', client_representative: '', site: '', contract_number: '', sole_writer: '' }
 
 /** Lista projektów firmy do zaznaczenia (do których protokolant może sporządzać protokoły). */
 function ProjectChecklist({ projects, value, onChange }: { projects: Project[]; value: string[]; onChange: (ids: string[]) => void }) {
@@ -62,13 +63,32 @@ function ProjectChecklist({ projects, value, onChange }: { projects: Project[]; 
   )
 }
 
+const sameName = (a: string, b: string) => {
+  const n = (s: string) => s.toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]+/g, ' ').trim()
+  return !!n(a) && !!n(b) && (n(a).startsWith(n(b)) || n(b).startsWith(n(a)))
+}
+
+/** Gotowa wiadomość do protokolanta z linkiem zaproszenia. */
+export const inviteMessage = (name: string, url: string, client?: string) =>
+  `Добрий день${name.trim() ? `, ${name.trim().split(/\s+/)[0]}` : ''}!
+
+Від сьогодні прошу надсилати акти/протоколи приймання робіт через наш застосунок MiSK замість e-mail.${client ? ` Протоколи для ${client.trim()} заповнюються там у готовому шаблоні.` : ''}
+
+1. Відкрийте посилання: ${url}
+2. Створіть обліковий запис (або увійдіть) з e-mail, на який прийшло запрошення.
+3. Натисніть «Новий протокол», виберіть об’єкт (або «Додати проєкт», якщо його немає), впишіть роботи й обсяги, а потім «Надіслати на затвердження».
+
+Наступні протоколи можна починати з попереднього («Почати з»), щоб не переписувати дані.
+
+Дякую, з повагою`
+
 const copy = async (url: string) => {
   await navigator.clipboard.writeText(url).catch(() => undefined)
   toast.success('Skopiowano link zaproszenia', { description: url })
 }
 
 /** Protokolanci firmy: zaproszenie linkiem, nowy link, odebranie dostępu. */
-export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
+export function ProtocolWritersPanel({ companyId, companyName }: { companyId: string; companyName?: string | null }) {
   const [writers, setWriters] = useState<Writer[] | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [requests, setRequests] = useState<Request[]>([])
@@ -78,6 +98,32 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
   const [formProjects, setFormProjects] = useState<string[]>([])
   const [editing, setEditing] = useState<{ writer: Writer; ids: string[] } | null>(null)
   const [pick, setPick] = useState<Record<string, string>>({})
+  // Po utworzeniu linku: gotowa wiadomość do wysłania protokolantowi
+  const [sent, setSent] = useState<{ name: string; url: string; text: string } | null>(null)
+  // „Dane” przy protokolancie: to samo okno co zaproszenie, zapis zmian (bez nowego linku)
+  const [editWriter, setEditWriter] = useState<Writer | null>(null)
+  const openEdit = (w: Writer) => {
+    setEditWriter(w)
+    setForm({ ...EMPTY_FORM, ...w.defaults, name: w.name, email: w.users?.email ?? w.email ?? '' })
+    setOpen(true)
+  }
+  const saveWriter = async () => {
+    if (!editWriter) return
+    setBusy(true)
+    try {
+      const { name, email: _e, ...defaults } = form
+      await api(`/api/invoicing/protocol-writers/${editWriter.id}`, { method: 'PATCH', body: JSON.stringify({ name, defaults }) })
+      toast.success('Zapisano dane protokolanta')
+      setOpen(false)
+      setEditWriter(null)
+      setForm(EMPTY_FORM)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const load = useCallback(() => {
     api<{ writers: Writer[]; projects: Project[]; requests: Request[] }>(`/api/invoicing/protocol-writers?company_id=${companyId}`)
@@ -122,12 +168,15 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
   const invite = async () => {
     setBusy(true)
     try {
-      const { name, email, ...defaults } = form
+      const { name, email, ...rest } = form
+      // Przedstawiciel zleceniodawcy na protokole to zwykle sam protokolant
+      const defaults = { ...rest, client_representative: rest.client_representative.trim() || name.trim() }
       const r = await api<{ invite_url: string }>('/api/invoicing/protocol-writers', {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, name, email, defaults, project_ids: formProjects }),
       })
       await copy(r.invite_url)
+      setSent({ name: form.name.trim(), url: r.invite_url, text: inviteMessage(form.name, r.invite_url, form.client_name) })
       setOpen(false)
       setForm(EMPTY_FORM)
       setFormProjects([])
@@ -159,10 +208,11 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
     }
   }
 
-  const f = (k: keyof typeof form, label: string, placeholder?: string) => (
-    <div className="space-y-1.5">
+  // autoComplete="off": przeglądarka nie podstawia tu danych właściciela (np. nazwy własnej firmy jako zleceniodawcy)
+  const f = (k: keyof typeof form, label: string, placeholder?: string, className?: string) => (
+    <div className={`space-y-1.5 ${className ?? ''}`}>
       <Label>{label}</Label>
-      <Input value={form[k]} placeholder={placeholder} onChange={e => setForm({ ...form, [k]: e.target.value })} />
+      <Input value={form[k]} placeholder={placeholder} autoComplete="off" name={`pw-${k}`} onChange={e => setForm({ ...form, [k]: e.target.value })} />
     </div>
   )
 
@@ -230,6 +280,11 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
                     {w.users?.email ?? w.email ?? ''}
                     {w.defaults?.client_name ? ` · ${w.defaults.client_name}` : ''}
                   </div>
+                  {w.defaults?.sole_writer === '1' && (
+                    <Badge variant="secondary" className="mt-1 font-normal">
+                      Jedyny protokolant tego zleceniodawcy
+                    </Badge>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {w.project_ids.length ? (
                       w.project_ids.map(id => (
@@ -244,10 +299,17 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
                 </div>
                 {w.status === 'active' ? <Badge>Aktywny</Badge> : <Badge variant="secondary">Zaproszony</Badge>}
                 {w.status === 'invited' && w.invite_url && (
-                  <Button variant="outline" size="sm" onClick={() => copy(w.invite_url!)}>
-                    <Copy className="mr-1 h-4 w-4" /> Kopiuj link
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSent({ name: w.name, url: w.invite_url!, text: inviteMessage(w.name, w.invite_url!, w.defaults?.client_name) })}
+                  >
+                    <Copy className="mr-1 h-4 w-4" /> Link i wiadomość
                   </Button>
                 )}
+                <Button variant="outline" size="sm" onClick={() => openEdit(w)}>
+                  <Pencil className="mr-1 h-4 w-4" /> Dane
+                </Button>
                 {w.status === 'invited' && (
                   <Button variant="ghost" size="sm" onClick={() => newLink(w)} title="Nowy link (stary przestanie działać)">
                     <RefreshCw className="h-4 w-4" />
@@ -264,20 +326,54 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
           </ul>
         )}
       </CardContent>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={v => {
+          setOpen(v)
+          if (!v && editWriter) {
+            setEditWriter(null)
+            setForm(EMPTY_FORM)
+          }
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Zaproś protokolanta</DialogTitle>
-            <DialogDescription>Dostaniesz link do wysłania tej osobie (SMS, e-mail, WhatsApp). Wybierz projekty, do których może sporządzać protokoły.</DialogDescription>
+            <DialogTitle>{editWriter ? `Dane protokolanta · ${editWriter.name}` : 'Zaproś protokolanta'}</DialogTitle>
+            <DialogDescription>
+              Protokolant to osoba (np. z biura Twojego zleceniodawcy), która wypełnia protokoły odbioru w aplikacji. Ty je zatwierdzasz i robisz z nich
+              faktury. Dostaniesz link do wysłania tej osobie (SMS, e-mail, WhatsApp).
+            </DialogDescription>
           </DialogHeader>
           <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {f('name', 'Imię i nazwisko', 'np. Jan Kowalski')}
-              {f('email', 'E-mail (zobaczy zaproszenie po zalogowaniu)')}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Domyślny zleceniodawca z listy kontrahentów (opcjonalnie)</Label>
-              <BuyerSearch
+            <section className="space-y-3 rounded-lg border p-3">
+              <div>
+                <div className="text-sm font-semibold">1. Osoba – protokolant</div>
+                <p className="text-xs text-muted-foreground">Kto będzie wypełniał protokoły.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {f('name', 'Imię i nazwisko', 'np. Anna Nowak')}
+                {editWriter ? (
+                  <div className="space-y-1.5">
+                    <Label>Jej / jego e-mail</Label>
+                    <Input value={form.email} disabled />
+                  </div>
+                ) : (
+                  f('email', 'Jej / jego e-mail', 'np. anna.nowak@firma.pl')
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">Na ten e-mail osoba zaloguje się i zobaczy zaproszenie.</p>
+            </section>
+            <section className="space-y-3 rounded-lg border p-3">
+              <div>
+                <div className="text-sm font-semibold">2. Zleceniodawca – firma, dla której wystawisz fakturę</div>
+                <p className="text-xs text-muted-foreground">
+                  Firma, w imieniu której protokolant podpisuje protokoły (nabywca faktury). To nie jest Twoja firma. Protokolant zobaczy tylko projekty
+                  tego zleceniodawcy i będzie mógł dodać nowe.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Wybierz z kontrahentów (wypełni nazwę, NIP i adres)</Label>
+                <BuyerSearch
                 companyId={companyId}
                 onPick={b =>
                   setForm(prev => ({
@@ -289,24 +385,72 @@ export function ProtocolWritersPanel({ companyId }: { companyId: string }) {
                 }
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {f('client_name', 'Firma zleceniodawcy', 'np. Przykład Usługi Budowlane')}
-              {f('client_nip', 'NIP zleceniodawcy')}
-              {f('client_representative', 'Przedstawiciel zleceniodawcy')}
-              {f('contract_number', 'Umowa nr')}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Projekty, do których może sporządzać protokoły</Label>
-              <ProjectChecklist projects={projects} value={formProjects} onChange={setFormProjects} />
-              <p className="text-xs text-muted-foreground">Projekty mogą mieć różnych zleceniodawców: w protokole do projektu podpowiemy zleceniodawcę z projektu.</p>
-              {projects.length > 0 && !formProjects.length && (
-                <p className="text-xs text-muted-foreground">Bez zaznaczonych projektów protokolant wpisze budowę ręcznie. Projekty możesz przypisać też później.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {f('client_name', 'Nazwa zleceniodawcy', 'np. Przykład Usługi Budowlane', 'sm:col-span-2')}
+                {f('client_nip', 'NIP zleceniodawcy', '10 cyfr')}
+                {f('contract_number', 'Umowa nr (opcjonalnie)')}
+                {f('client_address', 'Adres zleceniodawcy', undefined, 'sm:col-span-2')}
+                {f('client_representative', 'Przedstawiciel zleceniodawcy na protokole', 'zwykle ta sama osoba co protokolant', 'sm:col-span-2')}
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4"
+                  checked={form.sole_writer === '1'}
+                  disabled={!form.client_nip.trim()}
+                  onChange={e => setForm(prev => ({ ...prev, sole_writer: e.target.checked ? '1' : '' }))}
+                />
+                <span>
+                  Jedyny protokolant tego zleceniodawcy
+                  <span className="block text-xs text-muted-foreground">
+                    Wszystkie protokoły tego zleceniodawcy (także stare, przeniesione z Moich dokumentów) trafią automatycznie do tej osoby. Nowe projekty z tym
+                    NIP-em widzi od razu. Wymaga NIP-u zleceniodawcy.
+                  </span>
+                </span>
+              </label>
+              {companyName && form.client_name && sameName(form.client_name, companyName) && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">To nazwa Twojej firmy. Zleceniodawca to firma, dla której wystawiasz fakturę – popraw nazwę.</p>
               )}
+            </section>
+            {!editWriter && (
+            <div className="space-y-1.5">
+              <Label>3. Projekty, do których może sporządzać protokoły (opcjonalnie)</Label>
+              <ProjectChecklist projects={projects} value={formProjects} onChange={setFormProjects} />
+              <p className="text-xs text-muted-foreground">
+                Projekty z NIP-em zleceniodawcy z punktu 2 protokolant widzi i tak. Zaznacz tu tylko projekty innych zleceniodawców, jeśli też ma do nich pisać.
+              </p>
             </div>
+            )}
           </div>
           <DialogFooter>
-            <Button disabled={busy || !form.name.trim()} onClick={invite}>
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Utwórz link i skopiuj
+            <Button
+              disabled={busy || !form.name.trim() || (!!companyName && sameName(form.client_name, companyName))}
+              onClick={editWriter ? saveWriter : invite}
+            >
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {editWriter ? 'Zapisz' : 'Utwórz link i skopiuj'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!sent} onOpenChange={v => !v && setSent(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Wyślij zaproszenie · {sent?.name}</DialogTitle>
+            <DialogDescription>Link jest już skopiowany. Możesz też skopiować gotową wiadomość i wysłać ją e-mailem, SMS-em albo na WhatsAppie.</DialogDescription>
+          </DialogHeader>
+          <Textarea rows={9} value={sent?.text ?? ''} onChange={e => sent && setSent({ ...sent, text: e.target.value })} />
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => sent && copy(sent.url)}>
+              <Copy className="mr-1 h-4 w-4" /> Kopiuj sam link
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!sent) return
+                await navigator.clipboard.writeText(sent.text).catch(() => undefined)
+                toast.success('Skopiowano wiadomość do protokolanta')
+              }}
+            >
+              <Copy className="mr-1 h-4 w-4" /> Kopiuj wiadomość
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
-import { invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
+import { autoLinkProtocolInvoices, invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 const LIST =
   'id, number, status, protocol_date, site, contract_number, client_name, net_total, invoice_id, submitted_at, approved_at, writer_id, signed_file, protocol_writers(name)'
@@ -16,6 +18,10 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
   const g = await guardCompany(companyId, undefined, undefined, 'site_protocols')
   if (g.error) return g.error
+  // Wystawione wcześniej faktury (ten sam NIP i dokładnie ta sama kwota netto) podpinają się same
+  await autoLinkProtocolInvoices(companyId!).catch(() => 0)
+  // Protokoły wgrane do „Moje dokumenty”, jeszcze nieprzeniesione: przenosimy w tle (pokażą się po odświeżeniu)
+  after(() => autoMoveProtocolDocuments(companyId!).catch(() => 0))
   const { data, error } = await createServiceRoleClient()
     .from('site_protocols')
     .select(LIST)

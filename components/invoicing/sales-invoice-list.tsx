@@ -4,14 +4,17 @@ import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { innerLinkProps, rememberListScroll, rowLinkHandlers, useRestoreListScroll } from '@/lib/list-scroll'
+import { buildListSearch, currentSearchParams, innerLinkProps, rememberListScroll, rowLinkHandlers, SCROLL_KEY_SALES, useRestoreListScroll } from '@/lib/list-scroll'
 import Link from 'next/link'
 import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
+import { OffsetDialog } from '@/components/invoicing/offset-dialog'
+import { settledByOffset, type OffsetInput } from '@/lib/invoicing/offset'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { toastWithUndo } from '@/lib/undo-toast'
 import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
 import { usePageSearch } from '@/lib/page-search'
+import { flashRows, newIds, SALES_CHANGED, useLiveList } from '@/lib/live-list'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -40,7 +43,7 @@ const money = (v: number, c: string) =>
 /** Lista faktur wystawionych w aplikacji. */
 export function SalesInvoiceList({ companyId }: { companyId: string }) {
   // Filtry w adresie: powrót z faktury (i link w nowej karcie) zachowuje miesiąc, status i szukanie
-  const searchParams = useSearchParams()
+  const searchParams = currentSearchParams(useSearchParams())
   const pathname = usePathname()
   const initial = useRef({
     q: searchParams.get('q') ?? '',
@@ -125,10 +128,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     }
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const seq = ++loadSeq.current
-    setLoading(true)
-    setError(null)
+    // Ciche odświeżenie (w tle) bez „Ładowanie…” i bez komunikatu o błędzie
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const p = new URLSearchParams({ company_id: companyId, status, ksef, include_ksef: '1' })
       if (q) p.set('q', q)
@@ -142,9 +148,14 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       // Odpowiedź starszego zapytania nie nadpisuje nowszej
       if (seq !== loadSeq.current) return
       // Filtr przy wczytaniu: przypisana faktura zostaje na liście do odświeżenia
-      setRows(noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
+      const next = noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices
+      if (silent && rowsRef.current.length) {
+        const fresh = newIds(rowsRef.current.map(x => `${x.source}-${x.id}`), next.map(x => `${x.source}-${x.id}`))
+        if (fresh.length) flashRows(fresh)
+      }
+      setRows(next)
     } catch (e) {
-      if (seq === loadSeq.current) setError((e as Error).message)
+      if (!silent && seq === loadSeq.current) setError((e as Error).message)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
@@ -158,27 +169,47 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   }, [])
 
   useEffect(() => {
-    const t = setTimeout(load, 250)
+    const t = setTimeout(() => load(), 250)
     return () => clearTimeout(t)
   }, [load])
 
+  // Lista na bieżąco (lib/live-list.ts): zatwierdzona sprzedaż ze zdjęcia → jej miesiąc, odświeżenie
+  // i podświetlenie wiersza; w tle ciche odświeżanie co minutę i po powrocie na kartę przeglądarki.
+  const rowsRef = useRef<SalesInvoiceListRow[]>([])
+  rowsRef.current = rows
+  const pendingFlash = useRef<string[]>([])
+  useEffect(() => {
+    if (!pendingFlash.current.length) return
+    const ids = pendingFlash.current
+    if (!ids.some(id => rows.some(x => `${x.source}-${x.id}` === id))) return
+    pendingFlash.current = []
+    flashRows(ids, { scroll: true })
+  }, [rows])
+  useLiveList({
+    event: SALES_CHANGED,
+    refresh: silent => load(silent),
+    onChanged: d => {
+      pendingFlash.current = d.ids ?? []
+      if (d.month && month !== 'all' && month !== d.month && !noProject) setMonth(d.month)
+      else load()
+    },
+  })
+
   // Zapis filtrów w adresie (bez nowego wpisu w historii)
-  const listSearch = (() => {
-    const sp = new URLSearchParams(searchParams.toString())
-    const put = (k: string, v: string | false | null | undefined) => (v ? sp.set(k, v) : sp.delete(k))
-    put('m', !noProject && month !== currentMonth() && month)
-    put('unpaid', unpaid && '1')
-    put('st', status !== 'all' && status)
-    put('ksef', ksef !== 'all' && ksef)
-    put('q', q)
-    return sp.toString()
-  })()
+  const listSearch = buildListSearch(searchParams, 'sales', [
+    ['m', !noProject && month !== currentMonth() && month],
+    ['unpaid', unpaid && '1'],
+    ['st', status !== 'all' && status],
+    ['ksef', ksef !== 'all' && ksef],
+    ['q', q],
+    ['bez_projektu', noProject && '1'],
+  ])
   const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
   useEffect(() => {
     if (listHref !== `${pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', listHref)
   }, [listHref, pathname])
   // Po powrocie z faktury: przewiń do wiersza, z którego ją otwarto
-  const scrollKey = 'sales-list-scroll'
+  const scrollKey = SCROLL_KEY_SALES
   useRestoreListScroll(scrollKey, !loading && rows.length > 0)
 
   const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
@@ -239,6 +270,41 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     }
   }
   const togglePaid = (r: SalesInvoiceListRow) => setPaid(r, r.payment_status !== 'paid')
+
+  /** „Rozliczona kompensatą / potrąceniem…”: wpłata-kompensata z kwotą, datą i dokumentem; potem „Cofnij”. */
+  const [offsetFor, setOffsetFor] = useState<SalesInvoiceListRow | null>(null)
+  const saveOffset = async (r: SalesInvoiceListRow, input: OffsetInput) => {
+    const ref = { source: r.source ?? 'app', id: r.id }
+    type MarkRes = { invoice: { payment_status: string; paid_amount: number; offset_amount?: number } | null; undo?: unknown }
+    const apply = (res: MarkRes) =>
+      setRows(prev =>
+        prev.map(x =>
+          x.id === r.id && x.source === r.source
+            ? {
+                ...x,
+                payment_status: res.invoice?.payment_status ?? x.payment_status,
+                paid_amount: res.invoice?.paid_amount ?? x.paid_amount,
+                offset_amount: res.invoice?.offset_amount ?? x.offset_amount,
+              }
+            : x,
+        ),
+      )
+    try {
+      const res = await api<MarkRes>('/api/invoicing/payments/mark', { method: 'POST', body: JSON.stringify({ ...ref, offset: input }) })
+      const full = res.invoice?.payment_status === 'paid'
+      if (unpaid && full) setRows(prev => prev.filter(x => !(x.id === r.id && x.source === r.source)))
+      else apply(res)
+      const label = r.number ?? PAID_TEXTS.invoice
+      toastWithUndo(full ? PAID_TEXTS.markedOffset(label) : PAID_TEXTS.markedOffsetPart(label), async () => {
+        const back = await api<MarkRes>('/api/invoicing/payments/mark', { method: 'POST', body: JSON.stringify({ ...ref, undo: res.undo ?? {} }) })
+        if (unpaid && full) await load()
+        else apply(back)
+      })
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
+    }
+  }
 
   const today = new Date().toLocaleDateString('sv-SE')
   const waiting = rows
@@ -538,7 +604,18 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                     )}
                     <TableCell onClick={stop}>
                       {r.status === 'issued' && (r.source !== 'archive' || r.payment_status) && (
-                        <PaidStatusMenu status={r.payment_status} onSetPaid={paid => void setPaid(r, paid)} />
+                        <PaidStatusMenu
+                          status={r.payment_status}
+                          onSetPaid={paid => void setPaid(r, paid)}
+                          onOffset={() => setOffsetFor(r)}
+                          offsetAmount={r.offset_amount}
+                          paidAmount={r.paid_amount}
+                        />
+                      )}
+                      {r.status === 'issued' && !!r.offset_amount && r.offset_amount > 0.005 && !settledByOffset(r.payment_status, r.offset_amount, r.paid_amount) && (
+                        <div className="mt-0.5 whitespace-nowrap text-[11px] text-violet-700 dark:text-violet-400">
+                          {PAID_TEXTS.offsetPart(r.offset_amount.toLocaleString(PAID_TEXTS.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                        </div>
                       )}
                       {r.status === 'issued' && r.payment_status && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>
@@ -577,7 +654,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         onTogglePaid={() => togglePaid(r)}
                         onSendKsef={sendable(r) ? () => sendInvoices([r.id]) : undefined}
                         onRemove={deletable(r) ? () => remove(r) : undefined}
-                        onChanged={load}
+                        onChanged={() => load()}
                       />
                     </TableCell>
                   </TableRow>
@@ -587,6 +664,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           </Table>
         </div>
       )}
+      <OffsetDialog
+        target={offsetFor ? { number: offsetFor.number, currency: offsetFor.currency, remaining: Math.max(0, Math.round((offsetFor.gross_total - (offsetFor.paid_amount ?? 0)) * 100) / 100) } : null}
+        onOpenChange={o => !o && setOffsetFor(null)}
+        onConfirm={input => (offsetFor ? saveOffset(offsetFor, input) : Promise.resolve())}
+      />
     </div>
   )
 }

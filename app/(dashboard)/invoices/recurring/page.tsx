@@ -121,7 +121,7 @@ function RecurringInvoices() {
   if (!activeCompany) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę.</div>
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <InvoicingContextBanner />
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>

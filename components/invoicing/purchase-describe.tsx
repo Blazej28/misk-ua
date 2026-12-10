@@ -1,7 +1,9 @@
 'use client'
 
+import { notifyListChanged, PURCHASES_CHANGED } from '@/lib/live-list'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { SCROLL_KEY_PURCHASES, useDocLink } from '@/lib/list-scroll'
 import { CheckCircle2, ClipboardList, FolderKanban, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -33,6 +35,7 @@ export function DescribeBanner({ invoiceId, info, projectId, onDone }: { invoice
     try {
       await describe(invoiceId, body)
       toast.success(ok)
+      notifyListChanged(PURCHASES_CHANGED, { ids: [invoiceId] })
       onDone()
     } catch (e) {
       toast.error((e as Error).message)
@@ -91,6 +94,7 @@ interface QueueRow {
 
 /** Zakupy: faktury od pracowników czekające na opis (widzi fakturzystka i właściciel). */
 export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
+  const docLink = useDocLink(SCROLL_KEY_PURCHASES)
   const [rows, setRows] = useState<QueueRow[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -113,6 +117,7 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
       await describe(r.id, { project_id: r.suggested.id })
       toast.success(`${r.seller_name ?? 'Faktura'} → ${r.suggested.name}`)
       await load()
+      notifyListChanged(PURCHASES_CHANGED, { ids: [r.id] })
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -151,7 +156,7 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
                 </Button>
               )}
               <Button size="sm" asChild>
-                <Link href={`/ksef/${r.id}?from=invoices`}>Opisz</Link>
+                <Link {...docLink(`/ksef/${r.id}?from=invoices`)}>Opisz</Link>
               </Button>
             </div>
           </li>

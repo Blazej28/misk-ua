@@ -155,7 +155,7 @@ async function unpaid(sb: SupabaseClient, companyId: string, q: string | null, k
  * Narzędzie MiSKI „dane_modulu”: odczyt modułów aplikacji (polisy, pojazdy, projekty, należności, zobowiązania).
  * Firma zawsze z sesji, lista modułów z uprawnień roli – model nie może sięgnąć po moduł spoza `allowed`.
  */
-export function moduleDataTool(supabase: SupabaseClient, companyId: string, allowed: SiModule[], missing: string[]) {
+export function moduleDataTool(supabase: SupabaseClient, companyId: string, allowed: SiModule[], missing: string[], role: string | null = null) {
   const names = allowed.map(m => `${m} – ${SI_MODULE_LABELS[m]}`).join('; ')
   return tool({
     description:
@@ -199,7 +199,7 @@ export function moduleDataTool(supabase: SupabaseClient, companyId: string, allo
           case 'cykliczne':
             return await recurringData(supabase, companyId, szukaj ?? null)
           case 'bank':
-            return await bankData(supabase, companyId, szukaj ?? null)
+            return await bankData(supabase, companyId, szukaj ?? null, role)
         }
       } catch (e) {
         missing.push(`Moduł ${modul}: ${(e as Error)?.message?.slice(0, 120) ?? 'błąd'}`)

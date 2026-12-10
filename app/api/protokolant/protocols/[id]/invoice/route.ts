@@ -12,7 +12,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if ('error' in a) return a.error
   if (!a.protocol.invoice_id) return NextResponse.json({ error: 'Do tego protokołu nie ma jeszcze faktury' }, { status: 404 })
   const { data: inv } = await createServiceRoleClient().from('sales_invoices').select('*').eq('id', a.protocol.invoice_id).maybeSingle()
-  if (!inv || inv.status !== 'issued' || inv.company_id !== a.protocol.company_id)
+  if (!inv || !['issued', 'paid'].includes(inv.status) || inv.company_id !== a.protocol.company_id)
     return NextResponse.json({ error: 'Faktura nie jest jeszcze wystawiona' }, { status: 404 })
   return NextResponse.json(await publicInvoicePayload(inv as Record<string, unknown> & { id: string; company_id: string }, request.nextUrl.origin), { headers: { 'Cache-Control': 'no-store' } })
 }

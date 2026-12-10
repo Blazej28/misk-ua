@@ -74,8 +74,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     // otworzy tylko plik, który sam dodał. Pozostałe pliki firmy (polisy, budowy, pojazdy) jak dotąd.
     const doc = pathname.startsWith('documents/') ? await documentForFile(pathname) : null
     if (doc) {
-      if (doc.company_id !== companyId) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
-      const g = await requireCompanyAccess(companyId, { view: 'documents', ownOnly: true })
+      // Dostęp liczy się z firmy dokumentu w bazie: dokument przeniesiony do innej firmy osoby (identyfikator nabywcy innej firmy)
+      // ma plik w folderze starej firmy, a widzą go już tylko osoby z firmy, do której należy (ścieżki tworzy tylko serwer)
+      if (!doc.company_id) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+      const g = await requireCompanyAccess(doc.company_id, { view: 'documents', ownOnly: true })
       if (g.error) return g.error
       if (!ownsRecord(g.access, doc.uploaded_by)) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
     } else {

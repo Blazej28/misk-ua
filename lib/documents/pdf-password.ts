@@ -66,3 +66,27 @@ export async function decryptPdf(bytes: Uint8Array, passwords: string[]): Promis
   }
   return null
 }
+
+/**
+ * PDF zabezpieczony tylko hasłem właściciela (blokada edycji/druku, np. faktury i umowy z wFirmy, wyciągi z banków):
+ * otwiera się bez hasła, ale AI i pdf-lib widzą w nim zaszyfrowane strony. Zwraca kopię bez zabezpieczenia.
+ * null – do otwarcia potrzebne jest prawdziwe hasło albo to nie jest poprawny PDF.
+ */
+export async function openPdfWithoutPassword(bytes: Uint8Array): Promise<Uint8Array | null> {
+  let doc: PDFDocument
+  try {
+    doc = await PDFDocument.load(bytes, { password: '', ignoreEncryption: false, updateMetadata: false })
+  } catch {
+    return null
+  }
+  try {
+    const fresh = await PDFDocument.create()
+    const pages = await fresh.copyPages(doc, doc.getPageIndices())
+    for (const p of pages) fresh.addPage(p)
+    const title = doc.getTitle()
+    if (title) fresh.setTitle(title)
+    return await fresh.save()
+  } catch {
+    return null
+  }
+}

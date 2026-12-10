@@ -1,4 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { offsetSum, type OffsetInput } from '@/lib/invoicing/offset'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 
 /**
  * Płatności (częściowe) i kaucja gwarancyjna dla faktur sprzedaży.
@@ -45,6 +47,9 @@ export interface PaymentTarget {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Notatka wpłaty z „Rozliczona kompensatą / potrąceniem” (tekst kraju). */
+const OFFSET_NOTE = PAID_TEXTS.offsetNote
 
 export function parseRef(source: unknown, id: unknown): InvoiceRef | null {
   if ((source !== 'app' && source !== 'ksef' && source !== 'archive') || typeof id !== 'string' || !id) return null
@@ -160,7 +165,7 @@ export async function recalcPayments(ref: InvoiceRef) {
   const supabase = createServiceRoleClient()
   const { data: rows, error } = await supabase
     .from('sales_invoice_payments')
-    .select('amount, payment_date, kind')
+    .select('amount, payment_date, kind, method, note')
     .eq(refColumn(ref.source), ref.id)
   if (error) throw new Error(error.message)
   const target = await loadTarget(ref)
@@ -176,6 +181,8 @@ export async function recalcPayments(ref: InvoiceRef) {
       .pop() ?? null
   const update: Record<string, unknown> = {
     paid_amount: paid,
+    // Część rozliczona kompensatą / potrąceniem (bez korekt in minus) – odróżnia od przelewu i gotówki
+    offset_amount: offsetSum(rows ?? []),
     payment_status: status,
     paid_at: status === 'paid' ? lastDate : null,
     retention_released_at: target.retention_amount > 0 && status === 'paid' ? releaseDate ?? lastDate : null,
@@ -183,7 +190,7 @@ export async function recalcPayments(ref: InvoiceRef) {
   if (ref.source === 'app') update.updated_at = new Date().toISOString()
   const { error: upErr } = await supabase.from(tableFor(ref.source)).update(update).eq('id', ref.id)
   if (upErr) throw new Error(upErr.message)
-  return { ...target, paid_amount: paid, payment_status: status }
+  return { ...target, paid_amount: paid, payment_status: status, offset_amount: update.offset_amount as number }
 }
 
 /**
@@ -233,10 +240,42 @@ export async function markPaidUndoable(ref: InvoiceRef, paid: boolean, userId: s
       .delete()
       .eq(refColumn(ref.source), ref.id)
       .in('source', ['manual', 'import'])
-      .select('amount, payment_date, method, kind, note, source, created_by')
+      .select('amount, payment_date, method, kind, note, offset_doc, source, created_by')
     if (error) throw new Error(error.message)
     undo.removed = (data ?? []) as Record<string, unknown>[]
   }
+  return { invoice: await recalcPayments(ref), undo }
+}
+
+/**
+ * „Rozliczona kompensatą / potrąceniem” z menu znaczka płatności: wpłata method 'compensation'
+ * na podaną kwotę (najwyżej to, co zostało), z dokumentem przeciwstawnym. Zwraca dane do „Cofnij”.
+ */
+export async function markOffsetUndoable(ref: InvoiceRef, input: OffsetInput, userId: string | null) {
+  const supabase = createServiceRoleClient()
+  const t = await loadTarget(ref)
+  if (!t) throw new Error('Nie znaleziono faktury')
+  const missing = round2(t.gross - t.paid_amount)
+  if (missing <= 0.005) throw new Error('Faktura jest już rozliczona')
+  const amount = round2(Math.min(input.amount, missing))
+  const { data, error } = await supabase
+    .from('sales_invoice_payments')
+    .insert({
+      company_id: t.company_id,
+      [refColumn(ref.source)]: ref.id,
+      amount,
+      payment_date: input.date,
+      method: 'compensation',
+      kind: t.retention_amount > 0 && t.paid_amount >= t.gross - t.retention_amount - 0.005 ? 'retention_release' : 'payment',
+      note: OFFSET_NOTE,
+      offset_doc: input.doc,
+      source: 'manual',
+      created_by: userId,
+    })
+    .select('id')
+    .single()
+  if (error) throw new Error(error.message)
+  const undo: MarkPaidUndo = { added_id: (data?.id as string | undefined) ?? null }
   return { invoice: await recalcPayments(ref), undo }
 }
 
@@ -271,6 +310,7 @@ export async function undoMarkPaid(ref: InvoiceRef, undo: MarkPaidUndo, userId: 
         method: UNDO_METHODS.includes(String(r.method)) ? String(r.method) : 'transfer',
         kind: UNDO_KINDS.includes(String(r.kind)) ? String(r.kind) : 'payment',
         note: typeof r.note === 'string' ? r.note.slice(0, 500) : null,
+        offset_doc: typeof r.offset_doc === 'string' ? r.offset_doc.slice(0, 200) : null,
         source: r.source === 'import' ? 'import' : 'manual',
         created_by: typeof r.created_by === 'string' ? r.created_by : userId,
       }

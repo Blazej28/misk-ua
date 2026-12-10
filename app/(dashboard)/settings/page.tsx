@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users, MessageSquareText } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users, MessageSquareText, Stamp } from 'lucide-react'
+import { ST } from '@/lib/stamps/texts'
 import { CC_T } from '@/lib/client-comm/texts'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
@@ -121,6 +122,19 @@ export default function SettingsPage() {
             description: CC_T.settingsCardDesc,
             icon: MessageSquareText,
             href: '/settings/komunikacja-klientow',
+            badge: activeCompany?.name,
+          },
+        ]
+      : []),
+    // Pieczątki i podpisy odwzorowane (skany) do wstawiania na PDF; zarządza Właściciel/Administrator, używa ten, komu udostępnią
+    ...(isClient && activeCompany
+      ? [
+          {
+            id: 'stamps',
+            title: ST.title,
+            description: ST.settingsCard,
+            icon: Stamp,
+            href: '/settings/pieczatki',
             badge: activeCompany?.name,
           },
         ]

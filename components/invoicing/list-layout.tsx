@@ -23,17 +23,17 @@ export const FOLDER_VARS =
 export function FolderTabsRow({ tabs }: { tabs: { value: string; label: string; short: string; icon: ComponentType<{ className?: string }> }[] }) {
   return (
     // Zakładki segregatora na górnej krawędzi kolorowej kartki: aktywna ma kolor kartki i łączy się z nią
-    // wklęsłymi zaokrągleniami (::before / ::after, 12 px, wygładzone krawędzie), pozostałe są niższe
-    // i lekko schowane za kartką. Wcięcie px-7/sm:px-8 jest większe niż zaokrąglenie rogu kartki
+    // wklęsłymi zaokrągleniami (::before / ::after, 12 px, wygładzone krawędzie). Wszystkie zakładki mają
+    // tę samą wysokość i górną krawędź (nieaktywne kończą się 1 px nad ramką kartki), bez zmiany przy najechaniu. Wcięcie px-7/sm:px-8 jest większe niż zaokrąglenie rogu kartki
     // (rounded-tl-2xl), żeby wklęsły łuk pierwszej zakładki nie wchodził na zaokrąglony róg.
     <TabsList className="relative z-10 -mb-px flex h-auto w-full items-end justify-start gap-1.5 overflow-x-auto overflow-y-hidden rounded-none border-0 bg-transparent px-7 pt-1 pb-0 shadow-none [scrollbar-width:none] sm:px-8">
       {tabs.map(t => (
         <TabsTrigger
           key={t.value}
           value={t.value}
-          className={`group relative h-auto flex-none gap-1.5 rounded-b-none rounded-t-2xl border border-b-0 px-3 text-[13px] font-medium shadow-none transition-[background-color,color,padding] duration-300 sm:px-4 sm:text-sm ${FOLDER_VARS}
-            data-[state=inactive]:mb-px data-[state=inactive]:border-border/60 data-[state=inactive]:bg-muted/80 data-[state=inactive]:py-1.5 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:pb-2 data-[state=inactive]:hover:text-foreground
-            data-[state=active]:border-[color:var(--fold-b)] data-[state=active]:bg-[color:var(--fold)] data-[state=active]:z-10 data-[state=active]:py-2.5 data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-[color:var(--fold-b)] dark:data-[state=active]:bg-[color:var(--fold)]
+          className={`group relative h-auto flex-none gap-1.5 rounded-b-none rounded-t-2xl border border-b-0 px-3 text-[13px] font-medium shadow-none transition-colors duration-200 sm:px-4 sm:text-sm ${FOLDER_VARS}
+            data-[state=inactive]:mb-px data-[state=inactive]:border-border/60 data-[state=inactive]:bg-muted/80 data-[state=inactive]:pt-2 data-[state=inactive]:pb-[7px] data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground
+            data-[state=active]:border-[color:var(--fold-b)] data-[state=active]:bg-[color:var(--fold)] data-[state=active]:z-10 data-[state=active]:py-2 data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-[color:var(--fold-b)] dark:data-[state=active]:bg-[color:var(--fold)]
             before:pointer-events-none before:absolute before:bottom-0 before:-left-3 before:hidden before:h-3 before:w-3 before:bg-[image:radial-gradient(circle_at_0_0,transparent_10.6px,var(--fold-b)_11.1px,var(--fold-b)_11.7px,var(--fold)_12.2px)] data-[state=active]:before:block
             after:pointer-events-none after:absolute after:-right-3 after:bottom-0 after:hidden after:h-3 after:w-3 after:bg-[image:radial-gradient(circle_at_100%_0,transparent_10.6px,var(--fold-b)_11.1px,var(--fold-b)_11.7px,var(--fold)_12.2px)] data-[state=active]:after:block`}
         >
@@ -70,8 +70,8 @@ export function ListHero({ children }: { children: ReactNode }) {
   if (!folder) return section
   return (
     <>
-      {/* Animacja na całości (zakładki + kartka), żeby szew nie rozjeżdżał się przy przełączaniu. */}
-      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
+      {/* Bez animacji przesuwu: przy przełączaniu zakładek nagłówek stoi w miejscu. */}
+      <div>
         {folder.tabs}
         {section}
       </div>

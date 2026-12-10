@@ -3,7 +3,7 @@
 import { LIST_FILTER_PARAMS } from '@/lib/list-scroll'
 import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { useSearchParams } from 'next/navigation'
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FolderTabsContext, FolderTabsRow, ListHero } from '@/components/invoicing/list-layout'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -39,8 +39,26 @@ function InvoicesTabs() {
   useEffect(() => {
     setTab(known(param))
   }, [param, projectsOn])
+  // Płynne przełączanie: do czasu wczytania nowej listy strona trzyma dotychczasową wysokość,
+  // żeby ekran nie skakał w górę i w dół (lista na chwilę pokazuje „Ładowanie…”).
+  const boxRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const [lockH, setLockH] = useState<number | null>(null)
+  useEffect(() => {
+    if (lockH == null) return
+    const done = () => setLockH(null)
+    const t = setTimeout(done, 3000)
+    const inner = innerRef.current
+    const ro = inner && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => inner.offsetHeight >= lockH && done()) : null
+    if (inner && ro) ro.observe(inner)
+    return () => {
+      clearTimeout(t)
+      ro?.disconnect()
+    }
+  }, [lockH])
   // Zakładka w adresie — „Wstecz” z podglądu faktury wraca do tej samej zakładki
   const changeTab = (v: string) => {
+    if (v !== tab && boxRef.current) setLockH(boxRef.current.offsetHeight)
     setTab(v)
     const sp = new URLSearchParams(window.location.search)
     sp.set('tab', v)
@@ -65,12 +83,13 @@ function InvoicesTabs() {
   const folder = (afterHero?: ReactNode) => ({ tabs: tabsRow, afterHero: afterHero ? <div className="space-y-4">{afterHero}</div> : null })
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {tab === 'sales' && (
-          <div className="mb-4">
-            <InvoicingContextBanner />
-          </div>
-        )}
+      <div className="mx-auto max-w-7xl px-4 pt-1 pb-8 sm:px-6 lg:px-8">
+        {/* Pasek trybu księgowej na każdej zakładce (pusty = bez odstępu), żeby zakładki stały zawsze na tej samej wysokości. */}
+        <div className="mb-4 empty:hidden">
+          <InvoicingContextBanner />
+        </div>
+        <div ref={boxRef} style={lockH ? { minHeight: lockH } : undefined}>
+        <div ref={innerRef}>
         <Tabs value={tab} onValueChange={changeTab} className="gap-0">
           <TabsContent value="sales" className="mt-0">
             {activeCompany ? (
@@ -116,6 +135,8 @@ function InvoicesTabs() {
             </FolderTabsContext.Provider>
           </TabsContent>
         </Tabs>
+        </div>
+        </div>
       </div>
     </div>
   )
