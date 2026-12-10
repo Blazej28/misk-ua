@@ -1,22 +1,14 @@
-/** Тексти питання „Цей документ для фірми X – зберегти там?” (WhatsApp, чат MiSKI, Мої документи). */
+/** Тексти: документ з кодом іншої фірми особи (WhatsApp, e-mail, чат MiSKI, Мої документи). */
 export const CM_T = {
-  question: (o: { target: string; nip: string; party: 'buyer' | 'seller' | 'other'; current: string; channel: 'whatsapp' | 'app' }) =>
-    `❓ Цей документ для фірми ${o.target} (${o.party === 'buyer' ? 'код покупця' : o.party === 'seller' ? 'код продавця' : 'код ЄДРПОУ / РНОКПП'} ${o.nip}) – зберегти його там?\n` +
-    `Поки що я зберегла його у фірмі ${o.current} і призупинила облік. ` +
-    (o.channel === 'whatsapp' ? 'Відповідайте ТАК – перенесу його до потрібної фірми, або НІ – залишиться у фірмі ' : 'Напишіть «так» – перенесу його до потрібної фірми, або «ні» – залишиться у фірмі ') +
-    `${o.current}.`,
-  read: (desc: string) => `📄 Я прочитала: ${desc}.`,
+  routed: (o: { target: string; nip: string; party: 'buyer' | 'seller' | 'other'; current: string }) =>
+    `🏢 ${o.party === 'buyer' ? 'Код покупця' : o.party === 'seller' ? 'Код продавця' : 'Код'} ${o.nip} на документі – це ваша фірма ${o.target}, тож я зберегла його там (а не у фірмі ${o.current}).`,
+  sameInTarget: (target: string, when: string) => `♻️ Цей файл уже є у фірмі ${target} (додано ${when}) – вдруге я його не зберегла.`,
   emailHint: (target: string, nip: string) => `⚠️ Код ${nip} на документі належить вашій фірмі ${target}. Перенесете його в Мої документи → ⋯ → «Перенести до фірми з кодом покупця».`,
-  moved: (target: string) => `✅ Я перенесла документ до фірми ${target}.`,
-  movedPurchase: 'Рахунок / чек з’явиться у Рахунки → Закупівлі цієї фірми (опис AI доповниться за хвилину).',
-  kept: (current: string) => `👍 Документ залишається у фірмі ${current}.`,
-  noAccess: (target: string) => `У вас немає доступу до документів фірми ${target} – документ залишається там, де був. Попросіть власника про доступ.`,
-  gone: 'Цього документа вже немає або його вже перенесено.',
   noTarget: 'На документі немає коду жодної іншої вашої фірми – не знаю, куди його перенести.',
+  gone: 'Цього документа вже немає або його вже перенесено.',
   booked: 'Документ уже проведено як рахунок у цій фірмі – видаліть цей рахунок і додайте документ ще раз у другій фірмі.',
   moveFailed: 'Не вдалося перенести документ.',
-  movedNote: 'NIP firmy jest na dokumencie (przeniesiono z innej firmy)',
-  link: 'У застосунку:',
+  movedNote: 'NIP firmy jest na dokumencie (zapisano w firmie z NIP nabywcy)',
   ui: {
     confirm: (name: string, nip: string) => `Цей документ для фірми ${name} (код ${nip}). Перенести його туди?`,
     done: (name: string) => `Перенесено до фірми ${name}`,

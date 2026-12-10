@@ -11,7 +11,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { DOCUMENT_TYPES, parseAmount, parseDate, projectInCompany } from '@/lib/documents/payment'
 import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
-import { askCompanyMove, findOtherOwnCompany } from '@/lib/documents/company-move'
+import { findOtherOwnCompany, moveDocumentToCompany } from '@/lib/documents/company-move'
 import { CM_T } from '@/lib/documents/company-move-texts'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
 import { applyPaidOnSpotToDocument } from '@/lib/invoicing/paid-on-spot'
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
     // „Rozpoznaj automatycznie” (domyślne w „Dodaj dokument”): rodzaj ustala AI po odczycie pliku,
     // a do tego czasu traktujemy plik jak fakturę (plik zbiorczy z wieloma fakturami też się rozdzieli)
     const autoType = rawType === 'auto'
-    // Plik ze spinacza w czacie MiSKI: przy identyfikatorze innej firmy osoby MiSKA pyta „zapisać tam?”
+    // Plik ze spinacza w czacie MiSKI: przy identyfikatorze innej firmy osoby MiSKA zapisuje go od razu w tamtej firmie
     const fromChat = formData.get('fromChat') === '1'
     let documentType = autoType ? 'invoice' : rawType && (DOCUMENT_TYPES as readonly string[]).includes(rawType) ? rawType : 'other'
     const description = text('description', 5000)
@@ -356,6 +356,24 @@ export async function POST(request: NextRequest) {
       }
       if (fileSha && insertedDocument?.id) await setFileSha256(String(insertedDocument.id), fileSha)
 
+      // NIP nabywcy / sprzedawcy innej firmy tej osoby (a nie tej): z czatu MiSKI dokument od razu trafia do tamtej firmy
+      // (dalej: zakup, szkic sprzedaży i powiadomienie w firmie dokumentu); w „Dodaj dokument” – ostrzeżenie z nazwą firmy
+      let otherCompany: { id: string; name: string; nip: string; question: string } | null = null
+      if (file && !isCash && insertedDocument?.id && analysis?.partyNips) {
+        const { data: own } = await supabase.from('companies').select('name, nip, regon').eq('id', companyId).maybeSingle()
+        const match = await findOtherOwnCompany(__g.access.user.id, analysis.partyNips, { id: companyId!, nip: (own?.nip as string | null) ?? null, regon: (own?.regon as string | null) ?? null }).catch(() => null)
+        if (match) {
+          const moved = fromChat ? await moveDocumentToCompany(String(insertedDocument.id), match.id).catch(() => null) : null
+          if (moved?.ok) {
+            insertedDocument.company_id = match.id
+            insertedDocument.verification_status = 'ok'
+            otherCompany = { id: match.id, name: match.name, nip: match.nip, question: CM_T.routed({ target: match.name, nip: match.nip, party: match.party, current: String(own?.name ?? '') }) }
+          } else {
+            otherCompany = { id: match.id, name: match.name, nip: match.nip, question: CM_T.emailHint(match.name, match.nip) }
+          }
+        }
+      }
+
       console.log('[documents] database insert success', {
         documentId: insertedDocument?.id
       })
@@ -383,6 +401,7 @@ export async function POST(request: NextRequest) {
 
       // Wpis w „Moje polisy”: nowa polisa, kontynuacja (ten sam numer) albo aneks — bez duplikatów
       let policyWarning: string | null = null
+      if (otherCompany && otherCompany.id !== insertedDocument?.company_id) policyWarning = otherCompany.question
       let policyMessage: string | null = null
       if (addPolicy && insertedDocument) {
         const ai = analysis?.policy
@@ -474,30 +493,10 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Na dokumencie identyfikator innej firmy tej osoby (a nie tej): z czatu MiSKI pytamy „zapisać tam?” i wstrzymujemy
-      // księgowanie do odpowiedzi; w „Dodaj dokument” – ostrzeżenie z nazwą właściwej firmy
-      let otherCompany: { id: string; name: string; nip: string; question: string } | null = null
-      if (file && !isCash && insertedDocument && analysis?.partyNips) {
-        const { data: own } = await supabase.from('companies').select('name, nip, regon').eq('id', companyId).maybeSingle()
-        const match = await findOtherOwnCompany(__g.access.user.id, analysis.partyNips, { id: companyId!, nip: (own?.nip as string | null) ?? null, regon: (own?.regon as string | null) ?? null }).catch(() => null)
-        if (match) {
-          const asked = fromChat && (await askCompanyMove({ userId: __g.access.user.id, phone: null, documentId: String(insertedDocument.id), targetCompanyId: match.id }))
-          otherCompany = {
-            id: match.id,
-            name: match.name,
-            nip: match.nip,
-            question: asked
-              ? CM_T.question({ target: match.name, nip: match.nip, party: match.party, current: String(own?.name ?? ''), channel: 'app' })
-              : CM_T.emailHint(match.name, match.nip),
-          }
-          if (!asked) policyWarning = policyWarning ? `${policyWarning} ${otherCompany.question}` : otherCompany.question
-        }
-      }
-      const heldForCompany = !!otherCompany && fromChat
 
       // Faktura kosztowa / paragon: AI czyta pozycje i opisuje zakup (kategoria, projekt, płatność) – w tle,
       // dokument trafia do Faktury → Zakupy jako faktura do opisania, tak jak faktury z KSeF
-      if (!heldForCompany && file && !isCash && insertedDocument && (PURCHASE_DOC_TYPES as readonly string[]).includes(documentType) && !insertedDocument.ksef_invoice_id) {
+      if (file && !isCash && insertedDocument && (PURCHASE_DOC_TYPES as readonly string[]).includes(documentType) && !insertedDocument.ksef_invoice_id) {
         const docId = insertedDocument.id as string
         after(() =>
           promotePhotoPurchase(docId)
@@ -507,7 +506,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Faktura sprzedaży spoza KSeF: AI od razu przygotowuje szkic (pewny odczyt = od razu wystawiona, bez KSeF) – w tle
-      if (!heldForCompany && file && !isCash && insertedDocument && documentType === 'sales_invoice' && !insertedDocument.sales_invoice_id && !insertedDocument.ksef_invoice_id) {
+      if (file && !isCash && insertedDocument && documentType === 'sales_invoice' && !insertedDocument.sales_invoice_id && !insertedDocument.ksef_invoice_id) {
         const docId = insertedDocument.id as string
         after(() =>
           draftPhotoSale(docId)

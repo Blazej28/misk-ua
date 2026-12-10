@@ -54,7 +54,7 @@ describe('rodzaj dokumentu', () => {
 describe('router', () => {
   it('pomoc ma najwyższy priorytet, a moduł może się dopisać', async () => {
     ensureWhatsAppActions()
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'document_company_reply', 'protocol_reply', 'forward_file', 'message', 'hr_contract', 'offer', 'project_cost', 'tax', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'forward_file', 'message', 'hr_contract', 'offer', 'project_cost', 'tax', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
     const r = await routeWhatsApp(ctx('pomoc'))
     expect(r?.intent).toBe('help')
 
@@ -64,7 +64,7 @@ describe('router', () => {
       match: c => /tankowanie|paliwo/.test(c.normalized),
       handle: async () => ({ intent: 'fuel', reply: 'ok' }),
     })
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'document_company_reply', 'protocol_reply', 'forward_file', 'message', 'hr_contract', 'offer', 'project_cost', 'tax', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'forward_file', 'message', 'hr_contract', 'offer', 'project_cost', 'tax', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
     expect((await routeWhatsApp(ctx('Tankowanie 40 l')))?.intent).toBe('fuel')
     expect(await routeWhatsApp(ctx('ile mam VAT do zapłaty'))).toBeNull()
   })
