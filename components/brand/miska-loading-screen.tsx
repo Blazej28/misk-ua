@@ -46,6 +46,12 @@ function changeHolds(delta: number) {
   listeners.forEach(fn => fn())
 }
 
+/** Czy ekran ładowania jest jeszcze widoczny (albo właśnie się wygasza). Np. dymek MiSKI czeka, aż zniknie. */
+let hostVisible = false
+export function isSplashOnScreen(): boolean {
+  return holds > 0 || hostVisible
+}
+
 const BAR_MS = 1600
 
 /** Pasek postępu: faza animacji liczona od startu strony, więc kolejne ekrany nie zaczynają jej od nowa. */
@@ -195,6 +201,10 @@ export function MiskaSplashHost() {
       clearTimeout(t2)
     }
   }, [active])
+
+  useEffect(() => {
+    hostVisible = phase !== 'off'
+  }, [phase])
 
   useEffect(() => {
     if (phase === 'off') return
