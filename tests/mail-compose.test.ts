@@ -64,4 +64,14 @@ describe('Poczta – pomocnicze', () => {
     expect(p.attachments[0].filename).toBe('fv.pdf')
     expect(p.attachments[0].inline).toBe(false)
   })
+
+  it('dokleja stopkę przed cytatem (HTML wizytówki i tekst)', () => {
+    const b = buildMailBodies('Dzień dobry', 'stary mail', { html: '<table><tr><td>Jan Kowalski</td></tr></table>', text: '--\nJan Kowalski' })
+    expect(b.html.indexOf('Jan Kowalski')).toBeGreaterThan(b.html.indexOf('Dzień dobry'))
+    expect(b.html.indexOf('Jan Kowalski')).toBeLessThan(b.html.indexOf('<blockquote'))
+    expect(b.text).toBe('Dzień dobry\n\n--\nJan Kowalski\n\n> stary mail')
+    const bare = buildMailBodies('Hej', '', { html: '', text: '-- \nPozdrawiam' })
+    expect(bare.html).toContain('Pozdrawiam')
+    expect(buildMailBodies('Hej', '').text).toBe('Hej')
+  })
 })

@@ -44,12 +44,15 @@ export function MailComposeDialog({
   draft,
   accounts,
   companyId,
+  signatureCompanyId = null,
   onClose,
   onSent,
 }: {
   draft: ComposeDraft | null
   accounts: MailAccountPublic[]
   companyId: string | null
+  /** Firma, z której biorą się stopki-wizytówki osób (jak w „Ostatnich mailach”); null = poczta prywatna, tylko podpis ze skrzynki. */
+  signatureCompanyId?: string | null
   onClose: () => void
   onSent: (accountId: string) => void
 }) {
@@ -59,6 +62,56 @@ export function MailComposeDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Stopki osób w firmie: każdy ma swoją (domyślnie wybrana), Właściciel/Administrator widzi też stopki innych
+  const [sigOptions, setSigOptions] = useState<{ id: string; label: string }[] | null>(null)
+  const [sigChoice, setSigChoice] = useState<string>('none')
+  const sigKey = `mail-signature-${signatureCompanyId ?? 'private'}`
+  const account = accounts.find(a => a.id === d?.accountId) ?? null
+  const hasBoxSig = !!account?.my_signature?.trim()
+  useEffect(() => {
+    if (!draft || !signatureCompanyId) {
+      setSigOptions(signatureCompanyId ? null : [])
+      return
+    }
+    let off = false
+    fetch(`/api/email-signatures?companyId=${encodeURIComponent(signatureCompanyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: { members?: { user_id: string; name: string; email: string; is_me: boolean; signature: { enabled: boolean; full_name: string } | null }[] } | null) => {
+        if (off) return
+        const members = (j?.members ?? []).filter(m => m.signature?.enabled)
+        const opts = members.map(m => {
+          const n = m.signature!.full_name || m.name || m.email
+          return { id: m.user_id, label: m.is_me ? MT.signatureMine(n) : n }
+        })
+        setSigOptions(opts)
+        let saved: string | null = null
+        try {
+          saved = localStorage.getItem(sigKey)
+        } catch {
+          /* pomijamy */
+        }
+        const mine = members.find(m => m.is_me)
+        setSigChoice(saved && (saved === 'none' || saved === 'box' || opts.some(o => o.id === saved)) ? saved : mine ? mine.user_id : opts[0]?.id ?? 'none')
+      })
+      .catch(() => !off && setSigOptions([]))
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, signatureCompanyId])
+  const chooseSig = (v: string) => {
+    setSigChoice(v)
+    try {
+      localStorage.setItem(sigKey, v)
+    } catch {
+      /* pomijamy */
+    }
+  }
+  const showSigPicker = !!signatureCompanyId
+  // Gdy stopka z firmy nie jest dostępna, a osoba ma podpis w skrzynce – domyślnie on
+  useEffect(() => {
+    if (sigOptions && !sigOptions.length && sigChoice === 'none' && hasBoxSig && signatureCompanyId) setSigChoice('box')
+  }, [sigOptions, sigChoice, hasBoxSig, signatureCompanyId])
 
   useEffect(() => {
     setD(draft)
@@ -82,7 +135,19 @@ export function MailComposeDialog({
       for (const f of files) attachments.push(await stageFile(companyId!, f))
       await mailApi(accountUrl(d.accountId, '/send'), {
         method: 'POST',
-        body: JSON.stringify({ to: d.to, cc: d.cc, bcc: d.bcc ?? '', subject: d.subject, text: d.text, quote: d.quote, source: d.source, companyId, attachments }),
+        body: JSON.stringify({
+          to: d.to,
+          cc: d.cc,
+          bcc: d.bcc ?? '',
+          subject: d.subject,
+          text: d.text,
+          quote: d.quote,
+          source: d.source,
+          companyId,
+          attachments,
+          signature: showSigPicker ? sigChoice : 'none',
+          signatureCompanyId,
+        }),
       })
       toast.success(MT.sent)
       onSent(d.accountId)
@@ -138,6 +203,26 @@ export function MailComposeDialog({
             <Input value={d.subject} onChange={e => set({ subject: e.target.value })} />
           </div>
           <Textarea value={d.text} onChange={e => set({ text: e.target.value })} rows={12} autoFocus={!!d.to} className="font-sans" />
+          {showSigPicker && (
+            <label className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {MT.signatureLabel}:
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs text-foreground"
+                value={sigChoice}
+                onChange={e => chooseSig(e.target.value)}
+                disabled={sigOptions === null}
+              >
+                {(sigOptions ?? []).map(o => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+                {hasBoxSig && <option value="box">{MT.signatureBox}</option>}
+                <option value="none">{MT.signatureNone}</option>
+              </select>
+              {sigOptions?.length === 0 ? <span className="text-xs">{MT.signaturePickHint}</span> : sigChoice !== 'none' ? <span className="text-xs">{MT.signatureAdded}</span> : null}
+            </label>
+          )}
           {d.quote && <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border-l-4 bg-muted/40 p-2 text-xs text-muted-foreground">{d.quote}</pre>}
           {d.forwardsAttachments && <p className="text-xs text-muted-foreground">{MT.originalAttachments}</p>}
           <div className="flex flex-wrap items-center gap-2">
