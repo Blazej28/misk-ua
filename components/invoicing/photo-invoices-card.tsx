@@ -1,5 +1,6 @@
 'use client'
 
+import { notifyListChanged, PURCHASES_CHANGED, SALES_CHANGED, useLiveList } from '@/lib/live-list'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Camera, CheckCheck, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Trash2 } from 'lucide-react'
@@ -54,6 +55,8 @@ const fmtDateTime = (d: string) => new Date(d).toLocaleString('pl-PL', { day: 'n
 const money = (v: number | string | null, c: string | null) =>
   v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'UAH')
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
+const monthName = (m: string) =>
+  `${new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)).toLocaleDateString('uk-UA', { month: 'long', timeZone: 'UTC' })} ${m.slice(0, 4)}`
 const SOURCE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
 
 const STATUS: Record<Status, { label: string; cls: string }> = {
@@ -94,6 +97,8 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
   useEffect(() => {
     load()
   }, [load])
+  // Nowe zdjęcia z WhatsAppa / e-maila pojawiają się bez przeładowania strony
+  useLiveList({ refresh: () => load() })
   // AI czyta w tle – odświeżamy, dopóki coś czeka na odczyt (najwyżej kilka razy)
   const [polls, setPolls] = useState(0)
   useEffect(() => {
@@ -135,14 +140,21 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
       const ok = j.results.filter(r => r.ok).length
       const bad = j.results.filter(r => !r.ok)
       const alerts = j.results.filter(r => r.alert)
-      if (ok) toast.success(`Zatwierdzono ${ok} ${ok === 1 ? 'dokument' : 'dokumenty'} – są już w swoich miesiącach`)
+      // Lista poniżej od razu pokazuje zatwierdzone faktury (przejście na ich miesiąc i podświetlenie)
+      const done = rows.filter(r => j.results!.some(x => x.ok && x.id === r.id) && r.invoice_id)
+      const months = [...new Set(done.map(r => r.month).filter((m): m is string => !!m))].sort()
+      if (ok) toast.success(`${sales ? 'Додано до Продажів' : 'Додано до Покупок'}${months.length ? ` – ${months.map(monthName).join(', ')}` : ''}${ok > 1 ? ` (документів: ${ok})` : ''}`)
+      if (done.length)
+        notifyListChanged(sales ? SALES_CHANGED : PURCHASES_CHANGED, {
+          ids: done.map(r => (sales ? `app-${r.invoice_id}` : r.invoice_id!)),
+          month: months[months.length - 1] ?? null,
+        })
       if (bad.length) toast.error(`Nie zatwierdzono ${bad.length}: ${bad[0].error ?? 'błąd'}`)
       if (alerts.length)
         toast.warning(`Uwaga: ${alerts.length === 1 ? 'dokument dotyczy' : `${alerts.length} dokumenty dotyczą`} okresu już rozliczonego (${[...new Set(alerts.map(a => monthLabel(a.alert!.month)))].join(', ')}). Zobacz alarm nad listą.`)
       setSelected(new Set())
       setAlertsKey(k => k + 1)
       await load()
-      router.refresh()
     } finally {
       setBusy(null)
     }

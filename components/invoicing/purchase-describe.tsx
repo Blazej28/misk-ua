@@ -1,5 +1,6 @@
 'use client'
 
+import { notifyListChanged, PURCHASES_CHANGED } from '@/lib/live-list'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { SCROLL_KEY_PURCHASES, useDocLink } from '@/lib/list-scroll'
@@ -115,6 +116,7 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
       await describe(r.id, { project_id: r.suggested.id })
       toast.success(`${r.seller_name ?? 'Faktura'} → ${r.suggested.name}`)
       await load()
+      notifyListChanged(PURCHASES_CHANGED, { ids: [r.id] })
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
