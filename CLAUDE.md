@@ -15,3 +15,12 @@ Dlatego **każdy PR, który dodaje albo zmienia coś, co widzi użytkownik** (no
 - w opisie PR dodaj linię „Wiedza MiSKI: …” (co dopisano) albo „Wiedza MiSKI: bez zmian (zmiana niewidoczna dla użytkownika)”.
 
 Zmiany czysto techniczne (refaktor, testy, wydajność, poprawka błędu bez zmiany ekranu) nie wymagają wpisu.
+
+## Migracje bazy uruchamiają się same po scaleniu
+
+Workflow `.github/workflows/migracje-bazy.yml` po scaleniu do `main` uruchamia w bazie Supabase każdy nowy plik `scripts/NNN-nazwa.sql` (bez `-ROLLBACK`), po kolei, każdy w transakcji, i zapisuje go w tabeli `public.misk_applied_migrations`. Wynik trafia jako komentarz do scalonego PR. Sekret: `SUPABASE_DB_URL` (Supabase → Connect → Session pooler).
+
+- Nie proś użytkownika o wklejanie migracji w SQL Editor – wystarczy scalić PR. Pisz migracje idempotentnie (`IF NOT EXISTS`, `CREATE OR REPLACE`).
+- Plik, który ma iść ręcznie (np. duży import danych), oznacz linią `-- misk:recznie` – automat go pominie.
+- Plik wklejony już ręcznie: Actions → „Migracje bazy” → Run workflow → „Oznacz jako wykonane” = nazwa pliku.
+- Błąd w pliku: zmiany z niego są wycofane, kolejne pliki czekają; popraw plik w nowym PR.
