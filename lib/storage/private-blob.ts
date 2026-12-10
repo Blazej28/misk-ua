@@ -6,7 +6,8 @@ import { put } from '@vercel/blob'
  * W bazie zapisujemy adres aplikacji `/api/files/<ścieżka>`, który sprawdza dostęp do firmy
  * i dopiero wtedy oddaje plik. Link nie działa bez zalogowania i nie wycieka poza aplikację.
  */
-export const FILES_ROUTE_PREFIX = '/api/files/'
+import { FILES_ROUTE_PREFIX } from '@/lib/storage/file-url'
+export { FILES_ROUTE_PREFIX, originalFileUrl } from '@/lib/storage/file-url'
 
 /**
  * Dozwolone ścieżki (bez "..", bez ukośnika na początku):
@@ -53,3 +54,4 @@ export async function putPrivateFile(pathname: string, body: Blob | ArrayBuffer 
   })
   return { pathname: blob.pathname, blobUrl: blob.url, url: fileRouteUrl(blob.pathname) }
 }
+
