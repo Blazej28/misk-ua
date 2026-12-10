@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -122,6 +122,20 @@ export function MailSetupDialog({
   }
 
   const preset = presets.find(p => p.id === presetId)
+  const hint = preset?.hint ? MT.presetHints[preset.hint] ?? null : null
+  // Już przy wpisywaniu adresu (np. @onet.pl): ostrzeżenie, że trzeba włączyć IMAP w poczcie
+  const typedDomain = email.trim().toLowerCase().split('@')[1] ?? ''
+  const typedPreset = typedDomain ? presets.find(p => p.domains?.includes(typedDomain)) : undefined
+  const typedHint = typedPreset?.hint ? MT.presetHints[typedPreset.hint] ?? null : null
+  const hintBox = (text: string) => (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+      <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        {MT.imapCheckTitle}
+      </p>
+      <p className="text-xs leading-relaxed">{text}</p>
+    </div>
+  )
 
   return (
     <Dialog
@@ -143,6 +157,7 @@ export function MailSetupDialog({
               <Label htmlFor="mail-email">{MT.setupEmail}</Label>
               <Input id="mail-email" type="email" autoFocus value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && check()} placeholder={MT.emailPlaceholder} />
             </div>
+            {typedHint && hintBox(typedHint)}
             <Button onClick={check} disabled={busy} className="w-full">
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {busy ? MT.setupChecking : MT.setupCheck}
@@ -190,7 +205,7 @@ export function MailSetupDialog({
                 <option value="">{MT.setupProviderOther}</option>
               </select>
             </div>
-            {preset?.hint && MT.presetHints[preset.hint] && <p className="rounded bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{MT.presetHints[preset.hint]}</p>}
+            {hint && hintBox(hint)}
             <div className="space-y-1">
               <Label>{MT.setupName}</Label>
               <Input value={f.display_name} onChange={e => setF({ ...f, display_name: e.target.value })} />
@@ -240,7 +255,17 @@ export function MailSetupDialog({
           </div>
         )}
 
-        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+        {error && (
+          <div className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">
+            <p>{error}</p>
+            {/* Błąd logowania: przypominamy, gdzie u tego dostawcy włącza się IMAP */}
+            {step === 'imap' && hint && (
+              <p className="border-t border-red-200 pt-2 text-xs text-red-800 dark:border-red-900 dark:text-red-200">
+                {MT.imapCheckAfterError} {hint}
+              </p>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )

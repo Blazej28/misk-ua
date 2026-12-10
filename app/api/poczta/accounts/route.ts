@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         accounts: await listMailAccounts(g.user.id, request.nextUrl.searchParams.get('scope') === 'private' ? 'private' : 'company'),
-        presets: MAIL_PRESETS.map(p => ({ id: p.id, name: p.name, imap: p.imap, smtp: p.smtp, hint: p.hint ?? null })),
+        presets: MAIL_PRESETS.map(p => ({ id: p.id, name: p.name, imap: p.imap, smtp: p.smtp, hint: p.hint ?? null, domains: p.domains ?? [] })),
         microsoft: microsoftConfigured(),
       },
       noStore,
