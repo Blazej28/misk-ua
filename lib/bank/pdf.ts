@@ -37,7 +37,8 @@ export function checkPdf(buf: Uint8Array, opts: { forStatement?: boolean } = {})
   if (buf.length > PDF_MAX_BYTES) return 'PDF jest za duży (maks. 4 MB). Podziel wyciąg na krótsze okresy.'
   if (opts.forStatement) return null
   const body = new TextDecoder('latin1').decode(buf)
-  if (/\/Encrypt\b/.test(body)) return 'PDF jest zabezpieczony hasłem. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.'
+  // Wywołujący zdejmuje wcześniej samą blokadę edycji (openPdfWithoutPassword) – tu zostaje tylko PDF z hasłem do otwarcia
+  if (/\/Encrypt\b/.test(body)) return 'PDF потребує пароля для відкриття. Збережіть його без пароля (напр. «Друк → Зберегти як PDF») і завантажте знову.'
   return tooManyPages(countPages(buf))
 }
 

@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { checkPdf, PDF_MAX_BYTES } from '@/lib/bank/pdf'
 import { importTaxInfoPdf } from '@/lib/tax/import'
 import { isSafeBlobPath } from '@/lib/storage/private-blob'
+import { isEncryptedPdf, openPdfWithoutPassword } from '@/lib/documents/pdf-password'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -65,10 +66,14 @@ export async function POST(request: NextRequest) {
   return run(companyId, bytes, file.name, g.access.user.id, force, null)
 }
 
-async function run(companyId: string, bytes: Uint8Array, fileName: string, userId: string, force: boolean, documentId: string | null) {
+async function run(companyId: string, original: Uint8Array, fileName: string, userId: string, force: boolean, documentId: string | null) {
+  // PDF z samą blokadą edycji (np. z wFirmy) otwiera się bez hasła – zdejmujemy blokadę, zamiast odrzucać plik
+  const bytes = isEncryptedPdf(original) ? ((await openPdfWithoutPassword(original)) ?? original) : original
   const invalid = checkPdf(bytes)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
   const r = await importTaxInfoPdf({ companyId, bytes, fileName, userId, force, documentId })
+  // Nowy plik, który nie jest informacją podatkową (np. faktura): przeglądarka dodaje go od razu do „Moje dokumenty”
+  if (!r.ok && r.notTaxInfo && !documentId) return NextResponse.json({ error: r.error, other_document: true }, { status: 422 })
   if (!r.ok) return NextResponse.json({ error: r.error, info: r.info, mismatch: r.mismatch }, { status: r.status })
   return NextResponse.json({ ok: true, company: r.info.company, period: r.info.period, items: r.items, matched: r.matched, warnings: r.info.warnings, company_match: r.companyMatch })
 }

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { addDocumentFromChat } from '@/components/si-msk/miska-chat-file'
 import { Button } from '@/components/ui/button'
 
 const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
@@ -35,6 +36,18 @@ export function TaxInfoUpload({ companyId, onDone, variant = 'outline', label = 
         duration: 15000,
         action: { label: 'Zapisz mimo to', onClick: () => void run(file, true) },
       })
+      return
+    }
+    if (res.status === 422 && json.other_document) {
+      // To nie informacja podatkowa (np. faktura) – zapisujemy plik w „Moje dokumenty”, rodzaj rozpozna AI
+      const t = toast.loading('Це не податкова інформація – додаю файл до «Мої документи»…')
+      try {
+        const reply = await addDocumentFromChat(companyId, file, '')
+        toast.success(reply.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'), { id: t, duration: 12000 })
+        onDone?.()
+      } catch (e) {
+        toast.error((e as Error).message, { id: t })
+      }
       return
     }
     if (!res.ok) throw new Error(json.error || `Błąd ${res.status}`)
