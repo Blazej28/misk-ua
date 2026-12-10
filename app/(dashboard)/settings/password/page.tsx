@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, KeyRound, Loader2 } from 'lucide-react'
+import { ArrowLeft, KeyRound, Loader2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +19,22 @@ export default function ChangePasswordPage() {
   const [repeat, setRepeat] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  // „Wyloguj inne urządzenia”: wszystkie inne sesje tego konta kończą się od razu, to urządzenie zostaje zalogowane
+  const logoutOthers = async () => {
+    setLoggingOut(true)
+    try {
+      const res = await fetch('/api/auth/logout-others', { method: 'POST' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się wylogować innych urządzeń')
+      toast.success('Wylogowano wszystkie inne urządzenia')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Nie udało się wylogować innych urządzeń')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -34,7 +50,7 @@ export default function ChangePasswordPage() {
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się zmienić hasła')
-      toast.success('Hasło zostało zmienione')
+      toast.success('Hasło zostało zmienione. Inne urządzenia zostały wylogowane.')
       setCurrent('')
       setNext('')
       setRepeat('')
@@ -87,6 +103,20 @@ export default function ChangePasswordPage() {
               Zmień hasło
             </Button>
           </form>
+        </CardContent>
+      </Card>
+      <Card className="max-w-md">
+        <CardHeader>
+          <CardTitle className="text-base">Inne urządzenia</CardTitle>
+          <CardDescription>
+            Zgubiony telefon albo logowanie na cudzym komputerze? Wyloguj konto wszędzie poza tym urządzeniem. Zmiana hasła robi to samo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button type="button" variant="outline" onClick={logoutOthers} disabled={loggingOut} className="w-full">
+            {loggingOut ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogOut className="mr-2 h-4 w-4" />}
+            Wyloguj inne urządzenia
+          </Button>
         </CardContent>
       </Card>
     </div>
