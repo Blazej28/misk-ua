@@ -1,12 +1,13 @@
 /** Wspólne dla przeglądarki i serwera: dziennik błędów widzianych przez użytkowników (user_error_events). */
 
-export const ERROR_SOURCES = ['toast', 'page', 'script'] as const
+export const ERROR_SOURCES = ['toast', 'page', 'script', 'audit'] as const
 export type ErrorSource = (typeof ERROR_SOURCES)[number]
 
 export const ERROR_SOURCE_LABEL: Record<ErrorSource, string> = {
   toast: 'Komunikat',
   page: 'Błąd strony',
   script: 'Błąd w przeglądarce',
+  audit: 'Strażnik wyciągów (poprawka automatyczna)',
 }
 
 const MAX_MESSAGE = 1000
