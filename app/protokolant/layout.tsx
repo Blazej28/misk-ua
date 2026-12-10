@@ -18,7 +18,7 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
   const { isAuthenticated, isLoading, currentUser, logout } = useAuth()
   const router = useRouter()
   const pathname = usePathname() ?? ''
-  const isInvite = pathname.startsWith('/protokolant/zaproszenie/')
+  const isInvite = pathname.startsWith('/protokolant/zaproszenie/') || pathname.startsWith('/protokolant/zaproszenie-firmy/')
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !isInvite) router.replace(`/login?next=${encodeURIComponent(pathname)}`)

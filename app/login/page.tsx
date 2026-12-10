@@ -103,7 +103,7 @@ function LoginInner() {
   // Logowanie z linku zaproszenia: „Załóż konto” nie może zgubić zaproszenia (inaczej prowadzi do rejestracji firmy z NIP-em)
   const nextRaw = params.get('next')
   const registerHref =
-    nextRaw && (nextRaw.startsWith('/join/') || nextRaw.startsWith('/protokolant/zaproszenie/'))
+    nextRaw && (nextRaw.startsWith('/join/') || nextRaw.startsWith('/protokolant/zaproszenie/') || nextRaw.startsWith('/protokolant/zaproszenie-firmy/'))
       ? nextRaw
       : '/register'
   const [isLoading, setIsLoading] = useState(false)
@@ -124,7 +124,7 @@ function LoginInner() {
       let next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null
       // Panel protokolanta tylko dla protokolantów: inne konto (np. po wylogowaniu protokolanta na tym samym urządzeniu)
       // idzie do swojego programu, a nie na pustą stronę protokołów. Link z zaproszeniem działa zawsze.
-      if (next?.startsWith('/protokolant') && !next.startsWith('/protokolant/zaproszenie/') && !currentUser.protocol_writer) next = null
+      if (next?.startsWith('/protokolant') && !next.startsWith('/protokolant/zaproszenie/') && !next.startsWith('/protokolant/zaproszenie-firmy/') && !currentUser.protocol_writer) next = null
       // Panel wg roli (lib/auth/landing.ts): księgowa → Panel księgowej, superadmin → /nimda, klient → Panel klienta
       router.replace(next ?? landingPath(currentUser, readViewMode(currentUser.id)))
     }

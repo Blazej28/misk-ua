@@ -24,6 +24,7 @@ const PUBLIC_API: Rule[] = [
   { methods: ['GET', 'POST'], pattern: /^\/api\/public\/contract-sign\/[^/]+$/, why: 'umowa do podpisu Profilem Zaufanym dla pracownika (losowy token, ważny 14 dni)' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/public\/insurance-history\/[^/]+$/, why: 'historia ubezpieczeń od pracownika (losowy token, ważny 30 dni)' },
   { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie\/[^/]+$/, why: 'podgląd zaproszenia protokolanta po tokenie' },
+  { methods: ['GET'], pattern: /^\/api\/protokolant\/zaproszenie-firmy\/[^/]+$/, why: 'podgląd prośby zleceniodawcy „Zostań protokolantem firmy” po tokenie (sama zwraca firmy tylko zalogowanemu)' },
   { methods: ['GET', 'POST'], pattern: /^\/api\/whatsapp\/meta-webhook$/, why: 'Meta WhatsApp (hub.verify_token przy GET, podpis X-Hub-Signature-256 przy POST)' },
   { methods: ['POST'], pattern: /^\/api\/client-comm\/twilio$/, why: 'Twilio: odpowiedzi klientów na numer firmy i statusy (podpis X-Twilio-Signature tokenem konta właściciela numeru)' },
   { methods: ['POST'], pattern: /^\/api\/email\/inbound$/, why: 'Resend: maile z fakturami na adres firmy (podpis Svix, RESEND_INBOUND_WEBHOOK_SECRET)' },
