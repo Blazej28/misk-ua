@@ -23,6 +23,24 @@ export async function GET(request: NextRequest) {
     if (/company_access_events/.test(dbError.message)) return NextResponse.json({ success: true, entries: [] })
     return NextResponse.json({ success: false, error: 'Не вдалося завантажити історію доступів' }, { status: 500 })
   }
+  // Stan zaproszeń (oczekuje / wygasło / anulowane) – historia łączy zaproszenie i przyjęcie w jeden wpis
+  const invIds = [
+    ...new Set(
+      (data ?? [])
+        .filter(e => e.action === 'invited')
+        .map(e => ((e.details ?? {}) as Record<string, unknown>).invitation_id)
+        .filter((v): v is string => typeof v === 'string' && v.length > 0),
+    ),
+  ]
+  const invState = new Map<string, { status: string | null; expires_at: string | null }>()
+  if (invIds.length) {
+    const { data: invs } = await createServiceRoleClient()
+      .from('company_invitations')
+      .select('id, status, expires_at')
+      .eq('company_id', access.company.id)
+      .in('id', invIds)
+    for (const i of (invs ?? []) as { id: string; status: string | null; expires_at: string | null }[]) invState.set(i.id, i)
+  }
   const entries = (data ?? []).map(e => {
     const d = (e.details ?? {}) as Record<string, unknown>
     return {
@@ -38,6 +56,9 @@ export async function GET(request: NextRequest) {
       permissionsBefore: (d.permissions_before as string[] | null | undefined) ?? null,
       source: (d.source as string | undefined) ?? null,
       cascade: d.cascade === true,
+      invitationId: typeof d.invitation_id === 'string' ? d.invitation_id : null,
+      inviteStatus: typeof d.invitation_id === 'string' ? (invState.get(d.invitation_id)?.status ?? null) : null,
+      inviteExpiresAt: typeof d.invitation_id === 'string' ? (invState.get(d.invitation_id)?.expires_at ?? null) : null,
     }
   })
   return NextResponse.json({ success: true, entries }, { headers: { 'Cache-Control': 'private, no-store' } })
