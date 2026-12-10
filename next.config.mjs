@@ -12,7 +12,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/hr/contracts/generate': ['./lib/hr/contracts/fonts/*.ttf'],
   },
-  // Nagłówki bezpieczeństwa dla wszystkich stron i API (bez CSP, żeby nie zablokować skryptów)
+  // Nagłówki bezpieczeństwa dla wszystkich stron i API (CSP bez ograniczania skryptów, żeby nie zablokować aplikacji)
   async headers() {
     return [
       {
@@ -22,7 +22,15 @@ const nextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self), payment=()' },
         ],
+      },
+      {
+        // Strony (bez /api – pliki PDF z /api/files muszą się otwierać w przeglądarce): podstawowa polityka treści
+        // bez ograniczania skryptów aplikacji: brak wtyczek (object/embed), brak podmiany adresu bazowego,
+        // osadzanie stron tylko w samej aplikacji
+        source: '/((?!api/).*)',
+        headers: [{ key: 'Content-Security-Policy', value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" }],
       },
     ]
   },

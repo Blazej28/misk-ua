@@ -9,6 +9,7 @@ import { canSeeOthersWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibili
 import { blobMeta, getOrCreatePreview, isPreviewPath, needsPreview } from '@/lib/storage/image-preview'
 import { recordFileTransfer, type TransferKind } from '@/lib/storage/file-transfer'
 import { PREVIEW_TEXTS } from '@/lib/storage/preview-texts'
+import { isSafeInlineType } from '@/lib/storage/safe-inline'
 
 export const dynamic = 'force-dynamic'
 
@@ -179,6 +180,7 @@ async function streamFile(pathname: string, companyId: string | null, download =
     const contentType = file.blob.contentType || 'application/octet-stream'
     logTransfer(companyId, 'original', Number(file.blob.size ?? 0))
     const fileName = (pathname.split('/').pop() ?? 'plik').replace(/[^A-Za-z0-9._-]/g, '_')
+    const inline = !download && isSafeInlineType(contentType)
     return new NextResponse(file.stream, {
       status: 200,
       headers: {
@@ -186,11 +188,11 @@ async function streamFile(pathname: string, companyId: string | null, download =
         'Content-Length': String(file.blob.size),
         'Cache-Control': 'private, max-age=300',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': download
-          ? `attachment; filename="${fileName}"`
-          : contentType.startsWith('image/') || contentType === 'application/pdf'
-            ? 'inline'
-            : 'attachment',
+        // Typ spoza listy bezpiecznych (np. SVG, HTML z maila lub WhatsAppa) zawsze jako plik do pobrania,
+        // żeby przeglądarka nie uruchomiła w nim skryptu pod adresem aplikacji
+        'Content-Disposition': inline ? 'inline' : `attachment; filename="${fileName}"`,
+        // Plik użytkownika nigdy nie wykonuje skryptów (PDF bez tego nagłówka – inaczej Chrome go nie pokaże)
+        ...(contentType.toLowerCase() === 'application/pdf' ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'" }),
       },
     })
   } catch (error) {
