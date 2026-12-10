@@ -35,6 +35,21 @@ list_files() { # $1 = lista nazw plików (po jednej w linii)
 }
 
 # 1) Tabela wykonanych migracji (RLS włączone, bez dostępu z API).
+# 0) Połączenie – czytelny komunikat zamiast samego czerwonego krzyżyka.
+if ! conn_err=$("${PSQL[@]}" -tA -c "select 1" 2>&1 >/dev/null); then
+  reason=$(echo "$conn_err" | grep -oE 'FATAL: +.*' | head -1 | sed -E 's#postgres(ql)?://[^ ]*#<adres>#g' || true)
+  case "$conn_err" in
+    *"password authentication failed"*) hint="Złe hasło w sekrecie SUPABASE_DB_URL (sprawdź, czy nie zostało [YOUR-PASSWORD] albo nawiasy [ ])." ;;
+    *"Tenant or user not found"*) hint="Zły użytkownik w adresie – w Session pooler ma być postgres.<id projektu>." ;;
+    *"Network is unreachable"*|*"could not translate host"*) hint="Adres to „Direct connection” – w Supabase → Connect wybierz „Session pooler”." ;;
+    *) hint="Sprawdź sekret SUPABASE_DB_URL (Supabase → Connect → Session pooler)." ;;
+  esac
+  say "❌ Nie mogę połączyć się z bazą. $hint"
+  [ -n "$reason" ] && say "Odpowiedź bazy: \`$reason\`"
+  echo "$conn_err" | sed -E 's#postgres(ql)?://[^ ]*#<adres>#g'
+  exit 1
+fi
+
 existed=$("${PSQL[@]}" -tA -c "select to_regclass('$TABLE') is not null")
 "${PSQL[@]}" <<SQL
 create table if not exists $TABLE (
