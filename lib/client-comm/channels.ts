@@ -1,5 +1,5 @@
 import { normalizeCustomerPhone, phoneDigits, type CommChannel } from './core'
-import { metaPhoneInfo, metaSubscribeApp } from './providers'
+import { metaPhoneInfo, metaSubscribeApp, metaRegisterNumberDetailed } from './providers'
 import { sealToken } from './secret'
 import { db, reservedSenders } from './server'
 import { CC_T } from './texts'
@@ -32,7 +32,7 @@ export async function senderFree(companyId: string, o: { providerRef?: string | 
 }
 
 /** Własny numer WhatsApp przez Meta: sprawdza token u Meta, podpina webhooki i zapisuje (token zaszyfrowany). */
-export async function connectOwnMeta(companyId: string, o: { phoneNumberId: string; wabaId?: string | null; token: string; userId: string }): Promise<{ ok: true; number: string } | { error: string }> {
+export async function connectOwnMeta(companyId: string, o: { phoneNumberId: string; wabaId?: string | null; token: string; userId: string; pin?: string | null }): Promise<{ ok: true; number: string } | { error: string }> {
   const phoneNumberId = o.phoneNumberId.replace(/\D/g, '')
   if (!phoneNumberId || o.token.length < 20) return { error: CC_T.err.metaFields }
   const info = await metaPhoneInfo(phoneNumberId, o.token)
@@ -40,6 +40,12 @@ export async function connectOwnMeta(companyId: string, o: { phoneNumberId: stri
   const number = normalizeCustomerPhone(`+${info.display.replace(/\D/g, '')}`) ?? info.display
   const taken = await senderFree(companyId, { providerRef: phoneNumberId, number })
   if (taken) return { error: taken }
+  const pin = o.pin?.replace(/\D/g, '') ?? ''
+  if (pin) {
+    if (pin.length !== 6) return { error: `${CC_T.err.metaRegister} PIN` }
+    const reg = await metaRegisterNumberDetailed(phoneNumberId, o.token, pin)
+    if (!reg.ok) return { error: `${CC_T.err.metaRegister} ${reg.error ?? ''}`.trim() }
+  }
   const wabaId = o.wabaId?.replace(/\D/g, '') || null
   const subscribed = wabaId ? await metaSubscribeApp(wabaId, o.token) : false
   const r = await saveChannel(companyId, 'whatsapp', {
