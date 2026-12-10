@@ -30,6 +30,9 @@ export async function GET(request: NextRequest) {
       .select('*')
       .eq('direction', 'incoming')
       .or('num_media.gt.0,media_url.not.is.null,stored_file_url.not.is.null')
+      // Plik zapisany jako dokument jest na liście z tabeli documents (z pełnym menu: Usuń, Przenieś…).
+      // Gdy dokument przeniesiono do innej firmy albo usunięto, wiadomość nie wraca na listę.
+      .is('document_id', null)
       .order('created_at', { ascending: false })
 
     // Filtruj w zależności od parametrów
