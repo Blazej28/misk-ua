@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { AtSign, BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
+import { AtSign, BookCopy, ClipboardPen, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
   LayoutGrid,
@@ -317,6 +317,8 @@ export function useNavModel() {
           : []),
         // Protokoły odbioru robót od protokolantów (zatwierdzanie i faktura z protokołu)
         { title: 'Protokoły od protokolantów', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
+        // Odwrotnie: zleceniodawca prosi podwykonawcę o prawo sporządzania jego protokołów (link do przyjęcia)
+        { title: 'Zostań protokolantem firmy', icon: ClipboardPen, href: '/invoices/zostan-protokolantem', area: 'invoices' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
         { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],

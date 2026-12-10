@@ -211,7 +211,7 @@ function RegisterForm() {
         // Clear any existing session (both localStorage and React state) before redirecting to login
         clearSession()
         toast.success(isOffice ? 'Konto biura zostało utworzone!' : 'Konto zostało utworzone!')
-        router.push(isOffice ? '/login?registered=true&typ=biuro' : joining ? `/login?registered=true&next=${encodeURIComponent(nextParam!)}` : '/login?registered=true')
+        router.push(isOffice ? '/login?registered=true&typ=biuro' : joining || nextParam?.startsWith('/protokolant/zaproszenie-firmy/') ? `/login?registered=true&next=${encodeURIComponent(nextParam!)}` : '/login?registered=true')
       } else {
         const data = await response.json()
         setError(data.error || 'Nie udało się utworzyć konta')

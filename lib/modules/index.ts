@@ -140,7 +140,7 @@ const PAGE_MODULES: [RegExp, ModuleKey][] = [
   [/^\/invoices\/warehouse(\/|$)/, 'warehouse'],
   [/^\/invoices\/offers(\/|$)/, 'offers'],
   [/^\/invoices\/wz(\/|$)/, 'wz'],
-  [/^\/invoices\/protokoly-robot(\/|$)/, 'site_protocols'],
+  [/^\/invoices\/(protokoly-robot|zostan-protokolantem)(\/|$)/, 'site_protocols'],
   [/^\/przechowalnia(\/|$)/, 'tire_storage'],
   [/^\/wizyty(\/|$)/, 'bookings'],
   [/^\/hr\/legalizacja(\/|$)/, 'legalization'],
