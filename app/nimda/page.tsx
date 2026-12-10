@@ -40,7 +40,7 @@ function companyRolesLabel(user: { role: string; company_users?: { role: string 
 }
 import { toast } from 'sonner'
 import type { Company, User, CompanyUserRole } from '@/lib/types'
-import { AQ_UI } from '@/lib/si-msk/answer-quality-texts'
+import { AdminTiles } from '@/components/nimda/admin-tiles'
 import { AddCompanyDialog } from '@/components/nimda/add-company-dialog'
 import { DeletedCompaniesPanel } from '@/components/nimda/deleted-companies-panel'
 import { NipAttemptsPanel } from '@/components/nimda/nip-attempts-panel'
@@ -1138,344 +1138,32 @@ export default function NimdaPage() {
       </div>
       
       {/* Quick Stats */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => goToSection('users')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('users'))}
-          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
-        >
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-blue-500/20">
-                <Users className="h-6 w-6 text-blue-400" />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-2xl font-bold text-white">{stats.totalUsers}</p>
-                <p className="text-xs sm:text-sm text-zinc-400">Użytkowników</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => goToSection('companies', 'all')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'all'))}
-          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
-        >
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                <Building2 className="h-6 w-6 text-emerald-400" />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-2xl font-bold text-white">{stats.totalCompanies}</p>
-                <p className="text-xs sm:text-sm text-zinc-400">Firm</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => goToSection('accountants')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('accountants'))}
-          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
-        >
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-purple-500/20">
-                <Shield className="h-6 w-6 text-purple-400" />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-2xl font-bold text-white">{stats.totalAccountants}</p>
-                <p className="text-xs sm:text-sm text-zinc-400">Księgowych</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => goToSection('companies', 'no-accountant')}
-          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), goToSection('companies', 'no-accountant'))}
-          className="bg-zinc-900 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors cursor-pointer h-full"
-        >
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
-                <AlertTriangle className="h-6 w-6 text-amber-400" />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-2xl font-bold text-white">{stats.companiesWithoutAccountant}</p>
-                <p className="text-xs sm:text-sm text-zinc-400">Bez księgowej</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        
-        <Link href="/nimda/si-msk">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
-                  <Brain className="h-6 w-6 text-amber-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">MiSKA</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Pytania do administracji, oceny i zgłoszenia</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/skutecznosc-miski">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <Brain className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">{AQ_UI.statsTitle}</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">{AQ_UI.statsTile}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/rozmowy-miska">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
-                  <Brain className="h-6 w-6 text-violet-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Rozmowy z MiSKA</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Wszystkie pytania i odpowiedzi do testów</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/koszt-miski">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
-                  <Brain className="h-6 w-6 text-violet-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Koszt MiSKI</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Pytania, tokeny i koszt AI na firmy w miesiącu</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/czat-na-stronie">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-rose-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-rose-500/20">
-                  <MessagesSquare className="h-6 w-6 text-rose-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Czat na stronie</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Kontakty gości i pytania bez odpowiedzi</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/leady-demo">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-sky-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-sky-500/20">
-                  <UserPlus className="h-6 w-6 text-sky-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Leady z demo</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Osoby, które weszły w „Wypróbuj demo”</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/rozliczenia">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <Receipt className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Rozliczenia aplikacji</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Zużycie firm, cennik, faktury VTask</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/program-polecajacy">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <Gift className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Program polecający</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Prowizje 5% / 3,5% / 1,5%, linki osób i firm, salda</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-    
-
-        <Link href="/nimda/komunikacja-klientow">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <MessagesSquare className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Komunikacja firm z klientami</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Numery od MiSK, cennik SMS/WhatsApp, salda, pakiety i marża</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/prowizja-biur">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <Percent className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Prowizja od biur</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">11% od faktur biur dla klientów, faktury prowizyjne</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>    </Link>
-
-        <Link href="/nimda/bledy">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-red-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-red-500/20">
-                  <AlertTriangle className="h-6 w-6 text-red-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Błędy użytkowników</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Czerwone komunikaty: kto, kiedy, firma, ekran</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/aktywnosc">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-violet-500/20">
-                  <MousePointerClick className="h-6 w-6 text-violet-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Aktywność użytkowników</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Wejścia i czas na panelach per firma</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/ankieta-wartosci">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-pink-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-pink-500/20">
-                  <MessageSquareHeart className="h-6 w-6 text-pink-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Ankieta wartości produktu</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Oceny, deklarowane ceny (UAH), branże, ranking potrzeb</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/onboarding">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-emerald-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-emerald-500/20">
-                  <Sparkles className="h-6 w-6 text-emerald-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Onboarding firm</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Profile działalności, moduły, potrzeby klientów</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/ksiegowe-prywatne">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-amber-500/20">
-                  <UserCheck className="h-6 w-6 text-amber-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Księgowe dla osób prywatnych</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Lista do wyboru w koncie prywatnym</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/nimda/ai-analytics">
-          <Card className="bg-zinc-900 border-zinc-800 hover:border-cyan-500/50 transition-colors cursor-pointer h-full">
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-cyan-500/20">
-                  <Brain className="h-6 w-6 text-cyan-400" />
-                </div>
-                <div className="min-w-0 break-words">
-                  <p className="text-base sm:text-lg font-bold text-white leading-tight">FAQ / AI</p>
-                  <p className="text-xs sm:text-sm text-zinc-400">Statystyki i ustawienia</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {([
+          { label: 'Użytkowników', value: stats.totalUsers, icon: Users, tone: 'bg-blue-500/15 text-blue-400', go: () => goToSection('users') },
+          { label: 'Firm', value: stats.totalCompanies, icon: Building2, tone: 'bg-emerald-500/15 text-emerald-400', go: () => goToSection('companies', 'all') },
+          { label: 'Księgowych', value: stats.totalAccountants, icon: Shield, tone: 'bg-purple-500/15 text-purple-400', go: () => goToSection('accountants') },
+          { label: 'Bez księgowej', value: stats.companiesWithoutAccountant, icon: AlertTriangle, tone: 'bg-amber-500/15 text-amber-400', go: () => goToSection('companies', 'no-accountant') },
+        ] as const).map(s => (
+          <button
+            key={s.label}
+            type="button"
+            onClick={s.go}
+            className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-left transition-colors hover:border-zinc-600 hover:bg-zinc-800/60 sm:p-4"
+          >
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
+              <s.icon className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-2xl font-bold leading-none text-white tabular-nums">{s.value}</span>
+              <span className="mt-1 block text-xs text-zinc-400 sm:text-sm">{s.label}</span>
+            </span>
+          </button>
+        ))}
       </div>
-      
+
+      <AdminTiles />
+
       {/* Main Tabs */}
       <Tabs id="nimda-tabs" value={activeTab} onValueChange={setActiveTab} className="space-y-4 scroll-mt-4">
         <TabsList className="bg-zinc-900 border border-zinc-800 w-full max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:flex-none">
@@ -1637,23 +1325,23 @@ export default function NimdaPage() {
           
           {/* Companies Table */}
           <Card className="bg-zinc-900 border-zinc-800 overflow-hidden">
-            <Table className="min-w-[760px]">
+            <Table className="min-w-[640px] table-fixed">
               <TableHeader>
                 <TableRow className="border-zinc-800 hover:bg-zinc-800/50">
-                  <TableHead className="text-zinc-400">Firma</TableHead>
-                  <TableHead className="text-zinc-400">NIP</TableHead>
-                  <TableHead className="text-zinc-400">Status</TableHead>
+                  <TableHead className="w-[34%] text-zinc-400">Firma</TableHead>
+                  <TableHead className="w-[112px] text-zinc-400">NIP</TableHead>
+                  <TableHead className="w-[104px] text-zinc-400">Status</TableHead>
                   <TableHead className="text-zinc-400">Księgowe</TableHead>
                   <TableHead className="text-zinc-400">Właściciele</TableHead>
-                  <TableHead className="text-right text-zinc-400">Akcje</TableHead>
+                  <TableHead className="w-[64px] text-right text-zinc-400">Akcje</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredCompanies.map((company) => (
                   <TableRow key={company.id} className="border-zinc-800 hover:bg-zinc-800/50">
-                    <TableCell>
-                      <div>
-                        <p className="font-medium text-white">{company.name}</p>
+                    <TableCell className="whitespace-normal">
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 break-words font-medium leading-snug text-white" title={company.name}>{company.name}</p>
                         {company.problems.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
                             {company.problems.map((problem, idx) => (
@@ -1681,12 +1369,12 @@ export default function NimdaPage() {
                         {company.status === 'active' ? 'Aktywna' : company.status === 'suspended' ? 'Zawieszona' : 'Nieaktywna'}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-normal">
                       {company.accountants.length > 0 ? (
-                        <div className="space-y-1">
+                        <div className="flex flex-wrap gap-1">
                           {company.accountants.map((acc, idx) => (
-                            <Badge key={idx} variant="outline" className="mr-1 border-zinc-700 text-zinc-300">
-                              {acc.name}
+                            <Badge key={idx} variant="outline" className="max-w-full border-zinc-700 text-zinc-300" title={acc.name}>
+                              <span className="min-w-0 truncate">{acc.name}</span>
                             </Badge>
                           ))}
                         </div>
@@ -1694,12 +1382,12 @@ export default function NimdaPage() {
                         <span className="text-amber-400 text-sm">Brak księgowej</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-normal">
                       {company.owners.length > 0 ? (
-                        <div className="space-y-1">
+                        <div className="flex flex-wrap gap-1">
                           {company.owners.map((owner, idx) => (
-                            <Badge key={idx} variant="outline" className="mr-1 border-zinc-700 text-zinc-300">
-                              {owner.name}
+                            <Badge key={idx} variant="outline" className="max-w-full border-zinc-700 text-zinc-300" title={owner.name}>
+                              <span className="min-w-0 truncate">{owner.name}</span>
                             </Badge>
                           ))}
                         </div>
@@ -1755,7 +1443,7 @@ export default function NimdaPage() {
                             {company.status === 'suspended' ? (
                               <>
                                 <Play className="h-4 w-4 mr-2" />
-                                Odwie�� firmę
+                                Odwieś firmę
                               </>
                             ) : (
                               <>
