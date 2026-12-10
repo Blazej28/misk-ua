@@ -1379,6 +1379,22 @@ export default function NimdaPage() {
           </Card>
         </Link>    </Link>
 
+        <Link href="/nimda/bledy">
+          <Card className="bg-zinc-900 border-zinc-800 hover:border-red-500/50 transition-colors cursor-pointer h-full">
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div className="shrink-0 p-2 sm:p-3 rounded-full bg-red-500/20">
+                  <AlertTriangle className="h-6 w-6 text-red-400" />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-base sm:text-lg font-bold text-white leading-tight">Błędy użytkowników</p>
+                  <p className="text-xs sm:text-sm text-zinc-400">Czerwone komunikaty: kto, kiedy, firma, ekran</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link href="/nimda/aktywnosc">
           <Card className="bg-zinc-900 border-zinc-800 hover:border-violet-500/50 transition-colors cursor-pointer h-full">
             <CardContent className="p-4 sm:p-6">
