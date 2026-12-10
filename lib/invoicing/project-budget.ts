@@ -3,12 +3,12 @@ import { listCategories } from './categories'
 import { listScopes } from './scopes'
 import { projectExpenses, projectInvoices, type Project } from './projects'
 import { hasDocKind } from './offer-store'
-import { computeBudget, type BudgetLine, type CostEntry } from './project-budget-core'
+import { computeBudget, sortLines, type BudgetLine, type CostEntry } from './project-budget-core'
 import { BUDGET_T } from './project-budget-texts'
 import { journalCostTotals } from '@/lib/site-workers/service'
 
-export const BUDGET_COLUMNS =
-  'id, project_id, name, source, category_id, scope_id, planned_amount, actual_manual, sale_amount, quantity, unit, offer_id, sort_order, notes'
+/** Wszystkie kolumny – działa też przed migracją 253 (terminy i zaawansowanie wtedy puste). */
+export const BUDGET_COLUMNS = '*'
 
 /** Brak tabeli albo kolumn (migracja 247 jeszcze nie weszła). */
 export const isMissingBudgetTable = (msg?: string | null) =>
@@ -21,6 +21,10 @@ const toLine = (r: Record<string, unknown>): BudgetLine => ({
   actual_manual: n(r.actual_manual),
   sale_amount: n(r.sale_amount),
   quantity: n(r.quantity),
+  progress_pct: Number(r.progress_pct) || 0,
+  start_date: (r.start_date as string) ?? null,
+  end_date: (r.end_date as string) ?? null,
+  responsible: (r.responsible as string) ?? null,
 })
 
 /** Koszty projektu jako wpisy do budżetu: faktury (całe i pozycje „KILKA”), wydatki bez faktur, rachunki z dziennika. */
@@ -93,21 +97,47 @@ async function offersFor(project: Project) {
     .sort((a, b) => Number(b.linked) - Number(a.linked))
 }
 
+/** Pozycje budżetu projektu (posortowane). */
+export async function budgetLines(projectId: string): Promise<BudgetLine[]> {
+  const { data, error } = await createServiceRoleClient().from('project_budget_lines').select('*').eq('project_id', projectId)
+  if (error) throw new Error(error.message)
+  return sortLines(((data ?? []) as Record<string, unknown>[]).map(toLine))
+}
+
+/** Inne projekty firmy z budżetem (do „Kopiuj z innego projektu”). */
+async function budgetSources(project: Project) {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('project_budget_lines').select('project_id, planned_amount').eq('company_id', project.company_id).neq('project_id', project.id).limit(20000)
+  const agg = new Map<string, { lines: number; planned: number }>()
+  for (const r of (data ?? []) as { project_id: string; planned_amount: number }[]) {
+    const a = agg.get(r.project_id) ?? { lines: 0, planned: 0 }
+    a.lines += 1
+    a.planned += Number(r.planned_amount) || 0
+    agg.set(r.project_id, a)
+  }
+  if (!agg.size) return []
+  const { data: ps } = await supabase.from('projects').select('id, name, status, start_date').in('id', [...agg.keys()])
+  return ((ps ?? []) as { id: string; name: string; status: string; start_date: string | null }[])
+    .map(p => ({ ...p, lines: agg.get(p.id)!.lines, planned: Math.round(agg.get(p.id)!.planned * 100) / 100 }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+}
+
 /** Pełny budżet projektu do karty projektu. */
 export async function loadBudget(project: Project & { budget_revenue?: number | null; budget_offer_id?: string | null }, opts: { withJournal: boolean }) {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('project_budget_lines').select(BUDGET_COLUMNS).eq('project_id', project.id)
+  const { data, error } = await supabase.from('project_budget_lines').select('*').eq('project_id', project.id)
   if (error) {
     if (isMissingBudgetTable(error.message) || /relation .* does not exist/i.test(error.message)) return { needsMigration: true as const }
     throw new Error(error.message)
   }
   const lines = ((data ?? []) as Record<string, unknown>[]).map(toLine)
-  const [{ entries, laborEstimate, hasJournal }, invoices, categories, scopes, offers] = await Promise.all([
+  const [{ entries, laborEstimate, hasJournal }, invoices, categories, scopes, offers, copySources] = await Promise.all([
     costEntries(project.id, opts.withJournal),
     projectInvoices([project.id]),
     listCategories(project.company_id).catch(() => []),
     listScopes(project.company_id).catch(() => []),
     offersFor(project).catch(() => []),
+    budgetSources(project).catch(() => []),
   ])
   const budget = computeBudget(lines, entries, laborEstimate)
   const revenueActual = Math.round(invoices.reduce((s, i) => s + (i.net ?? i.gross ?? 0), 0) * 100) / 100
@@ -121,5 +151,9 @@ export async function loadBudget(project: Project & { budget_revenue?: number | 
     categories: categories.map(c => ({ id: c.id, name: c.name, archived: c.archived })),
     scopes: scopes.map(s => ({ id: s.id, name: s.name, archived: s.archived })),
     offers,
+    copySources,
+    project: { name: project.name, start_date: project.start_date, end_date: project.end_date, site_address: project.site_address ?? null },
+    /** Przed migracją 253 nie ma terminów etapów */
+    hasSchedule: lines.length === 0 ? true : 'progress_pct' in ((data ?? [])[0] as object),
   }
 }

@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Download, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,8 @@ import { api } from './api'
 import { money } from './invoice-payments-panel'
 import { BUDGET_SOURCES, type BudgetRow, type BudgetSource, type CostEntry } from '@/lib/invoicing/project-budget-core'
 import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
+import { BudgetCalendar, BudgetGantt, TimingBadge } from './project-budget-schedule'
+import { BudgetCharts } from './project-budget-charts'
 
 interface Named {
   id: string
@@ -42,7 +44,12 @@ interface BudgetData {
   categories?: Named[]
   scopes?: Named[]
   offers?: OfferOpt[]
+  forecastCost?: number
+  copySources?: { id: string; name: string; status: string; lines: number; planned: number }[]
+  project?: { name: string; start_date: string | null; end_date: string | null; site_address: string | null }
+  hasSchedule?: boolean
 }
+type View = 'table' | 'gantt' | 'calendar' | 'charts'
 
 interface FormValues {
   name: string
@@ -54,8 +61,26 @@ interface FormValues {
   quantity: string
   unit: string
   notes: string
+  start_date: string
+  end_date: string
+  progress_pct: string
+  responsible: string
 }
-const EMPTY: FormValues = { name: '', source: 'category', category_id: '', scope_id: '', planned_amount: '', actual_manual: '', quantity: '', unit: '', notes: '' }
+const EMPTY: FormValues = {
+  name: '',
+  source: 'category',
+  category_id: '',
+  scope_id: '',
+  planned_amount: '',
+  actual_manual: '',
+  quantity: '',
+  unit: '',
+  notes: '',
+  start_date: '',
+  end_date: '',
+  progress_pct: '',
+  responsible: '',
+}
 const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v).replace('.', ','))
 
 /** Sekcja „Budżet projektu” w karcie projektu: plan kosztów w pozycjach i wykonanie liczone z kosztów projektu. */
@@ -68,6 +93,10 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   const [replace, setReplace] = useState(true)
   const [revenueEdit, setRevenueEdit] = useState<string | null>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const [view, setView] = useState<View>('table')
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [copy, setCopy] = useState({ source: '', scale: '100', start: '', replace: true })
+  const today = new Date().toISOString().slice(0, 10)
 
   const load = useCallback(async () => {
     try {
@@ -134,7 +163,9 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   const save = async () => {
     if (!form) return
     if (!form.v.name.trim()) return toast.error(BUDGET_T.nameRequired)
-    const body = JSON.stringify(form.v)
+    const { start_date, end_date, progress_pct, responsible, ...rest } = form.v
+    // Przed migracją 253 nie wysyłamy terminów (kolumn jeszcze nie ma)
+    const body = JSON.stringify(data?.hasSchedule === false ? rest : { ...rest, start_date, end_date, progress_pct, responsible })
     const ok = await run(
       () =>
         form.id
@@ -156,6 +187,17 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           <p className="max-w-3xl text-xs text-muted-foreground">{BUDGET_T.intro}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setCopy({ source: data.copySources?.[0]?.id ?? '', scale: '100', start: data.project?.start_date ?? '', replace: rows.length > 0 })
+              setCopyOpen(true)
+            }}
+          >
+            <Copy className="mr-2 h-4 w-4" /> {BUDGET_T.copyFrom}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -220,6 +262,9 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           <p className={`text-xs ${actualCost > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
             {BUDGET_T.costActual}: {money(actualCost)}
           </p>
+          <p className={`text-xs ${(data.forecastCost ?? 0) > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`} title={BUDGET_T.forecastHint}>
+            {BUDGET_T.forecastCost}: {money(data.forecastCost ?? actualCost)}
+          </p>
         </div>
         <div className="rounded-lg border p-3">
           <p className="text-xs text-muted-foreground">{BUDGET_T.profitPlan}</p>
@@ -230,7 +275,41 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
         </div>
       </div>
 
-      {rows.length === 0 && un.total === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-md border p-0.5 text-sm">
+          {(
+            [
+              ['table', BUDGET_T.viewTable],
+              ['gantt', BUDGET_T.viewGantt],
+              ['calendar', BUDGET_T.viewCalendar],
+              ['charts', BUDGET_T.viewCharts],
+            ] as [View, string][]
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setView(k)}
+              className={`rounded px-3 py-1 ${view === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {(view === 'gantt' || view === 'calendar') && data.hasSchedule !== false && (
+          <a href={`/api/projects/${projectId}/budget/ics`} className="flex items-center gap-1 text-sm text-primary hover:underline" title={BUDGET_T.icsHint}>
+            <Download className="h-4 w-4" /> {BUDGET_T.icsDownload}
+          </a>
+        )}
+      </div>
+
+      {view !== 'table' && data.hasSchedule === false && <p className="text-sm text-muted-foreground">{BUDGET_T.scheduleNeedsMigration}</p>}
+      {view === 'gantt' && <BudgetGantt rows={rows} project={data.project ?? {}} today={today} />}
+      {view === 'calendar' && <BudgetCalendar rows={rows} today={today} />}
+      {view === 'charts' && (
+        <BudgetCharts rows={rows} entries={[...rows.flatMap(r => r.entries), ...un.entries]} project={data.project ?? {}} today={today} />
+      )}
+
+      {view !== 'table' ? null : rows.length === 0 && un.total === 0 ? (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{BUDGET_T.empty}</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
@@ -239,9 +318,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
               <tr>
                 <th className="px-3 py-2 font-medium">{BUDGET_T.colName}</th>
                 <th className="px-3 py-2 font-medium">{BUDGET_T.colSource}</th>
+                <th className="px-3 py-2 font-medium">{BUDGET_T.colDates}</th>
                 <th className="px-3 py-2 text-right font-medium">{BUDGET_T.colPlan}</th>
                 <th className="px-3 py-2 text-right font-medium">{BUDGET_T.colActual}</th>
                 <th className="px-3 py-2 text-right font-medium">{BUDGET_T.colLeft}</th>
+                <th className="px-3 py-2 text-right font-medium">{BUDGET_T.colForecast}</th>
                 <th className="w-32 px-3 py-2 font-medium">{BUDGET_T.colPct}</th>
                 <th />
               </tr>
@@ -281,9 +362,24 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                       {r.source === 'labor' && <div className="text-muted-foreground">{BUDGET_T.laborHint}</div>}
                       {r.entries.length > 0 && <div className="text-muted-foreground">{BUDGET_T.entries(r.entries.length)}</div>}
                     </td>
+                    <td className="px-3 py-2 text-xs">
+                      {r.start_date || r.end_date ? (
+                        <div className="whitespace-nowrap">
+                          {r.start_date ?? '…'} – {r.end_date ?? '…'}
+                        </div>
+                      ) : (
+                        <div className="text-muted-foreground">—</div>
+                      )}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        <TimingBadge timing={r.timing} />
+                        {(r.progress_pct ?? 0) > 0 && <span className="text-muted-foreground">{r.progress_pct}%</span>}
+                      </div>
+                      {r.responsible && <div className="text-muted-foreground">{r.responsible}</div>}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(r.planned_amount)}</td>
                     <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.over ? 'font-semibold text-destructive' : ''}`}>{money(r.actual)}</td>
                     <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.remaining < 0 ? 'text-destructive' : ''}`}>{money(r.remaining)}</td>
+                    <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.forecast > r.planned_amount + 0.004 ? 'text-destructive' : 'text-muted-foreground'}`}>{money(r.forecast)}</td>
                     <td className="px-3 py-2">
                       <Bar pct={r.pct} over={r.over} />
                     </td>
@@ -307,6 +403,10 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                               quantity: str(r.quantity),
                               unit: r.unit ?? '',
                               notes: r.notes ?? '',
+                              start_date: r.start_date ?? '',
+                              end_date: r.end_date ?? '',
+                              progress_pct: r.progress_pct ? str(r.progress_pct) : '',
+                              responsible: r.responsible ?? '',
                             },
                           })
                         }
@@ -346,20 +446,24 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                       </div>
                     </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground">{BUDGET_T.entries(un.entries.length)}</td>
+                    <td />
                     <td className="px-3 py-2 text-right tabular-nums">—</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(un.total)}</td>
-                    <td colSpan={3} />
+                    <td />
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">{money(un.total)}</td>
+                    <td colSpan={2} />
                   </tr>
                   {open.has('__un') && <EntryRows entries={un.entries} />}
                 </>
               )}
               <tr className="border-t bg-muted/30 font-semibold">
-                <td className="px-3 py-2" colSpan={2}>
+                <td className="px-3 py-2" colSpan={3}>
                   {BUDGET_T.total}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(plannedCost)}</td>
                 <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${actualCost > plannedCost && plannedCost > 0 ? 'text-destructive' : ''}`}>{money(actualCost)}</td>
                 <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${plannedCost - actualCost < 0 ? 'text-destructive' : ''}`}>{money(plannedCost - actualCost)}</td>
+                <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${(data.forecastCost ?? 0) > plannedCost + 0.004 ? 'text-destructive' : ''}`}>{money(data.forecastCost ?? actualCost)}</td>
                 <td className="px-3 py-2">
                   <Bar pct={plannedCost > 0 ? Math.round((actualCost / plannedCost) * 1000) / 10 : null} over={actualCost > plannedCost && plannedCost > 0} />
                 </td>
@@ -451,6 +555,30 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                   <Input value={form.v.unit} onChange={set('unit')} />
                 </div>
               </div>
+              {data.hasSchedule !== false && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="grid gap-1">
+                      <Label>{BUDGET_T.fStart}</Label>
+                      <Input type="date" value={form.v.start_date} onChange={set('start_date')} />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label>{BUDGET_T.fEnd}</Label>
+                      <Input type="date" value={form.v.end_date} onChange={set('end_date')} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="grid gap-1">
+                      <Label>{BUDGET_T.fProgress}</Label>
+                      <Input inputMode="decimal" placeholder="0–100" value={form.v.progress_pct} onChange={set('progress_pct')} />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label>{BUDGET_T.fResponsible}</Label>
+                      <Input value={form.v.responsible} onChange={set('responsible')} />
+                    </div>
+                  </div>
+                </>
+              )}
               <div className="grid gap-1">
                 <Label>{BUDGET_T.fNotes}</Label>
                 <Input value={form.v.notes} onChange={set('notes')} />
@@ -463,6 +591,78 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
             </Button>
             <Button disabled={busy} onClick={save}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {BUDGET_T.save}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={copyOpen} onOpenChange={setCopyOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{BUDGET_T.copyDialog}</DialogTitle>
+            <DialogDescription>{BUDGET_T.copyDialogDesc}</DialogDescription>
+          </DialogHeader>
+          {(data.copySources ?? []).length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">{BUDGET_T.copyNone}</p>
+          ) : (
+            <>
+              <ul className="max-h-[40vh] divide-y overflow-y-auto rounded-md border text-sm">
+                {(data.copySources ?? []).map(o => (
+                  <li key={o.id}>
+                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40">
+                      <input type="radio" name="budget-copy" checked={copy.source === o.id} onChange={() => setCopy(c => ({ ...c, source: o.id }))} />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{o.name}</span>
+                        <span className="block text-xs text-muted-foreground">{BUDGET_T.linesShort(o.lines)}</span>
+                      </span>
+                      <span className="whitespace-nowrap tabular-nums">{money(o.planned)}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label>{BUDGET_T.copyScale}</Label>
+                  <Input inputMode="decimal" value={copy.scale} onChange={e => setCopy(c => ({ ...c, scale: e.target.value }))} />
+                  <p className="text-xs text-muted-foreground">{BUDGET_T.copyScaleHint}</p>
+                </div>
+                {data.hasSchedule !== false && (
+                  <div className="grid gap-1">
+                    <Label>{BUDGET_T.copyStart}</Label>
+                    <Input type="date" value={copy.start} onChange={e => setCopy(c => ({ ...c, start: e.target.value }))} />
+                    <p className="text-xs text-muted-foreground">{BUDGET_T.copyStartHint}</p>
+                  </div>
+                )}
+              </div>
+              {rows.length > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={copy.replace} onCheckedChange={v => setCopy(c => ({ ...c, replace: v === true }))} /> {BUDGET_T.copyReplace}
+                </label>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCopyOpen(false)}>
+              {BUDGET_T.cancel}
+            </Button>
+            <Button
+              disabled={!copy.source || busy}
+              onClick={async () => {
+                let added = 0
+                const ok = await run(async () => {
+                  const r = await api<{ added: number }>(`/api/projects/${projectId}/budget/copy`, {
+                    method: 'POST',
+                    body: JSON.stringify({ source_project_id: copy.source, scale_pct: copy.scale, start_date: copy.start || null, replace: rows.length > 0 && copy.replace }),
+                  })
+                  added = r.added
+                }, '')
+                if (ok) {
+                  toast.success(BUDGET_T.copied(added))
+                  setCopyOpen(false)
+                }
+              }}
+            >
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {BUDGET_T.copyDo}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -547,7 +747,7 @@ function EntryRows({ entries }: { entries: CostEntry[] }) {
     <>
       {entries.map(e => (
         <tr key={e.key} className="bg-muted/10 text-xs">
-          <td className="py-1 pl-10 pr-3" colSpan={3}>
+          <td className="py-1 pl-10 pr-3" colSpan={4}>
             {e.href ? (
               <Link href={e.href} className="text-primary hover:underline">
                 {e.label}
@@ -558,7 +758,7 @@ function EntryRows({ entries }: { entries: CostEntry[] }) {
             {e.date && <span className="ml-2 text-muted-foreground">{e.date}</span>}
           </td>
           <td className="whitespace-nowrap px-3 py-1 text-right tabular-nums">{money(e.net)}</td>
-          <td colSpan={3} />
+          <td colSpan={4} />
         </tr>
       ))}
     </>

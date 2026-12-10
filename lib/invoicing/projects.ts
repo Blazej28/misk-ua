@@ -21,6 +21,8 @@ export interface Project {
   notes: string | null
   /** Projekt prywatny, poza księgami firmy (np. remont własnego domu): wydatki bez faktur */
   off_books?: boolean
+  /** Adres realizacji (budowy) – mapa na karcie projektu */
+  site_address?: string | null
   created_at: string
 }
 
@@ -99,6 +101,8 @@ export function projectFields(body: Record<string, unknown>) {
     status: ['active', 'finished', 'settled'].includes(String(body.status)) ? String(body.status) : 'active',
     notes: textOrNull(body.notes, 2000),
     off_books: body.off_books === true,
+    // Adres realizacji (migracja harmonogramu budżetu); tylko gdy formularz go wysyła
+    ...('site_address' in body ? { site_address: textOrNull(body.site_address, 300) } : {}),
   }
 }
 
