@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { timingSafeEqual } from 'crypto'
+import { revokeOtherSessions } from '@/lib/auth/revoke-sessions'
 
 // POST - wygeneruj hash i zaktualizuj hasło użytkownika (tylko do użytku wewnętrznego/testowego)
 export async function POST(request: NextRequest) {
   // Zabezpieczenie: wcześniej każdy mógł zmienić hasło dowolnego konta.
   // Teraz wymagany jest nagłówek x-admin-secret zgodny z ADMIN_API_SECRET.
   const secret = process.env.ADMIN_API_SECRET
-  if (!secret || request.headers.get('x-admin-secret') !== secret) {
+  const given = Buffer.from(request.headers.get('x-admin-secret') ?? '')
+  const expected = Buffer.from(secret ?? '')
+  if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
   try {
@@ -35,6 +39,9 @@ export async function POST(request: NextRequest) {
       console.error('[v0] Error updating password:', error)
       return NextResponse.json({ error: 'User not found or update failed' }, { status: 404 })
     }
+
+    // Nowe hasło kończy wszystkie dotychczasowe sesje tego konta
+    await revokeOtherSessions(String(data.id), null)
 
     return NextResponse.json({ 
       success: true, 

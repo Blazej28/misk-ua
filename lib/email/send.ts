@@ -24,6 +24,8 @@ export interface EmailMessage {
   from?: string
   /** Dodatkowe nagłówki, np. In-Reply-To / References przy odpowiedzi */
   headers?: Record<string, string>
+  /** Kod logowania/rejestracji na adres osoby: idzie także na adres konta demo (osoba zakłada prawdziwe konto) */
+  authCode?: boolean
 }
 
 export function emailConfigured(): boolean {
@@ -36,7 +38,7 @@ export const EMAIL_NOT_CONFIGURED =
 export async function sendEmail(msg: EmailMessage): Promise<{ id: string } | { error: string }> {
   // Demo: nic nie wychodzi (sesja demo albo adresat to konto demo), patrz lib/demo/guard.ts
   const recipients = [msg.to, msg.cc ?? []].flat().filter((v): v is string => typeof v === 'string')
-  if ((await isDemoRequest()) || (await anyDemoEmail(recipients))) return { error: DEMO_BLOCKED_MESSAGE }
+  if (!msg.authCode && ((await isDemoRequest()) || (await anyDemoEmail(recipients)))) return { error: DEMO_BLOCKED_MESSAGE }
   if (!emailConfigured()) return { error: EMAIL_NOT_CONFIGURED }
   try {
     const res = await fetch('https://api.resend.com/emails', {

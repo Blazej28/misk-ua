@@ -6,6 +6,8 @@ import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-acc
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
 import { recordLogin } from '@/lib/auth/login-history'
+import { isWeakPassword } from '@/lib/auth/weak-password'
+import { AUTH_T } from '@/lib/auth/auth-texts'
 import { clearLoginFailures, loginBlocked, loginClientIp, recordLoginFailure } from '@/lib/auth/login-throttle'
 import {
   SESSION_COOKIE,
@@ -112,6 +114,12 @@ export async function POST(request: NextRequest) {
     registerFailure(key)
     await recordLoginFailure(email, ip)
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
+  }
+
+  // Zbyt proste hasło (np. dawne domyślne 12345678) nie otwiera prawdziwego konta: każdy mógłby je zgadnąć.
+  // Osoba ustawia nowe hasło kodem z e-maila („Nie pamiętasz hasła?”).
+  if (dbUser.is_demo !== true && isWeakPassword(password)) {
+    return NextResponse.json({ error: AUTH_T.weakLogin, code: 'weak_password' }, { status: 403 })
   }
 
   // Konto bez firmy też może się zalogować: trafi na stronę „Dołącz do firmy”,

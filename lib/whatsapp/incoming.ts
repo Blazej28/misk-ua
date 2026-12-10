@@ -20,6 +20,7 @@ import { ATTACHMENT_WAIT_MS, mentionsAttachment } from '@/lib/whatsapp/attachmen
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute, type MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
+import { confirmPhoneFromWhatsApp } from '@/lib/whatsapp/phone-verify'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/meta'
@@ -156,7 +157,12 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
 
   const primaryMedia = mediaFiles[0] || null
   const phoneNumber = from.replace('whatsapp:', '')
-  
+
+  // Potwierdzenie numeru WhatsApp: „KOD 123456” wysłany z telefonu, który ktoś dopisał do konta w aplikacji
+  // (numer trafia do konta dopiero teraz – lib/whatsapp/phone-verify.ts)
+  const phoneConfirmReply =
+    numMedia === 0 && !input.voice ? await confirmPhoneFromWhatsApp(phoneNumber, body).catch(() => null) : null
+
   // Find user by phone number
   const user = await findUserByPhone(phoneNumber)
 
@@ -294,7 +300,11 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     }
   }
 
-  if (voiceReply !== null) {
+  if (phoneConfirmReply !== null) {
+    responseMessage = phoneConfirmReply
+    routedIntent = 'phone_verified'
+    intentResult = { intentKey: 'wa_phone_verified', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+  } else if (voiceReply !== null) {
     responseMessage = voiceReply
     routedIntent = 'voice_confirm'
     intentResult = { intentKey: 'wa_voice_confirm', confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }

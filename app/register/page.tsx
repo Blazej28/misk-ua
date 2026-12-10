@@ -18,6 +18,7 @@ import { TaxFormFields, type TaxFormValue } from '@/components/company/tax-form-
 import { noKrs, taxFieldsFromRegistry } from '@/lib/tax-forms'
 import { VisitorChatWidget } from '@/components/visitor-chat/visitor-chat-widget'
 import { JOIN_POSITIONS } from '@/lib/join-positions'
+import { EmailCodeDialog } from '@/components/auth/email-code-dialog'
 
 interface AccountantInfo {
   name: string
@@ -151,7 +152,13 @@ function RegisterForm() {
     await submitRegistration()
   }
 
+  // Kod z e-maila (potwierdzenie adresu przed założeniem konta)
+  const [codeStep, setCodeStep] = useState<{ email: string; error: string | null } | null>(null)
+  const emailCodeRef = useRef('')
+  const lastNipActionRef = useRef<'request' | undefined>(undefined)
+
   const submitRegistration = async (existingNipAction?: 'request') => {
+    lastNipActionRef.current = existingNipAction
     setError(null)
     setEmailTaken(false)
 
@@ -187,15 +194,26 @@ function RegisterForm() {
         ipBox: taxForm.ip_box,
         email: invite ? invite.email : formData.email,
         existingNipAction,
+        emailCode: emailCodeRef.current || undefined,
         accountType: isOffice ? 'office' : 'company',
       }
-      console.log('[v0] Registering with payload:', JSON.stringify(payload, null, 2))
       
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
+
+      if (response.status === 202 || (!response.ok && response.status !== 409)) {
+        const j = await response.clone().json().catch(() => ({}))
+        if (j?.needsEmailCode) {
+          // Serwer wysłał kod (202) albo kod był zły/wygasł (400): pokazujemy okno z kodem
+          setCodeStep({ email: String(payload.email ?? ''), error: response.status === 202 ? null : j.error || null })
+          if (response.status === 202) emailCodeRef.current = ''
+          return
+        }
+      }
+      setCodeStep(null)
 
       if (response.ok) {
         const okData = await response.json().catch(() => ({}))
@@ -503,6 +521,25 @@ function RegisterForm() {
               </AlertDescription>
             </Alert>
           )}
+
+          <EmailCodeDialog
+            open={!!codeStep}
+            email={codeStep?.email ?? ''}
+            error={codeStep?.error ?? null}
+            busy={isSubmitting}
+            onSubmit={code => {
+              emailCodeRef.current = code
+              void submitRegistration(lastNipActionRef.current)
+            }}
+            onResend={() => {
+              emailCodeRef.current = ''
+              void submitRegistration(lastNipActionRef.current)
+            }}
+            onClose={() => {
+              emailCodeRef.current = ''
+              setCodeStep(null)
+            }}
+          />
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {programCode && !inviteToken && (

@@ -17,6 +17,8 @@ export interface SessionPayload {
   demo?: boolean
   /** Id wiersza w user_login_events (historia logowań, lib/auth/login-history.ts) */
   sid?: string
+  /** Kiedy wydano token (unix ms). Token starszy niż users.sessions_valid_after jest nieważny (zmiana hasła, „Wyloguj inne urządzenia”). */
+  iat?: number
 }
 
 export function getSessionSecret(): string {
@@ -28,7 +30,7 @@ export function getSessionSecret(): string {
 }
 
 export function signSession(payload: SessionPayload, secret = getSessionSecret()): string {
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  const body = Buffer.from(JSON.stringify({ iat: Date.now(), ...payload })).toString('base64url')
   const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url')
   return `${body}.${sig}`
 }
@@ -58,4 +60,15 @@ export function verifySession(
   } catch {
     return null
   }
+}
+
+/**
+ * Czy token nie został unieważniony: users.sessions_valid_after ustawia zmiana hasła i „Wyloguj inne urządzenia”.
+ * Token bez iat (wydany przed tą zmianą) traktujemy jak wydany dawno.
+ */
+export function sessionNotRevoked(payload: Pick<SessionPayload, 'iat'>, validAfter: string | null | undefined): boolean {
+  if (!validAfter) return true
+  const t = Date.parse(validAfter)
+  if (!Number.isFinite(t)) return true
+  return (payload.iat ?? 0) >= t
 }

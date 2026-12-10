@@ -810,7 +810,12 @@ export default function NimdaPage() {
       const data = await res.json()
       
       if (data.success) {
-        toast.success('Użytkownik został dodany')
+        // Bez podanego hasła serwer nadaje losowe hasło tymczasowe – pokazujemy je raz, do przekazania osobie
+        if (data.temporaryPassword) {
+          toast.success(`Użytkownik dodany. Hasło tymczasowe: ${data.temporaryPassword} (przekaż osobie; może je zmienić albo użyć „Nie pamiętasz hasła?”)`, { duration: 60000 })
+        } else {
+          toast.success('Użytkownik został dodany')
+        }
         setIsAddUserDialogOpen(false)
         setNewUser({ name: '', email: '', role: 'client', phone: '', password: '' })
         fetchData()
@@ -2528,13 +2533,13 @@ export default function NimdaPage() {
             </div>
             
             <div className="space-y-2">
-                <Label htmlFor="user-password" className="text-zinc-300">Hasło (domyślne testowe: 12345678)</Label>
+                <Label htmlFor="user-password" className="text-zinc-300">Hasło (puste = losowe hasło tymczasowe)</Label>
               <Input 
                 id="user-password"
                 type="password"
                 value={newUser.password}
                 onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                placeholder="Zostaw puste dla domyślnego"
+                placeholder="Zostaw puste – nadamy losowe"
                 className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>
