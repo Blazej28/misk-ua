@@ -234,6 +234,10 @@
 
 /* Wydruk wizualizacji faktury KSeF: sam dokument na białym tle */
 @media print {
+  /* Przyciski edycji szkicu na podglądzie (edycja na żywo) – nie na wydruku */
+  [data-print-hide] {
+    display: none !important;
+  }
   body:has(.ksef-print) {
     background: white;
   }

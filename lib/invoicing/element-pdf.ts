@@ -74,6 +74,9 @@ export function fixA4Width(el: HTMLElement): () => void {
   }
 }
 
+/** Przyciski edycji na podglądzie (`data-print-hide`, np. szkic faktury edytowany na żywo) nie trafiają do PDF. */
+const keepInPdf = (n: HTMLElement) => !(typeof n.hasAttribute === 'function' && n.hasAttribute('data-print-hide'))
+
 /**
  * Plik PDF z widocznego elementu strony (faktura, protokół): zrzut w wysokiej rozdzielczości
  * na stronach A4, pobierany od razu jako plik (bez okna drukowania).
@@ -90,7 +93,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     const sheets = [...el.querySelectorAll<HTMLElement>('[data-a4-page]')]
     const pdf = await PDFDocument.create()
     for (const sheet of sheets) {
-      const dataUrl = await toPng(sheet, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0', boxShadow: 'none' } })
+      const dataUrl = await toPng(sheet, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, filter: keepInPdf, style: { margin: '0', boxShadow: 'none' } })
       const png = await pdf.embedPng(await fetch(dataUrl).then(r => r.arrayBuffer()))
       const page = pdf.addPage([595.28, 841.89])
       page.drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 })
@@ -110,7 +113,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     cssHeight = el.offsetHeight || 1
     candidates = pageBreakCandidates(el)
     // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
-    dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', cacheBust: true, style: { margin: '0' } })
+    dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', cacheBust: true, filter: keepInPdf, style: { margin: '0' } })
   } finally {
     restore()
   }
