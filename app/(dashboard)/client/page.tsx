@@ -96,7 +96,7 @@ type MonthSummary = {
     vat: number
     gross: number
     recent: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; gross_amount: number; currency: string }[]
-    list?: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; net: number; vat: number; gross_amount: number; gross_pln?: number; currency: string; origin: 'ksef' | 'photo'; payment_status?: string | null }[]
+    list?: { id: string; invoice_number: string | null; issue_date: string; seller_name: string | null; net: number; vat: number; gross_amount: number; gross_pln?: number; currency: string; origin: 'ksef' | 'photo' | 'misk'; payment_status?: string | null }[]
   }
 }
 
@@ -969,7 +969,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
                           <td className="max-w-[18rem] truncate px-6 py-2.5 font-medium">{inv.seller_name ?? '-'}</td>
                           <td className="whitespace-nowrap px-3 py-2.5">{inv.invoice_number ?? '-'}</td>
                           <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground">{plDate(inv.issue_date)}</td>
-                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</td>
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-muted-foreground md:table-cell">{inv.origin === 'photo' ? 'zdjęcie / e-mail' : inv.origin === 'misk' ? 'MiSK' : 'KSeF'}</td>
                           {payCell(inv.payment_status, true)}
                           <td className="hidden whitespace-nowrap px-3 py-2.5 text-right tabular-nums sm:table-cell">{pln(inv.net)}</td>
                           <td className="whitespace-nowrap px-6 py-2.5 text-right font-semibold tabular-nums">{pln(inv.gross_amount, inv.currency || 'UAH')}</td>
@@ -1030,7 +1030,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
       >
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-white/90">{inv.seller_name ?? '-'}</span>
-          <span className="block truncate text-xs text-white/50">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)} · {inv.origin === 'photo' ? 'zdjęcie / e-mail' : 'KSeF'}</span>
+          <span className="block truncate text-xs text-white/50">{inv.invoice_number ?? '-'} · {plDate(inv.issue_date)} · {inv.origin === 'photo' ? 'zdjęcie / e-mail' : inv.origin === 'misk' ? 'MiSK' : 'KSeF'}</span>
         </span>
         <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-white/90">
           {showVat ? pln(inv.vat) : pln(inv.gross_amount, inv.currency || 'UAH')}

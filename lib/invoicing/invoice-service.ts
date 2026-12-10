@@ -429,6 +429,13 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
         console.error('[issueInvoice] prowizja biura:', (e as Error).message)
       }
     }
+    // Nabywca też używa MiSK (ten sam NIP): faktura od razu w jego Zakupach + powiadomienie „Nowa faktura do zapłaty”
+    try {
+      const { scheduleDelivery } = await import('./misk-delivery')
+      await scheduleDelivery(invoiceId)
+    } catch (e) {
+      console.error('[issueInvoice] dostarczenie do nabywcy w MiSK:', (e as Error).message)
+    }
   }
   return r
 }

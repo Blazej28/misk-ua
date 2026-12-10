@@ -5,6 +5,7 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { LOCKED_KSEF_STATUSES } from '@/lib/invoicing/invoice-service'
 import { loadInvoice } from '../shared'
 import { processOfficeCancellation } from '@/lib/office-commission/server'
+import { withdrawSalesInvoiceQuietly } from '@/lib/invoicing/misk-delivery'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,5 +31,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (error) return dbError(error.message)
   // Faktura biura z prowizją MiSK: prowizja wraca (anulowanie albo korekta faktury prowizyjnej)
   after(() => processOfficeCancellation(id).catch(e => console.error('[cancel] prowizja biura:', (e as Error).message)))
+  // Nabywca w MiSK: faktura znika z jego Zakupów (albo zostaje z notatką, gdy już ją zapłacił / zaksięgował)
+  after(() => withdrawSalesInvoiceQuietly(id, inv.number as string | null))
   return NextResponse.json({ ok: true })
 }

@@ -1,3 +1,5 @@
+import { outsideKsef } from '@/lib/invoicing/misk-delivery-core'
+import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
 /**
  * „Historia do kontroli”: kto i kiedy dodał, sprawdził, zaksięgował, wystawił, wysłał do KSeF i oznaczył jako zapłacony
  * każdy dokument z okresu. Składane z dat i osób zapisanych przy fakturach (bez osobnego dziennika zdarzeń).
@@ -37,7 +39,7 @@ export function purchaseEvents(r: Row, name: (id: unknown) => string): HistoryEv
     counterparty: s(r.subject_type === 'Subject1' ? r.buyer_name : r.seller_name),
     gross: n(r.gross_amount),
     currency: s(r.currency) || 'UAH',
-    ksef_number: r.origin === 'photo' ? null : ((r.ksef_number as string | null) ?? null),
+    ksef_number: outsideKsef(r.origin as string | null) ? null : ((r.ksef_number as string | null) ?? null),
   }
   const out: HistoryEvent[] = []
   const added = (r.imported_at ?? r.created_at) as string | undefined
@@ -45,7 +47,7 @@ export function purchaseEvents(r: Row, name: (id: unknown) => string): HistoryEv
     out.push({
       ...base,
       date: added,
-      action: r.origin === 'photo' ? 'Dodana zdjęciem / mailem' : 'Pobrana z KSeF',
+      action: r.origin === 'photo' ? 'Dodana zdjęciem / mailem' : r.origin === 'misk' ? MD_T.historyAction : 'Pobrana z KSeF',
       who: r.submitted_by ? name(r.submitted_by) : r.origin === 'photo' ? '' : 'automatycznie',
     })
   }

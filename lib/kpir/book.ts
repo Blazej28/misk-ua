@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { cleanNip } from '@/lib/invoicing/validators'
 import { isMissingTable } from '@/lib/db-missing'
 import { loadAssets, monthlyDepreciation } from '@/lib/assets/server'
+import { outsideKsef } from '@/lib/invoicing/misk-delivery-core'
 
 /**
  * Podatkowa księga przychodów i rozchodów (KPiR) oraz ewidencja przychodów (ryczałt) firmy za rok.
@@ -354,7 +355,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       date: p.booking_date as string,
       doc: p.invoice_number || p.ksef_number || 'bez numeru',
       // Faktura / paragon ze zdjęcia nie ma numeru KSeF
-      ksef: p.origin === 'photo' ? null : p.ksef_number,
+      ksef: outsideKsef(p.origin) ? null : p.ksef_number,
       nip: cleanNip(p.seller_nip) || null,
       country: cleanNip(p.seller_nip) ? 'PL' : null,
       name: p.seller_name || 'Dostawca',

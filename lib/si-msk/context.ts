@@ -165,7 +165,9 @@ export async function buildCompanyData(
                 ? linked.photo_review_status === 'pending'
                   ? 'szkic w Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” – czeka na „Zatwierdź”'
                   : 'jest w Faktury → Zakupy (zakup ze zdjęcia, w kosztach miesiąca wystawienia)'
-                : 'jest w KSeF – w Faktury (wersja z KSeF), zdjęcie w historii'
+                : linked?.origin === 'misk'
+                  ? 'jest w Faktury → Zakupy (wystawiona przez sprzedawcę w MiSK), zdjęcie w historii'
+                  : 'jest w KSeF – w Faktury (wersja z KSeF), zdjęcie w historii'
               : r.sales_invoice_id
                 ? r.superseded_at
                   ? 'zapisana w Faktury → Sprzedaż'
