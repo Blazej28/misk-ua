@@ -1,13 +1,14 @@
 /**
- * Dokument dla innej firmy tej samej osoby: MiSKA (WhatsApp, czat w aplikacji, e-mail) zapisuje dokument w aktywnej
+ * Dokument dla innej firmy tej samej osoby: MiSKA (WhatsApp, czat w aplikacji, e-mail) dostaje dokument przy aktywnej
  * firmie, ale na dokumencie jest NIP innej firmy, do której osoba ma dostęp (np. paragon na „Dopieszczanie Wnętrz”
- * wysłany, gdy aktywna była „Fachowcy”). Wtedy pytamy: „Ten dokument jest dla firmy X (NIP …) – zapisać tam?”.
+ * wysłany, gdy aktywna była „Fachowcy”). Wtedy zapisuje go od razu w tamtej firmie.
  * Czyste funkcje (bez bazy) – testy w tests/document-company-nip.test.ts.
  */
 
 export type OwnCompany = { id: string; name: string; nip: string | null; /** IČO / drugi identyfikator firmy */ regon?: string | null }
 export type PartyNips = { buyer?: string | null; seller?: string | null; other?: string | null }
-export type CompanyMatch = OwnCompany & { nip: string; party: 'buyer' | 'seller' | 'other' }
+/** nip = identyfikator dopasowany na dokumencie, companyNip = NIP firmy z kartoteki */
+export type CompanyMatch = OwnCompany & { nip: string; companyNip: string | null; party: 'buyer' | 'seller' | 'other' }
 
 /** Identyfikator firmy porównywany po samych cyfrach (SK: DIČ 10, IČO 8, IČ DPH „SK…” → DIČ; UA: ЄДРПОУ 8, РНОКПП 10). */
 export const idDigits = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '')
@@ -26,7 +27,7 @@ export function otherOwnCompanyForDocument(nips: PartyNips | null | undefined, c
   if (parties.some(x => own.includes(x.nip))) return null
   for (const { party, nip } of parties) {
     const c = companies.find(k => k.id !== current.id && idsOf(k).includes(nip))
-    if (c) return { ...c, nip, party }
+    if (c) return { ...c, nip, companyNip: c.nip, party }
   }
   return null
 }
@@ -35,12 +36,4 @@ export function otherOwnCompanyForDocument(nips: PartyNips | null | undefined, c
 export function buyerNipFromNote(note: string | null | undefined): string | null {
   const m = /NIP nabywcy (\d{8,10})/.exec(String(note ?? ''))
   return m ? m[1] : null
-}
-
-/** Odpowiedź na pytanie o firmę: TAK = przenieś, NIE = zostaw w aktywnej firmie. */
-export function parseCompanyMoveReply(normalized: string): 'yes' | 'no' | null {
-  const t = normalized.replace(/[.!,]+$/g, '').trim()
-  if (/^(tak|ok|okej|так|так перенеси|перенеси|перенось|збережи там|зберегти там|добре|да|zapisz tam|przenies|przenies tam|tak przenies|tak zapisz|zgadza sie|dobrze)$/.test(t)) return 'yes'
-  if (/^(nie|zostaw|nie przenos|zostaw tutaj|ні|нi|нет|залиш|залиш тут|не перенось)$/.test(t)) return 'no'
-  return null
 }

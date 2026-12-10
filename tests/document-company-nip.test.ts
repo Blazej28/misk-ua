@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyerNipFromNote, otherOwnCompanyForDocument, parseCompanyMoveReply } from '@/lib/documents/company-nip-core'
+import { buyerNipFromNote, otherOwnCompanyForDocument } from '@/lib/documents/company-nip-core'
 
 const fachowcy = { id: 'f', name: 'FACHOWCY SP. Z O.O.', nip: '6040226558' }
 const dopieszczanie = { id: 'd', name: 'DOPIESZCZANIE WNĘTRZ', nip: '771-260-07-40' }
@@ -26,15 +26,6 @@ describe('dokument dla innej firmy osoby', () => {
   it('NIP nabywcy z notatki weryfikacji', () => {
     expect(buyerNipFromNote('Na dokumencie jest NIP nabywcy 7712600740, inny niż NIP firmy')).toBe('7712600740')
     expect(buyerNipFromNote('Paragon bez NIP firmy')).toBeNull()
-  })
-  it('odpowiedzi tak / nie', () => {
-    expect(parseCompanyMoveReply('tak')).toBe('yes')
-    expect(parseCompanyMoveReply('так')).toBe('yes')
-    expect(parseCompanyMoveReply('ні')).toBe('no')
-    expect(parseCompanyMoveReply('przenies.')).toBe('yes')
-    expect(parseCompanyMoveReply('nie')).toBe('no')
-    expect(parseCompanyMoveReply('zostaw')).toBe('no')
-    expect(parseCompanyMoveReply('tak wystaw')).toBeNull()
   })
 })
 

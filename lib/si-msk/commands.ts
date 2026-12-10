@@ -1,7 +1,4 @@
-import { after } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { resolveCompanyMove } from '@/lib/documents/company-move'
-import { parseCompanyMoveReply } from '@/lib/documents/company-nip-core'
 import type { CompanyAccess } from '@/lib/auth/company-access'
 import { addMessage } from '@/lib/messages/service'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
@@ -31,16 +28,6 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
   const text = input.question.trim()
   const normalized = normalizeText(text)
   if (!text) return null
-
-  // „tak” / „nie” na pytanie „Ten dokument jest dla firmy X – zapisać tam?” (plik dodany spinaczem w czacie)
-  const moveAnswer = parseCompanyMoveReply(normalized)
-  if (moveAnswer) {
-    const r = await resolveCompanyMove({ userId: access.user.id, answer: moveAnswer, source: 'app' })
-    if (r) {
-      if (r.background) after(() => r.background!().catch(() => null))
-      return { intent: moveAnswer === 'yes' ? 'polecenie: przenieś dokument do firmy' : 'polecenie: zostaw dokument w firmie', reply: r.reply }
-    }
-  }
 
   if (isHelpCommand(normalized)) return { intent: 'polecenie: pomoc', reply: panelHelpText() }
 

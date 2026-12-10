@@ -42,7 +42,7 @@ interface UploadResponse {
   warning?: string | null
   policyMessage?: string | null
   bundle?: { count: number } | null
-  /** Identyfikator innej firmy osoby na dokumencie: pytanie „zapisać tam?” (odpowiedź w czacie) */
+  /** Identyfikator innej firmy osoby na dokumencie: dokument zapisany od razu w tamtej firmie (question = komunikat) */
   otherCompany?: { id: string; name: string; nip: string; question: string } | null
   document?: { id?: string; document_type?: string; file_name?: string; amount?: number | null; currency?: string | null; counterparty?: string | null } | null
 }
@@ -76,8 +76,7 @@ export async function addDocumentFromChat(companyId: string, file: File, note: s
   const kind = KIND_LABEL[doc?.document_type ?? ''] ?? 'dokument'
   const amount = typeof doc?.amount === 'number' ? `, ${doc.amount.toLocaleString('uk-UA', { minimumFractionDigits: 2 })} ${doc.currency ?? 'UAH'}` : ''
   const who = doc?.counterparty ? ` – ${doc.counterparty}` : ''
-  if (d.otherCompany) return `${d.otherCompany.question}${link}`
-  const extra = [d.policyMessage, d.warning].filter(Boolean).join('\n')
+  const extra = [d.otherCompany?.question, d.policyMessage, d.otherCompany ? null : d.warning].filter(Boolean).join('\n')
   const invoices = doc?.document_type === 'cost_invoice' || doc?.document_type === 'sales_invoice' || doc?.document_type === 'invoice'
   return [
     `✅ Додала в «Мої документи»: ${kind}${who}${amount} (${file.name}).`,
