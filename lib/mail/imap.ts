@@ -7,6 +7,7 @@ import { planParts, partFromAttachmentId, referencesFromHeaders, splitInline, ty
 import { formatAddress, inlineCidImages, parseRawMail } from './parse'
 import { PAGE_SIZE, type MailListPage, type MailSession } from './provider'
 import { MT } from './texts'
+import { searchVariants } from './search-variants'
 import { MailError, type FolderRole, type MailAddress, type MailFolder, type MailListItem, type MailMessage, type OutgoingMail } from './types'
 
 export interface ImapConfig {
@@ -275,8 +276,13 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
         const exists = box && typeof box === 'object' ? box.exists : 0
         const query = { flags: true, envelope: true, bodyStructure: true, internalDate: true, uid: true } as const
         if (q && q.trim()) {
-          const s = q.trim().slice(0, 100)
-          const uids = ((await client.search({ or: [{ subject: s }, { from: s }, { to: s }, { body: s }] }, { uid: true })) || []).sort((a, b) => b - a)
+          // warianty z ogonkami i bez („pro” → też „pró”); treść tylko dla oryginału (szukanie w treści jest wolne)
+          const found = new Set<number>()
+          for (const [i, s] of searchVariants(q).entries()) {
+            const or = i === 0 ? [{ subject: s }, { from: s }, { to: s }, { body: s }] : [{ subject: s }, { from: s }, { to: s }]
+            for (const uid of (await client.search({ or }, { uid: true })) || []) found.add(uid)
+          }
+          const uids = [...found].sort((a, b) => b - a)
           const slice = uids.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
           if (!slice.length) return { items: [], total: uids.length, hasMore: false }
           const rows = await client.fetchAll(slice.join(','), query, { uid: true })

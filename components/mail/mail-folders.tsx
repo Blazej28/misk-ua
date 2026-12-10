@@ -1,5 +1,6 @@
 'use client'
 
+import { matchesSearch } from '@/lib/search-text'
 import { useMemo, useState, type DragEvent } from 'react'
 import { Archive, Eye, EyeOff, FolderOpen, GripVertical, Inbox, PanelLeftClose, PanelLeftOpen, Pencil, Search, Send, ShieldAlert, Star, Trash2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -47,8 +48,9 @@ export function FolderPane({
   const favSet = new Set(fav.map(f => f.id))
   const hiddenSet = new Set(prefs.hidden)
   const system = ROLE_ORDER.flatMap(r => folders.filter(f => f.role === r)).filter(f => !favSet.has(f.id))
-  const q = filter.trim().toLowerCase()
-  const custom = folders.filter(f => !f.role && !favSet.has(f.id)).filter(f => !q || f.name.toLowerCase().includes(q))
+  const q = filter.trim()
+  // bez rozróżniania ogonków i wielkości liter („wyslane” = „Wysłane”)
+  const custom = folders.filter(f => !f.role && !favSet.has(f.id)).filter(f => !q || matchesSearch(f.name, q))
   const visibleCustom = custom.filter(f => showHidden || !hiddenSet.has(f.id))
   const hiddenCount = custom.filter(f => hiddenSet.has(f.id)).length
 

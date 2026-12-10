@@ -1,6 +1,7 @@
 import { inlineCidImages } from './parse'
 import { PAGE_SIZE, type MailListPage, type MailSession } from './provider'
 import { MT } from './texts'
+import { searchVariants } from './search-variants'
 import { MailError, type FolderRole, type MailAddress, type MailFolder, type MailListItem, type MailMessage, type OutgoingMail } from './types'
 
 /**
@@ -223,10 +224,21 @@ export function openGraphSession(token: string): MailSession {
     async list(folder, page, q): Promise<MailListPage> {
       const f = folder || 'inbox'
       const top = PAGE_SIZE + 1
-      const url = q && q.trim()
-        ? `/me/mailFolders/${enc(f)}/messages?$search=${enc(`"${q.trim().slice(0, 100).replace(/"/g, '')}"`)}&$top=${top}&$skip=${page * PAGE_SIZE}&$select=${LIST_SELECT}`
-        : `/me/mailFolders/${enc(f)}/messages?$orderby=receivedDateTime desc&$top=${top}&$skip=${page * PAGE_SIZE}&$select=${LIST_SELECT}&$count=true`
-      const r = await graph<{ value: GMessage[]; '@odata.count'?: number }>(token, url, q ? { headers: { ConsistencyLevel: 'eventual' } } : undefined)
+      if (q && q.trim()) {
+        // warianty z ogonkami i bez, po kolei (limit zapytań Microsoft na skrzynkę), wyniki scalone bez dubli
+        const seen = new Map<string, GMessage>()
+        let more = false
+        for (const v of searchVariants(q, 3)) {
+          const url = `/me/mailFolders/${enc(f)}/messages?$search=${enc(`"${v.replace(/"/g, '')}"`)}&$top=${top}&$skip=${page * PAGE_SIZE}&$select=${LIST_SELECT}`
+          const r = await graph<{ value: GMessage[] }>(token, url, { headers: { ConsistencyLevel: 'eventual' } })
+          if (r.value.length > PAGE_SIZE) more = true
+          for (const m of r.value.slice(0, PAGE_SIZE)) if (!seen.has(m.id)) seen.set(m.id, m)
+        }
+        const items = [...seen.values()].map(toItem).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+        return { items, total: page * PAGE_SIZE + items.length + (more ? 1 : 0), hasMore: more }
+      }
+      const url = `/me/mailFolders/${enc(f)}/messages?$orderby=receivedDateTime desc&$top=${top}&$skip=${page * PAGE_SIZE}&$select=${LIST_SELECT}&$count=true`
+      const r = await graph<{ value: GMessage[]; '@odata.count'?: number }>(token, url)
       const items = r.value.slice(0, PAGE_SIZE).map(toItem)
       return { items, total: r['@odata.count'] ?? page * PAGE_SIZE + items.length, hasMore: r.value.length > PAGE_SIZE }
     },

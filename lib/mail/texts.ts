@@ -279,6 +279,8 @@ export const MT = {
   errTooBig: (mb: number) => `Вкладення завеликі (разом не більше ${mb} МБ)`,
   errMicrosoft: 'Не вдалося увійти через Microsoft',
   errMicrosoftBusy: 'Microsoft просить коротку перерву (забагато запитів до скриньки одночасно). Спробуйте за кілька секунд.',
+  /** Litery z diakrytykami do wariantów wyszukiwania (pierwsza litera grupy bez znaku, dalej odpowiedniki). */
+  searchAccents: '',
   mailBusyRetry: 'Microsoft просить коротку перерву, повторюю…',
   errMicrosoftConsent: 'Адміністратор вашої компанії в Microsoft 365 має спершу дозволити застосунку MiSK доступ до пошти.',
   errMicrosoftExpired: 'З’єднання з Microsoft минуло – натисніть «Підключити знову».',
