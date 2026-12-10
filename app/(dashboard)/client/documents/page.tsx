@@ -71,6 +71,7 @@ import {
   Stamp,
   ClipboardCheck,
   UserPlus,
+  FileSignature,
 } from 'lucide-react'
 import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
 import { ST } from '@/lib/stamps/texts'
@@ -133,6 +134,8 @@ interface Document {
   contractId?: string | null
   /** Pytanie księgowej („Wymaga wyjaśnienia”) albo odpowiedź klienta. */
   statusNote?: string | null
+  /** Wgrany plik z podpisem elektronicznym (Profil Zaufany). */
+  eSign?: { count: number; at: string | null; url: string | null } | null
 }
 
 interface DocumentRow {
@@ -171,6 +174,10 @@ interface DocumentRow {
   /** Status w przepływie klient → księgowa (liczy serwer, z faktury z KSeF, gdy powiązana). */
   flow_status?: string
   status_note?: string | null
+  e_signature?: string | null
+  e_signed_count?: number | null
+  e_signed_at?: string | null
+  e_signed_file_url?: string | null
 }
 
 /** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
@@ -242,6 +249,7 @@ function rowToDocument(r: DocumentRow): Document {
     doc_date: r.doc_date ?? r.ai_issue_date ?? null,
     folderKey: r.folder_key ?? null,
     contractId: r.company_contract_id ?? null,
+    eSign: r.e_signature ? { count: r.e_signed_count ?? 1, at: r.e_signed_at ?? null, url: r.e_signed_file_url ?? null } : null,
     record: {
       id: r.id,
       type,
@@ -1342,6 +1350,19 @@ export default function ClientDocumentsPage() {
                       <div className="flex flex-col">
                         <span className="flex flex-wrap items-center gap-1.5 break-words [overflow-wrap:anywhere]">
                           {doc.file_name}
+                          {doc.eSign && (
+                            <a
+                              href={doc.eSign.url ?? undefined}
+                              target="_blank"
+                              rel="noopener"
+                              onClick={e => e.stopPropagation()}
+                              title={`${ST.eSign.badgeTitle(doc.eSign.count, doc.eSign.at ? new Date(doc.eSign.at).toLocaleString(ST.locale, { dateStyle: 'short', timeStyle: 'short' }) : '')} – ${ST.eSign.downloadSigned}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-600 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            >
+                              <FileSignature className="h-3 w-3" />
+                              {ST.eSign.badge}
+                            </a>
+                          )}
                           <CommentCount counts={docComments[doc.id]} />
                         </span>
                         {doc.message_body && (

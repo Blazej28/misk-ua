@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, ShieldAlert, Stamp, X } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, FileSignature, Loader2, PenLine, Plus, Reply, Settings2, ShieldAlert, Stamp, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
+import { StampEditor, type StampMember } from '@/components/stamps/stamp-editor'
 import { ST } from '@/lib/stamps/texts'
 
 export type StampSource = { kind: 'document' | 'hr_document'; id: string; name: string } | { kind: 'upload'; file: File }
@@ -27,6 +28,11 @@ export interface StampResult {
   id: string
   url: string | null
   name: string
+  /** Wgrano plik z podpisem elektronicznym (Profil Zaufany / eID / Дія) do tego dokumentu. */
+  eSigned?: boolean
+  signedUrl?: string | null
+  signedName?: string | null
+  signedMime?: string | null
 }
 
 type Item = { key: string; stampId: string; page: number; x: number; y: number; w: number; h: number }
@@ -41,11 +47,14 @@ export function StampPdfDialog({
   source,
   onClose,
   onDone,
+  onReply,
 }: {
   companyId: string
   source: StampSource
   onClose: () => void
   onDone?: (r: StampResult) => void
+  /** Dokument z maila: drugi przycisk „Zapisz i dodaj do odpowiedzi do wszystkich”. */
+  onReply?: (r: StampResult) => void
 }) {
   const [stamps, setStamps] = useState<StampInfo[] | null>(null)
   const [imgUrls, setImgUrls] = useState<Record<string, string>>({})
@@ -54,6 +63,17 @@ export function StampPdfDialog({
   const [error, setError] = useState<string | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [saving, setSaving] = useState(false)
+  const [canManage, setCanManage] = useState(false)
+  const [allCount, setAllCount] = useState(0)
+  const [members, setMembers] = useState<StampMember[]>([])
+  const [me, setMe] = useState('')
+  const [editor, setEditor] = useState<'upload' | 'draw' | null>(null)
+  const [reload, setReload] = useState(0)
+  const [esign, setEsign] = useState(false)
+  /** Dokument, który trafi do podpisu elektronicznego (po zapisaniu pieczątek – nowa wersja). */
+  const [esignTarget, setEsignTarget] = useState<StampResult | null>(null)
+  const [esignBusy, setEsignBusy] = useState<'download' | 'upload' | null>(null)
+  const esignInput = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([])
@@ -65,7 +85,13 @@ export function StampPdfDialog({
     const urls: string[] = []
     fetch(`/api/stamps?companyId=${encodeURIComponent(companyId)}`)
       .then(r => r.json())
-      .then(async (j: { stamps?: StampInfo[] }) => {
+      .then(async (j: { stamps?: StampInfo[]; canManage?: boolean; members?: StampMember[]; me?: string }) => {
+        if (!off) {
+          setCanManage(!!j.canManage)
+          setAllCount((j.stamps ?? []).length)
+          setMembers(j.members ?? [])
+          setMe(j.me ?? '')
+        }
         const list = (j.stamps ?? []).filter(s => s.can_use)
         const map: Record<string, string> = {}
         await Promise.all(
@@ -88,7 +114,7 @@ export function StampPdfDialog({
       off = true
       urls.forEach(u => URL.revokeObjectURL(u))
     }
-  }, [companyId])
+  }, [companyId, reload])
 
   // PDF: wczytanie i podgląd stron (pdf.js w przeglądarce)
   useEffect(() => {
@@ -242,38 +268,98 @@ export function StampPdfDialog({
     target.addEventListener('pointercancel', up)
   }, [items, pages])
 
-  const apply = async () => {
+  /** Zapisuje PDF z pieczątkami na serwerze (nowa wersja, oryginał zostaje). */
+  const save = async (): Promise<StampResult> => {
+    const placements = items.map(({ stampId, page, x, y, w, h }) => ({ stampId, page, x, y, w, h }))
+    let res: Response
+    if (source.kind === 'upload') {
+      const fd = new FormData()
+      fd.append('companyId', companyId)
+      fd.append('placements', JSON.stringify(placements))
+      await appendUploadFile(fd, companyId, source.file)
+      res = await fetch('/api/stamps/apply', { method: 'POST', body: fd })
+    } else {
+      res = await fetch('/api/stamps/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: { kind: source.kind, id: source.id }, placements }),
+      })
+    }
+    const j = (await res.json().catch(() => ({}))) as { error?: string; result?: StampResult }
+    if (!res.ok || !j.result) throw new Error(j.error || ST.errSave)
+    return j.result
+  }
+
+  const apply = async (then?: 'reply') => {
     if (!items.length) return toast.error(ST.nothingPlaced)
     setSaving(true)
     try {
-      const placements = items.map(({ stampId, page, x, y, w, h }) => ({ stampId, page, x, y, w, h }))
-      let res: Response
-      if (source.kind === 'upload') {
-        const fd = new FormData()
-        fd.append('companyId', companyId)
-        fd.append('placements', JSON.stringify(placements))
-        await appendUploadFile(fd, companyId, source.file)
-        res = await fetch('/api/stamps/apply', { method: 'POST', body: fd })
-      } else {
-        res = await fetch('/api/stamps/apply', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: { kind: source.kind, id: source.id }, placements }),
-        })
-      }
-      const j = (await res.json().catch(() => ({}))) as { error?: string; result?: StampResult }
-      if (!res.ok || !j.result) throw new Error(j.error || ST.errSave)
-      const r = j.result
+      const r = await save()
       toast.success(ST.done, {
         description: r.kind === 'hr_document' ? ST.doneHr : ST.doneDoc,
         action: r.url ? { label: ST.openResult, onClick: () => window.open(r.url!, '_blank', 'noopener') } : undefined,
       })
       onDone?.(r)
+      if (then === 'reply') onReply?.(r)
       onClose()
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Podpis elektroniczny: 1) pobierz PDF (z pieczątkami, jeśli wstawione), 2) usługa państwowa, 3) wgraj podpisany plik
+  const esignDownload = async () => {
+    if (source.kind !== 'document') return
+    setEsignBusy('download')
+    try {
+      let target = esignTarget
+      if (items.length && !target) {
+        target = await save()
+        setEsignTarget(target)
+        setItems([])
+        onDone?.(target)
+      }
+      const id = target?.id ?? source.id
+      const name = target?.name ?? source.name
+      const r = await fetch(`/api/stamps/source?kind=document&id=${encodeURIComponent(id)}`)
+      if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error || ST.errNoFile)
+      const url = URL.createObjectURL(await r.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = /\.pdf$/i.test(name) ? name : `${name}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setEsignBusy(null)
+    }
+  }
+
+  const esignUpload = async (file: File) => {
+    if (source.kind !== 'document') return
+    const ext = (file.name.split('.').pop() ?? '').toLowerCase()
+    if (!(ST.eSign.exts as readonly string[]).includes(ext)) return toast.error(ST.eSign.errType)
+    if (file.size > 25 * 1024 * 1024) return toast.error(ST.eSign.errTooBig)
+    setEsignBusy('upload')
+    try {
+      const id = esignTarget?.id ?? source.id
+      const fd = new FormData()
+      await appendUploadFile(fd, companyId, file)
+      const res = await fetch(`/api/documents/${encodeURIComponent(id)}/e-signature`, { method: 'POST', body: fd })
+      const j = (await res.json().catch(() => ({}))) as { error?: string; result?: StampResult }
+      if (!res.ok || !j.result) throw new Error(j.error || ST.errSave)
+      toast.success(ST.eSign.done)
+      onDone?.(j.result)
+      onClose()
+    } catch (e) {
+      toast.error((e as Error).message, { duration: 10000 })
+    } finally {
+      setEsignBusy(null)
     }
   }
 
@@ -295,7 +381,26 @@ export function StampPdfDialog({
             {stamps === null ? (
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             ) : stamps.length === 0 ? (
-              <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{ST.noneForMe}</p>
+              canManage ? (
+                <div className="space-y-2 rounded-md border border-dashed p-3 text-sm">
+                  <p className="text-muted-foreground">{allCount ? ST.notSharedWithMe : ST.addHereHint}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => setEditor('draw')}>
+                      <PenLine className="mr-1.5 h-4 w-4" /> {ST.modeDraw}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditor('upload')}>
+                      <Upload className="mr-1.5 h-4 w-4" /> {ST.modeUpload}
+                    </Button>
+                  </div>
+                  {allCount > 0 && (
+                    <a href="/settings/pieczatki" target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                      <Settings2 className="h-3 w-3" /> {ST.manageLink}
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{ST.noneForMe}</p>
+              )
             ) : (
               <div className="flex gap-2 overflow-x-auto md:flex-col md:overflow-y-auto">
                 {stamps.map(s => (
@@ -317,6 +422,22 @@ export function StampPdfDialog({
                     </span>
                   </button>
                 ))}
+                {canManage && (
+                  <button type="button" onClick={() => setEditor('upload')} className="flex min-w-40 items-center gap-1.5 rounded-md border border-dashed p-2 text-xs text-primary hover:bg-muted">
+                    <Plus className="h-3.5 w-3.5" /> {ST.addHere}
+                  </button>
+                )}
+              </div>
+            )}
+            {source.kind === 'document' && ST.eSign && (
+              <div className="rounded-md border border-primary/30 bg-primary/5 p-2 text-xs">
+                <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <FileSignature className="h-3.5 w-3.5 text-primary" /> {ST.eSign.title}
+                </div>
+                <p className="mb-2 text-muted-foreground">{ST.eSign.hint}</p>
+                <Button size="sm" variant="outline" className="w-full" onClick={() => setEsign(true)}>
+                  <FileSignature className="mr-1.5 h-4 w-4" /> {ST.eSign.button}
+                </Button>
               </div>
             )}
             <div className="mt-auto flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-[11px] leading-snug text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -389,12 +510,89 @@ export function StampPdfDialog({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             {ST.cancel}
           </Button>
-          <Button onClick={apply} disabled={saving || !items.length}>
+          {onReply && (
+            <Button variant="outline" onClick={() => apply('reply')} disabled={saving || !items.length} title={ST.applyReplyHint}>
+              <Reply className="mr-2 h-4 w-4" />
+              {ST.applyReply}
+            </Button>
+          )}
+          <Button onClick={() => apply()} disabled={saving || !items.length}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Stamp className="mr-2 h-4 w-4" />}
             {saving ? ST.applying : ST.apply}
           </Button>
         </div>
       </DialogContent>
+      {editor && (
+        <StampEditor
+          companyId={companyId}
+          stamp={null}
+          image={null}
+          members={members}
+          me={me}
+          initialMode={editor}
+          onClose={() => setEditor(null)}
+          onSaved={() => {
+            setEditor(null)
+            setStamps(null)
+            setReload(n => n + 1)
+          }}
+        />
+      )}
+      {esign && source.kind === 'document' && (
+        <Dialog open onOpenChange={o => !o && !esignBusy && setEsign(false)}>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileSignature className="h-5 w-5 text-primary" /> {ST.eSign.button}
+              </DialogTitle>
+              <DialogDescription>{ST.eSign.hint}</DialogDescription>
+            </DialogHeader>
+            <ol className="space-y-3 text-sm">
+              <li className="rounded-lg border p-3">
+                <div className="mb-1 font-semibold">1. {ST.eSign.stepDownload}</div>
+                {items.length > 0 && !esignTarget && <p className="mb-2 text-xs text-muted-foreground">{ST.eSign.stepDownloadHint}</p>}
+                <Button size="sm" variant="outline" onClick={esignDownload} disabled={!!esignBusy}>
+                  {esignBusy === 'download' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+                  {ST.eSign.stepDownload}
+                </Button>
+              </li>
+              <li className="rounded-lg border p-3">
+                <div className="mb-1 font-semibold">2. {ST.eSign.stepOpen}</div>
+                <p className="mb-2 text-xs text-muted-foreground">{ST.eSign.stepOpenHint}</p>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={ST.eSign.serviceUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="mr-1.5 h-4 w-4" /> {ST.eSign.stepOpen}
+                  </a>
+                </Button>
+              </li>
+              <li className="rounded-lg border p-3">
+                <div className="mb-1 font-semibold">3. {ST.eSign.stepUpload}</div>
+                <p className="mb-2 text-xs text-muted-foreground">{ST.eSign.stepUploadHint}</p>
+                <input
+                  ref={esignInput}
+                  type="file"
+                  accept={ST.eSign.accept}
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void esignUpload(f)
+                  }}
+                />
+                <Button size="sm" onClick={() => esignInput.current?.click()} disabled={!!esignBusy}>
+                  {esignBusy === 'upload' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
+                  {esignBusy === 'upload' ? ST.eSign.uploading : ST.eSign.stepUpload}
+                </Button>
+              </li>
+            </ol>
+            <div className="flex justify-end">
+              <Button variant="ghost" onClick={() => setEsign(false)} disabled={!!esignBusy}>
+                <ArrowLeft className="mr-1.5 h-4 w-4" /> {ST.eSign.back}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </Dialog>
   )
 }
