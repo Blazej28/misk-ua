@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { STAGING_BUCKET } from '@/lib/storage/upload-limits'
 import { MT } from '@/lib/mail/texts'
 import { accountUrl, mailApi, type MailAccountPublic } from './mail-api'
@@ -37,7 +37,7 @@ async function stageFile(companyId: string, file: File) {
   })
   const prep = (await res.json().catch(() => ({}))) as { path?: string; token?: string; error?: string }
   if (!res.ok || !prep.path || !prep.token) throw new Error(prep.error || file.name)
-  const { error } = await createClient().storage.from(STAGING_BUCKET).uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
+  const { error } = await (await browserSupabase()).storage.from(STAGING_BUCKET).uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
   if (error) throw new Error(`${file.name}: ${error.message}`)
   return { path: prep.path, name: file.name, type: file.type }
 }

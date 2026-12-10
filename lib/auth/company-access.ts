@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getSessionUser, type SessionUser } from '@/lib/session'
+import { getSession, getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, isOwnOnlyRole, moduleLevelFor, moduleLevels, type ModuleLevel, type Permission, type ViewArea } from '@/lib/team'
 import { moduleLabel, type ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
@@ -58,15 +58,26 @@ export async function requireCompanyAccess(
   companyId: string | null | undefined,
   opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
+  // Wydajność: wiersz w company_users dla osoby z ciasteczka pobieramy równolegle z kontem (wcześniej po kolei:
+  // 2 rundy do bazy na każde żądanie API). Używamy go tylko, gdy konto z bazy to ta sama osoba.
+  let session: Awaited<ReturnType<typeof getSession>> = null
+  try {
+    session = companyId ? await getSession() : null
+  } catch {
+    session = null // bez ciasteczek (np. wywołanie poza żądaniem) – po prostu bez przyspieszenia
+  }
+  const prefetched = session && companyId ? memberRows(session.uid, companyId) : null
+  prefetched?.catch(() => undefined) // nieużyty (np. superadmin) nie może dać „unhandled rejection”
   const u = await requireUser()
   if (u.error) return u
   const user = u.user
   if (!companyId) return { error: jsonError(400, 'Brak firmy') }
+  const rowsFor = (id: string) => (prefetched && session?.uid === id ? prefetched : memberRows(id, companyId))
 
   const isSuperAdmin = user.role === 'super_admin'
   // „Widok jako użytkownik”: getSessionUser zwrócił już wybraną osobę, więc liczymy dostęp dokładnie jak u niej
   if (user.previewBy) {
-    const g = await memberAccess(user, companyId, opts)
+    const g = await memberAccess(user, companyId, opts, rowsFor(user.id))
     if (g.error) return g
     return { access: { ...g.access, previewBy: user.previewBy } }
   }
@@ -78,7 +89,20 @@ export async function requireCompanyAccess(
     return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner'), ownOnly: false } }
   }
 
-  return memberAccess(user, companyId, opts)
+  return memberAccess(user, companyId, opts, rowsFor(user.id))
+}
+
+type MemberRow = { role: string; permissions: string[] | null }
+
+/** Wiersze tej osoby w company_users firmy (firma nieusunięta). */
+async function memberRows(userId: string, companyId: string): Promise<MemberRow[]> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('role, permissions, companies!inner(deleted_at)')
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
+  return (data ?? []) as MemberRow[]
 }
 
 /** Dostęp członka firmy liczony z jego wiersza w company_users (bez wyjątków dla superadmina). */
@@ -86,15 +110,10 @@ async function memberAccess(
   user: SessionUser,
   companyId: string,
   opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean },
+  rowsPromise: Promise<MemberRow[]>,
 ): Promise<Result<{ access: CompanyAccess }>> {
-  const supabase = createServiceRoleClient()
-  const { data: rows } = await supabase
-    .from('company_users')
-    .select('role, permissions, companies!inner(deleted_at)')
-    .eq('company_id', companyId)
-    .eq('user_id', user.id)
-    .is('companies.deleted_at', null)
-  const m = strongestMembership((rows ?? []) as { role: string; permissions: string[] | null }[])
+  const rows = await rowsPromise
+  const m = strongestMembership(rows)
   if (!m) return { error: jsonError(403, 'Nie masz dostępu do tej firmy') }
 
   const ownOnly = isOwnOnlyRole(m.role)

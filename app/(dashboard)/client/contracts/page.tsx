@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowUpRight, Download, FileSignature, Loader2, Papercli
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from '@/components/invoicing/api'
 import { InfoTip } from '@/components/personal/info-tip'
 import { Card, CardContent } from '@/components/ui/card'
@@ -403,7 +403,7 @@ function ContractDialog({
           method: 'POST',
           body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
         })
-        const { error } = await createClient()
+        const { error } = await (await browserSupabase())
           .storage.from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
         if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

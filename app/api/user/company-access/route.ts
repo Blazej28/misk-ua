@@ -13,12 +13,17 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(request: NextRequest) {
   // ownOnly: Pracownik też musi dostać swoje obszary (widzi tylko „Moje dokumenty”)
-  const g = await requireCompanyAccess(request.nextUrl.searchParams.get('companyId'), { ownOnly: true })
+  const companyId = request.nextUrl.searchParams.get('companyId')
+  // Wydajność: moduły firmy pobieramy równolegle ze sprawdzeniem dostępu (wynik użyty tylko przy dostępie)
+  const [g, companyModules] = await Promise.all([
+    requireCompanyAccess(companyId, { ownOnly: true }),
+    companyId ? getCompanyModules(companyId) : Promise.resolve(null),
+  ])
   if (g.error) return g.error
   const { access } = g
   const role = access.isSuperAdmin ? 'company_owner' : access.role
   const p = access.permissions
-  const companyModules = await getCompanyModules(request.nextUrl.searchParams.get('companyId')!)
+  if (!companyModules) return NextResponse.json({ error: 'Brak firmy' }, { status: 400 })
   // Moduły ustawione tej osobie w Dostępach firmy: „Brak dostępu” znika z menu jak moduł wyłączony w firmie
   const levels = access.moduleLevels ?? {}
   const personal: Partial<Record<ModuleKey, ModuleLevel>> = {}

@@ -59,7 +59,12 @@ const onVisible = () => {
 
 function start() {
   // odpytujemy też w tle, żeby tytuł karty „(1) …” pokazał nową wiadomość bez wracania do aplikacji
-  timer = setInterval(() => refreshUnreadMessages(), UNREAD_POLL_MS)
+  // karta w tle: co 3. raz (co minutę) – nowa wiadomość i tak przychodzi od razu przez powiadomienie push
+  let tick = 0
+  timer = setInterval(() => {
+    tick++
+    if (document.visibilityState === 'visible' || tick % 3 === 0) refreshUnreadMessages()
+  }, UNREAD_POLL_MS)
   window.addEventListener('focus', onFocus)
   document.addEventListener('visibilitychange', onVisible)
 }

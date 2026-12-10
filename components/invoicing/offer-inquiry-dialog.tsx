@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from './api'
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.html'
@@ -72,7 +72,7 @@ export async function draftOfferFromInquiry(
         method: 'POST',
         body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
       })
-      const { error } = await createClient()
+      const { error } = await (await browserSupabase())
         .storage.from('invoice-attachments')
         .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
       if (error) throw new Error(`Nie udało się wysłać pliku „${file.name}”: ${error.message}`)

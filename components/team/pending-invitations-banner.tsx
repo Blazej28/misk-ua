@@ -36,7 +36,10 @@ export function PendingInvitationsBanner() {
   useEffect(() => {
     load()
     // Nowe zaproszenie pokazuje się też bez odświeżania strony (co 2 minuty i po powrocie do karty)
-    const t = setInterval(load, 120000)
+    // karta w tle: bez odpytywania (po powrocie „focus” odświeża od razu)
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, 120000)
     const onFocus = () => load()
     window.addEventListener('focus', onFocus)
     return () => {
