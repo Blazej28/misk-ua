@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 
 export interface ProjectFormValues {
   name: string
@@ -23,6 +24,8 @@ export interface ProjectFormValues {
   notes: string
   /** Projekt prywatny, poza księgami firmy (wydatki bez faktur) */
   off_books: boolean
+  /** Adres realizacji (budowy) – mapa na karcie projektu */
+  site_address: string
 }
 
 export const emptyProject: ProjectFormValues = {
@@ -38,6 +41,7 @@ export const emptyProject: ProjectFormValues = {
   status: 'active',
   notes: '',
   off_books: false,
+  site_address: '',
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,6 +59,7 @@ export function projectToForm(p: any): ProjectFormValues {
     status: p.status ?? 'active',
     notes: p.notes ?? '',
     off_books: !!p.off_books,
+    site_address: p.site_address ?? '',
   }
 }
 
@@ -145,6 +150,10 @@ export function ProjectForm({
         </div>
       )}
       </>}
+      <div className="space-y-1 sm:col-span-2">
+        <Label>{BUDGET_T.siteAddress}</Label>
+        <Input value={v.site_address} onChange={set('site_address')} placeholder={BUDGET_T.siteAddressPh} />
+      </div>
       <div className="space-y-1">
         <Label>Data rozpoczęcia</Label>
         <Input type="date" value={v.start_date} onChange={set('start_date')} />

@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Copy, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +19,9 @@ import { ProjectContracts } from '@/components/invoicing/project-contracts'
 import { SiteJournal } from '@/components/site-workers/site-journal'
 import { ProjectExpenses, type ProjectExpenseRow } from '@/components/invoicing/project-expenses'
 import { ProjectBudget } from '@/components/invoicing/project-budget'
+import { ProjectMap } from '@/components/invoicing/project-map'
+import { Label } from '@/components/ui/label'
+import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 
 interface Summary {
   gross: number
@@ -81,6 +84,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dup, setDup] = useState<{ name: string; start: string; budget: boolean } | null>(null)
   const retentionOn = useModuleEnabled(data?.project?.company_id, 'retention')
   const siteWorkersOn = useSiteWorkersVisible(data?.project?.company_id)
 
@@ -157,9 +161,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setEditing(e => !e)}>
             <Pencil className="mr-2 h-4 w-4" /> Edytuj
+          </Button>
+          <Button variant="outline" onClick={() => setDup({ name: `${p.name} ${BUDGET_T.copySuffix}`, start: '', budget: true })}>
+            <Copy className="mr-2 h-4 w-4" /> {BUDGET_T.duplicate}
           </Button>
           <Button
             variant="ghost"
@@ -197,6 +204,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           />
         </div>
       )}
+
+      {p.site_address && <ProjectMap address={p.site_address} />}
 
       <ProjectBudget projectId={id} refreshKey={`${t.count}:${t.gross}:${ct.count}:${ct.net}:${et.total}`} />
 
@@ -462,6 +471,57 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           />
         )}
       </div>}
+
+      <Dialog open={!!dup} onOpenChange={o => !o && setDup(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{BUDGET_T.duplicateDialog}</DialogTitle>
+            <DialogDescription>{BUDGET_T.duplicateDesc}</DialogDescription>
+          </DialogHeader>
+          {dup && (
+            <div className="grid gap-3">
+              <div className="grid gap-1">
+                <Label>{BUDGET_T.duplicateName}</Label>
+                <Input value={dup.name} onChange={e => setDup({ ...dup, name: e.target.value })} />
+              </div>
+              <div className="grid gap-1">
+                <Label>{BUDGET_T.duplicateStart}</Label>
+                <Input type="date" value={dup.start} onChange={e => setDup({ ...dup, start: e.target.value })} />
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={dup.budget} onCheckedChange={v => setDup({ ...dup, budget: v === true })} /> {BUDGET_T.duplicateBudget}
+              </label>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDup(null)}>
+              {BUDGET_T.cancel}
+            </Button>
+            <Button
+              disabled={busy || !dup?.name.trim()}
+              onClick={async () => {
+                if (!dup) return
+                setBusy(true)
+                try {
+                  const r = await api<{ project: { id: string } }>(`/api/projects/${id}/duplicate`, {
+                    method: 'POST',
+                    body: JSON.stringify({ name: dup.name, start_date: dup.start || null, with_budget: dup.budget }),
+                  })
+                  toast.success(BUDGET_T.duplicated)
+                  setDup(null)
+                  router.push(`/invoices/projects/${r.project.id}`)
+                } catch (e) {
+                  toast.error((e as Error).message)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {BUDGET_T.duplicateDo}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
