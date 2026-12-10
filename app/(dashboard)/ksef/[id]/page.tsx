@@ -13,6 +13,7 @@ import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachme
 import { InvoiceCategoryPicker } from '@/components/invoicing/invoice-category-picker'
 import { InvoiceCostSpreadPicker } from '@/components/invoicing/invoice-cost-spread-picker'
 import { PurchaseBankPanel } from '@/components/invoicing/purchase-bank-panel'
+import { PurchaseRelatedInvoice } from '@/components/invoicing/purchase-related-invoice'
 import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-picker'
 import { PurchaseWzPanel } from '@/components/purchases/purchase-wz-panel'
 import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo-purchase-panel'
@@ -509,6 +510,7 @@ export default function KsefInvoicePreviewPage({
             />
           )}
           {projectsOn && <PurchaseWzPanel key={`wz-${reload}`} invoiceId={id} onApplied={() => setReload(n => n + 1)} />}
+          <PurchaseRelatedInvoice key={`rel-${reload}`} id={id} />
           <PurchaseBankPanel id={id} />
           <RecordComments type="ksef" id={id} />
         </div>

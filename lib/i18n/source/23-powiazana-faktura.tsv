@@ -1,0 +1,15 @@
+# Karta faktury zakupowej → „Powiązana faktura” (10.12.2026, klucze po polsku)	English	Deutsch	Русский	Українська
+Powiązana faktura	Related invoice	Zugehörige Rechnung	Связанный счёт	Пов'язаний рахунок
+Dotyczy faktury	Relates to invoice	Betrifft Rechnung	Относится к счёту	Стосується рахунку
+(rozpoznano z treści dokumentu)	(recognised from the document text)	(aus dem Dokumenttext erkannt)	(распознано из текста документа)	(розпізнано з тексту документа)
+Zmień	Change	Ändern	Изменить	Змінити
+Odłącz	Unlink	Trennen	Отвязать	Від'єднати
+Np. nota odsetkowa, korekta albo dopłata do innej faktury – połącz je, żeby było widać razem.	E.g. an interest note, correction or surcharge to another invoice – link them to see them together.	Z. B. Zinsnote, Korrektur oder Nachzahlung zu einer anderen Rechnung – verknüpfen, um sie zusammen zu sehen.	Напр. уведомление о процентах, корректировка или доплата к другому счёту – свяжите их, чтобы видеть вместе.	Напр. нота про пеню, коригування або доплата до іншого рахунку – пов'яжіть їх, щоб бачити разом.
+Połącz z fakturą	Link to invoice	Mit Rechnung verknüpfen	Связать со счётом	Пов'язати з рахунком
+Szukaj po numerze faktury albo dostawcy	Search by invoice number or supplier	Nach Rechnungsnummer oder Lieferant suchen	Искать по номеру счёта или поставщику	Шукати за номером рахунку або постачальником
+Brak faktur do wyboru.	No invoices to choose from.	Keine Rechnungen zur Auswahl.	Нет счетов для выбора.	Немає рахунків для вибору.
+Dokumenty powiązane z tą fakturą (np. noty, korekty):	Documents related to this invoice (e.g. notes, corrections):	Mit dieser Rechnung verknüpfte Dokumente (z. B. Noten, Korrekturen):	Документы, связанные с этим счётом (напр. уведомления, корректировки):	Документи, пов'язані з цим рахунком (напр. ноти, коригування):
+Połączono z fakturą	Linked to invoice	Mit Rechnung verknüpft	Связано со счётом	Пов'язано з рахунком
+Odłączono od faktury	Unlinked from invoice	Von Rechnung getrennt	Отвязано от счёта	Від'єднано від рахунку
+zapłacona częściowo	partly paid	teilweise bezahlt	оплачен частично	сплачено частково
+przelew zlecony	transfer ordered	Überweisung beauftragt	перевод заказан	переказ доручено
