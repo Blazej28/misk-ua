@@ -90,6 +90,7 @@ import { useFileDrop } from '@/lib/files/use-file-drop'
 import { withEffectiveMime } from '@/lib/files/mime'
 import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
 import { CashierCard } from '@/components/invoicing/cashier-card'
+import { CM_T } from '@/lib/documents/company-move-texts'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 import { MoveToProtocolsDialog, canMakeInvoiceFrom, invoiceFromDocument } from '@/components/documents/protocol-actions'
@@ -533,6 +534,22 @@ export default function ClientDocumentsPage() {
       await loadRecords()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
+    }
+  }
+  // ⋯ → „Przenieś do firmy z NIP nabywcy”: na dokumencie jest identyfikator innej firmy tej osoby
+  const moveToOwnCompany = async (id: string) => {
+    try {
+      const check = await fetch(`/api/documents/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'move_company', check: true }) })
+      const c = await check.json().catch(() => ({}))
+      if (!check.ok || !c.target) throw new Error(c.error || CM_T.ui.checkFailed)
+      if (!window.confirm(CM_T.ui.confirm(c.target.name, c.target.nip))) return
+      const res = await fetch(`/api/documents/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'move_company' }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.ok) throw new Error(j.error || CM_T.ui.failed)
+      toast.success(CM_T.ui.done(j.companyName))
+      await loadRecords()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : CM_T.ui.failed)
     }
   }
   const deleteRecord = async (id: string, name: string): Promise<boolean> => {
@@ -1535,6 +1552,12 @@ export default function ClientDocumentsPage() {
                             <DropdownMenuItem onClick={() => patchRecord(doc.record!.id, { refund_status: 'refunded' }, 'Oznaczono: zwrócono płacącemu')}>
                               <CheckCircle2 className="h-4 w-4 mr-2" />
                               Zwrócono płacącemu
+                            </DropdownMenuItem>
+                          )}
+                          {doc.record?.verification === 'to_verify' && /NIP nabywcy \d{8,10}/.test(doc.record.verificationNote ?? '') && (
+                            <DropdownMenuItem onClick={() => moveToOwnCompany(doc.record!.id)}>
+                              <Building2 className="h-4 w-4 mr-2" />
+                              Перенести до фірми з кодом покупця
                             </DropdownMenuItem>
                           )}
                           {doc.record?.verification === 'to_verify' && (
