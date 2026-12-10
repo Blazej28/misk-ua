@@ -16,6 +16,7 @@ import {
   writerForClient,
 } from '@/lib/invoicing/site-protocols-server'
 import { DP_T } from '@/lib/documents/protocol-texts'
+import { projectForReading } from '@/lib/invoicing/protocol-draft'
 
 const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null)
 
@@ -33,6 +34,12 @@ export async function moveDocumentToProtocols(opts: {
   doc: Record<string, unknown>
   userId: string | null
   writerId: string | null
+  /** „Już podpisany przez obie strony”: protokół od razu zatwierdzony (bez czekania na zatwierdzenie). */
+  approved?: boolean
+  /** Faktura już zrobiona z tego dokumentu (sales_invoice_id) – podpinamy ją od razu. */
+  invoiceId?: string | null
+  /** Inne wersje tego samego protokołu (oryginał / podpisane kopie) – żeby nie zrobić drugiego. */
+  familyIds?: string[]
 }): Promise<MoveResult> {
   const { companyId, doc, userId } = opts
   let writerId = opts.writerId
@@ -43,7 +50,7 @@ export async function moveDocumentToProtocols(opts: {
     .from('site_protocols')
     .select('id, number')
     .eq('company_id', companyId)
-    .eq('signed_file->>document_id', id)
+    .in('signed_file->>document_id', [...new Set([id, ...(opts.familyIds ?? [])])])
     .limit(1)
     .maybeSingle()
   if (existing) return { protocolId: existing.id as string, number: existing.number as string, existing: true }
@@ -87,13 +94,19 @@ export async function moveDocumentToProtocols(opts: {
   if (upErr) return { error: DP_T.uploadFailed, status: 500 }
   // Nazwa zleceniodawcy z kartoteki (ta sama co na fakturach), gdy NIP się zgadza
   const known = await contractorByNip(companyId, clientNip)
+  // Projekt: z dokumentu, a gdy go nie ma – po umowie / nazwie budowy (np. „Budowa KOMPAS”) / historii nabywcy
+  const projectId = (doc.project_id as string | null) ?? (hasWork ? await projectForReading(companyId, reading, clientNip) : null)
+  const approved = hasWork && !!opts.approved
   const made = await insertSiteProtocol({
     company_id: companyId,
     writer_id: writerId,
     created_by: userId,
-    project_id: (doc.project_id as string | null) ?? null,
-    // Bez prac do zafakturowania protokolant dostaje go „do poprawy” (uzupełni prace ze skanu)
-    status: hasWork ? 'submitted' : 'rejected',
+    project_id: projectId,
+    // Bez prac do zafakturowania protokolant dostaje go „do poprawy” (uzupełni prace ze skanu);
+    // podpisany przez obie strony – od razu zatwierdzony
+    status: hasWork ? (approved ? 'approved' : 'submitted') : 'rejected',
+    ...(approved ? { approved_at: now, approved_by: userId } : {}),
+    ...(hasWork && opts.invoiceId ? { invoice_id: opts.invoiceId, status: 'approved', approved_at: now, approved_by: userId } : {}),
     reject_reason: hasWork ? null : DP_T.fillFromScan,
     submitted_at: hasWork ? now : null,
     protocol_date: protocolDate,
