@@ -552,6 +552,19 @@ export default function ClientDocumentsPage() {
       toast.error(e instanceof Error ? e.message : CM_T.ui.failed)
     }
   }
+  // Plik z WhatsAppa, którego nie zapisano jako dokument (wiersz z rozmowy): usunięcie wiadomości z plikiem
+  const deleteWhatsAppFile = async (id: string, name: string) => {
+    if (!window.confirm(`Видалити файл «${name}», надісланий через WhatsApp? Він зникне з «Мої документи» та з історії розмови WhatsApp у застосунку.`)) return
+    try {
+      const res = await fetch(`/api/documents/whatsapp/${id}`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.error || 'Не вдалося видалити файл')
+      setDocuments(ds => ds.filter(d => d.id !== id))
+      toast.success('Файл із WhatsApp видалено')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не вдалося видалити файл')
+    }
+  }
   const deleteRecord = async (id: string, name: string): Promise<boolean> => {
     if (!window.confirm(`Usunąć dokument „${name}”? Plik zostanie usunięty na stałe.`)) return false
     try {
@@ -1618,6 +1631,12 @@ export default function ClientDocumentsPage() {
                               Pobierz
                             </DropdownMenuItem>
                           )}
+                          {!doc.record && doc.source === 'whatsapp' && (
+                            <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => deleteWhatsAppFile(doc.id, doc.file_name)}>
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Видалити
+                            </DropdownMenuItem>
+                          )}
                           {doc.record && (
                             <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => deleteRecord(doc.record!.id, doc.file_name)}>
                               <Trash2 className="h-4 w-4 mr-2" />
@@ -1638,18 +1657,18 @@ export default function ClientDocumentsPage() {
 
       {/* Modal podglądu dokumentu */}
       <Dialog open={!!previewDoc} onOpenChange={(open) => !open && closePreview()}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overscroll-contain flex flex-col">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden overscroll-contain flex flex-col">
           <DialogHeader className="flex-shrink-0 min-w-0">
-            <DialogTitle className="flex items-center gap-2 min-w-0 break-all pr-6">
+            <DialogTitle className="flex items-start gap-2 min-w-0 break-words [overflow-wrap:anywhere] pr-6">
               {previewDoc?.source === 'whatsapp' && (
-                <MessageSquare className="h-5 w-5 text-green-600" />
+                <MessageSquare className="h-5 w-5 shrink-0 text-green-600" />
               )}
-              {previewDoc?.file_name || 'Podgląd dokumentu'}
+              <span className="min-w-0">{previewDoc?.file_name || 'Podgląd dokumentu'}</span>
             </DialogTitle>
           </DialogHeader>
           
           {previewDoc && (
-            <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4">
               {/* Akcje: co zrobić z dokumentem */}
               {previewDoc.record && (
                 <div className="flex flex-col gap-2 flex-shrink-0">
@@ -1725,7 +1744,7 @@ export default function ClientDocumentsPage() {
                 />
               )}
               {/* Informacje o dokumencie */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-muted/50 rounded-lg flex-shrink-0 [&>*]:min-w-0 [overflow-wrap:anywhere]">
                 <div>
                   <p className="text-xs text-muted-foreground">Kategoria</p>
                   <p className="font-medium">{getCategoryLabel(previewDoc.category)}</p>
@@ -1796,9 +1815,9 @@ export default function ClientDocumentsPage() {
                 {previewDoc.sender_phone && (
                   <div>
                     <p className="text-xs text-muted-foreground">Nadawca</p>
-                    <p className="font-medium flex items-center gap-1">
-                      <Phone className="h-3 w-3" />
-                      {previewDoc.sender_phone}
+                    <p className="font-medium flex items-center gap-1 min-w-0">
+                      <Phone className="h-3 w-3 shrink-0" />
+                      <span className="min-w-0 break-all">{previewDoc.sender_phone.replace(/^whatsapp:/i, '')}</span>
                     </p>
                   </div>
                 )}

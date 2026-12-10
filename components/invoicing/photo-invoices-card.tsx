@@ -167,7 +167,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
   const [removing, setRemoving] = useState<PhotoInvoiceRow | null>(null)
   /** „Usuń / to nie nasz dokument”: keep = plik zostaje w „Moje dokumenty” jako nieksięgowy, inaczej usuwamy całkiem */
   const remove = async (r: PhotoInvoiceRow, keep: boolean) => {
-    setBusy(r.id)
+    setBusy(`${r.id}:${keep ? 'keep' : 'all'}`)
     try {
       const res = keep
         ? await fetch(`/api/documents/${r.id}`, {
@@ -178,10 +178,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         : await fetch(`/api/documents/${r.id}`, { method: 'DELETE' })
       const j = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast.error(j.error ?? 'Nie udało się usunąć dokumentu')
+        toast.error(j.error ?? 'Не вдалося видалити документ')
         return
       }
-      toast.success(keep ? 'Usunięto z faktur – plik został w „Moje dokumenty” jako nieksięgowy' : 'Dokument usunięty')
+      toast.success(keep ? 'Видалено з рахунків – файл залишився в «Мої документи» як необліковий' : 'Документ видалено')
       setRemoving(null)
       setRows(rs => rs.filter(x => x.id !== r.id))
     } finally {
@@ -234,7 +234,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy pozycji na czerwono –
-                  {sales ? ' kliknij „Przygotuj szkic”, żeby spróbować jeszcze raz.' : ' kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Usuń / to nie nasz dokument”.'}
+                  {sales ? ' kliknij „Przygotuj szkic”, żeby spróbować jeszcze raz.' : ' kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Видалити / це не наш документ”.'}
                 </span>
               </p>
             )}
@@ -337,9 +337,9 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                             To jednak nasz zakup – dodaj mimo to
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" className="text-destructive" disabled={busy === r.id} onClick={() => setRemoving(r)}>
+                        <Button size="sm" variant="outline" className="text-destructive" disabled={!!busy && busy.startsWith(r.id)} onClick={() => setRemoving(r)}>
                           <Trash2 className="mr-1 h-4 w-4" />
-                          Usuń / to nie nasz dokument
+                          Видалити / це не наш документ
                         </Button>
                       </div>
                     )}
@@ -387,23 +387,27 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
           </Table>
         </div>
         <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
-          <AlertDialogContent>
+          <AlertDialogContent className="sm:max-w-md">
             <AlertDialogHeader>
-              <AlertDialogTitle>Usunąć ten dokument z Zakupów?</AlertDialogTitle>
-              <AlertDialogDescription>
+              <AlertDialogTitle>Видалити цей документ із Закупівель?</AlertDialogTitle>
+              <AlertDialogDescription className="break-words">
                 {removing?.counterparty ? `${removing.counterparty} · ` : ''}
                 {removing ? `${fmtDate(removing.issue_date ?? removing.created_at)} · ${money(removing.gross, removing.currency)}. ` : ''}
-                Dokument nie trafi do kosztów firmy. Możesz zostawić plik w „Moje dokumenty” (oznaczony jako nieksięgowy) albo usunąć go całkiem.
+                Документ не потрапить до витрат компанії. Можна залишити файл у «Мої документи» (позначений як необліковий) або видалити його повністю.
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="gap-2 sm:gap-2">
-              <AlertDialogCancel disabled={!!busy}>Anuluj</AlertDialogCancel>
-              <Button variant="destructive" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
-                Usuń całkiem (z plikiem)
+            {/* Przyciski jeden pod drugim (pełna szerokość, tekst się zawija) – w jednym rzędzie nie mieściły się w oknie */}
+            <AlertDialogFooter className="gap-2 sm:flex-col-reverse sm:justify-start sm:gap-2">
+              <AlertDialogCancel className="w-full" disabled={!!busy}>
+                Скасувати
+              </AlertDialogCancel>
+              <Button variant="destructive" className="h-auto min-h-9 w-full whitespace-normal" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
+                {busy === `${removing?.id}:all` ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                Видалити повністю (з файлом)
               </Button>
-              <Button disabled={!!busy} onClick={() => removing && remove(removing, true)}>
-                {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                Usuń z Zakupów, plik zostaw
+              <Button className="h-auto min-h-9 w-full whitespace-normal" disabled={!!busy} onClick={() => removing && remove(removing, true)}>
+                {busy === `${removing?.id}:keep` ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                Видалити із Закупівель, файл залишити
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
