@@ -1,30 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { KeyRound, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { PERMISSIONS, roleLabel } from '@/lib/team'
+import { groupAccessHistory, type AccessEntry, type InviteGroup } from '@/lib/access-history-group'
 
-interface Entry {
-  id: string
-  at: string
-  action: string
-  who: string | null
-  whom: string | null
-  email: string | null
-  role: string | null
-  roleBefore: string | null
-  permissions: string[] | null
-  permissionsBefore: string[] | null
-  source: string | null
-  cascade: boolean
-}
+type Entry = AccessEntry
 
 const LOCALE = 'uk-UA'
 const T = {
   title: 'Історія доступів',
   description:
-    'Хто й коли запросив особу до компанії, хто прийняв запрошення, кому змінили роль чи дозволи та в кого забрали доступ. Історія записується з 08.12.2026 (попередні запрошення перенесено зі списку запрошень).',
+    'Хто й коли запросив особу до компанії, коли особа прийняла запрошення (один запис на особу), кому змінили роль чи дозволи та в кого забрали доступ. Історія записується з 08.12.2026 (попередні запрошення перенесено зі списку запрошень).',
   loading: 'Завантаження…',
   error: 'Не вдалося завантажити історію доступів',
   empty: 'Від запуску історії змін доступу не було.',
@@ -43,6 +31,19 @@ const T = {
   added: 'додано',
   removedPerms: 'забрано',
   more: 'Показати більше',
+  // Запрошення і його прийняття / скасування показуємо як один запис на особу
+  states: {
+    accepted: 'Наданий доступ',
+    pending: 'Запрошення – очікує',
+    expired: 'Запрошення прострочене',
+    revoked: 'Скасоване запрошення',
+  } as Record<string, string>,
+  invitedBy: 'Запрошення',
+  acceptedAt: 'Прийнято',
+  waiting: 'Очікує на прийняття',
+  validUntil: 'посилання дійсне до',
+  expiredAt: 'Посилання прострочене',
+  revokedAt: 'Скасовано',
 }
 
 const PERM_LABEL = new Map<string, string>(PERMISSIONS.map(p => [p.key, p.label]))
@@ -53,6 +54,27 @@ function permsDiff(before: string[] | null, after: string[] | null): string | nu
   const del = before.filter(p => !after.includes(p)).map(p => PERM_LABEL.get(p) ?? p)
   const parts = [add.length ? `${T.added}: ${add.join(', ')}` : '', del.length ? `${T.removedPerms}: ${del.join(', ')}` : ''].filter(Boolean)
   return parts.length ? parts.join('; ') : null
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })
+const day = (iso: string) => new Date(iso).toLocaleDateString(LOCALE)
+const byWho = (e: Entry) => (e.source === 'superadmin' ? T.support : e.who || T.system)
+
+function inviteLines(g: InviteGroup): { text: string; tone?: 'wait' }[] {
+  const lines: { text: string; tone?: 'wait' }[] = [{ text: `${T.invitedBy}: ${when(g.invite.at)} · ${T.by} ${byWho(g.invite)}` }]
+  if (g.state === 'accepted') {
+    if (g.outcome) lines.push({ text: `${T.acceptedAt}: ${when(g.outcome.at)}` })
+  } else if (g.state === 'revoked') {
+    if (g.outcome) lines.push({ text: `${T.revokedAt}: ${when(g.outcome.at)} · ${T.by} ${byWho(g.outcome)}` })
+  } else if (g.state === 'expired') {
+    lines.push({ text: g.invite.inviteExpiresAt ? `${T.expiredAt}: ${day(g.invite.inviteExpiresAt)}` : T.states.expired })
+  } else {
+    lines.push({
+      text: g.invite.inviteExpiresAt ? `${T.waiting} (${T.validUntil} ${day(g.invite.inviteExpiresAt)})` : T.waiting,
+      tone: 'wait',
+    })
+  }
+  return lines
 }
 
 function detail(e: Entry): string {
@@ -69,6 +91,7 @@ export function AccessHistory({ companyId }: { companyId: string }) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [limit, setLimit] = useState(20)
+  const rows = useMemo(() => (entries ? groupAccessHistory(entries) : []), [entries])
 
   useEffect(() => {
     let alive = true
@@ -107,24 +130,46 @@ export function AccessHistory({ companyId }: { companyId: string }) {
         ) : (
           <>
             <ul className="divide-y text-sm">
-              {entries.slice(0, limit).map(e => (
-                <li key={e.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-start sm:gap-4">
-                  <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">
-                    {new Date(e.at).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}
-                  </span>
-                  <span className="shrink-0 font-medium sm:w-44">{T.actions[e.action] ?? e.action}</span>
-                  <span className="min-w-0 break-words">
-                    <span className="font-medium">{e.whom ?? '—'}</span>
-                    {e.email && e.whom !== e.email && <span className="text-muted-foreground"> ({e.email})</span>}
-                    {detail(e) && <span className="block text-xs text-muted-foreground">{detail(e)}</span>}
-                    <span className="block text-xs text-muted-foreground">
-                      {T.by} {e.source === 'superadmin' ? T.support : e.who || T.system}
+              {rows.slice(0, limit).map(r => {
+                if (r.kind === 'invite') {
+                  const person = r.state === 'accepted' && r.outcome ? r.outcome : r.invite
+                  const whom = person.whom ?? r.invite.whom ?? r.invite.email
+                  const email = person.email ?? r.invite.email
+                  return (
+                    <li key={r.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-start sm:gap-4">
+                      <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">{when(r.at)}</span>
+                      <span className={`shrink-0 font-medium sm:w-44 ${r.state === 'pending' ? 'text-amber-600' : ''}`}>{T.states[r.state]}</span>
+                      <span className="min-w-0 break-words">
+                        <span className="font-medium">{whom ?? '—'}</span>
+                        {email && whom !== email && <span className="text-muted-foreground"> ({email})</span>}
+                        {detail(r.invite) && <span className="block text-xs text-muted-foreground">{detail(r.invite)}</span>}
+                        {inviteLines(r).map((l, i) => (
+                          <span key={i} className={`block text-xs ${l.tone === 'wait' ? 'text-amber-600' : 'text-muted-foreground'}`}>
+                            {l.text}
+                          </span>
+                        ))}
+                      </span>
+                    </li>
+                  )
+                }
+                const e = r.entry
+                return (
+                  <li key={r.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-start sm:gap-4">
+                    <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">{when(e.at)}</span>
+                    <span className="shrink-0 font-medium sm:w-44">{T.actions[e.action] ?? e.action}</span>
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium">{e.whom ?? '—'}</span>
+                      {e.email && e.whom !== e.email && <span className="text-muted-foreground"> ({e.email})</span>}
+                      {detail(e) && <span className="block text-xs text-muted-foreground">{detail(e)}</span>}
+                      <span className="block text-xs text-muted-foreground">
+                        {T.by} {byWho(e)}
+                      </span>
                     </span>
-                  </span>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
-            {entries.length > limit && (
+            {rows.length > limit && (
               <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setLimit(l => l + 50)}>
                 {T.more}
               </button>
