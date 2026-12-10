@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAppOptional } from '@/lib/context'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
+import { signatureHtml, type EmailSignature } from '@/lib/email/signature'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
 import type { MailAddress, MailMemberInfo } from '@/lib/mail/types'
 import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type MailListItem, type MailMessage, type MailPresetPublic } from './mail-api'
@@ -859,6 +860,24 @@ function AccountSettingsDialog({
 }) {
   const owner = account.role === 'owner'
   const app = useAppOptional()
+  // Stopka-wizytówka zalogowanej osoby w bieżącej firmie (Ustawienia → „Adres e-mail firmy” → „Stopki maili pracowników”)
+  const [cardSig, setCardSig] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!open || !companyId) return
+    setCardSig(undefined)
+    let off = false
+    fetch(`/api/email-signatures?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: { members?: { is_me: boolean; signature: (EmailSignature & { logo: string | null }) | null }[]; companyLogo?: string | null } | null) => {
+        if (off) return
+        const me = j?.members?.find(m => m.is_me)?.signature
+        setCardSig(me && me.enabled ? signatureHtml(me, me.show_logo ? me.logo || j?.companyLogo || null : null) : null)
+      })
+      .catch(() => !off && setCardSig(null))
+    return () => {
+      off = true
+    }
+  }, [open, companyId])
   const myCompanies = (app?.userCompanies ?? []).map(c => ({ id: c.id, name: c.name }))
   // Pokazuj w firmach: ta sama skrzynka może być widoczna tylko w wybranych firmach osoby
   const canHide = owner && !account.is_private && myCompanies.length > 0
@@ -977,9 +996,28 @@ function AccountSettingsDialog({
             <Label>{MT.senderName}</Label>
             <Input value={v.display_name} onChange={e => setV({ ...v, display_name: e.target.value })} />
           </div>
+          {companyId && (
+            <div className="space-y-1.5 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label>{MT.cardSignatureTitle(companyName ?? '')}</Label>
+                <a href="/settings/email" className="text-xs font-medium text-primary underline">
+                  {MT.cardSignatureEdit}
+                </a>
+              </div>
+              {cardSig === undefined ? (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              ) : cardSig ? (
+                // signatureHtml zamienia wszystkie wpisane teksty na bezpieczny HTML (esc)
+                <div className="overflow-x-auto rounded-md bg-white p-2" dangerouslySetInnerHTML={{ __html: cardSig }} />
+              ) : (
+                <p className="text-xs text-muted-foreground">{MT.cardSignatureNone}</p>
+              )}
+              <p className="text-xs text-muted-foreground">{MT.cardSignatureHint}</p>
+            </div>
+          )}
           <div className="space-y-1">
-            <Label>{account.shared_count || !owner ? MT.mySignature : MT.signature}</Label>
-            <Textarea rows={4} value={v.signature} onChange={e => setV({ ...v, signature: e.target.value })} />
+            <Label>{companyId ? MT.textSignatureLabel : account.shared_count || !owner ? MT.mySignature : MT.signature}</Label>
+            <Textarea rows={3} value={v.signature} onChange={e => setV({ ...v, signature: e.target.value })} />
             <p className="text-xs text-muted-foreground">{account.shared_count || !owner ? MT.mySignatureHint : MT.signatureHint}</p>
           </div>
           {owner && account.provider === 'imap' && (
