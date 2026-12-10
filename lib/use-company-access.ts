@@ -24,9 +24,42 @@ export interface MyCompanyAccess {
 const cache = new Map<string, MyCompanyAccess>()
 const CHANGED = 'company-access-changed'
 
+/**
+ * Wydajność: menu, nagłówek, bramka modułów i strona pytały o to samo naraz (5–6 żądań na każde wejście).
+ * Teraz jedno żądanie na firmę: równoczesne wywołania czekają na to samo, a świeża odpowiedź (do 20 s)
+ * jest używana bez pytania serwera. refreshCompanyAccess i tak wymusza nowe pobranie.
+ */
+const FRESH_MS = 20_000
+const fetchedAt = new Map<string, number>()
+const inflight = new Map<string, Promise<MyCompanyAccess | null>>()
+
+function loadAccess(companyId: string, force: boolean): Promise<MyCompanyAccess | null> {
+  const t = fetchedAt.get(companyId)
+  if (!force && cache.has(companyId) && t && Date.now() - t < FRESH_MS) return Promise.resolve(cache.get(companyId)!)
+  const running = inflight.get(companyId)
+  if (running) return running
+  const p = fetch(`/api/user/company-access?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then((d: MyCompanyAccess | null) => {
+      if (d) {
+        cache.set(companyId, d)
+        fetchedAt.set(companyId, Date.now())
+      }
+      return d
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflight.delete(companyId)
+    })
+  inflight.set(companyId, p)
+  return p
+}
+
 /** Po zmianie ustawień (np. modułów) – wszystkie miejsca z useCompanyAccess wczytują dostęp ponownie. */
 export function refreshCompanyAccess(companyId: string) {
   cache.delete(companyId)
+  fetchedAt.delete(companyId)
+  inflight.delete(companyId)
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CHANGED, { detail: companyId }))
 }
 
@@ -54,14 +87,10 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
     }
     setAccess(prev => cache.get(companyId) ?? (version > 0 ? prev : null))
     let cancelled = false
-    fetch(`/api/user/company-access?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: MyCompanyAccess | null) => {
-        if (!d || cancelled) return
-        cache.set(companyId, d)
-        setAccess(d)
-      })
-      .catch(() => {})
+    loadAccess(companyId, false).then(d => {
+      if (!d || cancelled) return
+      setAccess(d)
+    })
     return () => {
       cancelled = true
     }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/components/invoicing/api'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import type { Worker } from '@/lib/hr/attendance/types'
 import type { HrContractReading } from '@/lib/hr/contracts/ai'
 import type { MatchResult } from '@/lib/hr/contracts/sign'
@@ -83,7 +83,7 @@ export function DocumentsBulkUpload({
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, action: 'prepare', file_name: row.file.name, size: row.file.size }),
       })
-      const { error } = await createClient()
+      const { error } = await (await browserSupabase())
         .storage.from('invoice-attachments')
         .uploadToSignedUrl(prep.path, prep.token, row.file, { contentType: row.file.type || 'application/octet-stream' })
       if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

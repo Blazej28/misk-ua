@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HandCoins, Link2, Loader2, Paperclip, Pencil, Plus, Trash2, Unlink, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from '@/components/invoicing/api'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
@@ -186,7 +186,7 @@ export default function FinancingPage() {
           method: 'POST',
           body: JSON.stringify({ company_id: cid, action: 'prepare', id, file_name: file.name, size: file.size }),
         })
-        const { error: e } = await createClient()
+        const { error: e } = await (await browserSupabase())
           .storage.from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
         if (e) throw new Error(FIN_T.errUpload(e.message))

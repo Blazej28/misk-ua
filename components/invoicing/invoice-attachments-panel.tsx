@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Eye, FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from './api'
 import type { InvoiceSource } from './invoice-payments-panel'
 
@@ -74,7 +74,7 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
           method: 'POST',
           body: JSON.stringify({ action: 'prepare', source, id, file_name: file.name, size: file.size }),
         })
-        const { error } = await createClient()
+        const { error } = await (await browserSupabase())
           .storage.from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
         if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

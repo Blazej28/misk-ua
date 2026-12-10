@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/components/invoicing/api'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { downloadWorkerFile } from '@/components/hr/worker-documents'
 import { PODPIS_ZAUFANY_URL, waPhone } from '@/lib/hr/contracts/esign'
 
@@ -39,7 +39,7 @@ async function uploadSigned(sourceId: string, file: File): Promise<EsignFile> {
     method: 'POST',
     body: JSON.stringify({ action: 'prepare', id: sourceId, file_name: file.name, size: file.size }),
   })
-  const { error } = await createClient()
+  const { error } = await (await browserSupabase())
     .storage.from('invoice-attachments')
     .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
   if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

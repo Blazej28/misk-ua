@@ -48,13 +48,20 @@ function keyBytes(base64: string): Uint8Array {
   return Uint8Array.from(raw, c => c.charCodeAt(0))
 }
 
+/** Wydajność: przy wejściu syncPush i autoEnablePush zapisywały tę samą subskrypcję 2× – raz na wczytanie strony wystarczy. */
+const savedEndpoints = new Set<string>()
 async function saveOnServer(sub: PushSubscription) {
+  if (savedEndpoints.has(sub.endpoint)) return
+  savedEndpoints.add(sub.endpoint)
   const r = await fetch('/api/push/subscribe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ subscription: sub.toJSON() }),
   })
-  if (!r.ok) throw new Error('Nie udało się zapisać powiadomień na serwerze')
+  if (!r.ok) {
+    savedEndpoints.delete(sub.endpoint)
+    throw new Error('Nie udało się zapisać powiadomień na serwerze')
+  }
 }
 
 const OFF_KEY = 'miska-push-off'
@@ -85,11 +92,14 @@ export async function enablePush(): Promise<PushState> {
   if (perm !== 'granted') return 'off'
   const reg = await registerServiceWorker()
   if (!reg) return 'unsupported'
-  const k = await fetch('/api/push/key', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null)
-  if (!k?.key) throw new Error('Powiadomienia nie są jeszcze skonfigurowane na serwerze')
   await navigator.serviceWorker.ready
   let sub = await reg.pushManager.getSubscription()
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) as BufferSource })
+  // klucz serwera potrzebny tylko do nowej subskrypcji (istniejącą tylko zapisujemy)
+  if (!sub) {
+    const k = await fetch('/api/push/key', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    if (!k?.key) throw new Error('Powiadomienia nie są jeszcze skonfigurowane na serwerze')
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) as BufferSource })
+  }
   await saveOnServer(sub)
   return 'on'
 }
@@ -139,6 +149,7 @@ export async function disablePush(): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ endpoint: sub.endpoint }),
   }).catch(() => {})
+  savedEndpoints.delete(sub.endpoint)
   await sub.unsubscribe().catch(() => {})
   setIconBadge(0)
 }

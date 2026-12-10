@@ -55,7 +55,10 @@ export function NotificationsBell() {
     setItems([])
     setUnread(0)
     load()
-    const t = setInterval(load, 60000)
+    // karta w tle: bez odpytywania (po powrocie na kartę „focus” odświeża od razu)
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, 60000)
     const onFocus = () => load()
     window.addEventListener('focus', onFocus)
     return () => {
