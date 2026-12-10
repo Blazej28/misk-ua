@@ -1,0 +1,226 @@
+'use client'
+
+import { useEffect, useRef, useState, type ComponentType } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { ChevronRight, Plus } from 'lucide-react'
+import {
+  SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebarOptional,
+} from '@/components/ui/sidebar'
+import { useAppOptional } from '@/lib/context'
+import { MT } from '@/lib/mail/texts'
+import { accountUrl, mailApi, type MailAccountPublic, type MailFolder } from './mail-api'
+import { FolderPane } from './mail-folders'
+import { useMailPrefs } from './mail-prefs'
+import { SenderAvatar } from './mail-ui'
+import { ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
+
+const OPEN_KEY = 'misk-mail-nav-open'
+
+/**
+ * Pozycja „Poczta” w lewym menu z rozwijanym drzewkiem: skrzynki (gdy jest ich kilka) i ich foldery
+ * z licznikami, ulubione (gwiazdka, przeciąganie), ukrywanie folderów. Kliknięcie folderu otwiera
+ * go na stronie Poczty. variant 'sub' = pozycja wewnątrz rozwijanej grupy (panel biura).
+ */
+export function MailNavEntry({
+  scope = 'company',
+  title,
+  icon: Icon,
+  variant = 'item',
+  badge,
+}: {
+  scope?: MailScope
+  title: string
+  icon: ComponentType<{ className?: string }>
+  variant?: 'item' | 'sub'
+  badge?: React.ReactNode
+}) {
+  const pathname = usePathname()
+  const href = mailPath(scope)
+  const onMail = pathname === href
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(OPEN_KEY) === '1') setOpen(true)
+    } catch {
+      /* pomijamy */
+    }
+  }, [])
+  useEffect(() => {
+    if (onMail) setOpen(true)
+  }, [onMail])
+  const toggle = () =>
+    setOpen(v => {
+      try {
+        window.localStorage.setItem(OPEN_KEY, v ? '0' : '1')
+      } catch {
+        /* pomijamy */
+      }
+      return !v
+    })
+
+  const chevron = <ChevronRight className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+
+  if (variant === 'sub') {
+    return (
+      <SidebarMenuSubItem>
+        <SidebarMenuSubButton asChild isActive={onMail} className="nav-subitem pr-8">
+          <Link href={href}>
+            <Icon className="h-4 w-4" />
+            <span className="flex-1 truncate">{title}</span>
+            {badge}
+          </Link>
+        </SidebarMenuSubButton>
+        <button type="button" aria-label={title} aria-expanded={open} onClick={toggle} className="absolute right-1 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white">
+          {chevron}
+        </button>
+        {open && (
+          <div className="ml-3 border-l border-white/10 py-1 pl-2">
+            <MailNavTree scope={scope} />
+          </div>
+        )}
+      </SidebarMenuSubItem>
+    )
+  }
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={onMail} className="nav-item pr-8">
+        <Link href={href}>
+          <Icon className="h-4 w-4" />
+          <span className="flex-1 truncate">{title}</span>
+          {badge}
+        </Link>
+      </SidebarMenuButton>
+      <SidebarMenuAction aria-label={title} aria-expanded={open} onClick={toggle} className="top-2.5 text-white/60 hover:bg-white/10 hover:text-white">
+        {chevron}
+      </SidebarMenuAction>
+      {open && (
+        <SidebarMenuSub className="nav-sub mr-0 pr-0 group-data-[collapsible=icon]:hidden">
+          <MailNavTree scope={scope} />
+        </SidebarMenuSub>
+      )}
+    </SidebarMenuItem>
+  )
+}
+
+/** Drzewko skrzynek i folderów. Poza stroną Poczty samo wczytuje skrzynki i foldery wybranej. */
+export function MailNavTree({ scope }: { scope: MailScope }) {
+  const app = useAppOptional()
+  const companyId = app?.activeCompany?.id ?? null
+  const userId = app?.currentUser?.id ?? null
+  const ctx = mailCtx(scope, companyId, userId)
+  const nav = useMailNav(scope)
+  const router = useRouter()
+  const pathname = usePathname()
+  const sidebar = useSidebarOptional()
+  const href = mailPath(scope)
+  const onMail = pathname === href
+  const { folderPrefs, updateFolders } = useMailPrefs(userId)
+  const [error, setError] = useState(false)
+  const busy = useRef<string | null>(null)
+
+  const fresh = nav.ctx === ctx
+  const accounts = fresh ? nav.accounts : null
+  const accountId = fresh ? nav.accountId : null
+
+  // Poza stroną Poczty (strona sama wczytuje dane): skrzynki raz na firmę
+  useEffect(() => {
+    if (nav.live || (fresh && nav.accounts) || busy.current === `a:${ctx}`) return
+    busy.current = `a:${ctx}`
+    ensureMailCtx(scope, ctx)
+    mailApi<{ accounts: MailAccountPublic[] }>(`/api/poczta/accounts${scope === 'private' ? '?scope=private' : ''}`)
+      .then(r => {
+        if (getMailNav(scope).ctx !== ctx) return
+        setMailNav(scope, s => ({ accounts: r.accounts, accountId: s.accountId && r.accounts.some(a => a.id === s.accountId) ? s.accountId : r.accounts[0]?.id ?? null }))
+        setError(false)
+      })
+      .catch(() => setError(true))
+      .finally(() => {
+        busy.current = null
+      })
+  }, [nav.live, fresh, nav.accounts, ctx, scope])
+
+  // …i foldery wybranej skrzynki, jeśli ich jeszcze nie ma
+  useEffect(() => {
+    if (nav.live || !fresh || !accountId || nav.folders[accountId] || busy.current === `f:${accountId}`) return
+    busy.current = `f:${accountId}`
+    mailApi<{ folders: MailFolder[] }>(accountUrl(accountId, '/folders'))
+      .then(r => {
+        if (getMailNav(scope).ctx === ctx) setMailFolders(scope, accountId, r.folders)
+      })
+      .catch(() => setMailFolders(scope, accountId, []))
+      .finally(() => {
+        busy.current = null
+      })
+  }, [nav.live, fresh, accountId, nav.folders, ctx, scope])
+
+  const go = (acc: string, folder: string | null) => {
+    setMailNav(scope, { accountId: acc, folder })
+    if (sidebar?.isMobile) sidebar.setOpenMobile(false)
+    if (!onMail) router.push(href)
+  }
+
+  if (error) return null
+  if (!accounts) {
+    return (
+      <div className="space-y-1.5 px-2 py-1">
+        {[0, 1, 2].map(k => (
+          <div key={k} className="h-3 animate-pulse rounded bg-white/[0.08]" style={{ width: `${70 - k * 12}%` }} />
+        ))}
+      </div>
+    )
+  }
+  if (!accounts.length) {
+    return (
+      <Link href={href} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+        <Plus className="h-4 w-4" />
+        {MT.addAccount}
+      </Link>
+    )
+  }
+
+  const folderList = (acc: string) => {
+    const list = nav.folders[acc]
+    if (!list) {
+      return <div className="mx-2 my-1.5 h-3 w-2/3 animate-pulse rounded bg-white/[0.08]" />
+    }
+    return (
+      <FolderPane
+        variant="sidebar"
+        folders={list}
+        current={onMail && acc === accountId ? nav.folder : null}
+        onSelect={id => go(acc, id)}
+        prefs={folderPrefs(acc)}
+        onChange={fn => updateFolders(acc, fn)}
+        collapsed={false}
+      />
+    )
+  }
+
+  if (accounts.length === 1) return folderList(accounts[0].id)
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      {accounts.map(a => {
+        const sel = a.id === accountId
+        return (
+          <div key={a.id}>
+            <button
+              type="button"
+              onClick={() => go(a.id, sel ? nav.folder : null)}
+              title={a.email}
+              data-active={sel && onMail ? 'true' : undefined}
+              className="nav-subitem flex h-9 w-full min-w-0 items-center gap-2 rounded-[0.55rem] px-1.5 text-left"
+            >
+              <SenderAvatar addr={{ name: a.label || a.sender_name || '', address: a.email }} size={22} />
+              <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{a.label || a.email}</span>
+              <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${sel ? 'rotate-90' : ''}`} />
+            </button>
+            {sel && <div className="pl-2">{folderList(a.id)}</div>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { AtSign, FileSignature, FolderUp, History, Landmark, Settings, Sparkles, UserCheck } from 'lucide-react'
+import { MailNavEntry } from '@/components/mail/mail-nav-tree'
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 
 export const PERSONAL_TABS = [
@@ -42,14 +43,7 @@ export function PersonalNav() {
             </SidebarMenuItem>
           ))}
           {/* Prywatne skrzynki e-mail (osobna strona, nie zakładka) */}
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={onMail} className="nav-item">
-              <Link href="/prywatne/poczta">
-                <AtSign className="h-4 w-4" />
-                <span className="flex-1 truncate">Poczta</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          <MailNavEntry scope="private" title="Poczta" icon={AtSign} />
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

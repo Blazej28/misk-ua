@@ -3,6 +3,7 @@
 // Panel księgowej 2.0 (beta): menu boczne z 5 głównymi zakładkami, pasek podzakładek nad treścią
 // i przełącznik powrotu do panelu 1.0.
 import Link from 'next/link'
+import { MailNavEntry } from '@/components/mail/mail-nav-tree'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, Building2, ChevronRight, EyeOff, LayoutDashboard, MoreHorizontal } from 'lucide-react'
@@ -86,7 +87,9 @@ export function PanelV2SidebarNav({ v2, formHidden = [] }: { v2: V2; formHidden?
     if (moreSection) setOpenMore(prev => (prev.includes(moreSection.id) ? prev : [...prev, moreSection.id]))
   }, [moreSection])
 
-  const itemLink = (item: V2Item) => (
+  const itemLink = (item: V2Item) => item.href === '/poczta' ? (
+    <MailNavEntry key={item.href} variant="sub" title={item.title} icon={item.icon} />
+  ) : (
     <SidebarMenuSubItem key={item.href}>
       <SidebarMenuSubButton asChild isActive={item.href === activeHref} className="nav-subitem">
         <Link href={item.href}>
