@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { amountInWords } from '@/lib/invoicing/calc'
-import { getVatRate } from '@/lib/invoicing/vat'
+import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
+import type { LiveField } from '@/lib/invoicing/live-draft'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { formatAccount } from '@/lib/invoicing/validators'
 import { amountInWordsIn, docBi, docLang, docLocale, docMain, docSecond, labelInLang, type DocLang } from '@/lib/invoicing/bilingual'
@@ -51,6 +52,69 @@ function Label({ pl, lang, className = '' }: { pl: string; lang: Lang; className
   )
 }
 
+/**
+ * Edycja szkicu na żywo bezpośrednio na podglądzie (lib/invoicing/live-draft.ts): kliknięcie w pole zmienia je,
+ * sumy przeliczają się od razu. Przyciski edycji (zaznaczanie, usuwanie, dodawanie) mają `data-print-hide`:
+ * nie trafiają na wydruk ani do PDF.
+ */
+export interface InvoiceLiveEdit {
+  setItem: (i: number, patch: Partial<SalesInvoiceItem>) => void
+  removeItem: (i: number) => void
+  addItem: () => void
+  selected: number[]
+  toggle: (i: number) => void
+  setField: (f: LiveField, v: string) => void
+  /** Uwagi dla nabywcy (bez wewnętrznych notatek) */
+  notes: string
+}
+
+const EDIT_BOX =
+  'rounded-sm bg-transparent outline-none ring-inset transition-colors hover:bg-amber-50 hover:ring-1 hover:ring-amber-300 focus:bg-amber-50 focus:ring-1 focus:ring-amber-500 print:bg-transparent print:ring-0'
+
+/** Liczba do pola edycji: zapis z przecinkiem (55,5), wpisany tekst zostaje bez zmian. */
+const editNum = (v: number | string | null | undefined, money?: boolean) => {
+  if (v == null || v === '') return ''
+  // Liczba z bazy (55 albo "55.00"): kwota z groszami, ilość bez zbędnych zer; wpisany tekst bez zmian
+  const stored = typeof v === 'number' ? v : /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null
+  if (stored == null) return String(v)
+  return (money ? stored.toFixed(2) : String(stored)).replace('.', ',')
+}
+
+/** Pole liczbowe w komórce tabeli: szerokość wg treści, wyrównanie do prawej. */
+function NumInput({ value, onChange, label, money }: { value: number | string; onChange: (v: string) => void; label: string; money?: boolean }) {
+  const shown = editNum(value, money)
+  return (
+    <input
+      aria-label={label}
+      inputMode="decimal"
+      value={shown}
+      size={1}
+      onChange={e => onChange(e.target.value.replace(/[^\d,.\-\s]/g, ''))}
+      onBlur={e => {
+        if (!money) return
+        const n = Number(e.target.value.replace(/\s/g, '').replace(',', '.'))
+        if (Number.isFinite(n) && e.target.value.trim()) onChange(n.toFixed(2).replace('.', ','))
+      }}
+      // Kolumna rośnie razem z wpisaną liczbą (pole nie jest szersze niż potrzeba)
+      style={{ minWidth: `${Math.max(3, shown.length) + 1}ch` }}
+      className={`${EDIT_BOX} w-full px-0.5 text-right tabular-nums`}
+    />
+  )
+}
+
+/** Data w polu edycji (kalendarz przeglądarki). */
+function DateInput({ value, onChange, label }: { value: string | null | undefined; onChange: (v: string) => void; label: string }) {
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={value ?? ''}
+      onChange={e => onChange(e.target.value)}
+      className={`${EDIT_BOX} w-[118px] cursor-pointer px-0.5 text-right`}
+    />
+  )
+}
+
 /** Kwoty i ilości w formacie języka wydruku (PL/DE: 1 234,56 / 1.234,56; EN: 1,234.56). */
 const fmt2 = (v: number | string | null | undefined, loc = 'pl-PL') =>
   new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v ?? 0))
@@ -84,16 +148,18 @@ function ItemsTable({
   title,
   lang,
   grossPrices,
+  edit,
 }: {
   items: SalesInvoiceItem[]
   currency: string
   title?: string
   lang: Lang
   grossPrices: boolean
+  edit?: InvoiceLiveEdit
 }) {
   const hasPkwiu = items.some(i => i.pkwiu)
   const hasGtu = items.some(i => i.gtu)
-  const hasDiscount = items.some(i => Number(i.discount_pct))
+  const hasDiscount = items.some(i => Number(String(i.discount_pct ?? 0).replace(',', '.')))
   const th = 'inv-cell px-1.5 py-1.5 align-top font-semibold'
   const loc = docLocale(lang)
   const n2 = (v: number | string | null | undefined) => fmt2(v, loc)
@@ -128,18 +194,100 @@ function ItemsTable({
           <tbody>
             {items.map((it, i) => {
               const vat = it.vat ?? (it.gross != null && it.net != null ? Number(it.gross) - Number(it.net) : null)
+              const sel = !!edit?.selected.includes(i)
               return (
-                <tr key={it.id ?? i} className={`border-b ${HAIR} align-top ${i % 2 ? 'bg-[#fbfaf7]' : ''}`}>
-                  <td className={`inv-cell px-1.5 py-1.5 pl-2.5 text-center ${MUTED}`}>{i + 1}</td>
-                  <td className={`inv-cell px-1.5 py-1.5 font-medium ${INK}`}>{it.name}</td>
+                <tr key={edit ? i : (it.id ?? i)} className={`group border-b ${HAIR} align-top ${sel ? 'bg-amber-100/70 print:bg-transparent' : i % 2 ? 'bg-[#fbfaf7]' : ''}`}>
+                  <td className={`inv-cell px-1.5 py-1.5 pl-2.5 text-center ${MUTED}`}>
+                    {i + 1}
+                    {edit && (
+                      <input
+                        type="checkbox"
+                        data-print-hide
+                        aria-label={`Позначити позицію ${i + 1}`}
+                        title="Позначте, щоб об’єднати або видалити кілька позицій"
+                        checked={sel}
+                        onChange={() => edit.toggle(i)}
+                        className="mx-auto mt-1 block h-3.5 w-3.5 cursor-pointer accent-[#b08d57] print:hidden"
+                      />
+                    )}
+                  </td>
+                  <td className={`inv-cell px-1.5 py-1.5 font-medium ${INK} ${edit ? 'relative pr-6' : ''}`}>
+                    {edit ? (
+                      <>
+                        <textarea
+                          aria-label={`Назва позиції ${i + 1}`}
+                          rows={1}
+                          value={it.name}
+                          placeholder="Назва товару або послуги"
+                          onChange={e => edit.setItem(i, { name: e.target.value })}
+                          className={`${EDIT_BOX} block w-full resize-none overflow-hidden px-0.5 [field-sizing:content] placeholder:text-amber-700/50`}
+                        />
+                        <button
+                          type="button"
+                          data-print-hide
+                          aria-label={`Видалити позицію ${i + 1}`}
+                          title="Видалити позицію"
+                          onClick={() => edit.removeItem(i)}
+                          className="absolute right-0.5 top-1.5 rounded px-1 text-[13px] leading-none text-red-600 opacity-30 hover:bg-red-50 hover:opacity-100 focus:opacity-100 group-hover:opacity-80 print:hidden"
+                        >
+                          ×
+                        </button>
+                      </>
+                    ) : (
+                      it.name
+                    )}
+                  </td>
                   {hasPkwiu && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{it.pkwiu ?? ''}</td>}
                   {hasGtu && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{gtuLabel(it.gtu)}</td>}
-                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{qty(it.quantity)}</td>
-                  <td className="inv-cell px-1.5 py-1.5 text-center">{it.unit}</td>
-                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.unit_price)}</td>
-                  {hasDiscount && <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{Number(it.discount_pct) ? `${qty(it.discount_pct)}%` : ''}</td>}
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">
+                    {edit ? <NumInput label={`Кількість, позиція ${i + 1}`} value={it.quantity} onChange={v => edit.setItem(i, { quantity: v })} /> : qty(it.quantity)}
+                  </td>
+                  <td className="inv-cell px-1.5 py-1.5 text-center">
+                    {edit ? (
+                      <input
+                        aria-label={`Одиниця виміру, позиція ${i + 1}`}
+                        value={it.unit ?? ''}
+                        size={1}
+                        onChange={e => edit.setItem(i, { unit: e.target.value.slice(0, 20) })}
+                        className={`${EDIT_BOX} w-full min-w-[4ch] px-0.5 text-center`}
+                      />
+                    ) : (
+                      it.unit
+                    )}
+                  </td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">
+                    {edit ? <NumInput money label={`Ціна, позиція ${i + 1}`} value={it.unit_price} onChange={v => edit.setItem(i, { unit_price: v })} /> : n2(it.unit_price)}
+                  </td>
+                  {hasDiscount && (
+                    <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">
+                      {edit ? (
+                        <NumInput label={`Знижка %, позиція ${i + 1}`} value={it.discount_pct} onChange={v => edit.setItem(i, { discount_pct: v })} />
+                      ) : Number(it.discount_pct) ? (
+                        `${qty(it.discount_pct)}%`
+                      ) : (
+                        ''
+                      )}
+                    </td>
+                  )}
                   <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{n2(it.net)}</td>
-                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">{docBi(ITEM_RATE_SHORT[getVatRate(it.vat_rate).code] ?? getVatRate(it.vat_rate).label, lang)}</td>
+                  <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-center">
+                    {edit ? (
+                      <select
+                        aria-label={`Ставка ПДВ, позиція ${i + 1}`}
+                        value={getVatRate(it.vat_rate).code}
+                        onChange={e => edit.setItem(i, { vat_rate: e.target.value })}
+                        className={`${EDIT_BOX} w-full min-w-[4ch] cursor-pointer appearance-none px-0.5 text-center`}
+                      >
+                        {(COMMON_VAT_RATES.some(r => r.code === getVatRate(it.vat_rate).code) ? COMMON_VAT_RATES : [getVatRate(it.vat_rate), ...COMMON_VAT_RATES]).map(r => (
+                          <option key={r.code} value={r.code}>
+                            {ITEM_RATE_SHORT[r.code] ?? r.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      docBi(ITEM_RATE_SHORT[getVatRate(it.vat_rate).code] ?? getVatRate(it.vat_rate).label, lang)
+                    )}
+                  </td>
                   <td className="inv-cell whitespace-nowrap px-1.5 py-1.5 text-right">{vat == null ? '' : n2(vat)}</td>
                   <td className={`inv-cell whitespace-nowrap px-1.5 py-1.5 pr-2.5 text-right font-semibold ${INK}`}>{n2(it.gross)}</td>
                 </tr>
@@ -148,6 +296,16 @@ function ItemsTable({
           </tbody>
         </table>
       </div>
+      {edit && (
+        <button
+          type="button"
+          data-print-hide
+          onClick={edit.addItem}
+          className="mt-1 rounded border border-dashed border-[#b08d57] px-2 py-0.5 text-[11px] font-medium text-[#9a7b45] hover:bg-amber-50 print:hidden"
+        >
+          + Додати позицію
+        </button>
+      )}
     </div>
   )
 }
@@ -299,9 +457,12 @@ export function InvoicePreview({
   items,
   showAppFooter = true,
   duplicateDate,
+  edit,
 }: {
   invoice: SalesInvoice
   items: SalesInvoiceItem[]
+  /** Szkic edytowany na żywo na podglądzie (tylko w aplikacji, nie na stronie publicznej) */
+  edit?: InvoiceLiveEdit
   /** Wydruk jako duplikat (art. 106l ustawy o VAT): oznaczenie „DUPLIKAT” i data jego wystawienia */
   duplicateDate?: string
   /** Dopisek o aplikacji (Ustawienia programu → Informacja o aplikacji na dokumentach). */
@@ -338,7 +499,7 @@ export function InvoicePreview({
           </div>
         ) : null
       }
-      render={primary => <InvoiceSheet invoice={invoice} items={items} duplicateDate={duplicateDate} dense={dense} onDense={primary ? setDense : null} />}
+      render={primary => <InvoiceSheet invoice={invoice} items={items} duplicateDate={duplicateDate} dense={dense} onDense={primary ? setDense : null} edit={edit} />}
     />
   )
 }
@@ -350,10 +511,12 @@ function InvoiceSheet({
   duplicateDate,
   dense,
   onDense,
+  edit,
 }: {
   invoice: SalesInvoice
   items: SalesInvoiceItem[]
   duplicateDate?: string
+  edit?: InvoiceLiveEdit
   dense: boolean
   /** Tylko na pierwszej kopii: zgłasza, czy fakturę trzeba ścisnąć */
   onDense: ((dense: boolean) => void) | null
@@ -428,20 +591,36 @@ function InvoiceSheet({
         </div>
         <div className="w-[300px] shrink-0">
           <dl className={`overflow-hidden rounded-md border ${HAIR} text-[11px]`}>
-            {inv.place_of_issue && (
-              <div className={`flex items-baseline justify-between gap-3 border-b ${HAIR} px-3 py-1`}>
+            {(inv.place_of_issue || edit) && (
+              <div className={`flex items-baseline justify-between gap-3 border-b ${HAIR} px-3 py-1`} data-print-hide={edit && !inv.place_of_issue ? '' : undefined}>
                 <dt className={MUTED}>{L('Miejsce wystawienia')}</dt>
-                <dd className={`text-right font-semibold ${INK}`}>{inv.place_of_issue}</dd>
+                <dd className={`text-right font-semibold ${INK}`}>
+                  {edit ? (
+                    <input
+                      aria-label="Місце складання"
+                      value={inv.place_of_issue ?? ''}
+                      placeholder="—"
+                      onChange={e => edit.setField('place_of_issue', e.target.value)}
+                      className={`${EDIT_BOX} w-32 px-0.5 text-right`}
+                    />
+                  ) : (
+                    inv.place_of_issue
+                  )}
+                </dd>
               </div>
             )}
-            <div className={`flex items-baseline justify-between gap-3 px-3 py-1 ${inv.sale_date ? `border-b ${HAIR}` : ''}`}>
+            <div className={`flex items-baseline justify-between gap-3 px-3 py-1 ${inv.sale_date || edit ? `border-b ${HAIR}` : ''}`}>
               <dt className={MUTED}>{L('Data wystawienia')}</dt>
-              <dd className={`text-right font-semibold ${INK}`}>{plDate(inv.issue_date)}</dd>
+              <dd className={`text-right font-semibold ${INK}`}>
+                {edit ? <DateInput label="Дата складання" value={inv.issue_date} onChange={v => v && edit.setField('issue_date', v)} /> : plDate(inv.issue_date)}
+              </dd>
             </div>
-            {inv.sale_date && (
-              <div className="flex items-baseline justify-between gap-3 px-3 py-1">
+            {(inv.sale_date || edit) && (
+              <div className="flex items-baseline justify-between gap-3 px-3 py-1" data-print-hide={edit && !inv.sale_date ? '' : undefined}>
                 <dt className={MUTED}>{L(isZal ? 'Data otrzymania zaliczki' : 'Data sprzedaży')}</dt>
-                <dd className={`text-right font-semibold ${INK}`}>{plDate(inv.sale_date)}</dd>
+                <dd className={`text-right font-semibold ${INK}`}>
+                  {edit ? <DateInput label="Дата постачання" value={inv.sale_date} onChange={v => edit.setField('sale_date', v)} /> : plDate(inv.sale_date)}
+                </dd>
               </div>
             )}
           </dl>
@@ -558,6 +737,7 @@ function InvoiceSheet({
         currency={inv.currency}
         lang={lang}
         grossPrices={grossPrices}
+        edit={edit}
         title={isKor ? 'Po korekcie' : isZal ? 'Zamówienie' : isRoz ? 'Pozycje zamówienia' : undefined}
       />
 
@@ -654,9 +834,9 @@ function InvoiceSheet({
                 {inv.currency}
               </Detail>
             )}
-            {inv.due_date && (
+            {(inv.due_date || edit) && (
               <Detail pl="Termin płatności" lang={lang}>
-                {plDate(inv.due_date)}
+                {edit ? <DateInput label="Термін оплати" value={inv.due_date} onChange={v => edit.setField('due_date', v)} /> : plDate(inv.due_date)}
               </Detail>
             )}
             {issued && !isKor && (
@@ -713,13 +893,27 @@ function InvoiceSheet({
         </div>
       </div>
 
-      {customerNotes(inv.notes) && (
-        <div className={`inv-sec mt-4 border-t ${HAIR} pt-2.5 text-[11px]`} data-pdf-block>
-          <p className="whitespace-pre-wrap">
-            <span className={`${LABEL} mr-2`}>{L('Uwagi')}</span>
-            {customerNotes(inv.notes)}
-          </p>
+      {edit ? (
+        <div className={`inv-sec mt-4 flex items-start gap-2 border-t ${HAIR} pt-2.5 text-[11px]`} data-pdf-block data-print-hide={edit.notes.trim() ? undefined : ''}>
+          <span className={`${LABEL} mt-0.5 shrink-0`}>{L('Uwagi')}</span>
+          <textarea
+            aria-label="Примітки"
+            rows={1}
+            value={edit.notes}
+            placeholder="Натисніть, щоб дописати примітки до рахунку"
+            onChange={e => edit.setField('notes', e.target.value)}
+            className={`${EDIT_BOX} block min-w-0 flex-1 resize-none overflow-hidden px-0.5 [field-sizing:content] placeholder:text-amber-700/50`}
+          />
         </div>
+      ) : (
+        customerNotes(inv.notes) && (
+          <div className={`inv-sec mt-4 border-t ${HAIR} pt-2.5 text-[11px]`} data-pdf-block>
+            <p className="whitespace-pre-wrap">
+              <span className={`${LABEL} mr-2`}>{L('Uwagi')}</span>
+              {customerNotes(inv.notes)}
+            </p>
+          </div>
+        )
       )}
 
       {/* Dół: kod QR KSeF (z numerem KSeF) i, gdy jest, szybka płatność – obok siebie, żeby faktura mieściła się na stronie */}

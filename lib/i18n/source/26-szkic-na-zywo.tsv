@@ -1,0 +1,20 @@
+# Szkic faktury edytowany na żywo na podglądzie (10.12.2026, klucze po polsku)	English	Deutsch	Русский	Українська
+Szkic: kliknij w pole na fakturze, żeby je zmienić. Sumy liczą się od razu, zmiany zapisują się same.	Draft: click a field on the invoice to change it. Totals update instantly, changes save automatically.	Entwurf: Klicken Sie auf ein Feld der Rechnung, um es zu ändern. Summen werden sofort berechnet, Änderungen automatisch gespeichert.	Черновик: нажмите на поле в счёте, чтобы изменить его. Суммы пересчитываются сразу, изменения сохраняются сами.	Чернетка: натисніть на поле в рахунку, щоб змінити його. Суми перераховуються одразу, зміни зберігаються самі.
+Zapisywanie…	Saving…	Speichern…	Сохранение…	Збереження…
+Zapisano	Saved	Gespeichert	Сохранено	Збережено
+Nie zapisano	Not saved	Nicht gespeichert	Не сохранено	Не збережено
+Spróbuj ponownie	Try again	Erneut versuchen	Попробовать снова	Спробувати ще раз
+Dodaj pozycję	Add item	Position hinzufügen	Добавить позицию	Додати позицію
+Połącz zaznaczone	Merge selected	Markierte zusammenführen	Объединить отмеченные	Об’єднати позначені
+Usuń zaznaczone	Delete selected	Markierte löschen	Удалить отмеченные	Видалити позначені
+Odznacz	Deselect	Auswahl aufheben	Снять отметку	Зняти позначку
+Edytuj w formularzu	Edit in form	Im Formular bearbeiten	Редактировать в форме	Редагувати у формі
+Pełny formularz: nabywca, płatność, waluta i pozostałe dane	Full form: buyer, payment, currency and other details	Vollständiges Formular: Käufer, Zahlung, Währung und weitere Daten	Полная форма: покупатель, оплата, валюта и остальные данные	Повна форма: покупець, оплата, валюта та інші дані
+Zaznacz pozycje kwadracikiem przy numerze, potem połącz je w jedną (ilości albo kwoty się zsumują)	Tick items next to their number, then merge them into one (quantities or amounts are added up)	Positionen am Kästchen neben der Nummer markieren und zu einer zusammenführen (Mengen oder Beträge werden addiert)	Отметьте позиции квадратиком у номера и объедините их в одну (количества или суммы сложатся)	Позначте позиції квадратиком біля номера й об’єднайте їх в одну (кількості або суми додадуться)
+Usunięto pozycję	Item deleted	Position gelöscht	Позиция удалена	Позицію видалено
+Usunięto pozycje	Items deleted	Positionen gelöscht	Позиции удалены	Позиції видалено
+Połączono pozycje w jedną	Items merged into one	Positionen zu einer zusammengeführt	Позиции объединены в одну	Позиції об’єднано в одну
+Zaznacz co najmniej dwie pozycje do połączenia.	Select at least two items to merge.	Markieren Sie mindestens zwei Positionen zum Zusammenführen.	Отметьте как минимум две позиции для объединения.	Позначте щонайменше дві позиції для об’єднання.
+Pozycje mają różne stawki VAT – połącz tylko pozycje z tą samą stawką.	Items have different VAT rates – merge only items with the same rate.	Positionen haben unterschiedliche MwSt.-Sätze – nur Positionen mit gleichem Satz zusammenführen.	У позиций разные ставки НДС – объединяйте только позиции с одинаковой ставкой.	Позиції мають різні ставки ПДВ – об’єднуйте лише позиції з однаковою ставкою.
+Nie udało się zapisać zmian w szkicu – popraw je i spróbuj ponownie.	Could not save the draft changes – fix them and try again.	Änderungen am Entwurf konnten nicht gespeichert werden – bitte korrigieren und erneut versuchen.	Не удалось сохранить изменения черновика – исправьте их и попробуйте снова.	Не вдалося зберегти зміни чернетки – виправте їх і спробуйте ще раз.
+Na podglądzie można zmieniać tylko szkic zwykłej faktury. Użyj „Edytuj”.	Only a draft of a regular invoice can be changed in the preview. Use “Edit”.	In der Vorschau kann nur der Entwurf einer normalen Rechnung geändert werden. Verwenden Sie „Bearbeiten“.	В предпросмотре можно менять только черновик обычного счёта. Используйте «Редактировать».	У попередньому перегляді можна змінювати лише чернетку звичайного рахунку. Використайте «Редагувати».

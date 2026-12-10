@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import {
   buildInvoice,
+  draftSellerPreview,
   issueInvoice,
   resolveAdvances,
   saveItems,
@@ -41,6 +42,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     logoForInvoice(inv),
   ])
   const { xml_content, ksef_upo, ...rest } = inv
+  // Szkic: sprzedawca i rachunek z bieżącej firmy od razu na podglądzie (zamiast „dane pojawią się po wystawieniu”)
+  const draftSeller = inv.status === 'draft' ? await draftSellerPreview(inv).catch(() => null) : null
   const [authors] = await withAuthorNames([{ created_by: inv.created_by as string | null, issued_by: (inv.issued_by as string | null | undefined) ?? null }])
   const seller = (inv.seller ?? {}) as { nip?: string }
   const qr =
@@ -64,6 +67,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       ksef_qr_url: qr,
       payment_url: paymentUrl,
       seller_logo: logo,
+      ...(draftSeller ? { seller: draftSeller.seller, bank_account: draftSeller.bank_account } : {}),
     },
     items: items.data ?? [],
     corrections: corrections.data ?? [],
