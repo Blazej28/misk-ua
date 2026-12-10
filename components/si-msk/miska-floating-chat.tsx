@@ -17,6 +17,7 @@ import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
+import { MiskaHelpBubble } from '@/components/si-msk/miska-help-bubble'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 import { cn } from '@/lib/utils'
 import { displayCompanyName } from '@/lib/company/display-name'
@@ -190,6 +191,7 @@ export function MiskaFloatingChat() {
 
   return (
     <div className="print:hidden">
+      {!open && <MiskaHelpBubble onStartChat={() => setOpen(true)} />}
       {!open && (
         <button
           type="button"
