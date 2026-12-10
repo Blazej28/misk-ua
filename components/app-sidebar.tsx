@@ -72,6 +72,7 @@ import { refreshUnreadMessages, useUnreadMessages } from '@/lib/messages/unread-
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { isPersonalPath } from '@/components/personal/account-type-switcher'
 import { PersonalNav } from '@/components/personal/personal-nav'
+import { MailNavEntry } from '@/components/mail/mail-nav-tree'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
 import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
@@ -165,7 +166,9 @@ export function AppSidebar() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
-                {accountantTopItems.map((item) => (
+                {accountantTopItems.map((item) => item.href === '/poczta' ? (
+                  <MailNavEntry key={item.href} title={item.title} icon={item.icon} />
+                ) : (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton asChild isActive={item.href === activeAccountantHref} className="nav-item">
                       <Link href={item.href}>
@@ -268,6 +271,8 @@ export function AppSidebar() {
                 {clientSidebarEntries.map((entry) => {
                   if (entry.kind === 'item') {
                     const item = entry.item
+                    // Poczta rozwija się w menu: skrzynki i foldery (Odebrane, Wysłane…) zamiast panelu na stronie
+                    if (item.href === '/poczta') return <MailNavEntry key={item.href} title={item.title} icon={item.icon} />
                     return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton

@@ -24,6 +24,8 @@ import { useMailPrefs } from './mail-prefs'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
 import { IconAction, SenderAvatar, Splitter } from './mail-ui'
+import { ensureMailCtx, getMailNav, mailCtx, setMailFolders, setMailNav, useMailNav } from './mail-nav-store'
+import { useSidebarOptional } from '@/components/ui/sidebar'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -36,6 +38,9 @@ const addrList = (l: MailAddress[]) => l.map(addrFull).join(', ')
 const longDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString(MAIL_LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 const sizeLabel = (n: number | null) => (n == null ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`)
 
+const NO_ACCOUNTS: MailAccountPublic[] = []
+const NO_FOLDERS: MailFolder[] = []
+
 /** scope 'private' = Poczta w części Prywatne (tylko prywatne skrzynki osoby, bez udostępniania). */
 export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }) {
   const priv = scope === 'private'
@@ -47,12 +52,32 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [accounts, setAccounts] = useState<MailAccountPublic[]>([])
   const [presets, setPresets] = useState<MailPresetPublic[]>([])
   const [microsoft, setMicrosoft] = useState(false)
-  const [accountId, setAccountId] = useState<string | null>(null)
-  const [folders, setFolders] = useState<MailFolder[]>([])
-  const [folder, setFolder] = useState<string | null>(null)
+  // Skrzynki, foldery i wybór są wspólne z drzewkiem folderów w lewym menu (mail-nav-store)
+  const nav = useMailNav(scope)
+  const ctx = mailCtx(scope, companyId, currentUser?.id)
+  const accounts = nav.ctx === ctx && nav.accounts ? nav.accounts : NO_ACCOUNTS
+  const accountId = nav.ctx === ctx ? nav.accountId : null
+  const folder = nav.ctx === ctx ? nav.folder : null
+  const folders = (accountId && nav.ctx === ctx && nav.folders[accountId]) || NO_FOLDERS
+  const setAccounts = useCallback((fn: MailAccountPublic[] | ((cur: MailAccountPublic[]) => MailAccountPublic[])) => setMailNav(scope, s => ({ accounts: typeof fn === 'function' ? fn(s.accounts ?? []) : fn })), [scope])
+  const setAccountId = useCallback((fn: string | null | ((cur: string | null) => string | null)) => setMailNav(scope, s => ({ accountId: typeof fn === 'function' ? fn(s.accountId) : fn })), [scope])
+  const setFolder = useCallback((fn: string | null | ((cur: string | null) => string | null)) => setMailNav(scope, s => ({ folder: typeof fn === 'function' ? fn(s.folder) : fn })), [scope])
+  const setFolders = useCallback((fn: MailFolder[] | ((cur: MailFolder[]) => MailFolder[])) => {
+    const id = getMailNav(scope).accountId
+    if (id) setMailFolders(scope, id, fn)
+  }, [scope])
+  /** Zmiana skrzynki z listy u góry: folder wraca do Odebranych. */
+  const selectAccount = (id: string) => setMailNav(scope, { accountId: id, folder: null })
+  useEffect(() => {
+    ensureMailCtx(scope, ctx)
+    setMailNav(scope, { live: true })
+    return () => setMailNav(scope, { live: false })
+  }, [scope, ctx])
+  // Na szerokim ekranie z rozwiniętym menu foldery są w lewym menu – tu zostaje więcej miejsca na listę i treść
+  const sidebar = useSidebarOptional()
+  const foldersInSidebar = !!sidebar && !sidebar.isMobile && sidebar.state === 'expanded'
   const [items, setItems] = useState<MailListItem[]>([])
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -81,6 +106,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const loadAccounts = useCallback(async (select?: string | null) => {
     try {
       const r = await mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(`/api/poczta/accounts${priv ? '?scope=private' : ''}`)
+      ensureMailCtx(scope, ctx)
       setAccounts(r.accounts)
       setPresets(r.presets)
       setMicrosoft(r.microsoft)
@@ -91,7 +117,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     } finally {
       setLoading(false)
     }
-  }, [priv])
+  }, [priv, scope, ctx, setAccounts, setAccountId])
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -106,19 +132,17 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const loadFolders = useCallback(async (id: string) => {
     try {
       const r = await mailApi<{ folders: MailFolder[] }>(accountUrl(id, '/folders'))
-      setFolders(r.folders)
-      setFolder(cur => (cur && r.folders.some(f => f.id === cur) ? cur : r.folders.find(f => f.role === 'inbox')?.id ?? r.folders[0]?.id ?? null))
+      setMailFolders(scope, id, r.folders)
+      if (getMailNav(scope).accountId === id) setFolder(cur => (cur && r.folders.some(f => f.id === cur) ? cur : r.folders.find(f => f.role === 'inbox')?.id ?? r.folders[0]?.id ?? null))
       setListError(null)
     } catch (e) {
-      setFolders([])
+      setMailFolders(scope, id, [])
       setListError((e as Error).message)
       loadAccounts()
     }
-  }, [loadAccounts])
+  }, [loadAccounts, scope, setFolder])
 
   useEffect(() => {
-    setFolders([])
-    setFolder(null)
     setItems([])
     setSelId(null)
     setMsg(null)
@@ -604,9 +628,11 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         <DropdownMenuCheckboxItem checked={prefs.previewText} onCheckedChange={v => updatePrefs({ previewText: !!v })}>
           {MT.layoutPreviewText}
         </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem checked={!prefs.foldersCollapsed} onCheckedChange={v => updatePrefs({ foldersCollapsed: !v })}>
-          {MT.layoutShowFolders}
-        </DropdownMenuCheckboxItem>
+        {!foldersInSidebar && (
+          <DropdownMenuCheckboxItem checked={!prefs.foldersCollapsed} onCheckedChange={v => updatePrefs({ foldersCollapsed: !v })}>
+            {MT.layoutShowFolders}
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={resetPrefs}>
           <RotateCcw className="mr-2 h-4 w-4" />
@@ -638,7 +664,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           <DropdownMenuContent align="start" className="w-80">
             <DropdownMenuLabel>{MT.accounts}</DropdownMenuLabel>
             {accounts.map(a => (
-              <DropdownMenuItem key={a.id} onClick={() => setAccountId(a.id)} className={`gap-2.5 py-2 ${a.id === accountId ? 'bg-primary/10' : ''}`}>
+              <DropdownMenuItem key={a.id} onClick={() => selectAccount(a.id)} className={`gap-2.5 py-2 ${a.id === accountId ? 'bg-primary/10' : ''}`}>
                 <SenderAvatar addr={{ name: a.label || a.sender_name || '', address: a.email }} size={28} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{a.label || a.email}</span>
@@ -694,6 +720,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
       {/* Foldery | lista | podgląd – granice przeciąga się myszką */}
       <div className="flex min-h-0 flex-1">
+        {!foldersInSidebar && (<>
         <div className={`hidden min-h-0 md:flex ${showMsgOnly && pane === 'off' ? 'md:hidden' : ''}`} style={prefs.foldersCollapsed ? undefined : { width: folderW }}>
           <div className="min-h-0 flex-1">
             <FolderPane
@@ -711,6 +738,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           <Splitter dir="x" label={MT.layoutDrag} onMove={d => setDrag({ folderW: Math.min(420, Math.max(180, prefs.folderW + d)) })} onEnd={() => (drag?.folderW && updatePrefs({ folderW: drag.folderW }), setDrag(null))} />
         )}
         {prefs.foldersCollapsed && <div className="hidden w-2 md:block" />}
+        </>)}
         {pane === 'bottom' ? (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {listPanel}

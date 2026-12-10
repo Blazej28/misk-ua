@@ -53,6 +53,11 @@ function useSidebar() {
   return context
 }
 
+/** Jak useSidebar, ale bez błędu poza menu bocznym (np. podgląd strony bez układu panelu). */
+function useSidebarOptional() {
+  return React.useContext(SidebarContext)
+}
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -723,4 +728,5 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
+  useSidebarOptional,
 }
