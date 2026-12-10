@@ -7,6 +7,7 @@ import { useCommentCounts } from '@/components/comments/comment-count'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { usePageSearch } from '@/lib/page-search'
 import { buildListSearch, currentSearchParams, rememberListScroll, SCROLL_KEY_PURCHASES, useRestoreListScroll } from '@/lib/list-scroll'
+import { flashRows, newIds, PURCHASES_CHANGED, useLiveList } from '@/lib/live-list'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
 import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins } from 'lucide-react'
@@ -209,11 +210,12 @@ export function InvoiceListView({
   // Fetch invoices
   // Odpowiedź starszego zapytania (np. sprzed ostatniej litery) nie nadpisuje nowszej
   const fetchSeq = useRef(0)
-  const fetchInvoices = async (page: number = 1) => {
+  const fetchInvoices = async (page: number = 1, silent = false) => {
     // Bez wybranej firmy API odpowiada 400 – czekamy, aż firma się wczyta (inaczej fałszywy „Błąd pobierania faktur”)
     if (!activeCompany?.id) return
     const seq = ++fetchSeq.current
-    setLoading(true)
+    // Ciche odświeżenie (w tle) nie pokazuje „Ładowanie…” – lista nie mruga
+    if (!silent) setLoading(true)
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -243,6 +245,11 @@ export function InvoiceListView({
 
       const data = await response.json()
       if (seq !== fetchSeq.current) return
+      // W tle doszły nowe faktury (np. z WhatsAppa): krótko je podświetlamy
+      if (silent) {
+        const fresh = newIds(invoicesRef.current.map(i => i.id), ((data.invoices || []) as KsefImportedInvoice[]).map(i => i.id))
+        if (fresh.length && invoicesRef.current.length) flashRows(fresh)
+      }
       setInvoices(data.invoices || [])
       if (data.sellers) setSellers(data.sellers)
       setRejectedCount(data.rejectedCount ?? 0)
@@ -264,7 +271,7 @@ export function InvoiceListView({
     } catch (error) {
       console.error('[v0] Fetch invoices error:', error)
       // Przerwane żądanie (zmiana strony, wygaszony ekran telefonu) to nie błąd
-      if ((error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
+      if (!silent && (error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
     } finally {
       if (seq === fetchSeq.current) setLoading(false)
     }
@@ -278,15 +285,30 @@ export function InvoiceListView({
     firstLoad.current = false
   }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, refundedOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
 
-  // Faktura podmiotu innego / upoważnionego przeniesiona do zakupów: odśwież listę
-  const refetchRef = useRef<() => void>(() => {})
-  refetchRef.current = () => fetchInvoices(pagination.page)
+  // Lista na bieżąco (lib/live-list.ts): karta nad listą zatwierdziła / przeniosła fakturę do zakupów →
+  // przejście na jej miesiąc, odświeżenie i podświetlenie wiersza; w tle ciche odświeżanie co minutę
+  // i po powrocie na kartę przeglądarki (dokumenty z WhatsAppa / e-maila).
+  const invoicesRef = useRef<KsefImportedInvoice[]>([])
+  invoicesRef.current = invoices
+  const pendingFlash = useRef<string[]>([])
   useEffect(() => {
-    if (fixedSubjectType !== 'Subject2') return
-    const on = () => refetchRef.current()
-    window.addEventListener('ksef-purchases-changed', on)
-    return () => window.removeEventListener('ksef-purchases-changed', on)
-  }, [fixedSubjectType])
+    if (!pendingFlash.current.length) return
+    const ids = pendingFlash.current
+    if (!ids.some(id => invoices.some(i => i.id === id))) return
+    pendingFlash.current = []
+    flashRows(ids, { scroll: true })
+  }, [invoices])
+  useLiveList({
+    enabled: !!activeCompany?.id,
+    event: fixedSubjectType === 'Subject2' ? PURCHASES_CHANGED : undefined,
+    refresh: silent => fetchInvoices(pagination.page, silent),
+    onChanged: d => {
+      pendingFlash.current = d.ids ?? []
+      const datesLocked = refundOnly || refundedOnly
+      if (d.month && month !== 'all' && month !== d.month && !datesLocked) setMonth(d.month)
+      else fetchInvoices(pagination.page)
+    },
+  })
 
   useEffect(() => {
     if (!withCategories || !activeCompany?.id) return

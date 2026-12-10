@@ -1,5 +1,6 @@
 'use client'
 
+import { notifyListChanged, PURCHASES_CHANGED } from '@/lib/live-list'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { SCROLL_KEY_PURCHASES, useDocLink } from '@/lib/list-scroll'
@@ -59,7 +60,7 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
       toast.success(action === 'purchase' ? `${r.invoice_number} przeniesiona do zakupów` : `${r.invoice_number} ukryta`)
       await load()
       // Lista zakupów niżej ma się odświeżyć z przeniesioną fakturą
-      if (action === 'purchase') window.dispatchEvent(new Event('ksef-purchases-changed'))
+      if (action === 'purchase') notifyListChanged(PURCHASES_CHANGED, { ids: [r.id], month: r.issue_date?.slice(0, 7) ?? null })
     } catch (e) {
       toast.error((e as Error).message)
     } finally {

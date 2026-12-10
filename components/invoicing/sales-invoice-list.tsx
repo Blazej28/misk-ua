@@ -14,6 +14,7 @@ import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { toastWithUndo } from '@/lib/undo-toast'
 import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
 import { usePageSearch } from '@/lib/page-search'
+import { flashRows, newIds, SALES_CHANGED, useLiveList } from '@/lib/live-list'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -127,10 +128,13 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     }
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const seq = ++loadSeq.current
-    setLoading(true)
-    setError(null)
+    // Ciche odświeżenie (w tle) bez „Ładowanie…” i bez komunikatu o błędzie
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const p = new URLSearchParams({ company_id: companyId, status, ksef, include_ksef: '1' })
       if (q) p.set('q', q)
@@ -144,9 +148,14 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       // Odpowiedź starszego zapytania nie nadpisuje nowszej
       if (seq !== loadSeq.current) return
       // Filtr przy wczytaniu: przypisana faktura zostaje na liście do odświeżenia
-      setRows(noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices)
+      const next = noProject && projectsOn ? r.invoices.filter(x => !x.project_id && x.kind !== 'PRO') : r.invoices
+      if (silent && rowsRef.current.length) {
+        const fresh = newIds(rowsRef.current.map(x => `${x.source}-${x.id}`), next.map(x => `${x.source}-${x.id}`))
+        if (fresh.length) flashRows(fresh)
+      }
+      setRows(next)
     } catch (e) {
-      if (seq === loadSeq.current) setError((e as Error).message)
+      if (!silent && seq === loadSeq.current) setError((e as Error).message)
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
@@ -160,9 +169,31 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   }, [])
 
   useEffect(() => {
-    const t = setTimeout(load, 250)
+    const t = setTimeout(() => load(), 250)
     return () => clearTimeout(t)
   }, [load])
+
+  // Lista na bieżąco (lib/live-list.ts): zatwierdzona sprzedaż ze zdjęcia → jej miesiąc, odświeżenie
+  // i podświetlenie wiersza; w tle ciche odświeżanie co minutę i po powrocie na kartę przeglądarki.
+  const rowsRef = useRef<SalesInvoiceListRow[]>([])
+  rowsRef.current = rows
+  const pendingFlash = useRef<string[]>([])
+  useEffect(() => {
+    if (!pendingFlash.current.length) return
+    const ids = pendingFlash.current
+    if (!ids.some(id => rows.some(x => `${x.source}-${x.id}` === id))) return
+    pendingFlash.current = []
+    flashRows(ids, { scroll: true })
+  }, [rows])
+  useLiveList({
+    event: SALES_CHANGED,
+    refresh: silent => load(silent),
+    onChanged: d => {
+      pendingFlash.current = d.ids ?? []
+      if (d.month && month !== 'all' && month !== d.month && !noProject) setMonth(d.month)
+      else load()
+    },
+  })
 
   // Zapis filtrów w adresie (bez nowego wpisu w historii)
   const listSearch = buildListSearch(searchParams, 'sales', [
@@ -623,7 +654,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         onTogglePaid={() => togglePaid(r)}
                         onSendKsef={sendable(r) ? () => sendInvoices([r.id]) : undefined}
                         onRemove={deletable(r) ? () => remove(r) : undefined}
-                        onChanged={load}
+                        onChanged={() => load()}
                       />
                     </TableCell>
                   </TableRow>
