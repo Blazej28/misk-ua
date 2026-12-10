@@ -6,6 +6,8 @@ import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
 import { bookingDateForMonth, defaultBookingDate, isMonth } from '@/lib/ksef/booking-month'
 import { PERSON_KEY_RE } from '@/lib/invoicing/refunds-core'
+import { parseOffset, purchaseAfterOffset, purchaseRemaining } from '@/lib/invoicing/offset'
+import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
 import { companyVatVehicles } from '@/lib/vehicles/vat-server'
 
@@ -115,6 +117,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (body.payment_status === 'unpaid') {
       update.paid_amount = null
       update.paid_at = null
+      // Do zapłaty: kompensata też znika (Cofnij przywraca ją z previous_payment)
+      update.offset_amount = 0
+      update.offset_date = null
+      update.offset_doc = null
       // Ręcznie „do zapłaty”: automat gotówka/karta już tej faktury nie oznaczy
       update.payment_method = 'user'
       update.refund_status = null
@@ -137,6 +143,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       payment_method: typeof r.payment_method === 'string' ? r.payment_method.slice(0, 40) : null,
       refund_status: (r.refund_status as string | null | undefined) ?? null,
       refunded_at: date(r.refunded_at),
+      offset_amount: Math.max(0, Number(r.offset_amount) || 0),
+      offset_date: date(r.offset_date),
+      offset_doc: typeof r.offset_doc === 'string' ? r.offset_doc.slice(0, 200) : null,
+    })
+  }
+  // «Оплачено взаємозаліком…»: сума зарахована в оплату, окремо збережена з датою й документом
+  if (body.offset !== undefined) {
+    const o = parseOffset(body.offset, purchaseRemaining(invoice))
+    if (typeof o === 'string') {
+      const msg = o === 'date' ? PAID_TEXTS.offsetBadDate : o === 'too_much' ? PAID_TEXTS.offsetTooMuch : PAID_TEXTS.offsetBadAmount
+      return NextResponse.json({ error: msg }, { status: 400 })
+    }
+    const next = purchaseAfterOffset(invoice, o.amount)
+    Object.assign(update, {
+      ...next,
+      offset_date: o.date,
+      offset_doc: [invoice.offset_doc, o.doc].filter(Boolean).join('; ').slice(0, 200) || null,
+      paid_at: next.payment_status === 'paid' ? o.date : null,
+      ...(next.payment_status === 'paid' && next.offset_amount >= next.paid_amount - 0.005 ? { payment_method: 'compensation' } : {}),
     })
   }
   // Karta bez pokrycia na wyciągu: 'refunded' = zwrócono płacącemu, 'to_refund' = cofnij, null = nie dotyczy
@@ -292,7 +317,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   // Stan płatności sprzed zmiany: lista odsyła go w restore_payment po kliknięciu „Cofnij”
   const previous_payment =
-    body.payment_status !== undefined
+    body.payment_status !== undefined || body.offset !== undefined
       ? {
           payment_status: invoice.payment_status ?? 'unpaid',
           paid_amount: invoice.paid_amount ?? null,
@@ -300,6 +325,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           payment_method: invoice.payment_method ?? null,
           refund_status: invoice.refund_status ?? null,
           refunded_at: invoice.refunded_at ?? null,
+          offset_amount: invoice.offset_amount ?? 0,
+          offset_date: invoice.offset_date ?? null,
+          offset_doc: invoice.offset_doc ?? null,
         }
       : undefined
   return NextResponse.json({ invoice: data, previous_payment })

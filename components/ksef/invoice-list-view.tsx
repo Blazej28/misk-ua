@@ -39,6 +39,8 @@ import { api } from '@/components/invoicing/api'
 import type { ProjectChoice } from '@/components/invoicing/project-select'
 import { InvoiceDetailPanel } from './invoice-detail-panel'
 import { PartialPaymentDialog, type PartialPaymentTarget } from '@/components/ksef-inbox/partial-payment-dialog'
+import { OffsetDialog } from '@/components/invoicing/offset-dialog'
+import { purchaseRemaining, type OffsetInput } from '@/lib/invoicing/offset'
 import type { PartialResult } from '@/lib/ksef/partial-payment'
 import {
   Pagination,
@@ -123,6 +125,7 @@ export function InvoiceListView({
   const [loading, setLoading] = useState(true)
   const [selectedInvoice, setSelectedInvoice] = useState<KsefImportedInvoice | null>(null)
   const [partialFor, setPartialFor] = useState<KsefImportedInvoice | null>(null)
+  const [offsetFor, setOffsetFor] = useState<KsefImportedInvoice | null>(null)
   const [detailPanelOpen, setDetailPanelOpen] = useState(false)
 
   // Filters
@@ -510,6 +513,38 @@ export function InvoiceListView({
           : prev.map(i => (i.id === target.id ? { ...i, payment_status: r.payment_status, paid_amount: r.paid_amount } : i)),
       )
       toast.success(r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : r.payment_status === 'paid' ? 'Oznaczono jako zapłaconą' : 'Oznaczono jako niezapłaconą')
+    } catch (e) {
+      toast.error((e as Error).message)
+      throw e
+    }
+  }
+
+  /** „Rozliczona kompensatą / potrąceniem…”: kwota, data i dokument; potem „Cofnij” przywraca stan sprzed zmiany. */
+  const saveOffset = async (invoice: KsefImportedInvoice, input: OffsetInput) => {
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || 'Błąd zapisu')
+      return j as { invoice?: Partial<KsefImportedInvoice>; previous_payment?: Record<string, unknown> }
+    }
+    try {
+      const j = await patch({ offset: input })
+      const full = j.invoice?.payment_status === 'paid'
+      setInvoices(prev =>
+        unpaid && full
+          ? prev.filter(i => i.id !== invoice.id)
+          : prev.map(i => (i.id === invoice.id ? { ...i, ...(j.invoice ?? {}) } : i)),
+      )
+      const label = invoice.invoice_number || PAID_TEXTS.invoice
+      toastWithUndo(full ? PAID_TEXTS.markedOffset(label) : PAID_TEXTS.markedOffsetPart(label), async () => {
+        const back = await patch({ restore_payment: j.previous_payment ?? { payment_status: invoice.payment_status ?? 'unpaid' } })
+        if (unpaid && full) await fetchInvoices(pagination.page)
+        else setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, ...(back.invoice ?? {}) } : i)))
+      })
     } catch (e) {
       toast.error((e as Error).message)
       throw e
@@ -968,6 +1003,7 @@ export function InvoiceListView({
         onTogglePaid={fixedSubjectType ? togglePaid : undefined}
         onSetPaid={fixedSubjectType ? setPaid : undefined}
         onPartialPaid={fixedSubjectType ? setPartialFor : undefined}
+        onOffset={fixedSubjectType ? setOffsetFor : undefined}
         onRefundChange={withCategories ? changeRefund : undefined}
         refundPeople={withCategories ? refundPeople : undefined}
         onRefundToChange={withCategories ? changeRefundTo : undefined}
@@ -1068,6 +1104,11 @@ export function InvoiceListView({
         />
       )}
       <PartialPaymentDialog invoice={partialFor} onOpenChange={o => !o && setPartialFor(null)} onConfirm={savePartial} />
+      <OffsetDialog
+        target={offsetFor ? { number: offsetFor.invoice_number, currency: offsetFor.currency ?? null, remaining: purchaseRemaining(offsetFor) } : null}
+        onOpenChange={o => !o && setOffsetFor(null)}
+        onConfirm={input => (offsetFor ? saveOffset(offsetFor, input) : Promise.resolve())}
+      />
 
       <InvoiceDetailPanel
         invoice={selectedInvoice}

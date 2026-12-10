@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const [payments, project] = await Promise.all([
     supabase
       .from('sales_invoice_payments')
-      .select('id, amount, payment_date, method, kind, note, source, created_at')
+      .select('id, amount, payment_date, method, kind, note, offset_doc, source, created_at')
       .eq(refColumn(ref.source), ref.id)
       .order('payment_date')
       .order('created_at'),
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   })
 }
 
-/** POST /api/invoicing/payments — body { source, id, amount, payment_date, method, kind, note }. */
+/** POST /api/invoicing/payments — body { source, id, amount, payment_date, method, kind, note, offset_doc }. */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const ref = parseRef(body.source, body.id)
@@ -62,6 +62,8 @@ export async function POST(request: NextRequest) {
     method,
     kind,
     note: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 500) : null,
+    // Kompensata: faktura przeciwstawna / nota kompensacyjna
+    offset_doc: method === 'compensation' && typeof body.offset_doc === 'string' && body.offset_doc.trim() ? body.offset_doc.trim().slice(0, 200) : null,
     source: 'manual',
     created_by: g.user.id,
   })

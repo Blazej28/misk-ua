@@ -1666,6 +1666,11 @@ export interface KsefImportedInvoice {
   supplier_desc?: string | null
   due_date?: string | null // Termin płatności (z XML KSeF albo wpisany ręcznie)
   paid_amount?: number | null
+  /** Część rozliczona kompensatą / potrąceniem (wliczona w paid_amount) */
+  offset_amount?: number | null
+  offset_date?: string | null
+  /** Faktura przeciwstawna / nota kompensacyjna */
+  offset_doc?: string | null
   category_id?: string | null // kategoria kosztu (invoice_categories)
   category_ai?: boolean // kategorię przypisało AI (znika po ręcznej zmianie)
   scope_id?: string | null // zakres prac (invoice_scopes)
