@@ -9,6 +9,7 @@ import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
 import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
 import { detectTopUps, settleCompanyPrepaid } from './prepaid'
+import { looksLikeTopUp } from './prepaid-core'
 import { FIN_T } from '@/lib/financing/financing-texts'
 
 /**
@@ -213,6 +214,9 @@ export async function autoMatchTransactions(
   let purchaseError = false
   for (const tx of txs) {
     if (tx.amount >= 0 || !purchases.length || purchaseError) continue
+    // Zasilenie konta u dostawcy to nie zapłata pojedynczej faktury – zajmują się nim konta przedpłatowe niżej
+    // (inaczej zasilenie łączyło się z fakturą innej firmy o tej samej kwocie)
+    if (looksLikeTopUp(tx)) continue
     const pick = autoPickPurchase(tx, purchases)
     if (!pick) continue
     try {

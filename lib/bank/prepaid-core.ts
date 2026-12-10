@@ -17,6 +17,9 @@ export interface PrepaidAccount {
   title_hint: string | null
   auto_settle: boolean
   active: boolean
+  /** „Liczymy od”: faktury wystawione wcześniej są zamknięte (rozliczone przed startem), a saldo liczy się od zera od tej daty */
+  start_date?: string | null
+  note?: string | null
 }
 
 export interface PrepaidTxLike {
@@ -101,6 +104,29 @@ export function guessSeller<T extends { seller_name: string | null; seller_nip: 
     }
   }
   return best
+}
+
+/** Początek notatki konta założonego automatycznie (znaczek na zakładce przedpłat). */
+export const AUTO_NOTE = 'Розпізнано автоматично'
+
+/**
+ * Dostawca przedpłatowy do założenia automatycznie: wydatek wygląda na zasilenie konta,
+ * a nazwa odbiorcy ma wspólne znaczące słowo z dostawcą z faktur zakupowych. Bez zgodnej nazwy nic nie zakładamy.
+ */
+export function supplierForTopUp<T extends { seller_name: string | null; seller_nip: string | null }>(
+  tx: Pick<PrepaidTxLike, 'amount' | 'title' | 'counterparty_name'>,
+  sellers: T[],
+): T | null {
+  if (!looksLikeTopUp(tx)) return null
+  const g = guessSeller(tx, sellers)
+  if (!g || !g.seller_nip) return null
+  return nameMatches(g.seller_name, tx.counterparty_name || tx.title) ? g : null
+}
+
+/** Faktury do zamknięcia przy starcie przedpłat: wystawione przed datą „Liczymy od”. */
+export function closedAtStart<T extends { issue_date: string | null }>(invoices: T[], start: string | null | undefined): T[] {
+  if (!start) return []
+  return invoices.filter(i => !!i.issue_date && i.issue_date < start)
 }
 
 export interface TopUpSlot {

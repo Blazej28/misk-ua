@@ -130,3 +130,12 @@ describe('allocatePrepaid', () => {
     expect(allocatePrepaid([{ id: 't1', booking_date: '2026-11-10', free: 0 }], [{ id: 'f1', issue_date: '2026-11-30', remaining: 100 }], null)).toEqual([])
   })
 })
+
+describe('supplierForTopUp (UA)', () => {
+  it('«Поповнення рахунку» на ОККО → постачальник із вхідних рахунків', async () => {
+    const { supplierForTopUp } = await import('@/lib/bank/prepaid-core')
+    const sellers = [{ seller_name: 'ТОВ «ОККО-БІЗНЕС»', seller_nip: '41234567' }]
+    expect(supplierForTopUp({ amount: -500, title: 'Поповнення рахунку паливної картки', counterparty_name: 'ОККО-БІЗНЕС ТОВ' }, sellers)?.seller_nip).toBe('41234567')
+    expect(supplierForTopUp({ amount: -500, title: 'Оплата за рахунком 15', counterparty_name: 'ОККО-БІЗНЕС ТОВ' }, sellers)).toBeNull()
+  })
+})

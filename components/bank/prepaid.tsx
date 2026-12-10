@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/components/invoicing/api'
+import { AUTO_NOTE } from '@/lib/bank/prepaid-core'
 import { detectUaTaxId } from '@/lib/country/ua/ids'
 
 /**
@@ -33,6 +34,50 @@ export interface PrepaidSummary {
   top_ups: { id: string; booking_date: string; amount: number; used: number; title: string | null }[]
   invoices: { invoice_id: string; number: string | null; issue_date: string | null; amount: number; gross: number; tx_id: string | null }[]
   open_invoices: { id: string; number: string | null; issue_date: string | null; remaining: number }[]
+  start_date?: string | null
+  note?: string | null
+  closed_at_start?: { count: number; amount: number }
+}
+
+/** „Liczymy od”: data startu przedpłat; przycisk zamyka starsze faktury i liczy saldo od zera. */
+function StartFrom({ a, busy, onSave }: { a: PrepaidSummary; busy: boolean; onSave: (date: string) => void }) {
+  const [date, setDate] = useState(a.start_date ?? '')
+  const [ask, setAsk] = useState(false)
+  useEffect(() => setDate(a.start_date ?? ''), [a.start_date])
+  const n = a.closed_at_start?.count ?? 0
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <Label htmlFor={`pp-start-${a.id}`} className="font-normal">Рахуємо від</Label>
+      <Input id={`pp-start-${a.id}`} type="date" className="h-8 w-40" value={date} onChange={e => setDate(e.target.value)} />
+      <Button size="sm" variant="outline" disabled={busy || !date || date === a.start_date} onClick={() => setAsk(true)}>
+        Почати з цієї дати
+      </Button>
+      {n > 0 && (
+        <span className="text-muted-foreground">
+          Закрито під час старту: {n} {n === 1 ? 'рахунок' : n < 5 ? 'рахунки' : 'рахунків'} ({money(a.closed_at_start!.amount, a.currency)})
+        </span>
+      )}
+      <Dialog open={ask} onOpenChange={setAsk}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Почати з {date}</DialogTitle>
+            <DialogDescription>{`Рахунки від ${a.seller_name}, виписані до цієї дати, буде закрито як оплачені раніше (вони не висітимуть як «до оплати»). Баланс рахується з нуля: лише поповнення від цієї дати, і рахунки від цієї дати списуються з них по черзі. Попередні зарахування з передоплати цього постачальника буде перераховано заново.`}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsk(false)}>Скасувати</Button>
+            <Button
+              onClick={() => {
+                setAsk(false)
+                onSave(date)
+              }}
+            >
+              Почати з цієї дати
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
 }
 
 const money = (v: number, c = 'UAH') => `${v.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
@@ -84,7 +129,7 @@ export function PrepaidPanel({ companyId, onChanged }: { companyId: string; onCh
       <p className="text-sm text-muted-foreground">
         Передоплата у постачальника – це гроші, внесені наперед (напр. ОККО, WOG і паливні картки, Київстар, реклама Google). Платіж, що поповнює
         баланс, є передоплатою, а наступні рахунки цього постачальника списуються з балансу: повністю або частково, коли баланс закінчується. В обліку це оплата цих рахунків.
-        Щоб додати передоплату, біля витрати у виписці натисніть «Передоплата постачальнику…».
+        Щоб додати передоплату, біля витрати у виписці натисніть «Передоплата постачальнику…». Платіж із призначенням на кшталт «поповнення рахунку» постачальнику, від якого є рахунки на закупівлю, створює передоплату сам. «Рахуємо від» – день старту: старіші рахунки закриваються, а баланс рахується з нуля.
       </p>
       {migration && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{migration}</p>}
       {rows.length === 0 && !migration && <p className="text-sm text-muted-foreground">У вас ще немає передоплат у постачальників.</p>}
@@ -96,6 +141,7 @@ export function PrepaidPanel({ companyId, onChanged }: { companyId: string; onCh
               <span className="font-semibold">{a.seller_name}</span>
               {a.seller_nip && <span className="text-xs text-muted-foreground">{codeLabel(a.seller_nip)} {a.seller_nip}</span>}
               {!a.active && <Badge variant="outline">вимкнено</Badge>}
+              {a.note?.startsWith(AUTO_NOTE) && <Badge variant="secondary" title={a.note}>розпізнано автоматично</Badge>}
               <span className="ml-auto text-sm">
                 Баланс: <span className={`font-semibold tabular-nums ${a.balance < 0.005 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{money(a.balance, a.currency)}</span>
               </span>
@@ -109,6 +155,7 @@ export function PrepaidPanel({ companyId, onChanged }: { companyId: string; onCh
                 </span>
               )}
             </div>
+            <StartFrom a={a} busy={busy === a.id} onSave={d => post(a.id, { action: 'update', id: a.id, start_date: d }, r => settledToast(r, `Рахуємо від ${d}.`))} />
             {a.invoices.length > 0 && (
               <div className="flex flex-wrap gap-2 text-xs">
                 {a.invoices.slice(0, 12).map((i, k) => (
