@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { DEMO_RETURN_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
+import { DEMO_RETURN_COOKIE, SESSION_COOKIE, sessionNotRevoked, verifySession } from '@/lib/auth/session-token'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +14,9 @@ async function pending() {
   const token = store.get(DEMO_RETURN_COOKIE)?.value
   const back = verifySession(token)
   if (!now?.demo || !back || back.demo || !token) return null
+  // Sesja czekająca na powrót też przestaje działać po zmianie hasła / „Wyloguj inne urządzenia”
+  const { data } = await createServiceRoleClient().from('users').select('*').eq('id', back.uid).maybeSingle()
+  if (!data || !sessionNotRevoked(back, (data as { sessions_valid_after?: string | null }).sessions_valid_after)) return null
   return { token, back }
 }
 

@@ -1,4 +1,9 @@
 import { normalizePhone } from '@/lib/phone'
+import { phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsapp/phone-verify'
+import { AUTH_T } from '@/lib/auth/auth-texts'
+import { emailCodesAvailable, markEmailCodeUsed, requestEmailCode, verifyEmailCode } from '@/lib/auth/email-code'
+import { loginClientIp } from '@/lib/auth/login-throttle'
+import { isWeakPassword } from '@/lib/auth/weak-password'
 import { REF_COOKIE, registerReferral } from '@/lib/referral-program/server'
 import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
@@ -33,7 +38,7 @@ export async function POST(request: NextRequest) {
     // Konto biura: tylko zwykła rejestracja (bez linku polecającego i zaproszenia do cudzej firmy)
     const isOffice = accountType === 'office' && !referralCode && !inviteToken
 
-    console.log('[v0] Register API - received data:', { name, email, companyName, nip, referralCode })
+    console.log('[register] received:', { companyName: !!companyName, nip: !!nip, referral: !!referralCode })
 
     // Validation
     if (!name || !email || !password) {
@@ -48,6 +53,10 @@ export async function POST(request: NextRequest) {
         { error: 'Hasło musi mieć co najmniej 8 znaków' },
         { status: 400 }
       )
+    }
+
+    if (isWeakPassword(String(password))) {
+      return NextResponse.json({ error: AUTH_T.weakNew }, { status: 400 })
     }
 
     if (isOffice && (!String(companyName ?? '').trim() || !String(nip ?? '').replace(/\D/g, ''))) {
@@ -80,6 +89,23 @@ export async function POST(request: NextRequest) {
     // ilike bez znaków specjalnych: w bazie e-mail bywa zapisany wielkimi literami (logowanie też porównuje bez wielkości liter)
     const emailPattern = String(email).trim().replace(/[\\%_]/g, (m: string) => '\\' + m)
     let { data: existingUsers } = await supabase.from('users').select('id, is_demo').ilike('email', emailPattern).limit(1)
+
+    // Potwierdzenie adresu e-mail kodem (bez zaproszenia – link z zaproszenia już potwierdza adres).
+    // Dopiero po kodzie usuwamy ewentualne konto demo z tym adresem i zakładamy konto,
+    // więc nikt nie założy konta na cudzy adres ani nie skasuje cudzego demo.
+    const existingReal = !!existingUsers?.[0] && (existingUsers[0] as { is_demo?: boolean }).is_demo !== true
+    let emailCodeId: string | null = null
+    if (!inviteToken && !existingReal && emailCodesAvailable()) {
+      const code = typeof body.emailCode === 'string' ? body.emailCode : ''
+      if (!code) {
+        const sent = await requestEmailCode('register', String(email), loginClientIp(request.headers))
+        if (!sent.ok) return NextResponse.json({ error: sent.error, needsEmailCode: true }, { status: sent.status })
+        return NextResponse.json({ success: false, needsEmailCode: true, message: AUTH_T.codeSent }, { status: 202 })
+      }
+      const v = await verifyEmailCode('register', String(email), code, false)
+      if (!v.ok) return NextResponse.json({ error: v.error, needsEmailCode: true }, { status: 400 })
+      emailCodeId = v.id
+    }
 
     // Konto demo z tym adresem: osoba zakłada prawdziwe konto, więc demo (konto i firmy demo) usuwamy.
     // Lead z demo zostaje (demo_leads.user_id → null).
@@ -198,7 +224,8 @@ export async function POST(request: NextRequest) {
         id: userId,
         email,
         name,
-        phone: normalizePhone(phone) ?? (phone || null),
+        // Numer WhatsApp trafia do konta dopiero po potwierdzeniu kodem z tego telefonu (lib/whatsapp/phone-verify.ts)
+        phone: phoneVerificationRequired() ? null : normalizePhone(phone) ?? (phone || null),
         role: userRole,
         password_hash: passwordHash,
         referred_by_code: referralCode || null,
@@ -214,6 +241,11 @@ export async function POST(request: NextRequest) {
         { error: 'Nie udało się utworzyć konta' },
         { status: 500 }
       )
+    }
+    // Kod z e-maila wykorzystany: konto z tym adresem już powstało
+    if (emailCodeId) await markEmailCodeUsed(emailCodeId).catch(() => undefined)
+    if (phoneVerificationRequired() && typeof phone === 'string' && normalizePhone(phone)) {
+      await startPhoneVerification(userId, phone, userId).catch(() => undefined)
     }
 
     // If company info provided, create company

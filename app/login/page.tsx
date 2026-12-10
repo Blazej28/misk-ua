@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
+import { PasswordResetForm } from '@/components/auth/password-reset-form'
 import { useAuth, DEMO_MODE, type RememberOption } from '@/lib/auth'
 import { landingPath } from '@/lib/auth/landing'
 import { readViewMode } from '@/lib/view-mode'
@@ -94,6 +95,7 @@ function LoginInner() {
   const params = useSearchParams()
 
   const [view, setView] = useState<View>('login')
+  const [resetNotice, setResetNotice] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState<RememberOption>('session')
@@ -140,6 +142,10 @@ function LoginInner() {
       } catch {
         /* ignore */
       }
+    } else if (result.code === 'weak_password') {
+      // Zbyt proste hasło (np. dawne 12345678): od razu formularz nowego hasła z kodem z e-maila
+      setResetNotice(result.error || null)
+      setView('forgot')
     } else {
       setError(result.error || 'Nie udało się zalogować')
     }
@@ -489,15 +495,17 @@ function LoginInner() {
               </div>
               <div className="space-y-2">
                 <h1 className="text-2xl font-semibold tracking-tight">Nie pamiętasz hasła?</h1>
-                <p className="text-sm text-muted-foreground">
-                  Hasło ustawia Twoje biuro rachunkowe albo administrator firmy. Napisz do swojej księgowej z adresu{' '}
-                  {email ? <strong className="text-foreground">{email}</strong> : 'przypisanego do konta'}, a nada Ci
-                  nowe hasło.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Samodzielny reset przez e-mail pojawi się, gdy podłączymy wysyłkę wiadomości.
-                </p>
               </div>
+              <PasswordResetForm
+                initialEmail={email}
+                notice={resetNotice}
+                onDone={mail => {
+                  setEmail(mail)
+                  setPassword('')
+                  setResetNotice(null)
+                  setView('login')
+                }}
+              />
             </div>
           )}
 

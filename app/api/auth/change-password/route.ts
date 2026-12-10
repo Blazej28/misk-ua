@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getRealSessionUser } from '@/lib/session'
+import { getRealSessionUser, getSession } from '@/lib/session'
+import { isWeakPassword } from '@/lib/auth/weak-password'
+import { AUTH_T } from '@/lib/auth/auth-texts'
+import { revokeOtherSessions, setRenewedSessionCookie } from '@/lib/auth/revoke-sessions'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,6 +41,9 @@ export async function POST(request: NextRequest) {
   if (newPassword.length > 72) {
     // bcrypt bierze pod uwagę tylko 72 bajty
     return NextResponse.json({ error: 'Nowe hasło może mieć najwyżej 72 znaki' }, { status: 400 })
+  }
+  if (isWeakPassword(newPassword)) {
+    return NextResponse.json({ error: AUTH_T.weakNew }, { status: 400 })
   }
   if (newPassword === currentPassword) {
     return NextResponse.json({ error: 'Nowe hasło musi się różnić od obecnego' }, { status: 400 })
@@ -79,5 +85,9 @@ export async function POST(request: NextRequest) {
     console.error('[auth/change-password] update failed:', updError.message)
     return NextResponse.json({ error: 'Nie udało się zmienić hasła' }, { status: 500 })
   }
-  return NextResponse.json({ success: true })
+  // Nowe hasło wylogowuje wszystkie inne urządzenia (np. gdy ktoś znał stare hasło); to urządzenie zostaje zalogowane
+  const r = await revokeOtherSessions(user.id, await getSession())
+  const res = NextResponse.json({ success: true, otherSessionsEnded: r.ok })
+  setRenewedSessionCookie(res, r.token, r.exp)
+  return res
 }

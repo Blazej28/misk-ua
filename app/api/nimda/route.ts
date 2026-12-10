@@ -17,6 +17,7 @@ import {
   updateCompanyUserRole,
 } from '@/lib/supabase-data'
 import bcrypt from 'bcryptjs'
+import { isWeakPassword, randomTemporaryPassword } from '@/lib/auth/weak-password'
 import { isTeamRole, TEAM_ROLES } from '@/lib/team'
 import { logAccessEvent, personOf } from '@/lib/access-history'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
@@ -172,9 +173,12 @@ export async function POST(request: NextRequest) {
       case 'create-user': {
         const { email, name, role, phone, password } = body
         if (role === 'super_admin') return onlyOneSuperAdmin()
-        const password_hash = password ? await bcrypt.hash(password, 10) : await bcrypt.hash('12345678', 10)
+        // Bez podanego hasła: losowe (osoba ustawi własne przez „Nie pamiętasz hasła?” na stronie logowania)
+        if (password && isWeakPassword(String(password))) return NextResponse.json({ success: false, error: 'To hasło jest zbyt proste. Podaj inne albo zostaw puste (losowe).' })
+        const temporaryPassword = password ? null : randomTemporaryPassword()
+        const password_hash = await bcrypt.hash(String(password || temporaryPassword), 10)
         const result = await createUser({ email, name, role, phone, password_hash })
-        return NextResponse.json(result)
+        return NextResponse.json(temporaryPassword && result.success ? { ...result, temporaryPassword } : result)
       }
       
       case 'update-user': {
@@ -353,7 +357,7 @@ export async function POST(request: NextRequest) {
         }
         
         // Create new user
-        const password_hash = await bcrypt.hash('12345678', 10)
+        const password_hash = await bcrypt.hash(randomTemporaryPassword(), 10)
         const result = await createUser({ email, name, role: globalRole, password_hash })
         
         if (result.success) {
@@ -489,7 +493,7 @@ export async function POST(request: NextRequest) {
             ownerId = existingUser.id
           } else {
             // Create new user
-            const password_hash = await bcrypt.hash('12345678', 10)
+            const password_hash = await bcrypt.hash(randomTemporaryPassword(), 10)
             const { data: newUser, error: userError } = await supabase
               .from('users')
               .insert({

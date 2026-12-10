@@ -17,7 +17,7 @@ import { PREVIEW_COOKIE, parsePreview } from '@/lib/auth/preview-as'
 
 export { SESSION_COOKIE, signSession, verifySession } from '@/lib/auth/session-token'
 export type { SessionPayload } from '@/lib/auth/session-token'
-import { SESSION_COOKIE, verifySession, type SessionPayload } from '@/lib/auth/session-token'
+import { SESSION_COOKIE, sessionNotRevoked, verifySession, type SessionPayload } from '@/lib/auth/session-token'
 
 export type RememberOption = 'session' | '1d' | '30d'
 
@@ -78,11 +78,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 export async function getRealSessionUser(): Promise<SessionUser | null> {
   const session = await getSession()
   if (!session) return null
-  return loadUserById(session.uid)
+  return loadUserById(session.uid, session)
 }
 
-/** Użytkownik z bazy (bez hasha hasła). */
-async function loadUserById(id: string): Promise<SessionUser | null> {
+/** Użytkownik z bazy (bez hasha hasła). Z `session`: null, gdy ten token unieważniono (zmiana hasła, wylogowanie innych urządzeń). */
+async function loadUserById(id: string, session?: SessionPayload): Promise<SessionUser | null> {
   const supabase = createServiceRoleClient()
   // select('*'), bo nie każda baza ma kolumny phone/avatar; hash usuwamy przed zwrotem
   const { data, error } = await supabase.from('users').select('*').eq('id', id).maybeSingle()
@@ -92,6 +92,7 @@ async function loadUserById(id: string): Promise<SessionUser | null> {
   }
   if (!data) return null
   const u = data as Record<string, unknown>
+  if (session && !sessionNotRevoked(session, u.sessions_valid_after as string | null | undefined)) return null
   return {
     id: String(u.id),
     email: String(u.email ?? ''),

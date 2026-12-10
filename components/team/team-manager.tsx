@@ -64,6 +64,7 @@ import { MATRIX_TEXTS, MODULES_EDITOR_TEXTS as MT } from '@/lib/team-access-text
 import { useAppOptional } from '@/lib/context'
 import { readViewMode, writeViewMode } from '@/lib/view-mode'
 import { useAuth } from '@/lib/auth'
+import { PendingPhoneNote, type PendingPhoneView } from '@/components/whatsapp/my-number-button'
 
 interface Member {
   id: string
@@ -181,7 +182,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [busy, setBusy] = useState(false)
   const [createdLink, setCreatedLink] = useState<{ link: string; email: string; emailSent: boolean } | null>(null)
-  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string } | null>(null)
+  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string; pending?: PendingPhoneView | null } | null>(null)
   // Oczekujące osoby: wybrana rola i zaznaczone uprawnienia (przed „Zatwierdź”)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
@@ -210,10 +211,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
     if (!phoneEdit) return
     setBusy(true)
     try {
-      await call(`/api/team/members/${phoneEdit.member.id}/phone`, {
+      const res = (await call(`/api/team/members/${phoneEdit.member.id}/phone`, {
         method: 'PUT',
         body: JSON.stringify({ phone: phoneEdit.phone }),
-      })
+      })) as { pending?: PendingPhoneView | null }
+      // Numer czeka na potwierdzenie kodem z telefonu tej osoby – okno zostaje otwarte z instrukcją
+      if (res?.pending) {
+        setPhoneEdit({ ...phoneEdit, pending: res.pending })
+        return
+      }
       toast.success(phoneEdit.phone.trim() ? 'Zapisano numer WhatsApp' : 'Usunięto numer WhatsApp')
       setPhoneEdit(null)
       await load()
@@ -1032,13 +1038,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
             />
             <p className="text-xs text-muted-foreground">Puste pole usuwa numer.</p>
           </div>
+          {phoneEdit?.pending && <PendingPhoneNote pending={phoneEdit.pending} who={phoneEdit.member.name || 'Ta osoba'} />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPhoneEdit(null)} disabled={busy}>
-              Anuluj
+              {phoneEdit?.pending ? 'Zamknij' : 'Anuluj'}
             </Button>
             <Button onClick={savePhone} disabled={busy}>
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Zapisz
+              {phoneEdit?.pending ? 'Wyślij nowy kod' : 'Zapisz'}
             </Button>
           </DialogFooter>
         </DialogContent>
