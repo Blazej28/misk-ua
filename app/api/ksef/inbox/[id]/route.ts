@@ -313,8 +313,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     update.booking_date = bookingDateForMonth(body.move_to_month, invoice.issue_date, invoice.acquisition_date)
   }
 
-  const { data, error } = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  const saved = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
+  if (saved.error) return NextResponse.json({ error: saved.error.message }, { status: 400 })
+  let data = saved.data
+  // Opis zatwierdzony wyborem projektu = szkic ze zdjęcia sprawdzony (bez drugiego „Zatwierdź” w karcie zdjęć)
+  if (update.description_status === 'described' && data?.photo_review_status === 'pending') {
+    const { approvePurchase } = await import('@/lib/documents/photo-review')
+    const r = await approvePurchase(id, user.id)
+    if (r.ok) ({ data } = await supabase.from('ksef_imported_invoices').select('*').eq('id', id).single())
+  }
   // Stan płatności sprzed zmiany: lista odsyła go w restore_payment po kliknięciu „Cofnij”
   const previous_payment =
     body.payment_status !== undefined || body.offset !== undefined
