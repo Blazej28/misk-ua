@@ -96,6 +96,8 @@ export interface MailAccountPublic {
   /** Nadawca i podpis zalogowanej osoby (u współużytkownika – jego własne). */
   sender_name: string | null
   my_signature: string | null
+  /** Firmy, w których osoba ukryła tę skrzynkę (Poczta tej firmy jej nie pokazuje; połączenie zostaje). */
+  hidden_in?: string[]
 }
 
 export interface MailMemberInfo {
