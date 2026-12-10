@@ -135,7 +135,7 @@ const dateSchema = z
 export function lineSearchTool(supabase: SupabaseClient, companyId: string, missing: string[]) {
   return tool({
     description:
-      'Szuka pozycji (towarów, usług) na fakturach zakupowych tej firmy z KSeF po fragmencie nazwy, np. „rigips”, „płyta GK”, „wkręty”, „paliwo ON”. ' +
+      'Szuka pozycji (towarów, usług) na fakturach zakupowych tej firmy (e-faktury i zdjęcia / paragony) po fragmencie nazwy, np. „rigips”, „płyta GK”, „wkręty”, „paliwo ON”. ' +
       'Zwraca liczbę pozycji i faktur, ilości wg jednostek, netto i brutto, z podziałem na dostawców, miesiące, projekty i nazwy pozycji. ' +
       'Użyj przy pytaniach typu „policz pozycje ze słowem X”, „ile kupiliśmy X”, „na jakich fakturach był X”.',
     inputSchema: z.object({

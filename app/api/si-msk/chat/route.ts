@@ -3,6 +3,7 @@ import { generateText } from '@/lib/ai/private'
 import { stepCountIs } from 'ai'
 import { purchaseTool } from '@/lib/si-msk/purchases'
 import { lineSearchTool } from '@/lib/si-msk/line-search'
+import { docSearchTool } from '@/lib/si-msk/doc-search'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildCompanyData } from '@/lib/si-msk/context'
@@ -181,7 +182,11 @@ export async function POST(request: NextRequest) {
   const tools = {
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
-      ? { suma_zakupow: purchaseTool(supabase, companyId!, data.missing), pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing) }
+      ? {
+          suma_zakupow: purchaseTool(supabase, companyId!, data.missing),
+          pozycje_faktur: lineSearchTool(supabase, companyId!, data.missing),
+          szukaj_dokumentow: docSearchTool(supabase, { userId: access.user.id, companyId: companyId!, isSuperAdmin: access.isSuperAdmin }, data.missing),
+        }
       : {}),
     ...(invoiceTool
       ? { utworz_szkic_faktury: invoiceDraftTool({ companyId: companyId!, companyName: data.companyName, companyNip: nip, userId: access.user.id, state: draftState }) }
@@ -203,6 +208,7 @@ export async function POST(request: NextRequest) {
     sections,
     dataBlock: data.block,
     purchaseTool: sections.includes('costs'),
+    docSearchTool: sections.includes('costs'),
     invoiceTool,
     modules,
     knowledge: await loadKnowledge(supabase, companyId!),
