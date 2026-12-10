@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -127,6 +127,41 @@ export function MailSetupDialog({
   const typedDomain = email.trim().toLowerCase().split('@')[1] ?? ''
   const typedPreset = typedDomain ? presets.find(p => p.domains?.includes(typedDomain)) : undefined
   const typedHint = typedPreset?.hint ? MT.presetHints[typedPreset.hint] ?? null : null
+  // Gmail: zamiast „włącz IMAP” (w Gmailu zawsze włączony) – instrukcja hasła do aplikacji z linkami
+  const isGmail = presetId === 'gmail'
+  const typedGmail = typedPreset?.id === 'gmail'
+  const domain = email.trim().toLowerCase().split('@')[1] ?? ''
+  const gmailWorkspace = isGmail && !!domain && domain !== 'gmail.com' && domain !== 'googlemail.com'
+  const pwLen = f.password.length
+  const G = MT.gmailGuide
+  const gmailGuide = (
+    <div className="rounded-xl border border-sky-300 bg-sky-50 p-3 text-sky-950 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
+      <p className="mb-1 text-sm font-semibold">{G.title}</p>
+      <p className="mb-2 text-xs leading-relaxed">{G.intro}</p>
+      <ol className="space-y-2">
+        {(G.steps as readonly { text: string; link?: string; label?: string }[]).map((s, i) => (
+          <li key={i} className="flex gap-2 text-xs leading-relaxed">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">{i + 1}</span>
+            <span className="min-w-0">
+              {s.text}
+              {s.link && (
+                <a href={s.link} target="_blank" rel="noopener noreferrer" className="mt-1 flex w-fit items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-sky-700 underline-offset-2 shadow-sm hover:underline dark:bg-sky-900 dark:text-sky-100">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {s.label}
+                </a>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        {G.notPassword}
+      </p>
+      <p className="mt-1 text-xs leading-relaxed opacity-90">{G.noAppPasswords}</p>
+      {gmailWorkspace && <p className="mt-2 rounded-md bg-white/70 p-2 text-xs dark:bg-sky-900/60">{G.workspace(domain)}</p>}
+    </div>
+  )
   const hintBox = (text: string) => (
     <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
       <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
@@ -157,7 +192,7 @@ export function MailSetupDialog({
               <Label htmlFor="mail-email">{MT.setupEmail}</Label>
               <Input id="mail-email" type="email" autoFocus value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && check()} placeholder={MT.emailPlaceholder} />
             </div>
-            {typedHint && hintBox(typedHint)}
+            {typedGmail ? <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-950 dark:bg-sky-950 dark:text-sky-100">{G.typedNote}</p> : typedHint && hintBox(typedHint)}
             <Button onClick={check} disabled={busy} className="w-full">
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {busy ? MT.setupChecking : MT.setupCheck}
@@ -205,14 +240,24 @@ export function MailSetupDialog({
                 <option value="">{MT.setupProviderOther}</option>
               </select>
             </div>
-            {hint && hintBox(hint)}
+            {isGmail ? gmailGuide : hint && hintBox(hint)}
             <div className="space-y-1">
               <Label>{MT.setupName}</Label>
               <Input value={f.display_name} onChange={e => setF({ ...f, display_name: e.target.value })} />
             </div>
             <div className="space-y-1">
-              <Label>{MT.setupPassword}</Label>
-              <Input type="password" autoComplete="new-password" autoFocus value={f.password} onChange={e => setF({ ...f, password: e.target.value })} onKeyDown={e => e.key === 'Enter' && connectImap()} />
+              <Label>{isGmail ? G.passwordLabel : MT.setupPassword}</Label>
+              <Input
+                type="password"
+                autoComplete="new-password"
+                autoFocus
+                value={f.password}
+                placeholder={isGmail ? G.passwordPlaceholder : undefined}
+                // Gmail pokazuje hasło do aplikacji w grupach po 4 – spacje usuwamy sami
+                onChange={e => setF({ ...f, password: isGmail ? e.target.value.replace(/\s+/g, '') : e.target.value })}
+                onKeyDown={e => e.key === 'Enter' && connectImap()}
+              />
+              {isGmail && pwLen > 0 && pwLen !== 16 && <p className="text-xs text-amber-700 dark:text-amber-300">{G.lengthWarn(pwLen)}</p>}
             </div>
             <button type="button" className="text-sm text-primary underline" onClick={() => setAdvanced(v => !v)}>
               {MT.setupAdvanced}
@@ -259,9 +304,9 @@ export function MailSetupDialog({
           <div className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">
             <p>{error}</p>
             {/* Błąd logowania: przypominamy, gdzie u tego dostawcy włącza się IMAP */}
-            {step === 'imap' && hint && (
+            {step === 'imap' && (isGmail || hint) && (
               <p className="border-t border-red-200 pt-2 text-xs text-red-800 dark:border-red-900 dark:text-red-200">
-                {MT.imapCheckAfterError} {hint}
+                {isGmail ? G.afterError : `${MT.imapCheckAfterError} ${hint}`}
               </p>
             )}
           </div>

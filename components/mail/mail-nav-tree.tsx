@@ -16,6 +16,7 @@ import { SenderAvatar } from './mail-ui'
 import { ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
 
 const OPEN_KEY = 'misk-mail-nav-open'
+const FOLDED_KEY = 'misk-mail-nav-folded'
 
 /**
  * Pozycja „Poczta” w lewym menu z rozwijanym drzewkiem: skrzynki (gdy jest ich kilka) i ich foldery
@@ -118,6 +119,26 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
   const onMail = pathname === href
   const { folderPrefs, updateFolders } = useMailPrefs(userId)
   const [error, setError] = useState(false)
+  // Zwinięte skrzynki (kliknięcie w wiersz wybranej skrzynki zwija/rozwija jej foldery)
+  const [folded, setFolded] = useState<string[]>([])
+  useEffect(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]')
+      if (Array.isArray(v)) setFolded(v.filter(x => typeof x === 'string'))
+    } catch {
+      /* pomijamy */
+    }
+  }, [])
+  const setFold = (id: string, fold: boolean) =>
+    setFolded(prev => {
+      const next = fold ? [...prev.filter(x => x !== id), id] : prev.filter(x => x !== id)
+      try {
+        window.localStorage.setItem(FOLDED_KEY, JSON.stringify(next))
+      } catch {
+        /* pomijamy */
+      }
+      return next
+    })
   const busy = useRef<string | null>(null)
 
   const fresh = nav.ctx === ctx
@@ -204,20 +225,31 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     <div className="flex flex-col gap-0.5">
       {accounts.map(a => {
         const sel = a.id === accountId
+        const isOpen = sel && !folded.includes(a.id)
         return (
           <div key={a.id}>
             <button
               type="button"
-              onClick={() => go(a.id, sel ? nav.folder : null)}
+              onClick={() => {
+                if (sel) {
+                  // Ponowne kliknięcie wybranej skrzynki: zwiń / rozwiń foldery
+                  setFold(a.id, isOpen)
+                  if (!isOpen && !onMail) go(a.id, nav.folder)
+                  return
+                }
+                setFold(a.id, false)
+                go(a.id, null)
+              }}
               title={a.email}
+              aria-expanded={isOpen}
               data-active={sel && onMail ? 'true' : undefined}
               className="nav-subitem flex h-9 w-full min-w-0 items-center gap-2 rounded-[0.55rem] px-1.5 text-left"
             >
               <SenderAvatar addr={{ name: a.label || a.sender_name || '', address: a.email }} size={22} />
               <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{a.label || a.email}</span>
-              <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${sel ? 'rotate-90' : ''}`} />
+              <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
             </button>
-            {sel && <div className="pl-2">{folderList(a.id)}</div>}
+            {isOpen && <div className="pl-2">{folderList(a.id)}</div>}
           </div>
         )
       })}
