@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { projectFields } from '@/lib/invoicing/projects'
 import { requireWriter, writerClientNip, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { isInternalWriter } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,9 @@ export async function POST(request: NextRequest) {
   if (!name) return NextResponse.json({ error: 'Wpisz nazwę projektu lub budowy' }, { status: 400 })
   const d = (w.writer.defaults ?? {}) as Record<string, unknown>
   const nip = writerClientNip(d)
-  if (!nip || !str(d.client_name, 300))
+  // Protokolant z własnej firmy dodaje projekt jak firma (zleceniodawca opcjonalnie z formularza)
+  const internal = isInternalWriter(d)
+  if (!internal && (!nip || !str(d.client_name, 300)))
     return NextResponse.json({ error: 'Firma nie ustawiła Twojego zleceniodawcy – użyj „Poproś o inny projekt”.', needsRequest: true }, { status: 409 })
 
   const visible = (await writerProjects([w.writer.id])).get(w.writer.id) ?? []
@@ -35,7 +38,7 @@ export async function POST(request: NextRequest) {
     .from('projects')
     .insert({
       company_id: companyId,
-      ...projectFields({ name, buyer_name: d.client_name, buyer_nip: nip, contract_number: str(body.contract_number, 100) ?? d.contract_number }),
+      ...projectFields(internal ? { name, buyer_name: str(body.buyer_name, 300), buyer_nip: str(body.buyer_nip, 20), contract_number: str(body.contract_number, 100) } : { name, buyer_name: d.client_name, buyer_nip: nip, contract_number: str(body.contract_number, 100) ?? d.contract_number }),
       created_by: w.user.id,
     })
     .select('id, name, buyer_name, buyer_nip, contract_number, status')

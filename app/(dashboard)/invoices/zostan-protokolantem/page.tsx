@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { plDateShort } from '@/lib/invoicing/site-protocols'
+import { SubcontractorSearch } from '@/components/protocols/subcontractor-search'
 
 interface Offer {
   id: string
@@ -118,6 +119,15 @@ export default function BecomeWriterPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" autoComplete="off">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Szukaj w swoich firmach i kontrahentach (nazwa albo ЄДРПОУ/РНОКПП)</Label>
+              {companyId && (
+                <SubcontractorSearch
+                  companyId={companyId}
+                  onPick={c => setForm(f => ({ ...f, target_name: c.name, target_nip: c.nip ?? '', target_email: c.email ?? f.target_email }))}
+                />
+              )}
+            </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="wo-name">Firma podwykonawcy *</Label>
               <Input id="wo-name" value={form.target_name} onChange={set('target_name')} placeholder="np. Kowalski Usługi Budowlane" required autoComplete="off" />

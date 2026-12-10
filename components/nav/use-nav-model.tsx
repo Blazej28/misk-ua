@@ -316,7 +316,7 @@ export function useNavModel() {
           ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
           : []),
         // Protokoły odbioru robót od protokolantów (zatwierdzanie i faktura z protokołu)
-        { title: 'Protokoły od protokolantów', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
+        { title: 'Protokoły odbioru robót', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
         // Odwrotnie: zleceniodawca prosi podwykonawcę o prawo sporządzania jego protokołów (link do przyjęcia)
         { title: 'Zostań protokolantem firmy', icon: ClipboardPen, href: '/invoices/zostan-protokolantem', area: 'invoices' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },

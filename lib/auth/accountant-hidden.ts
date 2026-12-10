@@ -9,7 +9,7 @@ import { moduleForPath, type ModuleKey } from '@/lib/modules'
 export const ACCOUNTANT_HIDDEN_MODULES: readonly ModuleKey[] = [
   'offers', // Oferty, zamówienia, Protokoły odbioru, Cennik usług (kalkulacja)
   'site_workers', // Pracownicy na budowach
-  'site_protocols', // Protokoły od protokolantów
+  'site_protocols', // Protokoły odbioru robót
   'tire_storage', // Przechowalnia opon
   'bookings', // Wizyty i rezerwacje
 ]

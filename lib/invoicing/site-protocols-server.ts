@@ -4,7 +4,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { moduleDisabledMessage } from '@/lib/modules/server'
-import { siteProtocolNumber, type SiteProtocol } from './site-protocols'
+import { isInternalWriter, siteProtocolNumber, type SiteProtocol } from './site-protocols'
+import { effectivePermissions } from '@/lib/team'
 
 /**
  * Dostęp do protokołów robót (site_protocols):
@@ -39,13 +40,84 @@ export async function writerMemberships(userId: string): Promise<(WriterRow & { 
     .eq('user_id', userId)
     .eq('status', 'active')
     .is('companies.deleted_at', null)
-  return ((data ?? []) as unknown as (WriterRow & { companies: { name: string } })[]).map(({ companies, ...w }) => ({ ...w, company_name: companies?.name ?? '' }))
+  const rows = ((data ?? []) as unknown as (WriterRow & { companies: { name: string } })[]).map(({ companies, ...w }) => ({ ...w, company_name: companies?.name ?? '' }))
+  // Protokolant z własnej firmy: tylko dopóki ma w niej uprawnienie do protokołów
+  const internal = rows.filter(w => isInternalWriter(w.defaults))
+  if (!internal.length) return rows
+  const allowed = await ownProtocolCompanies(userId)
+  return rows.filter(w => !isInternalWriter(w.defaults) || allowed.has(w.company_id))
+}
+
+const PROTOCOL_EXCLUDED_ROLES = ['accountant', 'accountant_admin']
+
+/**
+ * Firmy, w których osoba może sporządzać protokoły jako „protokolant z własnej firmy”: rola inna niż Księgowa
+ * i uprawnienie „Protokoły” albo „Wystawianie faktur” (Właściciel ma je zawsze). canApprove = może też zatwierdzać.
+ * explicit = uprawnienie „Protokoły” zaznaczone w Dostępach firmy (bez Właściciela) – wtedy panel protokołów
+ * pojawia się od razu, bez klikania „Wystaw protokół”.
+ */
+export async function ownProtocolCompanies(userId: string): Promise<Map<string, { canApprove: boolean; explicit: boolean }>> {
+  const { data } = await createServiceRoleClient().from('company_users').select('company_id, role, permissions, companies!inner(deleted_at)').eq('user_id', userId).is('companies.deleted_at', null)
+  const out = new Map<string, { canApprove: boolean; explicit: boolean }>()
+  for (const r of (data ?? []) as unknown as { company_id: string; role: string; permissions: string[] | null }[]) {
+    if (PROTOCOL_EXCLUDED_ROLES.includes(r.role)) continue
+    const perms = effectivePermissions(r.role, r.permissions)
+    if (!perms.includes('protocols') && !perms.includes('invoices')) continue
+    const prev = out.get(r.company_id)
+    out.set(r.company_id, {
+      canApprove: (prev?.canApprove ?? false) || perms.includes('invoices'),
+      // Tylko zaznaczone ręcznie (zapisane uprawnienia), nie domyślne roli
+      explicit: (prev?.explicit ?? false) || (r.role !== 'company_owner' && perms.includes('protocols') && Array.isArray(r.permissions) && r.permissions.includes('protocols')),
+    })
+  }
+  return out
+}
+
+/** Wiersz „protokolanta z własnej firmy” (tworzony przy pierwszym „Wystaw protokół” albo po nadaniu uprawnienia). */
+export async function ensureOwnWriter(companyId: string, user: { id: string; name: string; email: string }): Promise<{ id: string } | { error: string }> {
+  const supabase = createServiceRoleClient()
+  const { data: existing } = await supabase.from('protocol_writers').select('id, defaults, status').eq('company_id', companyId).eq('user_id', user.id).neq('status', 'revoked').maybeSingle()
+  if (existing) {
+    if (!isInternalWriter(existing.defaults) || existing.status !== 'active')
+      await supabase.from('protocol_writers').update({ defaults: { ...((existing.defaults ?? {}) as Record<string, unknown>), internal: '1' }, status: 'active', token: null }).eq('id', existing.id as string)
+    return { id: existing.id as string }
+  }
+  const { data, error } = await supabase
+    .from('protocol_writers')
+    .insert({ company_id: companyId, user_id: user.id, name: user.name || user.email, email: user.email?.toLowerCase() ?? null, defaults: { internal: '1' }, status: 'active', created_by: user.id, accepted_at: new Date().toISOString() })
+    .select('id')
+    .single()
+  if (error) {
+    // Dwa kliknięcia naraz: drugi wiersz blokuje unikalny indeks – bierzemy istniejący
+    const { data: again } = await supabase.from('protocol_writers').select('id').eq('company_id', companyId).eq('user_id', user.id).neq('status', 'revoked').maybeSingle()
+    return again ? { id: again.id as string } : { error: error.message }
+  }
+  return { id: data.id as string }
+}
+
+/**
+ * Protokół wysłany przez Właściciela / fakturzystę z własnej firmy nie czeka na zatwierdzenie przez samego siebie:
+ * od razu „zatwierdzony” (można z niego wystawić fakturę). Pracownik z samym uprawnieniem „Protokoły” wysyła do zatwierdzenia.
+ */
+export async function ownWriterApproves(writer: Pick<WriterRow, 'company_id' | 'defaults'>, userId: string): Promise<boolean> {
+  if (!isInternalWriter(writer.defaults)) return false
+  return (await ownProtocolCompanies(userId)).get(writer.company_id)?.canApprove === true
+}
+
+/** Osoba z zaznaczonym uprawnieniem „Protokoły”: wiersze protokolanta w jej firmach powstają same (panel „Moje protokoły”). */
+export async function ensureExplicitOwnWriters(user: { id: string; name: string; email: string }): Promise<void> {
+  const companies = await ownProtocolCompanies(user.id)
+  for (const [companyId, c] of companies) if (c.explicit) await ensureOwnWriter(companyId, user).catch(() => null)
 }
 
 /** Protokolant albo osoba z czekającym zaproszeniem na swój adres e-mail (zobaczy je w panelu protokołów). */
 export async function isProtocolWriter(userId: string, email?: string | null): Promise<boolean> {
   const { data } = await createServiceRoleClient().from('protocol_writers').select('id').eq('user_id', userId).eq('status', 'active').limit(1)
-  if (data?.length) return true
+  if (data?.length) {
+    // Same wiersze „z własnej firmy” liczą się tylko z aktualnym uprawnieniem (writerMemberships to sprawdza)
+    if ((await writerMemberships(userId)).length) return true
+  }
+  for (const c of (await ownProtocolCompanies(userId)).values()) if (c.explicit) return true
   if (!email) return false
   return (await pendingWriterInvites(email)).length > 0
 }
@@ -103,6 +175,7 @@ export async function requireWriter(companyId: string | null | undefined): Promi
     .eq('status', 'active')
     .maybeSingle()
   if (!data) return fail(403, 'Nie jesteś protokolantem tej firmy')
+  if (isInternalWriter(data.defaults) && !(await ownProtocolCompanies(user.id)).has(companyId)) return fail(403, 'Nie masz już uprawnienia do protokołów w tej firmie')
   // Firma wyłączyła moduł protokołów: nowych protokołów i próśb nie przyjmujemy (zapisane zostają)
   if (await moduleDisabledMessage(companyId, 'site_protocols')) return fail(403, 'Ta firma wyłączyła przyjmowanie protokołów w aplikacji. Skontaktuj się z nią bezpośrednio.')
   return { user, writer: data as WriterRow }
@@ -359,13 +432,15 @@ export async function writerProjects(writerIds: string[]): Promise<Map<string, W
   const { data: ws } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, defaults').in('id', writerIds)
   for (const w of ws ?? []) {
     const nip = writerClientNip(w.defaults)
-    if (!nip) continue
-    const { data: own } = await createServiceRoleClient()
+    // Protokolant z własnej firmy widzi wszystkie projekty firmy
+    const internal = isInternalWriter(w.defaults)
+    if (!nip && !internal) continue
+    let q = createServiceRoleClient()
       .from('projects')
       .select('id, name, buyer_name, buyer_nip, contract_number, status')
       .eq('company_id', w.company_id as string)
-      .eq('buyer_nip', nip)
-      .limit(500)
+    if (!internal) q = q.eq('buyer_nip', nip!)
+    const { data: own } = await q.limit(500)
     const list = map.get(w.id as string) ?? []
     for (const p of (own ?? []) as Omit<WriterProject, 'contracts'>[]) if (!list.some(x => x.id === p.id)) list.push({ ...p, contracts: [] })
     if (list.length) map.set(w.id as string, list)

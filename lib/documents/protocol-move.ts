@@ -24,7 +24,7 @@ export type MoveResult =
   | { error: string; status: number }
 
 /**
- * „Przenieś do Protokołów”: dokument z „Moje dokumenty” jako protokół w Faktury → Protokoły od protokolantów
+ * „Przenieś do Protokołów”: dokument z „Moje dokumenty” jako protokół w Faktury → Protokoły odbioru robót
  * (dane z odczytu AI, plik jako podpisany skan). Bez wybranego protokolanta trafia do protokolanta zleceniodawcy,
  * a wystawiona wcześniej faktura (ten sam NIP, ta sama kwota netto) podpina się od razu.
  */

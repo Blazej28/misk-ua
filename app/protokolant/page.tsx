@@ -157,7 +157,9 @@ export default function ProtocolistHome() {
                   <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
                 </CardTitle>
                 <CardDescription>
-                  {c.defaults?.client_nip
+                  {c.defaults?.internal === '1'
+                    ? 'Twoja firma: wszystkie projekty firmy. Brakuje budowy? Kliknij „Dodaj projekt”.'
+                    : c.defaults?.client_nip
                     ? `Projekty zleceniodawcy ${c.defaults.client_name ?? ''}. Brakuje budowy? Kliknij „Dodaj projekt”.`
                     : c.projects.length
                       ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
@@ -165,8 +167,8 @@ export default function ProtocolistHome() {
                 </CardDescription>
               </div>
               <Button variant="outline" size="sm" onClick={() => setAsking(c)}>
-                {c.defaults?.client_nip ? <Plus className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
-                {c.defaults?.client_nip ? 'Dodaj projekt' : 'Poproś o inny projekt'}
+                {c.defaults?.client_nip || c.defaults?.internal === '1' ? <Plus className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
+                {c.defaults?.client_nip || c.defaults?.internal === '1' ? 'Dodaj projekt' : 'Poproś o inny projekt'}
               </Button>
             </CardHeader>
             {(c.projects.length > 0 || pending.length > 0 || rejected.length > 0) && (
@@ -210,6 +212,7 @@ export default function ProtocolistHome() {
           companyId={asking.company_id}
           companyName={asking.company_name}
           clientName={asking.defaults?.client_nip ? asking.defaults.client_name : null}
+          internal={asking.defaults?.internal === '1'}
           open={!!asking}
           onOpenChange={v => !v && setAsking(null)}
           onSent={load}

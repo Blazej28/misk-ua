@@ -77,7 +77,7 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
             <CardTitle>Gotowe</CardTitle>
             <CardDescription>
               {done.writer} ({done.client}) jest teraz protokolantem firmy {done.company}. Gdy prześle protokół, dostaniesz powiadomienie – zatwierdzisz go
-              i wystawisz fakturę w Faktury i sprzedaż → Protokoły od protokolantów.
+              i wystawisz fakturę w Faktury i sprzedaż → Protokoły odbioru robót.
             </CardDescription>
             <Button className="mt-3 w-full" asChild>
               <Link href="/invoices/protokoly-robot">Przejdź do protokołów</Link>
