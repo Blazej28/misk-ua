@@ -288,6 +288,8 @@ export function InvoiceListView({
   // Lista na bieżąco (lib/live-list.ts): karta nad listą zatwierdziła / przeniosła fakturę do zakupów →
   // przejście na jej miesiąc, odświeżenie i podświetlenie wiersza; w tle ciche odświeżanie co minutę
   // i po powrocie na kartę przeglądarki (dokumenty z WhatsAppa / e-maila).
+  const refetchRef = useRef<() => void>(() => {})
+  refetchRef.current = () => fetchInvoices(pagination.page)
   const invoicesRef = useRef<KsefImportedInvoice[]>([])
   invoicesRef.current = invoices
   const pendingFlash = useRef<string[]>([])
