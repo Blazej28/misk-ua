@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { detectUaTaxId, sameUaSupplier, uaSupplierCode } from '@/lib/country/ua'
 import type { BankTx } from '@/lib/bank/matching'
-import { guessSeller, markTopUp, prepaidAccount, prepaidSummaries, settlePrepaidAccount, unsettleInvoice } from '@/lib/bank/prepaid'
+import { guessSeller, markTopUp, prepaidAccount, prepaidSummaries, restartPrepaid, settlePrepaidAccount, unsettleInvoice } from '@/lib/bank/prepaid'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -72,7 +72,11 @@ interface Body {
   auto_settle?: boolean
   active?: boolean
   note?: string | null
+  /** „Liczymy od” (RRRR-MM-DD); pusty = od pierwszego zasilenia */
+  start_date?: string | null
 }
+
+const START_MIGRATION = 'Для дати «Рахуємо від» потрібно виконати в базі скрипт scripts/222-przedplaty-liczymy-od.sql'
 
 /**
  * POST /api/invoicing/bank/prepaid
@@ -115,9 +119,7 @@ export async function POST(request: NextRequest) {
         id = ((ex ?? []).find(a => sameUaSupplier(a.seller_nip as string, nip))?.id as string) ?? null
       }
       if (!id) {
-        const { data: created, error } = await supabase
-          .from('supplier_prepaid_accounts')
-          .insert({
+        const row: Record<string, unknown> = {
             company_id: companyId,
             seller_name: name,
             seller_nip: nip || null,
@@ -125,10 +127,15 @@ export async function POST(request: NextRequest) {
             counterparty_account: tx?.counterparty_account?.replace(/\D/g, '').length && tx.counterparty_account.replace(/\D/g, '').length >= 10 ? tx.counterparty_account : null,
             auto_settle: body.auto_settle !== false,
             created_by: g.user.id,
-          })
-          .select('id')
-          .single()
-        if (error) throw new Error(error.message)
+            // Faktury sprzed pierwszego zasilenia nie wiszą jako „do zapłaty” – liczymy od tego dnia
+            ...(tx ? { start_date: tx.booking_date } : {}),
+        }
+        let { data: created, error } = await supabase.from('supplier_prepaid_accounts').insert(row).select('id').single()
+        if (error && /start_date/.test(error.message)) {
+          delete row.start_date
+          ;({ data: created, error } = await supabase.from('supplier_prepaid_accounts').insert(row).select('id').single())
+        }
+        if (error || !created) throw new Error(error?.message ?? 'insert')
         id = created.id as string
       }
       const account = await prepaidAccount(companyId!, id)
@@ -153,6 +160,17 @@ export async function POST(request: NextRequest) {
       if (body.note !== undefined) upd.note = (body.note ?? '').slice(0, 1000) || null
       const { error } = await supabase.from('supplier_prepaid_accounts').update(upd).eq('id', account.id)
       if (error) throw new Error(error.message)
+      if (body.start_date !== undefined) {
+        const d = (body.start_date ?? '').trim()
+        if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return NextResponse.json({ error: 'Вкажіть дату у форматі РРРР-ММ-ДД' }, { status: 400 })
+        try {
+          const r = await restartPrepaid({ ...account, ...(upd as Partial<typeof account>) }, d || null, g.user.id)
+          return NextResponse.json({ ok: true, ...r })
+        } catch (e) {
+          if (/start_date/.test((e as Error).message)) return NextResponse.json({ error: START_MIGRATION }, { status: 400 })
+          throw e
+        }
+      }
       return NextResponse.json({ ok: true })
     }
 
