@@ -94,7 +94,33 @@ async function userNames(ids: string[]): Promise<Map<string, { name: string; ema
 }
 
 /** Skrzynki osoby: firmowe (własne + udostępnione jej) albo prywatne (tylko własne). */
-export async function listMailAccounts(userId: string, scope: 'company' | 'private' = 'company'): Promise<MailAccountPublic[]> {
+/** Firmy, w których osoba ukryła swoje skrzynki (Ustawienia skrzynki → „Pokazuj w firmach”). Brak tabeli = nic ukrytego. */
+async function hiddenByAccount(userId: string): Promise<Map<string, string[]>> {
+  const { data, error } = await db().from('mail_account_hidden').select('account_id, company_id').eq('user_id', userId)
+  const map = new Map<string, string[]>()
+  if (error) return map
+  for (const r of data ?? []) map.set(String(r.account_id), [...(map.get(String(r.account_id)) ?? []), String(r.company_id)])
+  return map
+}
+
+/** Ustawia firmy, w których skrzynka osoby jest ukryta (tylko firmy, do których osoba należy). */
+export async function setMailHidden(userId: string, accountId: string, companyIds: string[]): Promise<string[]> {
+  const mine = await memberCompanies(userId)
+  const want = Array.from(new Set(companyIds.filter(id => mine.has(id))))
+  const { error: e1 } = await db().from('mail_account_hidden').delete().eq('account_id', accountId).eq('user_id', userId)
+  if (e1) dbError(e1)
+  if (want.length) {
+    const { error: e2 } = await db().from('mail_account_hidden').insert(want.map(company_id => ({ account_id: accountId, user_id: userId, company_id })))
+    if (e2) dbError(e2)
+  }
+  return want
+}
+
+/**
+ * Skrzynki osoby: firmowe (własne + udostępnione) albo prywatne (tylko własne).
+ * companyId: firmowa Poczta w tej firmie – bez skrzynek, które osoba w niej ukryła.
+ */
+export async function listMailAccounts(userId: string, scope: 'company' | 'private' = 'company', companyId?: string | null): Promise<MailAccountPublic[]> {
   const { data: own, error } = await db().from('mail_accounts').select('*').eq('user_id', userId).eq('is_private', scope === 'private').order('created_at')
   if (error) dbError(error)
   const ownRows = (own ?? []) as MailAccountRow[]
@@ -118,6 +144,9 @@ export async function listMailAccounts(userId: string, scope: 'company' | 'priva
   }
   const names = await userNames([userId, ...shared.map(s => s.row.user_id)])
   const me = names.get(userId)?.name ?? null
+  const hidden = scope === 'company' ? await hiddenByAccount(userId) : new Map<string, string[]>()
+  const visible = (a: MailAccountPublic) => !companyId || !(a.hidden_in ?? []).includes(companyId)
+  const withHidden = (a: MailAccountPublic) => ({ ...a, hidden_in: hidden.get(a.id) ?? [] })
   return [
     ...ownRows.map(a => publicOf(a, { role: 'owner', ownerName: me, shared: counts.get(a.id) ?? 0, senderName: a.display_name || me, signature: a.signature })),
     ...shared.map(({ row, member }) =>
@@ -130,6 +159,8 @@ export async function listMailAccounts(userId: string, scope: 'company' | 'priva
       }),
     ),
   ]
+    .map(withHidden)
+    .filter(visible)
 }
 
 /** Skrzynka dostępna dla osoby: własna albo udostępniona jej przez właściciela. */

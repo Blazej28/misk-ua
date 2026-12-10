@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, ArrowLeft, ChevronDown, Download, FileInput, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
+  AlertTriangle, ArrowLeft, Building2, ChevronDown, EyeOff, Download, FileInput, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
   Pencil, Plus, RefreshCw, Reply, ReplyAll, RotateCcw, Search, Settings, Trash2, Users, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -109,7 +109,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     try {
       // Firmowa Poczta: obok własnych skrzynek także adres MiSK firmy (…@dokumenty…), gdy osoba ma do niego dostęp
       const [r, misk] = await Promise.all([
-        mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(`/api/poczta/accounts${priv ? '?scope=private' : ''}`),
+        mailApi<{ accounts: MailAccountPublic[]; presets: MailPresetPublic[]; microsoft: boolean }>(priv ? '/api/poczta/accounts?scope=private' : `/api/poczta/accounts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
         priv ? Promise.resolve(null) : loadMiskInbox(companyId),
       ])
       ensureMailCtx(scope, ctx)
@@ -808,7 +808,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           account={account}
           companyId={priv ? null : companyId}
           companyName={priv ? null : activeCompany?.name ?? null}
-          onSaved={a => setAccounts(cur => cur.map(x => (x.id === a.id ? a : x)))}
+          onSaved={a => setAccounts(cur => cur.map(x => (x.id === a.id ? { ...a, hidden_in: a.hidden_in ?? x.hidden_in } : x)))}
           onRemoved={() => {
             setSettingsOpen(false)
             loadAccounts()
@@ -849,6 +849,36 @@ function AccountSettingsDialog({
   onRemoved: () => void
 }) {
   const owner = account.role === 'owner'
+  const app = useAppOptional()
+  const myCompanies = (app?.userCompanies ?? []).map(c => ({ id: c.id, name: c.name }))
+  // Pokazuj w firmach: ta sama skrzynka może być widoczna tylko w wybranych firmach osoby
+  const canHide = owner && !account.is_private && myCompanies.length > 0
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [visBusy, setVisBusy] = useState(false)
+  const [choice, setChoice] = useState(false)
+  useEffect(() => {
+    if (open) {
+      setHidden(new Set(account.hidden_in ?? []))
+      setChoice(false)
+    }
+  }, [open, account])
+  const saveVisibility = async (ids: Set<string>, opts: { here?: boolean } = {}) => {
+    setVisBusy(true)
+    try {
+      const r = await mailApi<{ hidden_in: string[] }>(accountUrl(account.id, '/visibility'), { method: 'PUT', body: JSON.stringify({ hiddenCompanyIds: Array.from(ids) }) })
+      setHidden(new Set(r.hidden_in))
+      onSaved({ ...account, hidden_in: r.hidden_in })
+      if (companyId && r.hidden_in.includes(companyId)) {
+        toast.success(opts.here ? MT.hiddenHere : MT.visibilitySaved)
+        onRemoved()
+      } else toast.success(MT.visibilitySaved)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setVisBusy(false)
+    }
+  }
+  const hideHere = () => companyId && saveVisibility(new Set([...hidden, companyId]), { here: true })
   const [v, setV] = useState({ display_name: '', label: '', signature: '', password: '' })
   const [busy, setBusy] = useState(false)
   const [people, setPeople] = useState<MailMemberInfo[] | null>(null)
@@ -900,8 +930,10 @@ function AccountSettingsDialog({
       setShareBusy(false)
     }
   }
-  const remove = async () => {
-    if (!window.confirm(owner ? MT.disconnectConfirm : MT.leaveConfirm)) return
+  const remove = async (confirmed = false) => {
+    // W firmie: najpierw pytamy, czy tylko ukryć tutaj, czy odłączyć wszędzie
+    if (!confirmed && canHide && companyId) return setChoice(true)
+    if (!confirmed && !window.confirm(owner ? MT.disconnectConfirm : MT.leaveConfirm)) return
     setBusy(true)
     try {
       await mailApi(accountUrl(account.id), { method: 'DELETE' })
@@ -1007,12 +1039,73 @@ function AccountSettingsDialog({
             </div>
           )}
 
+          {canHide && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="flex items-center gap-2 font-medium">
+                <Building2 className="h-4 w-4" />
+                {MT.showInCompanies}
+              </div>
+              <p className="text-xs text-muted-foreground">{MT.showInCompaniesHint}</p>
+              <div className="max-h-48 space-y-1 overflow-y-auto">
+                {myCompanies.map(c => (
+                  <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={!hidden.has(c.id)}
+                      onChange={e =>
+                        setHidden(cur => {
+                          const n = new Set(cur)
+                          if (e.target.checked) n.delete(c.id)
+                          else n.add(c.id)
+                          return n
+                        })
+                      }
+                    />
+                    <span className="flex-1 truncate">{c.name}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                {companyId && (
+                  <Button size="sm" variant="ghost" onClick={hideHere} disabled={visBusy}>
+                    <EyeOff className="mr-1.5 h-4 w-4" />
+                    {MT.hideHere}
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => saveVisibility(hidden)} disabled={visBusy}>
+                  {visBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {MT.save}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <p className="text-xs text-muted-foreground">{MT.privacyNote}</p>
-          <div className="flex justify-start">
-            <Button variant="outline" className="text-red-700" onClick={remove} disabled={busy}>
-              {owner ? MT.disconnect : MT.leave}
-            </Button>
-          </div>
+          {choice ? (
+            <div className="space-y-2 rounded-lg border border-red-200 bg-red-50/60 p-3 dark:border-red-900 dark:bg-red-950/40">
+              <p className="text-sm font-semibold">{MT.disconnectChoiceTitle}</p>
+              <p className="text-xs text-muted-foreground">{MT.disconnectChoiceHint(companyName ?? '')}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={hideHere} disabled={visBusy || busy}>
+                  <EyeOff className="mr-1.5 h-4 w-4" />
+                  {MT.hideHere}
+                </Button>
+                <Button size="sm" variant="outline" className="text-red-700" onClick={() => remove(true)} disabled={busy || visBusy}>
+                  {MT.disconnectEverywhere}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setChoice(false)}>
+                  {MT.back}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-start">
+              <Button variant="outline" className="text-red-700" onClick={() => remove()} disabled={busy}>
+                {owner ? MT.disconnect : MT.leave}
+              </Button>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

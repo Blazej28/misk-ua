@@ -152,7 +152,7 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     busy.current = `a:${ctx}`
     ensureMailCtx(scope, ctx)
     Promise.all([
-      mailApi<{ accounts: MailAccountPublic[] }>(`/api/poczta/accounts${scope === 'private' ? '?scope=private' : ''}`),
+      mailApi<{ accounts: MailAccountPublic[] }>(scope === 'private' ? '/api/poczta/accounts?scope=private' : `/api/poczta/accounts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
       scope === 'company' ? loadMiskInbox(companyId) : Promise.resolve(null),
     ])
       .then(([r, misk]) => {
