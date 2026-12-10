@@ -174,6 +174,11 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   if (count) {
     return NextResponse.json({ error: 'Do tej faktury jest wystawiona korekta. Najpierw usuń korektę.' }, { status: 409 })
   }
+  // Wystawiona faktura (poza KSeF) dostarczona nabywcy w MiSK: najpierw wycofanie z jego Zakupów
+  if (inv.status !== 'draft') {
+    const { withdrawSalesInvoiceQuietly } = await import('@/lib/invoicing/misk-delivery')
+    await withdrawSalesInvoiceQuietly(id, inv.number as string | null)
+  }
   const { error } = await supabase.from('sales_invoices').delete().eq('id', id)
   if (error) return dbError(error.message)
 

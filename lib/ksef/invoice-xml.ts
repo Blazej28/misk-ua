@@ -1,3 +1,4 @@
+import { isMiskKsefNumber } from '@/lib/invoicing/misk-delivery-core'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
@@ -17,6 +18,13 @@ export interface XmlInvoiceRef {
  */
 export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> {
   if (invoice.xml_content) return invoice.xml_content
+  // Faktura dostarczona z MiSK (numer „MISK-…”): XML z faktury sprzedawcy, nie z KSeF
+  if (isMiskKsefNumber(invoice.ksef_number)) {
+    const { miskInvoiceXml } = await import('@/lib/invoicing/misk-delivery')
+    const xml = await miskInvoiceXml(invoice.id)
+    if (xml) return xml
+    throw new Error('Faktura wystawiona w MiSK – sprzedawca ją anulował albo nie da się odtworzyć pliku')
+  }
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: integration }] = await Promise.all([
     supabase.from('companies').select('nip').eq('id', invoice.company_id).maybeSingle(),

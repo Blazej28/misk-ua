@@ -5,6 +5,7 @@ import { cleanNip } from '@/lib/invoicing/validators'
 import { faSummary, round2 } from './fa-summary'
 import { loadCashReports } from '@/lib/cash-register/server'
 import { CASH_REPORT_TYPE_LABEL, type CashRate } from '@/lib/cash-register/core'
+import { outsideKsef } from '@/lib/invoicing/misk-delivery-core'
 
 /**
  * Rejestry (ewidencje) VAT sprzedaży i zakupów za miesiąc — źródło dla JPK_V7M/K.
@@ -291,12 +292,13 @@ export async function buildVatRegister(
       lp: 0,
       source: 'ksef',
       id: r.id,
-      doc_number: r.invoice_number ?? (r.origin === 'photo' ? '' : r.ksef_number) ?? '',
+      doc_number: r.invoice_number ?? (outsideKsef(r.origin) ? '' : r.ksef_number) ?? '',
       issue_date: r.issue_date,
       other_date: r.booking_date ?? (r.acquisition_date ? String(r.acquisition_date).slice(0, 10) : null),
       // Faktura / paragon ze zdjęcia (poza KSeF): oznaczenie BFK, bez numeru KSeF
-      ksef_number: r.origin === 'photo' ? null : r.ksef_number,
-      mark: r.origin === 'photo' ? 'BFK' : r.ksef_number ? 'KSEF' : 'DI',
+      ksef_number: outsideKsef(r.origin) ? null : r.ksef_number,
+      // Faktura dostarczona z MiSK (sprzedawca nie wysłał jej do KSeF) – też poza KSeF
+      mark: outsideKsef(r.origin) ? 'BFK' : r.ksef_number ? 'KSEF' : 'DI',
       counterparty_id: cleanNip(r.seller_nip) || 'BRAK',
       country: null,
       counterparty_name: r.seller_name || 'BRAK',

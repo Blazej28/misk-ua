@@ -392,7 +392,8 @@ export async function claimPhotoInvoices<T extends FreshKsefRow>(companyId: stri
     .from('ksef_imported_invoices')
     .select('id, invoice_number, seller_nip, gross_amount')
     .eq('company_id', companyId)
-    .eq('origin', 'photo')
+    // Zdjęcia / maile i faktury dostarczone z MiSK (wystawione przez sprzedawcę w aplikacji) – wersja z KSeF je zastępuje
+    .in('origin', ['photo', 'misk'])
     .limit(2000)
   if (error || !photos?.length) return rows
   const used = new Set<string>()

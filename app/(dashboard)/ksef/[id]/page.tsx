@@ -25,6 +25,7 @@ import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import { faToPreview } from '@/lib/ksef/fa-preview'
 import { useFollowCompany } from '@/lib/use-follow-company'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
+import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
 
 interface Meta {
   id: string
@@ -183,7 +184,9 @@ export default function KsefInvoicePreviewPage({
   }, [xml])
 
   const fromPhoto = meta?.origin === 'photo'
-  const verifyUrl = meta && !fromPhoto ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+  // Faktura wystawiona przez sprzedawcę w MiSK i dostarczona od razu (poza KSeF)
+  const fromMisk = meta?.origin === 'misk'
+  const verifyUrl = meta && !fromPhoto && !fromMisk ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
   // Faktura sprzedaży firmy (wystawiona poza aplikacją): ten sam szablon premium co faktury z aplikacji
   // (podgląd, druk, „Pobierz PDF”) z kodem QR KSeF. Faktury zakupowe zostają w widoku KSeF.
   const preview = useMemo(
@@ -253,7 +256,7 @@ export default function KsefInvoicePreviewPage({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </div>
       )}
-      {!error && !fa && <p className="text-sm text-muted-foreground">Pobieram fakturę z KSeF…</p>}
+      {!error && !fa && <p className="text-sm text-muted-foreground">{fromMisk ? 'Wczytuję fakturę…' : 'Pobieram fakturę z KSeF…'}</p>}
       {xml && !fa && !error && <p className="text-sm text-destructive">Nie udało się odczytać pliku XML.</p>}
 
       {fa && meta && preview && (
@@ -310,7 +313,7 @@ export default function KsefInvoicePreviewPage({
                 <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
                 <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
                 <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : `Numer KSeF: ${meta.ksef_number}`}
+                  {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : fromMisk ? MD_T.detailNumber : `Numer KSeF: ${meta.ksef_number}`}
                 </p>
               </div>
             </div>
@@ -448,6 +451,10 @@ export default function KsefInvoicePreviewPage({
             {fromPhoto ? (
               <p className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5" /> Odczyt zdjęcia faktury / paragonu (poza KSeF). Dokumentem jest oryginał ze zdjęcia.
+              </p>
+            ) : fromMisk ? (
+              <p className="flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5" /> {MD_T.detailFooter}
               </p>
             ) : (
               <p className="flex items-center gap-1">

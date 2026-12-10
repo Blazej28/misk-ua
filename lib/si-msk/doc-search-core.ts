@@ -8,6 +8,7 @@
  */
 import { docFlowStatus, ksefFlowStatus, type FlowStatus } from '@/lib/documents/flow'
 import { normalizeName } from './purchases-core'
+import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
 
 export const DOC_SEARCH_DEFAULT_DAYS = 120
 export const DOC_SEARCH_WIDE_DAYS = 730
@@ -220,7 +221,7 @@ export function whereText(it: DsItem, t: DsTexts): string {
     if (p.photo_review_status === 'pending') {
       return `Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” – SZKIC do zatwierdzenia (odczyt AI do sprawdzenia; jeszcze nie ma go na liście zakupów ani w kosztach/VAT miesiąca – pojawi się w ${month} po „Zatwierdź”)`
     }
-    const how = p.origin === 'photo' ? (d?.source === 'email' ? 'z e-maila' : 'ze zdjęcia / pliku') : `z ${t.eInvoice}`
+    const how = p.origin === 'photo' ? (d?.source === 'email' ? 'z e-maila' : 'ze zdjęcia / pliku') : p.origin === 'misk' ? MD_T.sourceLong : `z ${t.eInvoice}`
     const paid = p.payment_status === 'paid' ? 'zapłacony' : p.payment_status === 'partially_paid' ? 'zapłacony częściowo' : 'nieopłacony'
     return `Faktury → Zakupy, miesiąc ${month} (zakup ${how}, jest na liście i w kosztach) · ${paid} · status: ${t.statusLabels[ksefFlowStatus(p)]}`
   }
@@ -273,14 +274,14 @@ export function describeItems(
   r.items.forEach((it, i) => {
     const p = it.purchase
     const d = it.doc
-    const kind = d?.document_type ? DOC_KIND[d.document_type] ?? 'Dokument' : p?.origin === 'photo' ? 'Zakup ze zdjęcia' : `Faktura zakupu z ${t.eInvoice}`
+    const kind = d?.document_type ? DOC_KIND[d.document_type] ?? 'Dokument' : p?.origin === 'photo' ? 'Zakup ze zdjęcia' : p?.origin === 'misk' ? `Faktura zakupu ${MD_T.sourceLong}` : `Faktura zakupu z ${t.eInvoice}`
     const who = p?.seller_name ?? d?.counterparty
     const nip = p?.seller_nip ?? d?.contractor_nip
     const nr = p?.invoice_number ?? d?.number
     const amount = p?.gross ?? d?.amount
     const cur = p?.currency ?? d?.currency ?? t.currency
     const issued = fmtDate(p?.issue_date ?? d?.doc_date)
-    const src = d?.source ? SOURCE[d.source] ?? d.source : p?.origin === 'photo' ? null : t.eInvoice
+    const src = d?.source ? SOURCE[d.source] ?? d.source : p?.origin === 'photo' ? null : p?.origin === 'misk' ? MD_T.sourceLabel : t.eInvoice
     const head = [
       `${i + 1}. [${names.get(it.company_id) ?? 'firma'}] ${kind}`,
       who ? ` – ${who}${nip ? ` (${t.taxId} ${nip})` : ''}` : '',

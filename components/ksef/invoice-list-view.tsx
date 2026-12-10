@@ -967,6 +967,7 @@ export function InvoiceListView({
                   <SelectItem value="ksef">Z KSeF</SelectItem>
                   <SelectItem value="photo">Ze zdjęcia</SelectItem>
                   <SelectItem value="email">Z e-maila</SelectItem>
+                  <SelectItem value="misk">Od firm w MiSK</SelectItem>
                 </SelectGroup>
                 <SelectGroup>
                   <SelectLabel>Status</SelectLabel>
