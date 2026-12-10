@@ -16,11 +16,15 @@ interface Row {
   payment_status: string | null
   seller_name: string | null
 }
+interface Rel extends Row {
+  amount: number | null
+  days_late: number | null
+  source: string
+}
 interface Data {
   migrated: boolean
-  related?: Row | null
-  auto?: boolean
-  linked_from?: Row[]
+  related?: Rel[]
+  linked_from?: Rel[]
   options?: Row[]
 }
 
@@ -28,6 +32,11 @@ const PAY: Record<string, string> = { paid: 'zapłacona', unpaid: 'do zapłaty',
 const money = (v: number | null, c: string | null) =>
   v === null || v === undefined ? '' : `${Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'PLN' ? 'zł' : c}`
 const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
+/** Kwota z dokumentu (np. odsetki) i dni opóźnienia dla tej faktury. */
+const relInfo = (r: Rel) =>
+  [r.amount !== null && r.amount !== undefined ? `kwota z dokumentu: ${money(r.amount, null)}` : '', r.days_late ? `${r.days_late} dni opóźnienia` : '']
+    .filter(Boolean)
+    .join(' · ')
 const summary = (r: Row) => [date(r.issue_date), money(r.gross_amount, r.currency), r.payment_status ? (PAY[r.payment_status] ?? r.payment_status) : ''].filter(Boolean).join(' · ')
 
 /** Faktura zakupowa ↔ inna faktura (np. nota odsetkowa do faktury za ratę leasingu, korekta, dopłata). */
@@ -58,13 +67,13 @@ export function PurchaseRelatedInvoice({ id }: { id: string }) {
     return () => clearTimeout(t)
   }, [q, picking, id])
 
-  const save = async (target: string | null) => {
+  const save = async (target: { add?: string; remove?: string }) => {
     setBusy(true)
     try {
-      const r = await fetch(`/api/ksef/inbox/${id}/related`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ related_invoice_id: target }) })
+      const r = await fetch(`/api/ksef/inbox/${id}/related`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target.add ? { add: target.add } : { remove: target.remove }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || 'Nie udało się zapisać.')
-      toast.success(target ? 'Połączono z fakturą' : 'Odłączono od faktury')
+      toast.success(target.add ? 'Połączono z fakturą' : 'Odłączono od faktury')
       setPicking(false)
       setQ('')
       await load()
@@ -76,8 +85,9 @@ export function PurchaseRelatedInvoice({ id }: { id: string }) {
   }
 
   if (!data?.migrated) return null
-  const rel = data.related ?? null
+  const rels = data.related ?? []
   const from = data.linked_from ?? []
+  const taken = new Set(rels.map(r => r.id))
 
   return (
     <div className="rounded-xl border bg-card p-4">
@@ -85,25 +95,35 @@ export function PurchaseRelatedInvoice({ id }: { id: string }) {
         <Link2 className="h-4 w-4 text-muted-foreground" />
         <h3 className="font-semibold">Powiązana faktura</h3>
       </div>
-      {rel ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Dotyczy faktury</span>
-          <Link href={`/ksef/${rel.id}?from=invoices`} className="font-medium text-primary hover:underline">
-            {rel.invoice_number}
-          </Link>
-          <span className="text-muted-foreground">{summary(rel)}</span>
-          {data.auto && <span className="text-xs text-muted-foreground">(rozpoznano z treści dokumentu)</span>}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPicking(p => !p)}>
-            Zmień
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void save(null)}>
-            <Unlink className="mr-1 h-3.5 w-3.5" />
-            Odłącz
-          </Button>
+      {rels.length > 0 ? (
+        <div className="space-y-1 text-sm">
+          <p className="text-muted-foreground">{rels.length === 1 ? 'Dotyczy faktury:' : `Dotyczy ${rels.length} faktur:`}</p>
+          <ul className="space-y-1">
+            {rels.map(r => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2">
+                <Link href={`/ksef/${r.id}?from=invoices`} className="font-medium text-primary hover:underline">
+                  {r.invoice_number}
+                </Link>
+                <span className="text-muted-foreground">{summary(r)}</span>
+                {relInfo(r) && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{relInfo(r)}</span>}
+                {r.source === 'auto' && <span className="text-xs text-muted-foreground">(rozpoznano z treści dokumentu)</span>}
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void save({ remove: r.id })}>
+                  <Unlink className="mr-1 h-3.5 w-3.5" />
+                  Odłącz
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {!picking && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setPicking(true)}>
+              <Link2 className="mr-1 h-3.5 w-3.5" />
+              Dodaj fakturę
+            </Button>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>Np. nota odsetkowa, korekta albo dopłata do innej faktury – połącz je, żeby było widać razem.</span>
+          <span>Np. nota odsetkowa, korekta albo dopłata do innej faktury (albo kilku) – połącz je, żeby było widać razem.</span>
           {!picking && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setPicking(true)}>
               <Link2 className="mr-1 h-3.5 w-3.5" />
@@ -122,13 +142,13 @@ export function PurchaseRelatedInvoice({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">Brak faktur do wyboru.</p>
           ) : (
             <ul className="max-h-60 space-y-1 overflow-y-auto">
-              {options.map(o => (
+              {options.filter(o => !taken.has(o.id)).map(o => (
                 <li key={o.id}>
                   <button
                     type="button"
                     disabled={busy}
                     className="flex w-full flex-wrap items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
-                    onClick={() => void save(o.id)}
+                    onClick={() => void save({ add: o.id })}
                   >
                     <span className="font-medium">{o.invoice_number}</span>
                     <span className="text-muted-foreground">{o.seller_name}</span>
@@ -156,6 +176,7 @@ export function PurchaseRelatedInvoice({ id }: { id: string }) {
                   {f.invoice_number}
                 </Link>
                 <span className="text-muted-foreground">{summary(f)}</span>
+                {relInfo(f) && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{relInfo(f)}</span>}
               </li>
             ))}
           </ul>

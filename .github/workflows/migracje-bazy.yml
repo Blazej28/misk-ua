@@ -1,0 +1,67 @@
+# Po scaleniu do main uruchamia nowe migracje SQL w bazie Supabase (bez wklejania w SQL Editor).
+# Sekret: SUPABASE_DB_URL = connection string „Session pooler” z Supabase → Connect.
+# Skrypt: .github/scripts/migracje-bazy.sh (opis zasad w nagłówku).
+name: Migracje bazy
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/migracje-bazy.yml'
+      - '.github/scripts/migracje-bazy.sh'
+  workflow_dispatch:
+    inputs:
+      oznacz_jako_wykonane:
+        description: 'Oznacz jako wykonane BEZ uruchamiania (nazwy plików, np. 245-cos.sql). Puste = uruchom nowe migracje.'
+        required: false
+        default: ''
+      tylko_podglad:
+        description: 'Tylko pokaż, co zostałoby uruchomione'
+        type: boolean
+        default: false
+concurrency:
+  group: migracje-bazy
+  cancel-in-progress: false
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  migracje:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: psql
+        run: command -v psql || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - name: Uruchom nowe migracje
+        id: run
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          MIGRATIONS_DIR: scripts
+          # Pliki do tego numeru były już wklejone ręcznie przed włączeniem automatu (stan baz 10.12.2026).
+          BASELINE_MAX: '224'
+          MARK_ONLY: ${{ github.event.inputs.oznacz_jako_wykonane }}
+          DRY_RUN: ${{ github.event.inputs.tylko_podglad == 'true' && '1' || '' }}
+          REPORT_FILE: /tmp/migracje-raport.md
+          PGCONNECT_TIMEOUT: '20'
+        run: bash .github/scripts/migracje-bazy.sh
+      - name: Raport
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          [ -s /tmp/migracje-raport.md ] || echo "Brak raportu – zobacz log." > /tmp/migracje-raport.md
+          cat /tmp/migracje-raport.md >> "$GITHUB_STEP_SUMMARY"
+          # Komentarz w scalonym PR tylko, gdy coś się działo (nowe migracje, błąd, brak sekretu).
+          if grep -qE '^(Nowe migracje|❌|⚠️|ℹ️|☑️)' /tmp/migracje-raport.md && [ "${{ github.event_name }}" = "push" ]; then
+            pr=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '.[0].number' 2>/dev/null || true)
+            if [ -n "$pr" ]; then
+              head="### Migracje bazy: $([ "$OUTCOME" = success ] && echo '✅ OK' || echo '❌ BŁĄD')"
+              printf '%s\n\n%s\n\n[Log](%s)\n' "$head" "$(cat /tmp/migracje-raport.md)" "$RUN_URL" > /tmp/komentarz.md
+              gh api "repos/${{ github.repository }}/issues/$pr/comments" -F body=@/tmp/komentarz.md >/dev/null || true
+            fi
+          fi

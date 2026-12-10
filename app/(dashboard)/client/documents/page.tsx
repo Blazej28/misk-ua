@@ -1,5 +1,6 @@
 'use client'
 
+import { FILES_ROUTE_PREFIX, originalFileUrl } from '@/lib/storage/file-url'
 import { rememberListScroll, useRestoreListScroll, withBack } from '@/lib/list-scroll'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { RecordComments } from '@/components/comments/record-comments'
@@ -1906,6 +1907,14 @@ export default function ClientDocumentsPage() {
                     <ExternalLink className="h-4 w-4 mr-1" />
                     Otwórz
                   </Button>
+                  {previewDoc.file_url.startsWith(FILES_ROUTE_PREFIX) && previewDoc.file_type !== 'pdf' && previewDoc.media_content_type !== 'application/pdf' && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={originalFileUrl(previewDoc.file_url)}>
+                        <Download className="h-4 w-4 mr-1" />
+                        Pobierz oryginał
+                      </a>
+                    </Button>
+                  )}
                 </div>
               )}
 

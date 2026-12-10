@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { ownsRecord, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
@@ -6,6 +6,9 @@ import { companyIdFromDocumentPath, fileRouteUrl, isSafeBlobPath, messagePathInf
 import { requireThreadMember } from '@/lib/messages/access'
 import { hasAdvisorAccess } from '@/lib/personal/access'
 import { canSeeOthersWhatsApp, ownWhatsAppPhones } from '@/lib/whatsapp/visibility'
+import { blobMeta, getOrCreatePreview, isPreviewPath, needsPreview } from '@/lib/storage/image-preview'
+import { recordFileTransfer, type TransferKind } from '@/lib/storage/file-transfer'
+import { PREVIEW_TEXTS } from '@/lib/storage/preview-texts'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +19,14 @@ export const dynamic = 'force-dynamic'
  * - whatsapp/<plik> → firma wiadomości WhatsApp, która ma ten plik,
  * - messages/<companyId>/<threadId>/... → TYLKO uczestnik tej rozmowy (także superadmin musi nim być),
  *   a plik musi być zapisany w bazie jako załącznik albo podpisany plik tej rozmowy.
+ * Duże zdjęcia oddajemy jako lekki podgląd (lib/storage/image-preview.ts), pełny plik tylko z `?oryginal=1`.
+ * Każde oddanie pliku dopisuje bajty do licznika transferu firmy (lib/storage/file-transfer.ts).
  */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params
   const pathname = (path ?? []).map(decodeURIComponent).join('/')
-  if (!isSafeBlobPath(pathname)) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  // Podgląd (<plik>.podglad.webp) tylko przez ścieżkę oryginału – wtedy sprawdzamy uprawnienia do oryginału
+  if (!isSafeBlobPath(pathname) || isPreviewPath(pathname)) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
 
   const u = await requireUser()
   if (u.error) return u.error
@@ -30,8 +36,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (personalOwner) {
     if (personalOwner !== u.user.id && !(u.user.email && (await hasAdvisorAccess(personalOwner, u.user.email))))
       return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
-    return streamFile(pathname)
+    return serve(request, pathname, null)
   }
+
+  // Firma, której liczymy transfer (superadmina nie liczymy)
+  const billTo = (id: string | null) => (u.user.role === 'super_admin' ? null : id)
 
   const msgPath = messagePathInfo(pathname)
   if (msgPath) {
@@ -44,7 +53,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       supabase.from('message_signatures').select('id').eq('thread_id', msgPath.threadId).eq('signed_file_path', pathname).limit(1),
     ])
     if (!att?.length && !sig?.length) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
-    return streamFile(pathname)
+    return serve(request, pathname, billTo(msgPath.companyId))
   }
 
   let companyId = companyIdFromDocumentPath(pathname)
@@ -68,6 +77,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }
   }
 
+  let billCompany: string | null = companyId
   if (u.user.role !== 'super_admin') {
     if (!companyId) return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
     // Plik z „Moje dokumenty” (wiersz w documents): wymaga podglądu dokumentów, a Pracownik
@@ -80,13 +90,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       const g = await requireCompanyAccess(doc.company_id, { view: 'documents', ownOnly: true })
       if (g.error) return g.error
       if (!ownsRecord(g.access, doc.uploaded_by)) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+      billCompany = doc.company_id
     } else {
       const g = await requireCompanyAccess(companyId)
       if (g.error) return g.error
     }
   }
 
-  return streamFile(pathname)
+  return serve(request, pathname, billTo(billCompany))
 }
 
 /** Dokument z „Moje dokumenty”, do którego należy plik (po ścieżce w Blob albo adresie /api/files/…). */
@@ -99,11 +110,75 @@ async function documentForFile(pathname: string): Promise<{ company_id: string |
   return (data?.[0] as { company_id: string | null; uploaded_by: string | null } | undefined) ?? null
 }
 
-async function streamFile(pathname: string) {
+function logTransfer(companyId: string | null, kind: TransferKind, bytes: number) {
+  if (!companyId) return
+  after(() => recordFileTransfer(companyId, kind, bytes))
+}
+
+/**
+ * Oddaje plik po sprawdzeniu dostępu:
+ * - duże zdjęcie otwarte w nowej karcie → mała strona z podglądem i przyciskiem „Pobierz oryginał”,
+ * - duże zdjęcie w <img> / fetch → podgląd WebP,
+ * - `?oryginal=1` albo każdy inny plik → pełny plik.
+ */
+async function serve(request: NextRequest, pathname: string, companyId: string | null) {
+  const sp = request.nextUrl.searchParams
+  const wantOriginal = sp.has('oryginal')
+  if (!wantOriginal) {
+    const meta = await blobMeta(pathname)
+    if (meta && needsPreview(meta.contentType, meta.size)) {
+      if (request.headers.get('sec-fetch-dest') === 'document' && !sp.has('podglad')) return viewerPage(pathname, meta.size)
+      const bytes = await getOrCreatePreview(pathname)
+      if (bytes) {
+        logTransfer(companyId, 'preview', bytes.length)
+        return new NextResponse(bytes as unknown as BodyInit, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/webp',
+            'Content-Length': String(bytes.length),
+            'Cache-Control': 'private, max-age=86400',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Disposition': 'inline',
+          },
+        })
+      }
+    }
+  }
+  return streamFile(pathname, companyId, wantOriginal)
+}
+
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+
+/** Strona podglądu dużego zdjęcia (otwarcie w nowej karcie): podgląd + „Pobierz oryginał (12,3 MB)”. */
+function viewerPage(pathname: string, size: number) {
+  const t = PREVIEW_TEXTS
+  const base = '/api/files/' + pathname.split('/').map(encodeURIComponent).join('/')
+  const name = escapeHtml(pathname.split('/').pop() ?? '')
+  const mb = (size / 1024 / 1024).toLocaleString(t.locale, { maximumFractionDigits: 1 })
+  const html = `<!DOCTYPE html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title>
+<style>body{margin:0;background:#18181b;color:#e4e4e7;font:14px system-ui,sans-serif}header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:10px 16px;background:#09090b;position:sticky;top:0}
+a.btn{background:#2563eb;color:#fff;text-decoration:none;padding:8px 14px;border-radius:6px;font-weight:600;white-space:nowrap}span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}small{color:#a1a1aa;display:block}
+main{display:flex;justify-content:center;padding:16px}img{max-width:100%;height:auto;background:#fff}</style></head>
+<body><header><span class="n">${name}<small>${escapeHtml(t.note)}</small></span><a class="btn" href="${base}?oryginal=1">${escapeHtml(t.download)} (${mb} MB)</a></header>
+<main><img src="${base}?podglad=1" alt="${name}"></main></body></html>`
+  return new NextResponse(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+    },
+  })
+}
+
+async function streamFile(pathname: string, companyId: string | null, download = false) {
   try {
     const file = await get(pathname, { access: 'private' })
     if (!file || file.statusCode !== 200) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
     const contentType = file.blob.contentType || 'application/octet-stream'
+    logTransfer(companyId, 'original', Number(file.blob.size ?? 0))
+    const fileName = (pathname.split('/').pop() ?? 'plik').replace(/[^A-Za-z0-9._-]/g, '_')
     return new NextResponse(file.stream, {
       status: 200,
       headers: {
@@ -111,7 +186,11 @@ async function streamFile(pathname: string) {
         'Content-Length': String(file.blob.size),
         'Cache-Control': 'private, max-age=300',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': contentType.startsWith('image/') || contentType === 'application/pdf' ? 'inline' : 'attachment',
+        'Content-Disposition': download
+          ? `attachment; filename="${fileName}"`
+          : contentType.startsWith('image/') || contentType === 'application/pdf'
+            ? 'inline'
+            : 'attachment',
       },
     })
   } catch (error) {
