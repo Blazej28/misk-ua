@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
+import { AtSign, BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
   LayoutGrid,
@@ -148,6 +148,8 @@ export function useNavModel() {
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
+    { title: 'Poczta', icon: AtSign, href: '/poczta' },
   ].filter(item => !isPlOnlyPath(item.href))
   const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
     {
@@ -276,6 +278,8 @@ export function useNavModel() {
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
+    { title: 'Poczta', icon: AtSign, href: '/poczta' },
     // Historia rozmów WhatsApp z MiSKA: każdy członek firmy widzi rozmowy swojej firmy (serwer sprawdza dostęp)
     { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
     // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
@@ -364,7 +368,7 @@ export function useNavModel() {
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
   // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty” i „WZ od dostawców”
-  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy'
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy' && href !== '/poczta'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
@@ -385,7 +389,7 @@ export function useNavModel() {
   // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
   const clientSidebarOrder = [
     '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
-    '/messages', '/whatsapp', '/si-msk', '/program-polecajacy',
+    '/messages', '/poczta', '/whatsapp', '/si-msk', '/program-polecajacy',
   ]
   type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }
   const clientSidebarEntries: ClientSidebarEntry[] = [

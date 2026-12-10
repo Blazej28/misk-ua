@@ -26,7 +26,7 @@ const nextConfig = {
       },
     ]
   },
-  serverExternalPackages: ['xml-crypto', '@xmldom/xmldom'],
+  serverExternalPackages: ['xml-crypto', '@xmldom/xmldom', 'imapflow', 'nodemailer'],
   // Przeprowadzka na mojasuperksiegowa.pl: stara domena przekierowuje (301) na nową.
   // /api/* zostaje bez przekierowania, żeby webhooki (WhatsApp, KSeF) wpisane
   // na starym adresie dalej działały. Włączane zmienną OLD_DOMAIN_REDIRECT=1,

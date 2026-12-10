@@ -234,6 +234,7 @@ const dict: Record<string, string> = {
   "Pobierz PDF": "Завантажити PDF",
   "Pobierz dane": "Отримати дані",
   "Pobierz oryginał": "Завантажити оригінал",
+  "Poczta": "Пошта",
   "Podaj numer protokołu": "Вкажіть номер протоколу",
   "Podatki i ZUS": "Податки і ZUS",
   "Podatki i składki": "Податки та внески",
