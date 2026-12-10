@@ -186,6 +186,7 @@ const dict: Record<string, string> = {
   "Nie znaleziono firmy": "Company not found",
   "Niedziela": "Sunday",
   "Nieobecności": "Absences",
+  "Noty": "Notes",
   "Nowa faktura": "New invoice",
   "Nowa wiadomość": "New message",
   "Nowe wiadomości": "New messages",

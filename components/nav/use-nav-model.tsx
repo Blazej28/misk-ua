@@ -297,7 +297,8 @@ export function useNavModel() {
       title: 'Faktury i sprzedaż',
       icon: FileText,
       items: [
-        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
+        // Noty obciążeniowe i uznaniowe: przycisk „Noty” na liście sprzedaży (bez osobnej pozycji w menu)
+        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices', also: ['/invoices/noty'] },
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
@@ -308,7 +309,6 @@ export function useNavModel() {
         { title: TIRES_T.module, icon: CircleDot, href: '/przechowalnia', area: 'invoices' },
         // Wizyty i rezerwacje (moduł włączany na życzenie)
         { title: BOOKINGS_T.module, icon: CalendarClock, href: '/wizyty', area: 'invoices' },
-        { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty', area: 'invoices' },
         // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
         { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
@@ -320,7 +320,6 @@ export function useNavModel() {
         // Odwrotnie: zleceniodawca prosi podwykonawcę o prawo sporządzania jego protokołów (link do przyjęcia)
         { title: 'Zostań protokolantem firmy', icon: ClipboardPen, href: '/invoices/zostan-protokolantem', area: 'invoices' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
-        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],
     },
     {
@@ -362,6 +361,8 @@ export function useNavModel() {
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
+        // Magazyn w „Firma” (decyzja 10.12.2026); uprawnienie jak dotąd z obszaru Faktury
+        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],
     },
   ]

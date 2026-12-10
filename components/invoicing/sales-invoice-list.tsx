@@ -12,7 +12,7 @@ import { OffsetDialog } from '@/components/invoicing/offset-dialog'
 import { settledByOffset, type OffsetInput } from '@/lib/invoicing/offset'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { toastWithUndo } from '@/lib/undo-toast'
-import { AlertTriangle, CloudUpload, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
+import { AlertTriangle, CloudUpload, FileMinus2, FileSpreadsheet, FileText, Landmark, Loader2, Plus, Repeat, Search, Settings } from 'lucide-react'
 import { usePageSearch } from '@/lib/page-search'
 import { flashRows, newIds, SALES_CHANGED, useLiveList } from '@/lib/live-list'
 import { toast } from 'sonner'
@@ -359,6 +359,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                 </Link>
               </Button>
             )}
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/invoices/noty">
+                <FileMinus2 className="mr-2 h-4 w-4" /> Noty
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href="/invoices/bank">
                 <Landmark className="mr-2 h-4 w-4" /> Wyciąg bankowy
