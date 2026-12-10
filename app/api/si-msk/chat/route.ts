@@ -17,7 +17,7 @@ import { logMiskaConversation } from '@/lib/si-msk/conversation-log'
 import { answerTaxQuestion, memberCompanies, taxIntentOf } from '@/lib/si-msk/tax-answer'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
-import { runMiskaCommand } from '@/lib/si-msk/commands'
+import { runMiskaCommand, type MiskaPageContext } from '@/lib/si-msk/commands'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
@@ -39,6 +39,23 @@ async function usage(supabase: ReturnType<typeof createServiceRoleClient>, compa
   ])
   if (u.error || c.error) return null
   return { user: u.count ?? 0, company: c.count ?? 0 }
+}
+
+/** Kontekst ekranu z okna czatu (otwarty mail w Poczcie: temat, nadawca, nazwy załączników) – tylko krótkie teksty. */
+function cleanPage(v: unknown): MiskaPageContext | null {
+  const m = (v as { mail?: unknown } | null)?.mail as { subject?: unknown; from?: unknown; attachments?: unknown } | undefined
+  if (!m || typeof m !== 'object') return null
+  const str = (x: unknown, n: number) => (typeof x === 'string' ? x.slice(0, n) : '')
+  const atts = Array.isArray(m.attachments) ? m.attachments.slice(0, 30) : []
+  return {
+    mail: {
+      subject: str(m.subject, 300),
+      from: str(m.from, 300),
+      attachments: atts
+        .map(a => ({ id: str((a as { id?: unknown })?.id, 100), name: str((a as { name?: unknown })?.name, 200) }))
+        .filter(a => a.id && a.name),
+    },
+  }
 }
 
 /** GET /api/si-msk/chat?companyId= – zakres danych dla mojej roli i pozostały limit na dziś. */
@@ -86,7 +103,8 @@ export async function POST(request: NextRequest) {
   // MiSKA wykonuje je od razu, bez modelu i bez liczenia do dziennego limitu pytań.
   {
     const started = Date.now()
-    const cmd = await runMiskaCommand({ companyId: companyId!, access, question }).catch(e => {
+    const page = cleanPage(body?.page)
+    const cmd = await runMiskaCommand({ companyId: companyId!, access, question, page }).catch(e => {
       console.error('[si-msk] polecenie:', (e as Error).message?.slice(0, 200))
       return { intent: 'polecenie (błąd)', reply: 'Не вдалося виконати команду. Спробуйте ще раз за хвилину.' }
     })
@@ -114,7 +132,7 @@ export async function POST(request: NextRequest) {
         intent: cmd.intent,
         response_ms: Date.now() - started,
       })
-      return NextResponse.json({ success: true, answer: cmd.reply, answerId, command: cmd.intent }, { headers: { 'Cache-Control': 'no-store' } })
+      return NextResponse.json({ success: true, answer: cmd.reply, answerId, command: cmd.intent, clientAction: 'clientAction' in cmd ? cmd.clientAction ?? null : null }, { headers: { 'Cache-Control': 'no-store' } })
     }
   }
 

@@ -1631,6 +1631,8 @@ export interface InsurancePolicy {
   document_name?: string | null
   payment_confirmation_url?: string | null   // Potwierdzenie płatności składki (plik)
   payment_confirmation_name?: string | null
+  /** Inne dokumenty z „Moje dokumenty” przypięte do polisy (OWU, IPID, klauzule, aneksy) */
+  linked_documents?: { id: string; name: string; url: string | null }[]
   payment_confirmed_at?: string | null
   payment_due_date?: string | null          // Do kiedy dołączyć potwierdzenie („dołączę później”)
   payment_reminder_sent_on?: string | null

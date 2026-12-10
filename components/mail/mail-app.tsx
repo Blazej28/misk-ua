@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, ArrowLeft, Building2, ChevronDown, EyeOff, Download, FileInput, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
-  Pencil, Plus, RefreshCw, Reply, ReplyAll, RotateCcw, Search, Settings, Trash2, Users, X,
+  AlertTriangle, ArrowLeft, Building2, ChevronDown, EyeOff, Download, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
+  Pencil, Plus, RefreshCw, Reply, ReplyAll, RotateCcw, Search, Settings, Sparkles, Trash2, Users, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,18 +12,24 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAppOptional } from '@/lib/context'
-import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { cleanQuote, htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
 import { signatureHtml, type EmailSignature } from '@/lib/email/signature'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
 import { matchesSearch } from '@/lib/search-text'
 import type { MailAddress, MailMemberInfo } from '@/lib/mail/types'
 import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type MailListItem, type MailMessage, type MailPresetPublic } from './mail-api'
-import { MailFrame, hasRemoteImages } from './mail-frame'
+import { MailFrame, hasRemoteImages, type MailSelection } from './mail-frame'
+import { MailSelectionMenu } from './mail-selection-menu'
 import { MailSetupDialog } from './mail-setup-dialog'
 import { MailComposeDialog, type ComposeDraft } from './mail-compose-dialog'
-import { attachmentBlob, cachedList, cachedMessage, forgetMessage, isLoading, listKey, loadOnce, msgKey, patchCachedMessage, rememberList } from './mail-cache'
-import { MailProtocolDialog, isProtocolName, type MailProtocol } from './mail-protocol-dialog'
+import { cachedList, cachedMessage, forgetMessage, isLoading, listKey, loadOnce, msgKey, patchCachedMessage, rememberList } from './mail-cache'
+import { MailProtocolDialog, type MailProtocol } from './mail-protocol-dialog'
+import { useMailAttachmentActions } from './mail-attachment-actions'
+import { MailAttachmentBar, MailAttachmentSelect } from './mail-attachment-bar'
+import { DocumentNextActions } from '@/components/documents/document-next-actions'
+import { NA } from '@/lib/documents/next-actions-texts'
+import type { DocAction } from '@/lib/documents/next-actions-core'
+import { MISKA_MAIL_COMMAND, setMiskaMailContext, type MiskaMailCommand } from '@/lib/si-msk/page-context'
 import { useMailPrefs } from './mail-prefs'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
@@ -102,7 +108,6 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const [setupOpen, setSetupOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [draft, setDraft] = useState<ComposeDraft | null>(null)
-  const [savingDoc, setSavingDoc] = useState<string | null>(null)
   const [protocol, setProtocol] = useState<MailProtocol | null>(null)
   /** Okno protokołu schowane na czas pisania odpowiedzi (wraca po wysłaniu / zamknięciu). */
   const [protocolReplying, setProtocolReplying] = useState(false)
@@ -378,40 +383,59 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const attUrl = (attId: string, inline = false) =>
     accountId && folder && msg ? accountUrl(accountId, `/attachment?folder=${encodeURIComponent(folder)}&id=${encodeURIComponent(msg.id)}&att=${encodeURIComponent(attId)}${inline ? '&inline=1' : ''}`) : '#'
 
-  const toDocuments = async (attId: string, filename: string, contentType: string) => {
-    if (!companyId) return toast.error(MT.toDocumentsNoCompany)
-    setSavingDoc(attId)
-    // w tle z postępem – można w tym czasie czytać inne maile
-    const tid = toast.loading(MT.toDocumentsStepDownload(filename))
-    const fromMsg = msg
-    try {
-      const blob = await attachmentBlob(attUrl(attId)).catch(e => {
-        throw new Error((e as Error).message || MT.errAttachment)
-      })
-      toast.loading(MT.toDocumentsStepSave(filename), { id: tid })
-      const file = new File([blob], filename, { type: contentType || blob.type })
-      const fd = new FormData()
-      await appendUploadFile(fd, companyId, file)
-      fd.append('companyId', companyId)
-      // Protokół po nazwie pliku: zapis jako „Protokół” (nie faktura do Zakupów), potem okno podglądu i podpisu
-      const byName = isProtocolName(filename)
-      fd.append('documentType', byName ? 'protocol' : 'auto')
-      fd.append('description', `${MT.from}: ${fromMsg?.from?.address ?? ''}${fromMsg?.subject ? ` – ${fromMsg.subject}` : ''}`.slice(0, 500))
-      const up = await fetch('/api/documents/upload', { method: 'POST', body: fd })
-      const data = await up.json().catch(() => ({}))
-      if (!up.ok || data.success === false) throw new Error(data.error || MT.errGeneric)
-      if (data.warning) toast.warning(data.warning)
-      const doc = data.document as { id?: string; document_type?: string } | undefined
-      const mime = (contentType || blob.type || '').toLowerCase()
-      if (doc?.id && doc.document_type === 'protocol' && (mime === 'application/pdf' || mime.startsWith('image/'))) {
-        toast.dismiss(tid)
-        setProtocol({ docId: String(doc.id), name: filename, previewUrl: URL.createObjectURL(blob), isPdf: mime === 'application/pdf', msgId: fromMsg?.id ?? null })
-      } else toast.success(`${MT.toDocumentsDone}: ${filename}`, { id: tid })
-    } catch (e) {
-      toast.error((e as Error).message, { id: tid })
-    } finally {
-      setSavingDoc(null)
-    }
+  // „Co z tym zrobić?” przy załącznikach: zapis w Moich dokumentach, rozpoznanie i akcje MiSKI (też kilka naraz)
+  const attActions = useMailAttachmentActions({
+    companyId,
+    msgKey: accountId && folder && msg ? msgKey(accountId, folder, msg.id) : null,
+    attUrl: id => attUrl(id),
+    description: `${MT.from}: ${msg?.from?.address ?? ''}${msg?.subject ? ` – ${msg.subject}` : ''}`,
+  })
+  /** Okno protokołu (podpis, „Odpowiedz wszystkim z protokołem”, faktura) dla zapisanego załącznika. */
+  const openProtocol = (docId: string) => {
+    const file = attActions.fileFor(docId)
+    if (!file) return
+    const mime = (file.type || '').toLowerCase()
+    if (mime !== 'application/pdf' && !mime.startsWith('image/')) return
+    setProtocol({ docId, name: file.name, previewUrl: URL.createObjectURL(file), isPdf: mime === 'application/pdf', msgId: msg?.id ?? null })
+  }
+  // MiSKA w czacie widzi otwarty mail (temat, nadawca, nazwy załączników) i może wykonać akcję na załącznikach
+  useEffect(() => {
+    if (!msg) return setMiskaMailContext(null)
+    setMiskaMailContext({
+      subject: msg.subject ?? '',
+      from: msg.from ? addrFull(msg.from) : '',
+      attachments: msg.attachments.filter(a => !a.inline).map(a => ({ id: a.id, name: a.filename })),
+    })
+  }, [msg])
+  useEffect(() => () => setMiskaMailContext(null), [])
+  const miskaCmd = useRef<(c: MiskaMailCommand) => void>(() => {})
+  miskaCmd.current = c => {
+    const atts = (msg?.attachments ?? []).filter(a => !a.inline && c.attIds.includes(a.id))
+    if (!atts.length) return
+    const action = c.action === 'analyze' ? null : (c.action as DocAction)
+    void attActions.analyze(atts, action)
+  }
+  useEffect(() => {
+    const h = (e: Event) => miskaCmd.current((e as CustomEvent<MiskaMailCommand>).detail)
+    window.addEventListener(MISKA_MAIL_COMMAND, h)
+    return () => window.removeEventListener(MISKA_MAIL_COMMAND, h)
+  }, [])
+
+  // Zaznaczony tekst w treści maila: pasek „Kopiuj / Zapytaj MiSKĘ / Wyślij / Zrób PDF / Notatka / Przypomnienie”
+  const [textSel, setTextSel] = useState<MailSelection | null>(null)
+  useEffect(() => setTextSel(null), [msg?.id])
+  const sendText = (text: string) => {
+    const a = account ?? accounts[0]
+    if (!a) return
+    setDraft({ accountId: a.id, to: '', cc: '', subject: msg ? prefixedSubject(msg.subject, MT.forwardPrefix) : '', text: `${text}${signatureBlock(a)}`, quote: '', source: null })
+  }
+  /** „Prześlij dalej mailem” z okna akcji: nowy mail z wybranymi plikami i cytatem oryginału. */
+  const forwardFiles = (files: File[]) => {
+    const a = account ?? accounts[0]
+    if (!a || !msg) return
+    const body = cleanQuote(msg.text?.trim() || (msg.html ? htmlToPlain(msg.html) : ''))
+    const head = [MT.forwardedHeader, `${MT.from}: ${msg.from ? addrFull(msg.from) : ''}`, `${MT.date}: ${longDate(msg.date)}`, `${MT.subject}: ${msg.subject}`, `${MT.to}: ${addrList(msg.to)}`].join('\n')
+    setDraft({ accountId: a.id, to: '', cc: '', subject: prefixedSubject(msg.subject, MT.forwardPrefix), text: signatureBlock(a), quote: `${head}\n\n${body}`, source: null, files })
   }
 
   // Klawiatura: ↑/↓ (albo k/j) – poprzednia/następna wiadomość, Delete – usuń, R – odpowiedz
@@ -670,26 +694,40 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
                 <div className="shrink-0 text-right text-xs text-muted-foreground">{longDate(msg.date)}</div>
               </div>
               {!!visibleAttachments.length && (
-                <div className="flex flex-wrap gap-2">
-                  {visibleAttachments.map(a => (
-                    <div key={a.id} className="group flex max-w-full items-center gap-2.5 rounded-xl border bg-background/60 py-2 pl-2.5 pr-1.5 transition hover:border-primary/40 hover:shadow-sm">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        {/^image\//.test(a.contentType) ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                      </div>
-                      <a href={attUrl(a.id, true)} target="_blank" rel="noreferrer" className="min-w-0">
-                        <div className="max-w-[200px] truncate text-[13px] font-medium hover:underline">{a.filename}</div>
-                        <div className="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
-                      </a>
-                      <IconAction label={MT.download}>
-                        <a href={attUrl(a.id)} className="inline-flex h-8 w-8 items-center justify-center" aria-label={MT.download}>
-                          <Download className="h-4 w-4" />
+                <div className="space-y-2">
+                  <MailAttachmentBar
+                    count={visibleAttachments.length}
+                    selected={attActions.selected.size}
+                    busy={attActions.busy.size > 0}
+                    onAll={() => attActions.analyze(visibleAttachments)}
+                    onSelected={() => attActions.analyze(visibleAttachments.filter(a => attActions.selected.has(a.id)))}
+                    onClear={attActions.clear}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {visibleAttachments.map(a => (
+                      <div
+                        key={a.id}
+                        className={`group flex max-w-full items-center gap-2 rounded-xl border bg-background/60 py-2 pl-2 pr-1.5 transition hover:border-primary/40 hover:shadow-sm ${attActions.selected.has(a.id) ? 'border-primary/60 ring-1 ring-primary/30' : ''}`}
+                      >
+                        <MailAttachmentSelect checked={attActions.selected.has(a.id)} anySelected={attActions.selected.size > 0} onToggle={() => attActions.toggle(a.id)} />
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                          {/^image\//.test(a.contentType) ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                        </div>
+                        <a href={attUrl(a.id, true)} target="_blank" rel="noreferrer" className="min-w-0">
+                          <div className="max-w-[200px] truncate text-[13px] font-medium hover:underline">{a.filename}</div>
+                          <div className="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
                         </a>
-                      </IconAction>
-                      <IconAction label={isProtocolName(a.filename) ? MT.toDocumentsProtocolHint : MT.toDocumentsHint} disabled={savingDoc === a.id} onClick={() => toDocuments(a.id, a.filename, a.contentType)}>
-                        {savingDoc === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileInput className="h-4 w-4" />}
-                      </IconAction>
-                    </div>
-                  ))}
+                        <IconAction label={MT.download}>
+                          <a href={attUrl(a.id)} className="inline-flex h-8 w-8 items-center justify-center" aria-label={MT.download}>
+                            <Download className="h-4 w-4" />
+                          </a>
+                        </IconAction>
+                        <IconAction label={attActions.isSaved(a.id) ? NA.buttonHintSaved : NA.buttonHint} disabled={attActions.busy.has(a.id)} onClick={() => attActions.analyze([a])}>
+                          {attActions.busy.has(a.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className={`h-4 w-4 ${attActions.isSaved(a.id) ? 'text-emerald-600' : 'text-fuchsia-600'}`} />}
+                        </IconAction>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               {hasRemoteImages(msg.html) && !showImages && (
@@ -703,7 +741,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
               )}
             </div>
             <div className="mx-3 mb-3 h-[max(420px,calc(100%-12rem))] overflow-hidden rounded-xl border bg-white">
-              <MailFrame html={msg.html} text={msg.text} showImages={showImages} />
+              <MailFrame html={msg.html} text={msg.text} showImages={showImages} onSelect={setTextSel} />
             </div>
           </div>
         </div>
@@ -911,6 +949,31 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           onRemoved={() => {
             setSettingsOpen(false)
             loadAccounts()
+          }}
+        />
+      )}
+      <MailSelectionMenu
+        sel={textSel}
+        companyId={companyId}
+        mail={{ subject: msg?.subject ?? '', from: msg?.from ? addrFull(msg.from) : '', fromName: msg?.from?.name || msg?.from?.address || '', date: longDate(msg?.date ?? null) }}
+        onClose={() => setTextSel(null)}
+        onSend={sendText}
+        onPdfSaved={(id, file) => attActions.openDoc(id, file)}
+      />
+      {companyId && (
+        <DocumentNextActions
+          companyId={companyId}
+          docIds={attActions.docIds}
+          preselect={attActions.preselect}
+          onClose={attActions.close}
+          mail={{
+            texts: [msg?.subject ?? '', msg?.from ? addrFull(msg.from) : ''],
+            onMail: ids => {
+              const files = ids.map(attActions.fileFor).filter((f): f is File => !!f)
+              attActions.close()
+              forwardFiles(files)
+            },
+            onProtocol: openProtocol,
           }}
         />
       )}

@@ -1,0 +1,708 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Briefcase, Calculator, Check, ClipboardCheck, FileText, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SearchableSelect } from '@/components/ui/searchable-select'
+import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
+import { AddToWorkerDialog, type ToWorkerSource } from '@/components/documents/add-to-worker-dialog'
+import { MoveToProtocolsDialog, invoiceFromDocument } from '@/components/documents/protocol-actions'
+import { DocumentFolderDialog, useDocumentFolders } from '@/components/documents/document-folders'
+import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import { availableActions, rankActions, type DocAction, type DocKind } from '@/lib/documents/next-actions-core'
+import { NA, NA_LOCALE, NA_SRV } from '@/lib/documents/next-actions-texts'
+
+interface Target {
+  id: string
+  label: string
+}
+
+export interface NextActionsInfo {
+  id: string
+  name: string
+  mime: string
+  fileUrl: string | null
+  documentType: string
+  kind: DocKind
+  confident: boolean
+  done: { purchase: string | null; sales: string | null; policy: Target | null; project: Target | null }
+  suggest: { policy?: Target; worker?: Target; project?: Target }
+}
+
+interface Can {
+  policies: boolean
+  hr: boolean
+  invoices: boolean
+  protocols: boolean
+  folders: boolean
+  projects: boolean
+}
+
+/** Kontekst Poczty: temat i nadawca do rozpoznania, przesłanie dalej mailem i okno protokołu z odpowiedzią. */
+export interface NextActionsMail {
+  texts: string[]
+  onMail: (docIds: string[]) => void
+  onProtocol?: (docId: string) => void
+}
+
+const ICONS: Record<DocAction, typeof FileText> = {
+  save: Check,
+  purchase: ShoppingCart,
+  invoice: Receipt,
+  protocol: ClipboardCheck,
+  policy: ShieldCheck,
+  worker: UserPlus,
+  contract: FolderOpen,
+  project: Briefcase,
+  coworker: Send,
+  mail: Forward,
+  sign: Stamp,
+  tax: Calculator,
+}
+
+/** Akcje z oknem dla jednego pliku (przy kilku dokumentach trzeba wybrać, którego). */
+const SINGLE: DocAction[] = ['invoice', 'protocol', 'sign', 'contract']
+const READABLE = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+const isPdf = (d: NextActionsInfo) => d.mime === 'application/pdf' || /\.pdf$/i.test(d.name)
+const isReadable = (d: NextActionsInfo) => READABLE.includes(d.mime) || /\.(pdf|jpe?g|png|webp)$/i.test(d.name)
+
+async function postJson<T>(url: string, body: unknown, method = 'POST'): Promise<T> {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok || j.success === false) throw new Error(j.error || NA.errGeneric)
+  return j as T
+}
+
+/**
+ * „Co z tym zrobić?” – po zapisie pliku w Moich dokumentach MiSKA mówi, co to jest, i proponuje akcje
+ * (Zakupy, polisa, kartoteka pracownika, protokół, projekt, umowa, współpracownik, mail, podpis, Podatki).
+ * Przy kilku dokumentach naraz jedna akcja dla wszystkich. Okno zostaje otwarte – można zrobić kilka rzeczy.
+ */
+export function DocumentNextActions({
+  companyId,
+  docIds,
+  mail,
+  preselect,
+  onClose,
+}: {
+  companyId: string
+  docIds: string[]
+  mail?: NextActionsMail
+  /** Akcja wybrana od razu (np. polecenie dla MiSKI w czacie) */
+  preselect?: DocAction | null
+  onClose: () => void
+}) {
+  const open = docIds.length > 0
+  const [docs, setDocs] = useState<NextActionsInfo[] | null>(null)
+  const [can, setCan] = useState<Can | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<DocAction | null>(null)
+  const [done, setDone] = useState<Partial<Record<DocAction, string>>>({})
+  const [pick, setPick] = useState<DocAction | null>(null)
+  const [dialog, setDialog] = useState<{ action: DocAction; ids: string[] } | null>(null)
+  const key = docIds.join(',')
+
+  useEffect(() => {
+    if (!key) return
+    setDocs(null)
+    setCan(null)
+    setError(null)
+    setDone({})
+    setPick(null)
+    setDialog(null)
+    let cancelled = false
+    postJson<{ documents: NextActionsInfo[]; can: Can }>('/api/documents/next-actions', { companyId, ids: key.split(','), texts: mail?.texts ?? [] })
+      .then(r => {
+        if (cancelled) return
+        setDocs(r.documents)
+        setCan(r.can)
+      })
+      .catch(e => !cancelled && setError((e as Error).message))
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, companyId])
+
+  const many = (docs?.length ?? 0) > 1
+  const actions = useMemo(() => {
+    if (!docs || !can) return { top: [] as DocAction[], rest: [] as DocAction[] }
+    const avail = availableActions({
+      canInvoice: can.invoices,
+      canProtocols: can.protocols,
+      canHr: can.hr,
+      canPolicies: can.policies,
+      canFolders: can.folders,
+      canProjects: can.projects,
+      inMail: !!mail,
+      allPdf: many ? docs.some(isPdf) : docs.every(isPdf),
+      allReadable: many ? docs.some(isReadable) : docs.every(isReadable),
+      many,
+    })
+    return rankActions(docs, avail)
+  }, [docs, can, mail, many])
+
+  // polecenie z czatu MiSKI: od razu właściwa akcja
+  useEffect(() => {
+    if (preselect && docs && can && [...actions.top, ...actions.rest].includes(preselect)) void run(preselect)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselect, docs, can])
+
+  const mark = (a: DocAction, note: string) => setDone(d => ({ ...d, [a]: note }))
+  const eligible = (a: DocAction) => (docs ?? []).filter(d => (a === 'sign' ? isPdf(d) : a === 'invoice' || a === 'protocol' || a === 'purchase' ? isReadable(d) : true))
+
+  const run = async (a: DocAction, only?: string) => {
+    if (!docs) return
+    const list = only ? docs.filter(d => d.id === only) : eligible(a)
+    if (!list.length) return
+    if (SINGLE.includes(a) && list.length > 1) return setPick(a)
+    setPick(null)
+    const ids = list.map(d => d.id)
+    switch (a) {
+      case 'save':
+        toast.success(many ? NA.savedNoteMany(docs.length) : NA.savedNote, { action: { label: NA.openDocuments, onClick: () => window.open(`/client/documents?doc=${ids[0]}`, '_blank') } })
+        return onClose()
+      case 'mail':
+        mail?.onMail(ids)
+        return mark(a, '')
+      case 'purchase': {
+        setBusy(a)
+        const tid = toast.loading(NA.purchaseBusy)
+        let ok = 0
+        let last: string | null = null
+        for (const d of list) {
+          try {
+            const r = await postJson<{ invoiceId?: string }>(`/api/documents/${d.id}/action`, { action: 'to_cost' })
+            ok++
+            last = r.invoiceId ?? last
+          } catch (e) {
+            toast.error(`${d.name}: ${(e as Error).message}`)
+          }
+        }
+        setBusy(null)
+        if (!ok) return toast.dismiss(tid)
+        toast.success(list.length > 1 ? `${NA.purchaseDone}. ${NA.partial(ok, list.length)}` : NA.purchaseDone, {
+          id: tid,
+          action: last ? { label: NA.purchaseOpen, onClick: () => window.open(`/ksef/${last}?from=invoices`, '_blank') } : undefined,
+          duration: 8000,
+        })
+        return mark(a, NA.doneLabel.purchase)
+      }
+      case 'invoice': {
+        setBusy(a)
+        const tid = toast.loading(NA.invoiceBusy)
+        try {
+          const r = await invoiceFromDocument(ids[0])
+          toast.success(NA.invoiceDone, { id: tid })
+          window.open(`/invoices/sales/${r.invoiceId}`, '_blank')
+          mark(a, NA.doneLabel.sales)
+        } catch (e) {
+          toast.error((e as Error).message, { id: tid, duration: 10000 })
+        } finally {
+          setBusy(null)
+        }
+        return
+      }
+      case 'protocol':
+        if (mail?.onProtocol) {
+          mail.onProtocol(ids[0])
+          return onClose()
+        }
+        return setDialog({ action: a, ids })
+      default:
+        return setDialog({ action: a, ids })
+    }
+  }
+
+  const docName = (id: string) => docs?.find(d => d.id === id)?.name ?? ''
+  const suggestFor = (a: DocAction): Target | undefined => {
+    const s = (docs ?? []).map(d => (a === 'policy' ? d.suggest.policy : a === 'worker' ? d.suggest.worker : a === 'project' ? d.suggest.project : undefined)).find(Boolean)
+    return s
+  }
+  const targetLine = (a: DocAction) => {
+    const t = suggestFor(a)
+    if (!t) return null
+    return a === 'policy' ? NA.target.policy(t.label) : a === 'worker' ? NA.target.worker(t.label) : a === 'project' ? NA.target.project(t.label) : null
+  }
+
+  const card = (a: DocAction, big: boolean) => {
+    const Icon = ICONS[a]
+    const isDone = done[a] !== undefined
+    const target = targetLine(a)
+    const n = eligible(a).length
+    return (
+      <button
+        key={a}
+        type="button"
+        disabled={!!busy}
+        onClick={() => run(a)}
+        className={`group flex w-full items-start gap-3 rounded-xl border text-left transition hover:border-primary/50 hover:bg-primary/[0.03] disabled:opacity-60 ${
+          big ? 'bg-gradient-to-br from-primary/[0.06] to-transparent p-3 shadow-sm' : 'p-2.5'
+        } ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20' : ''}`}
+      >
+        <span className={`flex shrink-0 items-center justify-center rounded-lg ${big ? 'h-9 w-9 bg-primary/10 text-primary' : 'h-7 w-7 bg-muted text-muted-foreground'}`}>
+          {busy === a ? <Loader2 className="h-4 w-4 animate-spin" /> : isDone ? <Check className="h-4 w-4 text-emerald-600" /> : <Icon className="h-4 w-4" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block font-medium leading-tight ${big ? 'text-[14px]' : 'text-[13px]'}`}>
+            {a === 'protocol' && !mail ? NA.action.protocolMove : NA.action[a]}
+            {many && n > 1 && !SINGLE.includes(a) && a !== 'save' && <span className="font-normal text-muted-foreground"> · {NA.forAll(n)}</span>}
+          </span>
+          {target && <span className="mt-0.5 block truncate text-[12px] font-medium text-primary">→ {target}</span>}
+          {big && <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{a === 'protocol' && !mail ? NA.actionHint.protocolMove : NA.actionHint[a]}</span>}
+          {isDone && done[a] && <span className="mt-0.5 block text-[12px] text-emerald-700">✓ {done[a]}</span>}
+        </span>
+      </button>
+    )
+  }
+
+  const kindsLine = () => {
+    if (!docs?.length) return null
+    if (!many) {
+      const d = docs[0]
+      return d.confident && d.kind !== 'other' ? NA.looksLike(NA.kind[d.kind] ?? d.kind) : NA.unsure
+    }
+    return null
+  }
+
+  const doneChips = (d: NextActionsInfo) => {
+    const chips: string[] = []
+    if (d.done.purchase || (['cost_invoice', 'receipt'].includes(d.documentType) && d.kind !== 'policy')) chips.push(NA.doneLabel.purchase)
+    if (d.done.sales) chips.push(NA.doneLabel.sales)
+    if (d.done.policy) chips.push(`${NA.doneLabel.policy}${d.done.policy.label ? `: ${d.done.policy.label}` : ''}`)
+    if (d.done.project?.label) chips.push(d.done.project.label)
+    return chips
+  }
+
+  const sub = dialog
+  const firstSub = sub ? docs?.find(d => d.id === sub.ids[0]) : undefined
+
+  return (
+    <>
+      <Dialog open={open && !sub} onOpenChange={o => !o && !busy && onClose()}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl [&>*]:min-w-0">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-indigo-500 text-white shadow">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              {many ? NA.titleMany(docIds.length) : NA.title}
+            </DialogTitle>
+            <DialogDescription className="break-words">
+              {many ? NA.savedNoteMany(docIds.length) : <><span className="font-medium text-foreground">{docs?.[0]?.name}</span> · {NA.savedNote}</>}
+            </DialogDescription>
+          </DialogHeader>
+
+          {error ? (
+            <p className="text-sm text-red-600">{error}</p>
+          ) : !docs || !can ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {NA.thinking}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Co rozpoznała MiSKA */}
+              <div className="rounded-xl bg-muted/50 p-3 text-sm">
+                {kindsLine() && <p className="font-medium">{kindsLine()}</p>}
+                {many && <p className="mb-1.5 font-medium">{NA.looksLikeMany}</p>}
+                {(many ? docs : docs.filter(d => doneChips(d).length)).map(d => (
+                  <div key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[13px]">
+                    {many && <span className="max-w-[260px] truncate">{d.name}</span>}
+                    {many && <span className="rounded-full bg-background px-2 py-0.5 text-[11px] text-muted-foreground">{d.confident ? NA.kind[d.kind] : NA.kind.other}</span>}
+                    {doneChips(d).map(c => (
+                      <span key={c} className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                        ✓ {c}
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+
+              {pick ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">
+                    {NA.action[pick]}: {NA.perDocHint}
+                  </p>
+                  {eligible(pick).map(d => (
+                    <button key={d.id} type="button" onClick={() => run(pick, d.id)} className="flex w-full items-center gap-2 rounded-lg border p-2 text-left text-sm hover:border-primary/50">
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{d.name}</span>
+                    </button>
+                  ))}
+                  <Button size="sm" variant="ghost" onClick={() => setPick(null)}>
+                    {NA.close}
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {!!actions.top.length && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{NA.proposeHead}</p>
+                      <div className="grid gap-2">{actions.top.map(a => card(a, true))}</div>
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{actions.top.length ? NA.otherHead : NA.allHead}</p>
+                    <div className="grid gap-1.5 sm:grid-cols-2">{actions.rest.map(a => card(a, !actions.top.length))}</div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => window.open(`/client/documents${docIds[0] ? `?doc=${docIds[0]}` : ''}`, '_blank')}>
+              {NA.openDocuments}
+            </Button>
+            <Button onClick={onClose} disabled={!!busy}>
+              {NA.done}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Okna akcji (istniejące okna Moich dokumentów + polisa, projekt, współpracownik, Podatki) */}
+      {sub?.action === 'policy' && (
+        <PolicyDialog
+          companyId={companyId}
+          ids={sub.ids}
+          suggested={suggestFor('policy') ?? null}
+          onClose={() => setDialog(null)}
+          onDone={label => {
+            mark('policy', label)
+            setDialog(null)
+          }}
+        />
+      )}
+      {sub?.action === 'project' && (
+        <ProjectDialog
+          companyId={companyId}
+          ids={sub.ids}
+          suggested={suggestFor('project')?.id ?? null}
+          onClose={() => setDialog(null)}
+          onDone={label => {
+            mark('project', label)
+            setDialog(null)
+          }}
+        />
+      )}
+      {sub?.action === 'coworker' && (
+        <CoworkerDialog
+          ids={sub.ids}
+          onClose={() => setDialog(null)}
+          onDone={label => {
+            mark('coworker', label)
+            setDialog(null)
+          }}
+        />
+      )}
+      {sub?.action === 'tax' && (
+        <TaxDialog
+          ids={sub.ids}
+          onClose={() => setDialog(null)}
+          onDone={label => {
+            mark('tax', label)
+            setDialog(null)
+          }}
+        />
+      )}
+      <AddToWorkerDialog
+        companyId={companyId}
+        source={
+          sub?.action === 'worker'
+            ? ({ id: sub.ids[0], name: sub.ids.length > 1 ? sub.ids.map(docName).join(', ') : docName(sub.ids[0]), ids: sub.ids, suggestWorkerId: suggestFor('worker')?.id } satisfies ToWorkerSource)
+            : null
+        }
+        onClose={() => setDialog(null)}
+      />
+      <MoveToProtocolsDialog
+        doc={sub?.action === 'protocol' && firstSub ? { id: firstSub.id, name: firstSub.name } : null}
+        companyId={companyId}
+        onClose={() => setDialog(null)}
+        onDone={r => {
+          toast.success(`${NA.doneLabel.protocol}: ${r.number}`, { action: { label: NA.open, onClick: () => window.open(`/invoices/protokoly-robot/${r.protocolId}`, '_blank') } })
+          mark('protocol', r.number)
+          setDialog(null)
+        }}
+      />
+      {sub?.action === 'sign' && firstSub && (
+        <StampPdfDialog
+          companyId={companyId}
+          source={{ kind: 'document', id: firstSub.id, name: firstSub.name } satisfies StampSource}
+          onClose={() => setDialog(null)}
+          onDone={() => mark('sign', '')}
+        />
+      )}
+      {sub?.action === 'contract' && firstSub && <FolderStep companyId={companyId} doc={firstSub} onClose={() => setDialog(null)} onDone={() => mark('contract', '')} />}
+    </>
+  )
+}
+
+function FolderStep({ companyId, doc, onClose, onDone }: { companyId: string; doc: NextActionsInfo; onClose: () => void; onDone: () => void }) {
+  const f = useDocumentFolders(companyId)
+  return (
+    <DocumentFolderDialog
+      companyId={companyId}
+      doc={{ id: doc.id, name: doc.name, folderKey: null, autoFolder: null, contractId: null }}
+      folders={f.folders}
+      contracts={f.contracts}
+      onClose={onClose}
+      onSaved={() => {
+        onDone()
+        onClose()
+      }}
+      onFolderCreated={x => f.setFolders(list => [...list, x])}
+    />
+  )
+}
+
+interface PolicyRow {
+  id: string
+  policy_number: string
+  insurer_name: string | null
+  insured_object: string | null
+  end_date: string
+  status: string
+}
+
+function PolicyDialog({ companyId, ids, suggested, onClose, onDone }: { companyId: string; ids: string[]; suggested: Target | null; onClose: () => void; onDone: (label: string) => void }) {
+  const [list, setList] = useState<PolicyRow[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [policyId, setPolicyId] = useState(suggested?.id ?? '')
+  const [busy, setBusy] = useState<'link' | 'auto' | null>(null)
+  useEffect(() => {
+    fetch(`/api/insurance-policies?company_id=${encodeURIComponent(companyId)}`)
+      .then(async r => {
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(r.status === 403 ? NA.policyNoAccess : j.error || NA.errGeneric)
+        setList((j.policies ?? []) as PolicyRow[])
+      })
+      .catch(e => setErr((e as Error).message))
+  }, [companyId])
+  const fmt = (d: string) => new Date(d).toLocaleDateString(NA_LOCALE)
+  const options = (list ?? []).map(p => ({
+    value: p.id,
+    label: `${NA_SRV.policyLabel(p.insurer_name, p.policy_number, p.insured_object)} · ${NA.policyUntil(fmt(p.end_date))}${p.id === suggested?.id ? ` (${NA.policySuggested})` : ''}`,
+    keywords: `${p.policy_number} ${p.insurer_name ?? ''} ${p.insured_object ?? ''}`,
+    muted: p.status === 'expired',
+  }))
+  const go = async (mode: 'link' | 'auto') => {
+    setBusy(mode)
+    let label = ''
+    let ok = 0
+    try {
+      for (const id of ids) {
+        const r = await postJson<{ label: string; message: string; expired?: boolean }>(`/api/documents/${id}/to-policy`, mode === 'link' ? { policyId } : { auto: true })
+        label = r.label || label
+        ok++
+        if (mode === 'auto' || ids.length === 1) (r.expired ? toast.warning : toast.success)(r.message, { duration: 9000, action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') } })
+      }
+      if (mode === 'link' && ids.length > 1) toast.success(NA.policyLinked(label), { action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') } })
+      onDone(label)
+    } catch (e) {
+      toast.error((e as Error).message, { duration: 10000 })
+      if (ok) onDone(label)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={o => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-lg [&>*]:min-w-0">
+        <DialogHeader>
+          <DialogTitle>{NA.policyTitle}</DialogTitle>
+          <DialogDescription>{NA.policyIntro}</DialogDescription>
+        </DialogHeader>
+        {err ? (
+          <p className="text-sm text-red-600">{err}</p>
+        ) : !list ? (
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+        ) : (
+          <div className="space-y-3">
+            <Button className="w-full" variant="secondary" disabled={!!busy} onClick={() => go('auto')}>
+              {busy === 'auto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+              {busy === 'auto' ? NA.policyAutoBusy : NA.policyAuto}
+            </Button>
+            {list.length ? (
+              <div className="space-y-1.5">
+                <Label>{NA.policyPick}</Label>
+                <SearchableSelect options={options} value={policyId} onChange={setPolicyId} placeholder={NA.policyPickPlaceholder} searchPlaceholder={NA.policyPickPlaceholder} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{NA.policyNone}</p>
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={!!busy}>
+            {NA.close}
+          </Button>
+          <Button onClick={() => go('link')} disabled={!policyId || !!busy || !!err}>
+            {busy === 'link' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {NA.policyLink}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ProjectDialog({ companyId, ids, suggested, onClose, onDone }: { companyId: string; ids: string[]; suggested: string | null; onClose: () => void; onDone: (label: string) => void }) {
+  const [projects, setProjects] = useState<ProjectChoice[] | null>(null)
+  const [value, setValue] = useState<string | null>(suggested)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    fetch(`/api/projects?company_id=${encodeURIComponent(companyId)}`)
+      .then(r => (r.ok ? r.json() : { projects: [] }))
+      .then(j => setProjects(((j.projects ?? []) as ProjectChoice[]).map(p => ({ id: p.id, name: p.name, status: p.status, contract_number: p.contract_number }))))
+      .catch(() => setProjects([]))
+  }, [companyId])
+  const create = async (name: string) => {
+    const j = await postJson<{ project: { id: string; name: string } }>('/api/projects', { company_id: companyId, name })
+    const p = { id: j.project.id, name: j.project.name }
+    setProjects(l => [p, ...(l ?? [])])
+    setValue(p.id)
+    return p
+  }
+  const save = async () => {
+    if (!value) return
+    setBusy(true)
+    try {
+      for (const id of ids) await postJson(`/api/documents/${id}`, { project_id: value }, 'PATCH')
+      const name = projects?.find(p => p.id === value)?.name ?? ''
+      toast.success(NA.projectDone(name))
+      onDone(name)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={o => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-lg [&>*]:min-w-0">
+        <DialogHeader>
+          <DialogTitle>{NA.projectTitle}</DialogTitle>
+          <DialogDescription>{NA.actionHint.project}</DialogDescription>
+        </DialogHeader>
+        {!projects ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" /> : <ProjectSelect projects={projects} value={value} onChange={v => setValue(v)} onCreate={create} />}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            {NA.close}
+          </Button>
+          <Button onClick={save} disabled={!value || busy}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {NA.projectSave}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: (label: string) => void }) {
+  const [people, setPeople] = useState<{ id: string; name: string; role: string }[] | null>(null)
+  const [userId, setUserId] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    fetch(`/api/documents/${ids[0]}/action`)
+      .then(r => (r.ok ? r.json() : { people: [] }))
+      .then(j => setPeople(j.people ?? []))
+      .catch(() => setPeople([]))
+  }, [ids])
+  const send = async () => {
+    setBusy(true)
+    try {
+      for (const id of ids) await postJson(`/api/documents/${id}/action`, { action: 'forward', userId, note })
+      const name = people?.find(p => p.id === userId)?.name ?? ''
+      toast.success(NA.coworkerDone(name))
+      onDone(name)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={o => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-lg [&>*]:min-w-0">
+        <DialogHeader>
+          <DialogTitle>{NA.coworkerTitle}</DialogTitle>
+          <DialogDescription>{NA.coworkerIntro}</DialogDescription>
+        </DialogHeader>
+        {!people ? (
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+        ) : !people.length ? (
+          <p className="text-sm text-muted-foreground">{NA.coworkerNone}</p>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>{NA.coworkerPerson}</Label>
+              <SearchableSelect
+                options={people.map(p => ({ value: p.id, label: `${p.name}${p.role ? ` · ${p.role}` : ''}`, keywords: p.name }))}
+                value={userId}
+                onChange={setUserId}
+                placeholder={NA.coworkerPlaceholder}
+                searchPlaceholder={NA.coworkerPlaceholder}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{NA.coworkerNote}</Label>
+              <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={NA.coworkerNotePlaceholder} maxLength={1000} />
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            {NA.close}
+          </Button>
+          <Button onClick={send} disabled={!userId || busy}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {NA.coworkerSend}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function TaxDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: (label: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const go = async (a: 'zus' | 'us') => {
+    setBusy(true)
+    try {
+      for (const id of ids) await postJson(`/api/documents/${id}`, { tax_authority: a }, 'PATCH')
+      toast.success(NA.taxDone)
+      onDone(a === 'zus' ? NA.taxZus : NA.taxUs)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={o => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{NA.action.tax}</DialogTitle>
+          <DialogDescription>{NA.actionHint.tax}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => go('zus')}>
+            {NA.taxZus}
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={() => go('us')}>
+            {NA.taxUs}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
