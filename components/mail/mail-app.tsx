@@ -16,6 +16,7 @@ import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { cleanQuote, htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
 import { signatureHtml, type EmailSignature } from '@/lib/email/signature'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
+import { matchesSearch } from '@/lib/search-text'
 import type { MailAddress, MailMemberInfo } from '@/lib/mail/types'
 import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type MailListItem, type MailMessage, type MailPresetPublic } from './mail-api'
 import { MailFrame, hasRemoteImages } from './mail-frame'
@@ -215,6 +216,24 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     )
 
   /** Następne 2 maile z listy wczytują się w tle (bez oznaczania jako przeczytane), żeby otwierały się od razu. */
+  // Szukanie w trakcie pisania: od 1. litery od razu filtrujemy wczytaną listę (bez ogonków: „pro” = „pró”),
+  // od 2. litery po chwili pyta serwer poczty (z wariantami z ogonkami i bez)
+  useEffect(() => {
+    const t = q.trim()
+    if (t.length < 2) {
+      if (query) setQuery('')
+      return
+    }
+    if (t === query) return
+    const h = setTimeout(() => setQuery(t), 450)
+    return () => clearTimeout(h)
+  }, [q, query])
+  const shown = useMemo(() => {
+    const t = q.trim()
+    if (!t || t === query) return items
+    return items.filter(it => matchesSearch([it.subject, it.from?.name, it.from?.address, ...it.to.flatMap(x => [x.name, x.address]), it.preview], t))
+  }, [items, q, query])
+
   const prefetchAfter = (id: string, acc: string, fld: string) => {
     // Microsoft 365 limituje zapytania do skrzynki naraz – tam bez wczytywania z wyprzedzeniem
     if (accounts.find(a => a.id === acc)?.provider === 'microsoft') return
@@ -401,12 +420,12 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     const t = e.target as HTMLElement | null
     if (draft || setupOpen || settingsOpen || e.ctrlKey || e.metaKey || e.altKey) return
     if (t && (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]'))) return
-    const idx = items.findIndex(x => x.id === selId)
+    const idx = shown.findIndex(x => x.id === selId)
     if (e.key === 'ArrowDown' || e.key === 'j') {
-      const next = items[idx + 1] ?? (idx < 0 ? items[0] : undefined)
+      const next = shown[idx + 1] ?? (idx < 0 ? shown[0] : undefined)
       if (next) (e.preventDefault(), openMessage(next), document.querySelector(`[data-mail-row="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' }))
     } else if (e.key === 'ArrowUp' || e.key === 'k') {
-      const prev = idx > 0 ? items[idx - 1] : undefined
+      const prev = idx > 0 ? shown[idx - 1] : undefined
       if (prev) (e.preventDefault(), openMessage(prev), document.querySelector(`[data-mail-row="${CSS.escape(prev.id)}"]`)?.scrollIntoView({ block: 'nearest' }))
     } else if (e.key === 'Delete' && selId) {
       e.preventDefault()
@@ -524,13 +543,13 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {listError && <p className="p-4 text-sm text-red-700 dark:text-red-300">{listError}</p>}
-        {!listError && !listBusy && !items.length && (
+        {!listError && !listBusy && !shown.length && (
           <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
             <MailOpen className="h-8 w-8 opacity-50" />
             {MT.emptyFolder}
           </div>
         )}
-        {items.map(it => (
+        {shown.map(it => (
           <MessageRow
             key={it.id}
             it={it}
