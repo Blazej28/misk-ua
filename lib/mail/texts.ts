@@ -278,6 +278,8 @@ export const MT = {
   errBadRecipient: (a: string) => `Неправильна адреса: ${a}`,
   errTooBig: (mb: number) => `Вкладення завеликі (разом не більше ${mb} МБ)`,
   errMicrosoft: 'Не вдалося увійти через Microsoft',
+  errMicrosoftBusy: 'Microsoft просить коротку перерву (забагато запитів до скриньки одночасно). Спробуйте за кілька секунд.',
+  mailBusyRetry: 'Microsoft просить коротку перерву, повторюю…',
   errMicrosoftConsent: 'Адміністратор вашої компанії в Microsoft 365 має спершу дозволити застосунку MiSK доступ до пошти.',
   errMicrosoftExpired: 'З’єднання з Microsoft минуло – натисніть «Підключити знову».',
   errSend: (msg: string) => `Не вдалося надіслати: ${msg}`,

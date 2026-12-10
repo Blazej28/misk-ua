@@ -216,6 +216,8 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
   /** Następne 2 maile z listy wczytują się w tle (bez oznaczania jako przeczytane), żeby otwierały się od razu. */
   const prefetchAfter = (id: string, acc: string, fld: string) => {
+    // Microsoft 365 limituje zapytania do skrzynki naraz – tam bez wczytywania z wyprzedzeniem
+    if (accounts.find(a => a.id === acc)?.provider === 'microsoft') return
     const idx = items.findIndex(x => x.id === id)
     const next = items.slice(idx + 1, idx + 3).filter(x => !cachedMessage(msgKey(acc, fld, x.id)) && !isLoading(msgKey(acc, fld, x.id)))
     ;(async () => {
