@@ -51,6 +51,7 @@ const HANDLED_LABEL: Record<string, string> = {
   replied: 'odpowiedziano',
   rejected: 'odrzucono',
   done: 'załatwione',
+  auto: 'załatwione',
 }
 const COSTABLE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const pln = (v: number, c: string | null | undefined) =>
@@ -544,7 +545,9 @@ export function EmailInboxCard({
                   </span>
                 )}
                 {r.handled_at && r.handled_action && r.handled_action !== 'replied' && (
-                  <span className="text-emerald-600">· {HANDLED_LABEL[r.handled_action] ?? 'załatwione'}</span>
+                  <span className="text-emerald-600" title={r.handled_action === 'auto' ? 'Усі документи з цього листа вже в Покупках – позначено автоматично' : undefined}>
+                    · {HANDLED_LABEL[r.handled_action] ?? 'załatwione'}
+                  </span>
                 )}
                 {r.replied_at && <span className="text-emerald-600">· odpowiedziano</span>}
                 {r.status === 'locked' && (
