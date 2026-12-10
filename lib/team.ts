@@ -32,6 +32,7 @@ export const TEAM_ROLE_HINTS: Record<TeamRole, string> = {
 
 export const PERMISSIONS = [
   { key: 'invoices', label: 'Wystawianie faktur sprzedaży' },
+  { key: 'protocols', label: 'Protokoły odbioru robót: sporządzanie i wysyłanie (przełącza się na „Moje protokoły”)' },
   { key: 'documents', label: 'Dodawanie faktur kosztowych i dokumentów' },
   { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
   { key: 'finance', label: 'Podatki, rozliczenia i JPK' },
@@ -60,12 +61,12 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
 
 /**
  * Rola „Pracownik”: widzi tylko dokumenty i faktury, które sam dodał (documents.uploaded_by,
- * ksef_imported_invoices.submitted_by). Ma najwyżej uprawnienia „documents” i „cash_reports” (Kasjer: dodaje raporty z kasy
- * fiskalnej i widzi tylko raporty, które sam dodał).
+ * ksef_imported_invoices.submitted_by). Ma najwyżej uprawnienia „documents”, „cash_reports” (Kasjer: dodaje raporty z kasy
+ * fiskalnej i widzi tylko raporty, które sam dodał) i „protocols” (sporządza protokoły odbioru robót w panelu „Moje protokoły”).
  * Trasy API domyślnie odmawiają tej roli; wpuszczają ją tylko te, które filtrują dane do własnych (ownOnly).
  */
 export const OWN_ONLY_ROLE = 'employee'
-const EMPLOYEE_PERMISSIONS: Permission[] = ['documents', 'cash_reports']
+const EMPLOYEE_PERMISSIONS: Permission[] = ['documents', 'cash_reports', 'protocols']
 
 export function isOwnOnlyRole(role: string | null | undefined): boolean {
   return role === OWN_ONLY_ROLE

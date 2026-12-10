@@ -39,7 +39,7 @@ export const MODULES = [
   { key: 'warehouse', label: 'Magazyn', hint: 'Stany magazynowe i ruchy towarów.' },
   {
     key: 'site_protocols',
-    label: 'Protokoły od protokolantów',
+    label: 'Protokoły odbioru robót',
     hint: 'Protokoły odbioru robót sporządzane przez protokolantów, ich zatwierdzanie i faktura z protokołu. Wyłączenie chowa menu i powiadomienia, protokolanci nie wyślą nowych protokołów. Zapisane protokoły zostają.',
   },
   { key: 'offers', label: 'Oferty', hint: 'Oferty dla klientów z pozycjami z cennika usług, wydruk i faktura z oferty.' },

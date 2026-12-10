@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
-import { companyBasics, contractorRepresentative, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorRepresentative, ensureExplicitOwnWriters, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -14,6 +14,8 @@ export const maxDuration = 300
 export async function GET() {
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  // Uprawnienie „Protokoły” w Dostępach firmy: panel tej firmy pojawia się sam
+  await ensureExplicitOwnWriters(user).catch(() => null)
   const [memberships, invitations] = await Promise.all([writerMemberships(user.id), pendingWriterInvites(user.email)])
   if (!memberships.length) return NextResponse.json({ companies: [], protocols: [], invitations }, { headers: { 'Cache-Control': 'no-store' } })
   const writerIds = memberships.map(m => m.id)
@@ -33,6 +35,8 @@ export async function GET() {
       company_name: m.company_name,
       writer_id: m.id,
       defaults: m.defaults,
+      // Własna firma (Właściciel / uprawnienie „Protokoły”): wszystkie projekty, „Dodaj projekt” bez zleceniodawcy z zaproszenia
+      internal: m.defaults?.internal === '1',
       contractor: await companyBasics(m.company_id),
       contractor_rep: await contractorRepresentative(m.company_id),
       projects: projects.get(m.id) ?? [],

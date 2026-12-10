@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileCheck2, Link2, Loader2, Search, Trash2 } from 'lucide-react'
+import { FileCheck2, FilePlus2, Link2, Loader2, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -62,15 +62,34 @@ export default function SiteProtocolsPage() {
     }
   }
 
+  // „Wystaw protokół”: Właściciel / osoba z uprawnieniem „Protokoły” sporządza protokół sama (panel „Moje protokoły”)
+  const [opening, setOpening] = useState(false)
+  const writeOwn = async () => {
+    if (!companyId) return
+    setOpening(true)
+    try {
+      const r = await api<{ url: string }>('/api/invoicing/site-protocols/own-writer', { method: 'POST', body: JSON.stringify({ company_id: companyId }) })
+      // Pełne przeładowanie: sesja odświeży informację, że to konto może sporządzać protokoły (przełącznik trybów)
+      window.location.href = r.url
+    } catch (e) {
+      toast.error((e as Error).message)
+      setOpening(false)
+    }
+  }
+
   const shown = useMemo(() => (rows ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.writer_name, r.contract_number, r.invoice?.number], q)), [rows, q])
   const waiting = (rows ?? []).filter(r => r.status === 'submitted').length
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <ListHeader
-        title="Protokoły od protokolantów"
-        subtitle={`Protokolant sporządza protokół odbioru robót w programie, Ty go zatwierdzasz i jednym kliknięciem robisz z niego fakturę.${waiting ? ` Czeka na zatwierdzenie: ${waiting}.` : ''}`}
-        actions={null}
+        title="Protokoły odbioru robót"
+        subtitle={`Wystaw protokół sam albo zaproś protokolanta (np. zleceniodawcę albo kierownika budowy). Zatwierdzony protokół jednym kliknięciem zamieniasz w fakturę.${waiting ? ` Czeka na zatwierdzenie: ${waiting}.` : ''}`}
+        actions={
+          <Button onClick={writeOwn} disabled={opening || !companyId}>
+            {opening ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FilePlus2 className="mr-1.5 h-4 w-4" />} Wystaw protokół
+          </Button>
+        }
       />
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -80,7 +99,7 @@ export default function SiteProtocolsPage() {
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       ) : shown.length === 0 ? (
         <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">Nie ma jeszcze protokołów. Zaproś protokolanta poniżej.</CardContent>
+          <CardContent className="py-10 text-center text-muted-foreground">Nie ma jeszcze protokołów. Kliknij „Wystaw protokół” albo zaproś protokolanta poniżej.</CardContent>
         </Card>
       ) : (
         <Card>

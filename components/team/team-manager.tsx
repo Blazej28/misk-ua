@@ -107,6 +107,12 @@ const EMPLOYEE_NOTE =
 const CASHIER_LABEL = 'Kasjer: dodawanie raportów z kasy fiskalnej'
 const CASHIER_NOTE =
   'Kasjer dodaje w „Moje dokumenty” raporty z kasy fiskalnej (zdjęcie albo wpis ręczny) i widzi tylko te, które sam dodał. Działa, gdy firma ma włączoną kasę fiskalną w Ustawieniach faktur.'
+const WRITER_LABEL = 'Protokolant: sporządza protokoły odbioru robót'
+const WRITER_NOTE =
+  'Osoba sporządza protokoły odbioru robót tej firmy w „Moje protokoły” (przełącza się tam z menu) – resztę programu widzi według swojej roli. Protokoły czekają na zatwierdzenie w Protokołach odbioru robót.'
+/** „Protokolant” dokłada albo zdejmuje „protocols”. */
+const withWriter = (perms: Permission[], on: boolean): Permission[] =>
+  on ? [...new Set<Permission>([...perms, 'protocols'])] : perms.filter(p => p !== 'protocols')
 /** Pracownik ma zawsze „documents”; „Kasjer” dokłada „cash_reports”. */
 const withCashier = (perms: Permission[], on: boolean): Permission[] =>
   on ? [...new Set<Permission>([...perms, 'documents', 'cash_reports'])] : perms.filter(p => p !== 'cash_reports')
@@ -492,6 +498,13 @@ export function TeamManager({ companyId }: { companyId: string }) {
                         />
                         {CASHIER_LABEL}
                       </label>
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox
+                          checked={d.permissions.includes('protocols')}
+                          onCheckedChange={c => setDraft(r, { ...d, permissions: withWriter(d.permissions, c === true) })}
+                        />
+                        {WRITER_LABEL}
+                      </label>
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
@@ -818,6 +831,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     {CASHIER_LABEL}
                   </label>
                   <p className="text-xs text-muted-foreground">{CASHIER_NOTE}</p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={editor.permissions.includes('protocols')}
+                      onCheckedChange={c => setEditor({ ...editor, permissions: withWriter(editor.permissions, c === true) })}
+                    />
+                    {WRITER_LABEL}
+                  </label>
+                  <p className="text-xs text-muted-foreground">{WRITER_NOTE}</p>
                 </div>
               ) : (
                 <div className="space-y-2">

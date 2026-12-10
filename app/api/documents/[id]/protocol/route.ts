@@ -19,7 +19,7 @@ export const maxDuration = 120
  * POST /api/documents/:id/protocol – protokół (albo „Inny dokument”) z „Moje dokumenty”:
  *  { action: 'invoice' } – „Wystaw fakturę na podstawie”: AI czyta plik jak „Z protokołu (AI)” i tworzy SZKIC
  *     faktury sprzedaży (nic się nie wystawia ani nie wysyła). Dokument dostaje rodzaj „Protokół” i link do szkicu.
- *  { action: 'move', writer_id? } – „Przenieś do Protokołów”: nowy protokół w Faktury → Protokoły od protokolantów
+ *  { action: 'move', writer_id? } – „Przenieś do Protokołów”: nowy protokół w Faktury → Protokoły odbioru robót
  *     (dane z odczytu AI, plik jako podpisany skan), do zatwierdzenia; opcjonalnie przypisany protokolantowi.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

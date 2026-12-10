@@ -20,6 +20,8 @@ interface Company {
   contractor: { name: string; nip: string | null }
   contractor_rep?: { name: string | null; fixed: boolean; suggestions: string[] }
   projects: ProtocolProject[]
+  /** Własna firma (Właściciel / uprawnienie „Protokoły”) */
+  internal?: boolean
 }
 
 /** Wcześniejszy protokół jako szablon („Zacznij od”). */
@@ -97,11 +99,11 @@ function NewProtocol() {
     if (!company) return
     setBusy(true)
     try {
-      const r = await api<{ id: string; number: string }>('/api/protokolant/protocols', {
+      const r = await api<{ id: string; number: string; approved?: boolean }>('/api/protokolant/protocols', {
         method: 'POST',
         body: JSON.stringify({ ...protocolPayload(v), company_id: company.company_id, submit }),
       })
-      toast.success(submit ? `Protokół ${r.number} wysłany do zatwierdzenia` : `Zapisano szkic ${r.number}`)
+      toast.success(r.approved ? `Protokół ${r.number} zatwierdzony – możesz wystawić fakturę w firmie` : submit ? `Protokół ${r.number} wysłany do zatwierdzenia` : `Zapisano szkic ${r.number}`)
       router.replace(`/protokolant/${r.id}`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -202,7 +204,7 @@ function NewProtocol() {
         onSave={save}
         projects={company.projects}
         onRequestProject={() => setAsking(true)}
-        requestLabel={clientName ? 'Dodaj projekt' : 'Poproś o inny projekt'}
+        requestLabel={clientName || company.internal ? 'Dodaj projekt' : 'Poproś o inny projekt'}
         autoPick={added}
         itemSuggestions={suggestions}
         representativeSuggestions={reps}
@@ -219,6 +221,7 @@ function NewProtocol() {
         companyId={company.company_id}
         companyName={company.company_name}
         clientName={clientName}
+        internal={!!company.internal}
         open={asking}
         onOpenChange={setAsking}
         onCreated={p => {

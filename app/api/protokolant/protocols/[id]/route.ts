@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { companyBasics, contractorRepresentative, invoiceStatusFor, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
+import { companyBasics, contractorRepresentative, invoiceStatusFor, ownWriterApproves, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +51,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     patch.status = 'submitted'
     patch.submitted_at = now
   }
+  // Właściciel / fakturzysta z własnej firmy: wysłany protokół od razu zatwierdzony
+  const approve = body.submit === true && (await ownWriterApproves(a.writer, a.user.id))
+  if (approve) Object.assign(patch, { status: 'approved', approved_at: now, approved_by: a.user.id, reject_reason: null })
   // Poprawiony protokół wraca do firmy jako nowa wersja do zatwierdzenia
   const { data, error } = await createServiceRoleClient()
     .from('site_protocols')
@@ -60,7 +63,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select('id, status')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Protokół jest już zatwierdzony, nie można go zmienić' }, { status: 409 })
-  if (body.submit === true)
+  if (body.submit === true && !approve)
     after(() =>
       notifyProtocolSubmitted({
         companyId: p.company_id,

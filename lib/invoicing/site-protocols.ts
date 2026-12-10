@@ -184,6 +184,9 @@ export const fmtMoney = (n: number) => n.toLocaleString('pl-PL', { minimumFracti
 export const plDateShort = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
 /** Podpowiedzi do formularza protokolanta (np. zleceniodawca, którego reprezentuje). */
+/** Protokolant z własnej firmy (nie z zaproszenia): Właściciel albo osoba z uprawnieniem „Protokoły”. */
+export const isInternalWriter = (defaults: unknown) => ((defaults ?? {}) as Record<string, unknown>).internal === '1'
+
 export function cleanWriterDefaults(v: unknown): Record<string, string> {
   const r = (v ?? {}) as Record<string, unknown>
   const out: Record<string, string> = {}
@@ -200,6 +203,8 @@ export function cleanWriterDefaults(v: unknown): Record<string, string> {
   }
   // „Jedyny protokolant tego zleceniodawcy”: dostaje automatycznie protokoły i projekty z tym NIP-em
   if (out.client_nip && (r.sole_writer === true || r.sole_writer === '1' || r.sole_writer === 'true')) out.sole_writer = '1'
+  // Protokolant z własnej firmy (Właściciel / osoba z uprawnieniem „Protokoły”): widzi wszystkie projekty firmy
+  if (r.internal === '1' || r.internal === true) out.internal = '1'
   return out
 }
 
