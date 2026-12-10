@@ -293,8 +293,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                     )}
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium">{r.number ?? '—'}</div>
-                    <div className="max-w-[200px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
+                    <div className="max-w-[170px] truncate font-medium" title={r.number ?? undefined}>
+                      {r.number ?? '—'}
+                    </div>
+                    <div className="max-w-[170px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div>{fmtDate(r.sale_date ?? r.issue_date ?? r.created_at)}</div>
@@ -312,14 +314,14 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                     )}
                   </TableCell>
                   <TableCell className="text-sm">
-                    <div className="max-w-[180px] truncate">{r.uploaded_by_name ?? '—'}</div>
+                    <div className="max-w-[160px] truncate">{r.uploaded_by_name ?? '—'}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Camera className="h-3 w-3 shrink-0" />
                       {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} · {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'}
                     </div>
                     <div className="text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</div>
                   </TableCell>
-                  <TableCell className="min-w-[260px] max-w-[360px] whitespace-normal align-top">
+                  <TableCell className="min-w-[200px] max-w-[300px] whitespace-normal align-top">
                     <Badge variant="outline" className={`whitespace-nowrap font-normal ${STATUS[r.status].cls}`}>
                       {STATUS[r.status].label}
                     </Badge>

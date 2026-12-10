@@ -35,6 +35,7 @@ export function DescribeBanner({ invoiceId, info, projectId, onDone }: { invoice
     try {
       await describe(invoiceId, body)
       toast.success(ok)
+      notifyListChanged(PURCHASES_CHANGED, { ids: [invoiceId] })
       onDone()
     } catch (e) {
       toast.error((e as Error).message)

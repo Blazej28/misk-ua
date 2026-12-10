@@ -672,5 +672,10 @@ export async function markDescribed(invoiceId: string, userId: string, project: 
   }
   const { error } = await supabase.from('ksef_imported_invoices').update(patch).eq('id', inv.id)
   if (error) return { error: error.message }
+  // Zatwierdzenie opisu = dokument sprawdzony: szkic ze zdjęcia nie czeka już drugi raz na „Zatwierdź”
+  // w karcie zdjęć (koszt i VAT miesiąca wystawienia). Gdy nie był szkicem – nic się nie zmienia.
+  const { approvePurchase } = await import('./photo-review')
+  const approved = await approvePurchase(inv.id, userId)
+  if (!approved.ok) console.error('[photo-purchase] opis → zatwierdzenie:', approved.error)
   return { ok: true }
 }
