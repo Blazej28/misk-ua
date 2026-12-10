@@ -98,6 +98,8 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const [draft, setDraft] = useState<ComposeDraft | null>(null)
   const [savingDoc, setSavingDoc] = useState<string | null>(null)
   const [protocol, setProtocol] = useState<MailProtocol | null>(null)
+  /** Okno protokołu schowane na czas pisania odpowiedzi (wraca po wysłaniu / zamknięciu). */
+  const [protocolReplying, setProtocolReplying] = useState(false)
   const { prefs, update: updatePrefs, folderPrefs, updateFolders, reset: resetPrefs } = useMailPrefs(currentUser?.id)
   // Szerokości w trakcie przeciągania (zapis na koncie dopiero po puszczeniu)
   const [drag, setDrag] = useState<{ folderW?: number; listW?: number; listH?: number } | null>(null)
@@ -253,7 +255,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   // W firmie stopkę wybiera się w oknie pisania („Stopka”) i dokleja się przy wysyłce; w poczcie prywatnej podpis jest w treści
   const signatureBlock = (a: MailAccountPublic | null) => (priv && a?.my_signature ? `\n\n-- \n${a.my_signature}` : '')
 
-  const startCompose = (mode: 'new' | 'reply' | 'replyAll' | 'forward') => {
+  const startCompose = (mode: 'new' | 'reply' | 'replyAll' | 'forward', files?: File[]) => {
     const a = account ?? accounts[0]
     if (!a) return
     if (mode === 'new' || !msg || !folder) {
@@ -287,6 +289,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       text: signatureBlock(a),
       quote: `${MT.wroteOn(longDate(msg.date), addr(msg.from))}\n${body}`,
       source: { folder, id: msg.id, mode },
+      files,
     })
   }
 
@@ -315,7 +318,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       const doc = data.document as { id?: string; document_type?: string } | undefined
       const mime = (contentType || blob.type || '').toLowerCase()
       if (doc?.id && doc.document_type === 'protocol' && (mime === 'application/pdf' || mime.startsWith('image/'))) {
-        setProtocol({ docId: String(doc.id), name: filename, previewUrl: attUrl(attId, true), isPdf: mime === 'application/pdf' })
+        setProtocol({ docId: String(doc.id), name: filename, previewUrl: attUrl(attId, true), isPdf: mime === 'application/pdf', msgId: msg?.id ?? null })
       } else toast.success(`${MT.toDocumentsDone}: ${filename}`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -824,15 +827,39 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           }}
         />
       )}
-      <MailProtocolDialog protocol={protocol} companyId={companyId} onClose={() => setProtocol(null)} />
+      <MailProtocolDialog
+        protocol={protocol}
+        companyId={companyId}
+        open={!protocolReplying}
+        onChange={setProtocol}
+        onReply={
+          protocol?.msgId && msg?.id === protocol.msgId
+            ? files => {
+                setProtocolReplying(true)
+                startCompose('replyAll', files)
+              }
+            : undefined
+        }
+        onClose={() => {
+          setProtocol(null)
+          setProtocolReplying(false)
+        }}
+      />
       <MailComposeDialog
         draft={draft}
         accounts={accounts}
         companyId={companyId}
         signatureCompanyId={priv ? null : companyId}
-        onClose={() => setDraft(null)}
+        onClose={() => {
+          setDraft(null)
+          setProtocolReplying(false)
+        }}
         onSent={id => {
           setDraft(null)
+          if (protocolReplying) {
+            setProtocolReplying(false)
+            setProtocol(p => (p ? { ...p, replied: true } : p))
+          }
           if (id === accountId && (currentFolder?.role === 'sent' || draft?.source)) loadList(0, false)
         }}
       />

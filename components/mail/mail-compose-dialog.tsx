@@ -23,6 +23,8 @@ export interface ComposeDraft {
   quote: string
   source: { folder: string; id: string; mode: 'reply' | 'replyAll' | 'forward' } | null
   forwardsAttachments?: boolean
+  /** Pliki dołączone od razu (np. podpisany protokół). */
+  files?: File[]
 }
 
 const MAX_TOTAL = 20 * 1024 * 1024
@@ -115,7 +117,7 @@ export function MailComposeDialog({
 
   useEffect(() => {
     setD(draft)
-    setFiles([])
+    setFiles(draft?.files ?? [])
     setError(null)
     setShowCc(!!draft?.cc)
   }, [draft])
