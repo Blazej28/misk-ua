@@ -10,6 +10,7 @@ import { round2 } from './text'
 import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
 import { detectTopUps, settleCompanyPrepaid } from './prepaid'
 import { looksLikeTopUp } from './prepaid-core'
+import { wrongLink } from './audit-core'
 import { FIN_T } from '@/lib/financing/financing-texts'
 
 /**
@@ -219,6 +220,8 @@ export async function autoMatchTransactions(
     if (looksLikeTopUp(tx)) continue
     const pick = autoPickPurchase(tx, purchases)
     if (!pick) continue
+    // Przelew do urzędu bez numeru faktury w tytule to podatek / odvod, nie zapłata faktury
+    if (pick.some(p => wrongLink(tx, purchases.find(i => i.id === p.id) ?? { number: null, seller_name: null, seller_nip: null }) === 'tax')) continue
     try {
       tx.matched_amount = await applyPurchaseMatch(tx, pick, userId)
       tx.status = 'matched'

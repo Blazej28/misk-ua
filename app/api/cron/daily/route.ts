@@ -59,6 +59,8 @@ export async function GET(request: NextRequest) {
   const photoSales = startCronJob('/api/cron/photo-sales', secret)
   // Przechowalnia opon: przypomnienia o wymianie sezonowej, końcu przechowywania i nowych oponach (osobne wywołanie)
   const tireReminders = startCronJob('/api/cron/przechowalnia', secret)
+  // Strażnik wyciągów: błędne dopasowania zasileń / przelewów do urzędów, konta przedpłatowe rozpoznane same (osobne wywołanie)
+  const bankAudit = startCronJob('/api/cron/bank-audit', secret)
   // Faktury od dostawców z kontem przedpłatowym (np. Orlen) schodzą z salda przedpłaty, zanim przypomnimy o zapłacie
   const prepaid = await settleAllPrepaid(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
@@ -84,5 +86,6 @@ export async function GET(request: NextRequest) {
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
   const tires = await tireReminders
-  return NextResponse.json({ ok: true, voice, tires, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  const audit = await bankAudit
+  return NextResponse.json({ ok: true, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

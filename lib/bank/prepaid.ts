@@ -450,12 +450,27 @@ export async function purchaseSellers(companyId: string) {
     .not('seller_nip', 'is', null)
     .order('issue_date', { ascending: false })
     .limit(3000)
-  const seen = new Map<string, { seller_name: string | null; seller_nip: string | null }>()
+  const seen = new Map<string, { seller_name: string | null; seller_nip: string | null; n: number }>()
   for (const r of data ?? []) {
     const nip = uaSupplierCode(r.seller_nip as string)
-    if (!!nip && !seen.has(nip)) seen.set(nip, { seller_name: (r.seller_name as string) ?? null, seller_nip: nip })
+    if (!(!!nip)) continue
+    const prev = seen.get(nip)
+    if (prev) prev.n++
+    else seen.set(nip, { seller_name: (r.seller_name as string) ?? null, seller_nip: nip, n: 1 })
   }
-  return [...seen.values()]
+  return withoutMiskCompanies([...seen.values()].filter(x => x.n >= 2))
+}
+
+/**
+ * Bez firm, które same są w MiSK (np. własna firma właściciela): przelew-zasilenie do nich to zwykle pożyczka albo
+ * przelew w grupie, nie przedpłata u dostawcy. Prawdziwy dostawca przedpłatowy ma też co najmniej 2 faktury.
+ */
+async function withoutMiskCompanies<T extends { seller_nip: string | null }>(sellers: T[]): Promise<T[]> {
+  const nips = sellers.map(s => s.seller_nip).filter((n): n is string => !!n)
+  if (!nips.length) return sellers
+  const { data } = await createServiceRoleClient().from('companies').select('nip').in('nip', nips)
+  const own = new Set((data ?? []).map(r => String(r.nip ?? '')))
+  return sellers.filter(s => !own.has(s.seller_nip ?? ''))
 }
 
 /** Zakłada konto przedpłatowe rozpoznane z wyciągu; „Liczymy od” = dzień pierwszego zasilenia. */
