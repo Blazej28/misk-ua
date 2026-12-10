@@ -75,3 +75,11 @@ describe('Poczta – pomocnicze', () => {
     expect(buildMailBodies('Hej', '').text).toBe('Hej')
   })
 })
+
+describe('cleanQuote', () => {
+  it('usuwa śmieci Outlooka z cytatu', async () => {
+    const { cleanQuote } = await import('@/lib/mail/compose')
+    const t = 'Z poważaniem\r\nE: m.c@proneko.pl<mailto:m.c@proneko.pl>  \r\nW: www.proneko.pl<http://www.proneko.pl/>\r\n[cid:image001.jpg@01DD83CF.D28A70A0]\r\n\r\n\r\n\r\nLink: <https://a.pl/x>'
+    expect(cleanQuote(t)).toBe('Z poważaniem\nE: m.c@proneko.pl\nW: www.proneko.pl\n\nLink: https://a.pl/x')
+  })
+})
