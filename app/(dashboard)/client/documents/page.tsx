@@ -97,6 +97,8 @@ import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 import { MoveToProtocolsDialog, canMakeInvoiceFrom, invoiceFromDocument } from '@/components/documents/protocol-actions'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
+import { DocumentNextActions } from '@/components/documents/document-next-actions'
+import { NA } from '@/lib/documents/next-actions-texts'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
 import { appendUploadFile, tooBigMessage } from '@/lib/storage/staged-upload'
@@ -403,6 +405,8 @@ export default function ClientDocumentsPage() {
   const [toWorker, setToWorker] = useState<ToWorkerSource | null>(null)
   const canHr = !!myAccess?.permissions.includes('hr') && moduleOn(myAccess, 'hr')
   const [manageFolders, setManageFolders] = useState(false)
+  // ⋯ → „Co z tym zrobić? (MiSKA)”: okno akcji jak przy załączniku w Poczcie
+  const [nextDoc, setNextDoc] = useState<string | null>(null)
   const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
@@ -1560,6 +1564,12 @@ export default function ClientDocumentsPage() {
                             {doc.bank ? <Landmark className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
                             {doc.bank ? 'Otwórz operacje' : 'Podgląd'}
                           </DropdownMenuItem>
+                          {doc.record && doc.category !== 'note' && doc.category !== 'cash_report' && activeCompany && (
+                            <DropdownMenuItem onClick={() => setNextDoc(doc.record!.id)}>
+                              <Sparkles className="h-4 w-4 mr-2 text-fuchsia-600" />
+                              {NA.menuItem}
+                            </DropdownMenuItem>
+                          )}
                           {doc.record && docFolders.ready && !viewOwnOnly && (
                             <DropdownMenuItem onClick={() => setFolderDoc(doc)}>
                               <FolderOpen className="h-4 w-4 mr-2" />
@@ -2328,6 +2338,16 @@ export default function ClientDocumentsPage() {
           onClose={() => setFolderDoc(null)}
           onSaved={loadRecords}
           onFolderCreated={f => docFolders.setFolders(list => [...list, f].sort((a, b) => a.name.localeCompare(b.name, 'pl')))}
+        />
+      )}
+      {activeCompany && (
+        <DocumentNextActions
+          companyId={activeCompany.id}
+          docIds={nextDoc ? [nextDoc] : []}
+          onClose={() => {
+            setNextDoc(null)
+            void loadRecords()
+          }}
         />
       )}
       {manageFolders && activeCompany && (

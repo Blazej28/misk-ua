@@ -24,6 +24,10 @@ interface WorkerRow {
 export interface ToWorkerSource {
   id: string
   name: string
+  /** Kilka dokumentów naraz (np. załączniki z jednego maila) – ta sama osoba dla wszystkich */
+  ids?: string[]
+  /** Osoba proponowana przez MiSKĘ (imię i nazwisko w nazwie pliku) */
+  suggestWorkerId?: string
 }
 
 /**
@@ -51,7 +55,7 @@ export function AddToWorkerDialog({
 
   useEffect(() => {
     if (!source) return
-    setWorkerId('')
+    setWorkerId(source.suggestWorkerId ?? '')
     setKind('auto')
     setRemove(false)
     setError(null)
@@ -80,20 +84,24 @@ export function AddToWorkerDialog({
     if (!source || !workerId) return
     setSaving(true)
     try {
-      const res = await fetch(`/api/documents/${source.id}/to-worker`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ worker_id: workerId, kind }),
-      })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(j.error || TW.errSave)
+      const ids = source.ids?.length ? source.ids : [source.id]
+      let j: { worker?: { first_name: string; last_name: string }; file?: { id?: string }; duplicate?: boolean; error?: string } = {}
+      for (const docId of ids) {
+        const res = await fetch(`/api/documents/${docId}/to-worker`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ worker_id: workerId, kind }),
+        })
+        j = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(j.error || TW.errSave)
+      }
       const who = j.worker ? `${j.worker.first_name} ${j.worker.last_name}` : ''
       const link = j.file?.id ? `/hr/documents?doc=${j.file.id}` : '/hr/documents'
       toast.success(j.duplicate ? TW.duplicate(who) : TW.done(who), {
         action: { label: TW.openFile, onClick: () => window.open(link, '_blank') },
         duration: 8000,
       })
-      if (remove && onRemove) await onRemove(source.id)
+      if (remove && onRemove) for (const docId of source.ids?.length ? source.ids : [source.id]) await onRemove(docId)
       onClose()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : TW.errSave)
