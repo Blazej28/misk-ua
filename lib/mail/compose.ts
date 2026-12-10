@@ -8,11 +8,14 @@ function paragraphs(text: string): string {
     .join('')
 }
 
-export function buildMailBodies(text: string, quote: string): { html: string; text: string } {
-  const t = text.replace(/\r\n/g, '\n').trimEnd()
+/** sig = stopka (HTML gotowy z lib/email/signature – wstawiany bez zmian – i wersja tekstowa), przed cytatem. */
+export function buildMailBodies(text: string, quote: string, sig?: { html: string; text: string } | null): { html: string; text: string } {
+  const t0 = text.replace(/\r\n/g, '\n').trimEnd()
+  const t = sig?.text ? `${t0}\n\n${sig.text.trim()}` : t0
   const q = quote.replace(/\r\n/g, '\n').trim()
   const html =
-    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111">${paragraphs(t)}` +
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111">${paragraphs(t0)}` +
+    (sig?.html ? `<div style="margin:16px 0 0">${sig.html}</div>` : sig?.text ? paragraphs(sig.text.trim()) : '') +
     (q ? `<blockquote style="margin:16px 0 0;padding-left:12px;border-left:3px solid #ccc;color:#444">${paragraphs(q)}</blockquote>` : '') +
     '</div>'
   const plain = q ? `${t}\n\n${q.split('\n').map(l => `> ${l}`).join('\n')}` : t

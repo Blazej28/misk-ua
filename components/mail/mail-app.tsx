@@ -239,7 +239,8 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const removeMessage = () => msg && removeById(msg.id)
 
   // Podpis osoby, która pisze (we wspólnej skrzynce każdy ma własny)
-  const signatureBlock = (a: MailAccountPublic | null) => (a?.my_signature ? `\n\n-- \n${a.my_signature}` : '')
+  // W firmie stopkę wybiera się w oknie pisania („Stopka”) i dokleja się przy wysyłce; w poczcie prywatnej podpis jest w treści
+  const signatureBlock = (a: MailAccountPublic | null) => (priv && a?.my_signature ? `\n\n-- \n${a.my_signature}` : '')
 
   const startCompose = (mode: 'new' | 'reply' | 'replyAll' | 'forward') => {
     const a = account ?? accounts[0]
@@ -777,6 +778,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         draft={draft}
         accounts={accounts}
         companyId={companyId}
+        signatureCompanyId={priv ? null : companyId}
         onClose={() => setDraft(null)}
         onSent={id => {
           setDraft(null)

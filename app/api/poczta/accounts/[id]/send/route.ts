@@ -5,6 +5,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { STAGING_BUCKET } from '@/lib/storage/upload-limits'
 import { mailErrorResponse, noStore, requireMailAccount } from '@/lib/mail/api'
 import { buildMailBodies } from '@/lib/mail/compose'
+import { loadEmailSignature } from '@/lib/email/signature-server'
+import { isTeamAdminRole } from '@/lib/team'
 import { parseRecipientList } from '@/lib/mail/parse'
 import { withMailSession } from '@/lib/mail/session'
 import { MT } from '@/lib/mail/texts'
@@ -19,7 +21,7 @@ const MAX_ATTACH_MB = 20
 /**
  * POST /api/poczta/accounts/[id]/send — wysyłka z tej skrzynki (przez jej serwer, kopia w „Wysłanych”):
  * { to, cc?, bcc?, subject, text, quote?, source?: { folder, id, mode: 'reply'|'replyAll'|'forward' },
- *   companyId?, attachments?: [{ path, name, type }] } – pliki wysłane wcześniej do magazynu (/api/uploads/prepare).
+ *   companyId?, signature?: 'box'|'none'|userId, signatureCompanyId?, attachments?: [{ path, name, type }] } – pliki wysłane wcześniej do magazynu (/api/uploads/prepare).
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -66,8 +68,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
     }
 
+    // Stopka: 'box' = podpis tekstowy osoby w tej skrzynce, '<userId>' = stopka-wizytówka z firmy (jak w „Ostatnich mailach”),
+    // brak / 'none' = bez stopki. Cudzą stopkę wybiera tylko Właściciel, Administrator albo superadmin tej firmy.
+    let sig: { html: string; text: string } | null = null
+    const sigChoice = typeof b.signature === 'string' ? b.signature.slice(0, 64) : ''
+    if (sigChoice === 'box') {
+      if (g.access.signature?.trim()) sig = { html: '', text: `-- \n${g.access.signature.trim()}` }
+    } else if (sigChoice && sigChoice !== 'none') {
+      const sigCompany = typeof b.signatureCompanyId === 'string' ? b.signatureCompanyId : null
+      const ca = await requireCompanyAccess(sigCompany, { ownOnly: true })
+      if (ca.error) return ca.error
+      if (sigChoice !== ca.access.user.id && !ca.access.isSuperAdmin && !isTeamAdminRole(ca.access.role)) throw new MailError(MT.errSignatureOther, 403)
+      sig = await loadEmailSignature(sigCompany!, sigChoice)
+    }
+
     const subject = typeof b.subject === 'string' ? b.subject.replace(/[\r\n]+/g, ' ').slice(0, 500) : ''
-    const bodies = buildMailBodies(typeof b.text === 'string' ? b.text.slice(0, 200_000) : '', typeof b.quote === 'string' ? b.quote.slice(0, 500_000) : '')
+    const bodies = buildMailBodies(typeof b.text === 'string' ? b.text.slice(0, 200_000) : '', typeof b.quote === 'string' ? b.quote.slice(0, 500_000) : '', sig)
     await withMailSession(g.account, s =>
       s.send(
         { to: to.list, cc: cc.list, bcc: bcc.list, subject, html: bodies.html, text: bodies.text, attachments, source },
