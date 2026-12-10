@@ -1,15 +1,56 @@
 import { UPCOMING_MODULES } from '@/lib/onboarding/upcoming'
 import { COMPANY } from '@/lib/company/info'
-import type { FeaturesContent } from './features-types'
+import type { FeaturesContent, NewsItem, PlanItem } from './features-types'
 
 /**
  * Treść publicznej strony „Функції MiSK” (/funktsii) i jej wersji tekstowej (/funktsii/tekst) – wersja UA (po ukraińsku).
  *
- * JAK AKTUALIZOWAĆ: dopisz funkcję do grupy poniżej (nazwa jak na ekranie, krótki opis) i zmień datę w `updated`.
+ * JAK AKTUALIZOWAĆ (zasada w CLAUDE.md): nowa funkcja widoczna dla użytkownika → wpis w NEWS (data, dla kogo) i pozycja w grupie poniżej z `added`. Planowane → ROADMAP. „Станом на” liczy się samo.
  * „Незабаром” bierze się samo z lib/onboarding/upcoming.ts.
  * Szacunek czasu: model z wersji PL (7.12.2026) dostosowany do UA – bez KSeF, ZUS, JPK i bez Open Banking
  * (Enable Banking nie działa poza EOG); deklaracje ФОП, ЄРПН i П(С)БО są w przygotowaniu, więc oszczędność jest niższa niż w PL.
  */
+/**
+ * NOWOŚCI (Новини) – co zrobiliśmy (najnowsze na górze strony). Każda nowa rzecz widoczna dla użytkownika = jeden wpis:
+ * data (RRRR-MM-DD), nazwa jak na ekranie (po ukraińsku), krótki opis i dla kogo: 'biuro', 'firma' albo 'oba'.
+ * Nowa funkcja trafia też do grupy niżej z `added: 'RRRR-MM-DD'` (znaczek „Новинка” przez 30 dni). „Станом на” liczy się samo.
+ * Bez cen (są ukryte). Bez KSeF/ZUS/JPK i Open Banking (UA).
+ */
+const NEWS: NewsItem[] = [
+  { date: '2026-12-10', for: 'oba', name: 'Пошта в програмі', text: 'корпоративні поштові скриньки (Microsoft 365, Gmail, ukr.net, i.ua, meta.ua та інші) читаєте й надсилаєте прямо в програмі, без Outlook; спільні скриньки для кількох людей, кожен зі своїм підписом; вкладення одним кліком у «Мої документи». Вміст листів ми не зберігаємо.' },
+  { date: '2026-12-10', for: 'firma', name: 'Акт із листа: підпис, відповідь і рахунок', text: 'акт виконаних робіт із вкладення підписуєте печаткою або від руки, надсилаєте «відповісти всім» і виставляєте рахунок на його підставі – в одному вікні.' },
+  { date: '2026-12-10', for: 'firma', name: 'Бюджет проєкту', text: 'план проти факту з рахунків проєкту, «Створити з пропозиції», графік, діаграми й прогноз.' },
+  { date: '2026-12-10', for: 'oba', name: 'Доступ до модулів для кожної людини', text: 'повний, лише перегляд або без доступу – окремо для кожного працівника; зведення «Хто має який доступ».' },
+  { date: '2026-12-10', for: 'firma', name: 'Чернетка рахунку наживо', text: 'позиції, дати й примітки редагуєте прямо на попередньому перегляді аркуша A4, зберігається само.' },
+  { date: '2026-12-10', for: 'firma', name: 'Рахунки між фірмами в програмі', text: 'рахунок для фірми, яка теж користується програмою, одразу з’являється в її Закупівлях зі сповіщенням.' },
+  { date: '2026-12-10', for: 'oba', name: 'Взаємозалік', text: 'новий статус оплати рахунку: «Погашено взаємозаліком».' },
+  { date: '2026-12-10', for: 'oba', name: 'Швидша робота', text: 'менше подвійних запитів і легші сторінки – програма відкривається помітно швидше.' },
+  { date: '2026-12-09', for: 'firma', name: 'Печатки й підписи на PDF', text: 'скан печатки й підпису вставляєте на договори, акти й листи; ви вирішуєте, хто може ними користуватися.' },
+  { date: '2026-12-09', for: 'oba', name: 'Оплати зараховуються самі', text: 'платіж із повним номером рахунку в призначенні та тією самою сумою одразу закриває рахунок.' },
+  { date: '2026-12-09', for: 'oba', name: '«Пояснити для бухгалтера» при банківській операції', text: 'коротке пояснення платежу (повернення, помилковий платіж, особисте…) бачить бухгалтер.' },
+  { date: '2026-12-09', for: 'oba', name: 'Бухгалтер бачить лише відкриті рахунки', text: 'власник вирішує, які банківські рахунки показати бухгалтеру.' },
+  { date: '2026-12-09', for: 'firma', name: 'Візити й бронювання', text: 'пропозиції часу через SMS або WhatsApp, програма розуміє відповідь клієнта й записує візит.' },
+  { date: '2026-12-08', for: 'oba', name: 'Рахунки для нерезидентів і у валюті', text: 'рахунки англійською, німецькою та двомовні, валюта за курсом НБУ; вид операції підтверджує бухгалтер.' },
+  { date: '2026-12-08', for: 'biuro', name: 'Звернення клієнтів у Повідомленнях', text: 'питання клієнтів як звернення зі статусами, перехоплення розмови від MiSKA, відповідь прямо у WhatsApp клієнта.' },
+  { date: '2026-12-08', for: 'biuro', name: 'Передача фірми іншим бухгалтерам', text: 'головний бухгалтер передає фірму клієнта колезі, власник фірми це підтверджує.' },
+  { date: '2026-12-08', for: 'firma', name: 'Кадри: договори, охорона праці й медогляди', text: 'реєстр договорів і додатків із нагадуваннями про підписи, строки медоглядів і навчань із нагадуванням за 30/14/7 днів.' },
+  { date: '2026-12-08', for: 'firma', name: 'Каса, позики й рахунки фірми як у банку', text: 'залишок готівки, реєстр позик із прив’язкою платежів із виписки, зручні плитки рахунків.' },
+  { date: '2026-12-07', for: 'firma', name: 'MiSKA виконує команди в чаті', text: '«виставити рахунок для …», «додати витрату до проєкту» – у застосунку й у WhatsApp, також голосом.' },
+]
+
+/** PLANUJEMY (Плануємо) – funkcje, których jeszcze nie ma. Gdy powstaną: usuń stąd i dopisz do NEWS i grupy. */
+const ROADMAP: PlanItem[] = [
+  { for: 'oba', name: 'Запуск української версії', text: 'запускаємо Мою Супер Бухгалтерку в Україні – відповідно до українських правил (ПДВ, ЄСВ, ЄДРПОУ/РНОКПП).' },
+  { for: 'biuro', name: 'Звітність ФОП і ЄРПН', text: 'декларації ФОП, реєстрація податкових накладних і фінансова звітність – готуємо.' },
+  { for: 'firma', name: 'Завдання в проєктах', text: 'завдання й строки в бюджеті проєкту, призначені людям, із нагадуваннями.' },
+]
+
+const TODAY = NEWS.reduce((m, n) => (n.date > m ? n.date : m), '2026-12-07')
+
+function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
+}
+
 export const FEATURES: FeaturesContent = {
   lang: 'uk',
   meta: {
@@ -266,6 +307,19 @@ export const FEATURES: FeaturesContent = {
     lead: 'Цих модулів ще немає. Під час реєстрації можна позначити «Хочу цей модуль» – черговість визначаємо за інтересом. Також готуються: декларація ФОП, податкові накладні (ЄРПН) і облік за П(С)БО.',
     items: UPCOMING_MODULES.map(m => ({ name: m.label, text: m.hint })),
   },
+  news: {
+    label: 'Новини',
+    title: 'Що ми зробили останнім часом',
+    lead: 'Програма змінюється щодня. Тут найновіші функції з датами – це посилання завжди показує актуальний стан, тож його можна пересилати далі замість PDF.',
+    items: NEWS,
+  },
+  roadmap: {
+    label: 'Плануємо',
+    title: 'Що плануємо далі',
+    lead: 'Над цим працюємо або починаємо роботу. Черговість визначаємо за потребами бухгалтерів і фірм – напишіть, чого вам бракує.',
+    items: ROADMAP,
+  },
+  tags: { biuro: 'для бухгалтерів', firma: 'для фірм', oba: 'для бухгалтерів і фірм', new: 'Новинка', planned: 'Заплановано', more: 'Старіші новини' },
   textVersion: {
     title: 'Текстова версія для копіювання',
     lead: 'Увесь перелік як звичайний текст: надішліть його e-mail, вставте в ChatGPT або збережіть у нотатках. Завжди актуальний, бо створюється з того самого переліку, що й сторінка.',
@@ -287,6 +341,7 @@ export const FEATURES: FeaturesContent = {
     register: 'Зареєструвати компанію',
     demo: 'Спробувати демо',
   },
-  updated: '7 грудня 2026',
+  today: TODAY,
+  updated: formatDay(TODAY),
   updatedLabel: 'Станом на',
 }
