@@ -21,6 +21,7 @@ import { accountUrl, mailApi, type MailAccountPublic, type MailFolder, type Mail
 import { MailFrame, hasRemoteImages } from './mail-frame'
 import { MailSetupDialog } from './mail-setup-dialog'
 import { MailComposeDialog, type ComposeDraft } from './mail-compose-dialog'
+import { attachmentBlob, cachedList, cachedMessage, forgetMessage, isLoading, listKey, loadOnce, msgKey, patchCachedMessage, rememberList } from './mail-cache'
 import { MailProtocolDialog, isProtocolName, type MailProtocol } from './mail-protocol-dialog'
 import { useMailPrefs } from './mail-prefs'
 import { MessageRow } from './mail-list'
@@ -90,6 +91,10 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [selId, setSelId] = useState<string | null>(null)
+  const selRef = useRef<string | null>(null)
+  useEffect(() => {
+    selRef.current = selId
+  }, [selId])
   const [msg, setMsg] = useState<MailMessage | null>(null)
   const [msgBusy, setMsgBusy] = useState(false)
   const [showImages, setShowImages] = useState(false)
@@ -165,22 +170,37 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const loadList = useCallback(
     async (p: number, append: boolean) => {
       if (!accountId || !folder) return
+      // Lista z pamięci karty od razu (bez czekania na serwer pocztowy), świeża dociąga się w tle
+      const lk = listKey(accountId, folder, query)
+      const hit = p === 0 && !append ? cachedList(lk) : null
+      if (hit) {
+        setItems(hit.items)
+        setHasMore(hit.hasMore)
+        setPage(0)
+      }
       setListBusy(true)
       try {
         const r = await mailApi<{ items: MailListItem[]; hasMore: boolean }>(
           accountUrl(accountId, `/messages?folder=${encodeURIComponent(folder)}&page=${p}${query ? `&q=${encodeURIComponent(query)}` : ''}`),
         )
+        if (getMailNav(scope).folder !== folder) return
         setItems(cur => (append ? [...cur, ...r.items.filter(i => !cur.some(c => c.id === i.id))] : r.items))
+        if (p === 0 && !append) rememberList(lk, r.items, r.hasMore)
         setHasMore(r.hasMore)
         setPage(p)
         setListError(null)
       } catch (e) {
+        // folder z innej skrzynki (np. zapamiętany przed zmianą skrzynki) – wracamy do Odebranych
+        if ((e as { code?: string }).code === 'folder') {
+          const inbox = folders.find(f => f.role === 'inbox')?.id ?? null
+          if (inbox && inbox !== folder) return void setFolder(inbox)
+        }
         setListError((e as Error).message)
       } finally {
         setListBusy(false)
       }
     },
-    [accountId, folder, query],
+    [accountId, folder, query, folders, scope, setFolder],
   )
 
   useEffect(() => {
@@ -189,22 +209,61 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     loadList(0, false)
   }, [loadList])
 
+  const fetchMessage = (acc: string, fld: string, id: string, peek: boolean) =>
+    loadOnce(msgKey(acc, fld, id), () =>
+      mailApi<{ message: MailMessage }>(accountUrl(acc, `/message?folder=${encodeURIComponent(fld)}&id=${encodeURIComponent(id)}${peek ? '&peek=1' : ''}`)).then(r => r.message),
+    )
+
+  /** Następne 2 maile z listy wczytują się w tle (bez oznaczania jako przeczytane), żeby otwierały się od razu. */
+  const prefetchAfter = (id: string, acc: string, fld: string) => {
+    const idx = items.findIndex(x => x.id === id)
+    const next = items.slice(idx + 1, idx + 3).filter(x => !cachedMessage(msgKey(acc, fld, x.id)) && !isLoading(msgKey(acc, fld, x.id)))
+    ;(async () => {
+      for (const x of next) await fetchMessage(acc, fld, x.id, true).catch(() => null)
+    })()
+  }
+
   const openMessage = async (it: MailListItem) => {
     if (!accountId || !folder) return
+    const acc = accountId
+    const fld = folder
+    const k = msgKey(acc, fld, it.id)
+    selRef.current = it.id
     setSelId(it.id)
-    setMsg(null)
     setShowImages(false)
+    const markSeen = () => {
+      if (it.seen) return
+      setItems(cur => cur.map(x => (x.id === it.id ? { ...x, seen: true } : x)))
+      setFolders(cur => cur.map(f => (f.id === fld && f.unread ? { ...f, unread: f.unread - 1 } : f)))
+      patchCachedMessage(k, { seen: true })
+    }
+    const hit = cachedMessage(k)
+    if (hit) {
+      // z pamięci karty – natychmiast; przeczytanie zapisuje się w tle
+      setMsg(hit)
+      setMsgBusy(false)
+      if (!it.seen) {
+        markSeen()
+        mailApi(accountUrl(acc, '/message'), { method: 'PATCH', body: JSON.stringify({ folder: fld, id: it.id, seen: true }) }).catch(() => null)
+      }
+      prefetchAfter(it.id, acc, fld)
+      return
+    }
+    const wasPrefetching = isLoading(k)
+    setMsg(null)
     setMsgBusy(true)
     try {
-      const r = await mailApi<{ message: MailMessage }>(accountUrl(accountId, `/message?folder=${encodeURIComponent(folder)}&id=${encodeURIComponent(it.id)}`))
-      setMsg(r.message)
+      const m = await fetchMessage(acc, fld, it.id, false)
+      if (getMailNav(scope).folder !== fld) return
+      if (selRef.current === it.id) setMsg(m)
       if (!it.seen) {
-        setItems(cur => cur.map(x => (x.id === it.id ? { ...x, seen: true } : x)))
-        setFolders(cur => cur.map(f => (f.id === folder && f.unread ? { ...f, unread: f.unread - 1 } : f)))
+        markSeen()
+        if (wasPrefetching) mailApi(accountUrl(acc, '/message'), { method: 'PATCH', body: JSON.stringify({ folder: fld, id: it.id, seen: true }) }).catch(() => null)
       }
+      prefetchAfter(it.id, acc, fld)
     } catch (e) {
       toast.error((e as Error).message)
-      setSelId(null)
+      if (selRef.current === it.id) setSelId(null)
     } finally {
       setMsgBusy(false)
     }
@@ -218,6 +277,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       await mailApi(accountUrl(accountId, '/message'), { method: 'PATCH', body: JSON.stringify({ folder, id, ...flags }) })
       setItems(cur => cur.map(x => (x.id === id ? { ...x, ...flags } : x)))
       if (msg?.id === id) setMsg({ ...msg, ...flags })
+      patchCachedMessage(msgKey(accountId, folder, id), flags)
       if (flags.seen !== undefined && before && before.seen !== flags.seen) {
         setFolders(cur => cur.map(f => (f.id === folder ? { ...f, unread: Math.max(0, (f.unread ?? 0) + (flags.seen ? -1 : 1)) } : f)))
       }
@@ -236,6 +296,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     try {
       const r = await mailApi<{ result: 'trash' | 'deleted' }>(accountUrl(accountId, '/message'), { method: 'DELETE', body: JSON.stringify({ folder, id }) })
       toast.success(r.result === 'trash' ? MT.deleted : MT.deletedForever)
+      forgetMessage(msgKey(accountId, folder, id))
       const idx = items.findIndex(x => x.id === id)
       setItems(cur => cur.filter(x => x.id !== id))
       if (selId === id) {
@@ -299,10 +360,14 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const toDocuments = async (attId: string, filename: string, contentType: string) => {
     if (!companyId) return toast.error(MT.toDocumentsNoCompany)
     setSavingDoc(attId)
+    // w tle z postępem – można w tym czasie czytać inne maile
+    const tid = toast.loading(MT.toDocumentsStepDownload(filename))
+    const fromMsg = msg
     try {
-      const res = await fetch(attUrl(attId))
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || MT.errAttachment)
-      const blob = await res.blob()
+      const blob = await attachmentBlob(attUrl(attId)).catch(e => {
+        throw new Error((e as Error).message || MT.errAttachment)
+      })
+      toast.loading(MT.toDocumentsStepSave(filename), { id: tid })
       const file = new File([blob], filename, { type: contentType || blob.type })
       const fd = new FormData()
       await appendUploadFile(fd, companyId, file)
@@ -310,7 +375,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       // Protokół po nazwie pliku: zapis jako „Protokół” (nie faktura do Zakupów), potem okno podglądu i podpisu
       const byName = isProtocolName(filename)
       fd.append('documentType', byName ? 'protocol' : 'auto')
-      fd.append('description', `${MT.from}: ${msg?.from?.address ?? ''}${msg?.subject ? ` – ${msg.subject}` : ''}`.slice(0, 500))
+      fd.append('description', `${MT.from}: ${fromMsg?.from?.address ?? ''}${fromMsg?.subject ? ` – ${fromMsg.subject}` : ''}`.slice(0, 500))
       const up = await fetch('/api/documents/upload', { method: 'POST', body: fd })
       const data = await up.json().catch(() => ({}))
       if (!up.ok || data.success === false) throw new Error(data.error || MT.errGeneric)
@@ -318,10 +383,11 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       const doc = data.document as { id?: string; document_type?: string } | undefined
       const mime = (contentType || blob.type || '').toLowerCase()
       if (doc?.id && doc.document_type === 'protocol' && (mime === 'application/pdf' || mime.startsWith('image/'))) {
-        setProtocol({ docId: String(doc.id), name: filename, previewUrl: attUrl(attId, true), isPdf: mime === 'application/pdf', msgId: msg?.id ?? null })
-      } else toast.success(`${MT.toDocumentsDone}: ${filename}`)
+        toast.dismiss(tid)
+        setProtocol({ docId: String(doc.id), name: filename, previewUrl: URL.createObjectURL(blob), isPdf: mime === 'application/pdf', msgId: fromMsg?.id ?? null })
+      } else toast.success(`${MT.toDocumentsDone}: ${filename}`, { id: tid })
     } catch (e) {
-      toast.error((e as Error).message)
+      toast.error((e as Error).message, { id: tid })
     } finally {
       setSavingDoc(null)
     }

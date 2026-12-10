@@ -45,6 +45,7 @@ export async function parseRawMail(source: Uint8Array): Promise<ParsedMail> {
     references: Array.from(new Set(refs.match(/<[^>]+>/g) ?? [])),
     html: m.html ?? null,
     text: m.text ?? null,
+    // obraz osadzony w treści (cid:) = inline; PDF czy dokument wysłany „inline” to zwykły plik (dawniej znikał z listy)
     attachments: (m.attachments ?? []).map((a, i) => {
       const content = a.content instanceof Uint8Array ? a.content : typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)
       return {
@@ -52,7 +53,7 @@ export async function parseRawMail(source: Uint8Array): Promise<ParsedMail> {
         filename: a.filename || `attachment-${i + 1}`,
         contentType: a.mimeType || 'application/octet-stream',
         size: content.byteLength,
-        inline: a.disposition === 'inline' && !!a.contentId,
+        inline: !!a.contentId && /^image\//i.test(a.mimeType || '') && (m.html ?? '').toLowerCase().includes(`cid:${a.contentId.replace(/^<|>$/g, '').toLowerCase()}`),
         contentId: a.contentId ? a.contentId.replace(/^<|>$/g, '') : null,
         content,
       }

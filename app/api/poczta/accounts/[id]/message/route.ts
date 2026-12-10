@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const r = ref(request.nextUrl.searchParams.get('folder'), request.nextUrl.searchParams.get('id'))
   if (!r) return NextResponse.json({ error: MT.errMessage }, { status: 400 })
   try {
-    return NextResponse.json({ message: await withMailSession(g.account, s => s.get(r.folder, r.mid)) }, noStore)
+    return NextResponse.json({ message: await withMailSession(g.account, s => s.get(r.folder, r.mid, request.nextUrl.searchParams.get('peek') === '1'), 'wiadomosc-get') }, noStore)
   } catch (e) {
     return mailErrorResponse(e)
   }
@@ -36,7 +36,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     flagged: typeof b.flagged === 'boolean' ? b.flagged : undefined,
   }
   try {
-    await withMailSession(g.account, s => s.setFlags(r.folder, r.mid, flags))
+    await withMailSession(g.account, s => s.setFlags(r.folder, r.mid, flags), 'wiadomosc-setFlags')
     return NextResponse.json({ ok: true }, noStore)
   } catch (e) {
     return mailErrorResponse(e)
@@ -52,7 +52,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const r = ref(b.folder, b.id)
   if (!r) return NextResponse.json({ error: MT.errMessage }, { status: 400 })
   try {
-    return NextResponse.json({ ok: true, result: await withMailSession(g.account, s => s.remove(r.folder, r.mid)) }, noStore)
+    return NextResponse.json({ ok: true, result: await withMailSession(g.account, s => s.remove(r.folder, r.mid), 'wiadomosc-remove') }, noStore)
   } catch (e) {
     return mailErrorResponse(e)
   }

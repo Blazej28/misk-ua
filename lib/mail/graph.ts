@@ -176,7 +176,7 @@ export function openGraphSession(token: string): MailSession {
       return { items, total: r['@odata.count'] ?? page * PAGE_SIZE + items.length, hasMore: r.value.length > PAGE_SIZE }
     },
 
-    async get(_folder, id): Promise<MailMessage> {
+    async get(_folder, id, peek): Promise<MailMessage> {
       const [m, atts] = await Promise.all([
         graph<GMessage>(token, `/me/messages/${enc(id)}?$select=${LIST_SELECT},ccRecipients,bccRecipients,replyTo,body,internetMessageId`),
         graph<{ value: { id: string; name: string; contentType: string; size: number; isInline: boolean; contentId?: string | null; '@odata.type': string }[] }>(
@@ -184,9 +184,12 @@ export function openGraphSession(token: string): MailSession {
           `/me/messages/${enc(id)}/attachments?$select=id,name,contentType,size,isInline`,
         ),
       ])
-      if (!m.isRead) await graph(token, `/me/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true }) }).catch(() => null)
+      const markRead = m.isRead || peek ? null : graph(token, `/me/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true }) }).catch(() => null)
       let html = m.body?.contentType?.toLowerCase() === 'html' ? m.body.content ?? null : null
-      const inline = atts.value.filter(a => a.isInline && a.size < 1024 * 1024 && /^image\//i.test(a.contentType ?? '')).slice(0, 15)
+      // obraz osadzony w treści = tylko obraz z Content-ID użytym w HTML (cid:); PDF oznaczony „isInline” to zwykły plik
+      // obraz osadzony w treści = obraz z isInline; PDF czy dokument oznaczony „isInline” to zwykły plik (dawniej znikał)
+      const isEmbedded = (a: { isInline: boolean; contentType: string }) => a.isInline && /^image\//i.test(a.contentType ?? '')
+      const inline = atts.value.filter(a => isEmbedded(a) && a.size < 1024 * 1024).slice(0, 15)
       if (html && inline.length) {
         const parts = await Promise.all(
           inline.map(a =>
@@ -197,6 +200,7 @@ export function openGraphSession(token: string): MailSession {
         )
         html = inlineCidImages(html, parts.filter((x): x is NonNullable<typeof x> => !!x))
       }
+      await markRead
       return {
         ...toItem(m),
         seen: true,
@@ -207,16 +211,35 @@ export function openGraphSession(token: string): MailSession {
         references: [],
         html,
         text: html ? null : m.body?.content ?? null,
+        // pliki i załączone maile (itemAttachment → .eml); odnośniki do OneDrive (referenceAttachment) pomijamy
         attachments: atts.value
-          .filter(a => a['@odata.type'] === '#microsoft.graph.fileAttachment')
-          .map(a => ({ id: a.id, filename: a.name, contentType: a.contentType || 'application/octet-stream', size: a.size ?? null, inline: !!a.isInline, contentId: a.contentId ?? null })),
+          .filter(a => a['@odata.type'] === '#microsoft.graph.fileAttachment' || a['@odata.type'] === '#microsoft.graph.itemAttachment')
+          .map(a => {
+            const item = a['@odata.type'] === '#microsoft.graph.itemAttachment'
+            return {
+              id: a.id,
+              filename: item ? `${(a.name || 'wiadomosc').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120)}.eml` : a.name,
+              contentType: item ? 'message/rfc822' : a.contentType || 'application/octet-stream',
+              size: a.size ?? null,
+              inline: !item && isEmbedded(a),
+              contentId: a.contentId ?? null,
+            }
+          }),
       }
     },
 
     async attachment(_folder, id, attachmentId) {
-      const meta = await graph<{ name: string; contentType: string; contentBytes?: string }>(token, `/me/messages/${enc(id)}/attachments/${enc(attachmentId)}`)
-      if (!meta.contentBytes) throw new MailError(MT.errAttachment, 404)
-      return { filename: meta.name, contentType: meta.contentType || 'application/octet-stream', content: new Uint8Array(Buffer.from(meta.contentBytes, 'base64')) }
+      // metadane bez treści + surowe bajty z /$value (bez base64 w JSON; załączony mail jako MIME .eml)
+      const base = `/me/messages/${enc(id)}/attachments/${enc(attachmentId)}`
+      const meta = await graph<{ name: string; contentType: string; '@odata.type': string }>(token, `${base}?$select=name,contentType`)
+      const res = await fetch(`https://graph.microsoft.com/v1.0${base}/$value`, { headers: { Authorization: `Bearer ${token}` } })
+      if (!res.ok) throw new MailError(MT.errAttachment, res.status === 404 ? 404 : 502)
+      const item = meta['@odata.type'] === '#microsoft.graph.itemAttachment'
+      return {
+        filename: item ? `${(meta.name || 'wiadomosc').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120)}.eml` : meta.name,
+        contentType: item ? 'message/rfc822' : meta.contentType || 'application/octet-stream',
+        content: new Uint8Array(await res.arrayBuffer()),
+      }
     },
 
     async setFlags(_folder, id, flags) {
