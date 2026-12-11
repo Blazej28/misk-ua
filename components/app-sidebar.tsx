@@ -143,7 +143,7 @@ export function AppSidebar() {
       <SidebarContent>
         {/* Przełącznik trybów: Superadmin / Księgowa / Użytkownik (tylko tryby, do których konto ma prawo) */}
         {!isPersonalPath(pathname) && <SidebarGroup className="pb-0">
-          <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
+          <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} accountantCompanyIds={currentUser?.accountant_company_ids} activeCompanyId={activeCompany?.id ?? null} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
         </SidebarGroup>}
         {isPersonalPath(pathname) && <Suspense fallback={null}><PersonalNav /></Suspense>}
 

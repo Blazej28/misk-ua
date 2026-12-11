@@ -70,6 +70,7 @@ function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_com
   return {
     has_companies: u.has_companies,
     company_accountant: u.company_accountant,
+    accountant_company_ids: u.accountant_company_ids,
     client_companies: u.client_companies,
     has_personal: u.has_personal,
     is_demo: u.is_demo,
@@ -240,6 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         prev &&
         prev.id === fresh.id &&
         prev.company_accountant === fresh.company_accountant &&
+        (prev.accountant_company_ids ?? []).join(',') === (fresh.accountant_company_ids ?? []).join(',') &&
         prev.client_companies === fresh.client_companies &&
         prev.has_companies === fresh.has_companies &&
         prev.protocol_writer === fresh.protocol_writer &&

@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { canUseAccountantMode, writeViewMode, type ViewMode } from '@/lib/view-mode'
+import { canUseAccountantModeIn, markViewModeSwitch, writeViewMode, type ViewMode } from '@/lib/view-mode'
 
 type Mode = ViewMode | 'superadmin' | 'protocol'
 
@@ -29,10 +29,14 @@ const MODES: Record<Mode, { label: string; hint: string; icon: typeof User }> = 
  * Jeden zwarty przycisk z listą rozwijaną, więc mieści się w menu bocznym i na telefonie.
  * Pokazuje tylko tryby, do których rola z bazy (z sesji serwera) daje prawo;
  * zwykły klient ma jeden tryb, więc nic się nie wyświetla.
+ * „Tryb księgowej” tylko przy firmie, w której osoba jest księgową (konto księgowe i superadmin – zawsze),
+ * więc właściciel w firmie bez roli księgowej nie widzi przełącznika wcale.
  */
 export function ModeSwitcher({
   role,
   companyAccountant,
+  accountantCompanyIds,
+  activeCompanyId,
   protocolWriter,
   hasCompanies = true,
   current,
@@ -42,6 +46,10 @@ export function ModeSwitcher({
   role: string | null | undefined
   /** Rola księgowej w którejś firmie, choć konto ma rolę „client”. */
   companyAccountant?: boolean
+  /** Firmy, w których osoba jest księgową (z sesji). */
+  accountantCompanyIds?: string[]
+  /** Wybrana firma; undefined = brak kontekstu firmy (wtedy wystarczy rola księgowej gdziekolwiek). */
+  activeCompanyId?: string | null
   /** Protokolant w jakiejś firmie (albo z czekającym zaproszeniem). */
   protocolWriter?: boolean
   /** Czy konto ma tryb użytkownika (firmę albo uprawnienia superadmina/księgowej). */
@@ -53,7 +61,10 @@ export function ModeSwitcher({
 }) {
   const router = useRouter()
   const isSuperAdmin = role === 'super_admin'
-  const canAccountant = canUseAccountantMode(role, companyAccountant)
+  // W Trybie księgowej opcja zostaje zawsze (lista firm zawiera wtedy tylko firmy księgowej)
+  const canAccountant =
+    current === 'accountant' ||
+    canUseAccountantModeIn({ role, company_accountant: companyAccountant, accountant_company_ids: accountantCompanyIds }, activeCompanyId)
   const available: Mode[] = [
     ...(isSuperAdmin ? (['superadmin'] as Mode[]) : []),
     ...(canAccountant ? (['accountant'] as Mode[]) : []),
@@ -73,6 +84,7 @@ export function ModeSwitcher({
       router.push('/protokolant')
       return
     }
+    markViewModeSwitch(mode)
     writeViewMode(mode)
     onSelect?.(mode)
     router.push(mode === 'client' ? '/client' : '/')

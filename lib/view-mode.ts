@@ -56,3 +56,55 @@ export function writeViewMode(mode: ViewMode, userId: string | null | undefined 
 export function canUseAccountantMode(role: string | null | undefined, companyAccountant?: boolean): boolean {
   return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin' || !!companyAccountant
 }
+
+const ACCOUNTANT_ACCOUNT_ROLES = new Set(['accountant', 'accountant_admin', 'super_admin'])
+
+/**
+ * Czy pokazać „Tryb księgowej” w przełączniku przy tej firmie (11.12.2026, prośba użytkownika):
+ * konto księgowe/biuro/superadmin – zawsze; osoba z kontem „client” – tylko gdy jest księgową
+ * w AKTUALNIE wybranej firmie. Właściciel firmy, w której nie jest księgową, nie widzi przełącznika wcale.
+ * companyId === undefined = brak kontekstu firmy (np. panel protokolanta): wystarczy rola księgowej gdziekolwiek.
+ * Brak listy firm (stara sesja sprzed zmiany) = jak dawniej, rola księgowej gdziekolwiek.
+ */
+export function canUseAccountantModeIn(
+  user: { role?: string | null; company_accountant?: boolean; accountant_company_ids?: string[] } | null | undefined,
+  companyId: string | null | undefined,
+): boolean {
+  if (!user) return false
+  if (ACCOUNTANT_ACCOUNT_ROLES.has(user.role ?? '')) return true
+  if (!user.company_accountant) return false
+  const ids = user.accountant_company_ids
+  if (!ids || companyId === undefined) return true
+  return !!companyId && ids.includes(companyId)
+}
+
+/**
+ * Lista firm w Trybie księgowej: tylko firmy, w których osoba ma rolę księgowej.
+ * Superadmin widzi wszystkie; konto księgowe bez żadnego przypisania księgowej – pełna lista (jak dotąd).
+ */
+export function companiesForViewMode<T extends { id: string }>(
+  companies: T[],
+  mode: ViewMode,
+  user: { role?: string | null; accountant_company_ids?: string[] } | null | undefined,
+): T[] {
+  if (mode !== 'accountant' || !user || user.role === 'super_admin') return companies
+  const ids = user.accountant_company_ids
+  if (!ids || ids.length === 0) return companies
+  const set = new Set(ids)
+  return companies.filter(c => set.has(c.id))
+}
+
+/**
+ * Świeże przełączenie trybu przełącznikiem. Strona, z której wychodzimy (np. Panel klienta, który sam
+ * wraca do trybu użytkownika), nie może cofnąć wyboru, zanim nowa strona się otworzy – inaczej
+ * „Tryb księgowej” nic nie robił, a strona przeładowywała się na próżno.
+ */
+let switchMark: { mode: ViewMode; at: number } | null = null
+
+export function markViewModeSwitch(mode: ViewMode) {
+  switchMark = { mode, at: Date.now() }
+}
+
+export function isSwitchingViewMode(mode: ViewMode): boolean {
+  return !!switchMark && switchMark.mode === mode && Date.now() - switchMark.at < 5000
+}

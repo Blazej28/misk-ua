@@ -97,7 +97,7 @@ function savePins(pins: string[]) {
 export function MobileBottomNav() {
   const pathname = usePathname() || ''
   const nav = useNavModel()
-  const { currentUser, viewMode, setViewMode } = useApp()
+  const { currentUser, viewMode, setViewMode, activeCompany } = useApp()
   const { setOpenMobile } = useSidebar()
   const [moreOpen, setMoreOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -217,7 +217,7 @@ export function MobileBottomNav() {
           onClose={() => setMoreOpen(false)}
           onClassicMenu={() => { setMoreOpen(false); setOpenMobile(true) }}
           modeSwitcher={
-            <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
+            <ModeSwitcher role={currentUser?.role} companyAccountant={currentUser?.company_accountant} accountantCompanyIds={currentUser?.accountant_company_ids} activeCompanyId={activeCompany?.id ?? null} protocolWriter={currentUser?.protocol_writer} current={viewMode} onSelect={setViewMode} />
           }
           versionSwitch={PANEL_V1_AVAILABLE && accountant ? <PanelVersionSwitch version={nav.panelVersion} onChange={nav.setPanelVersion} /> : null}
         />

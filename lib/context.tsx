@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { mockUsers } from './mock-data'
-import { readViewMode, writeViewMode } from './view-mode'
+import { companiesForViewMode, readViewMode, writeViewMode } from './view-mode'
 import { defaultViewMode } from './auth/landing'
 import { pickActiveCompany, readActiveCompanyId, writeActiveCompanyId } from './active-company'
 import { takeCompanyFromUrl } from './company-link'
@@ -230,7 +230,11 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   const waitingForDbCompanies = !!authUser && !!currentUser && dbCompaniesLoadedFor !== currentUser.id
 
   // Get companies for current user (or empty array if no user yet)
-  const userCompanies = currentUser && !waitingForDbCompanies ? getUserCompanies(currentUser.id) : []
+  const allUserCompanies = currentUser && !waitingForDbCompanies ? getUserCompanies(currentUser.id) : []
+  // Tryb księgowej: w „Zmień firmę” tylko firmy, w których osoba jest księgową. Gdy wybrana firma
+  // nie jest wśród nich (np. przełączenie na Trybie księgowej w swojej firmie), efekt niżej od razu
+  // wybiera pierwszą firmę księgowej – bez przeładowań strony.
+  const userCompanies = companiesForViewMode(allUserCompanies, viewMode, authUser ? currentUser : null)
   
   // Get role from store (which includes DB company_users)
   const activeRole = activeCompany && currentUser
@@ -279,6 +283,14 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
           if (currentUser) writeActiveCompanyId(currentUser.id, target.id)
           return
         }
+        // Firma z powiadomienia jest moja, ale nie jako księgowej: przechodzimy do Trybu użytkownika (bez zapisu)
+        const own = allUserCompanies.find(c => c.id === wanted)
+        if (own) {
+          setViewModeState('client')
+          setActiveCompanyState(own)
+          if (currentUser) writeActiveCompanyId(currentUser.id, own.id)
+          return
+        }
         toast.error('Nie masz dostępu do firmy, której dotyczy to powiadomienie. Poproś jej właściciela o dostęp.')
       }
     }
@@ -301,7 +313,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     } else if (userCompanies.length === 0) {
       setActiveCompanyState(null)
     }
-  }, [userCompanies, activeCompany, currentUser])
+  }, [userCompanies, allUserCompanies, activeCompany, currentUser])
   
   // Auto-switch view mode for mock users only (auth users get viewMode from main useEffect)
   useEffect(() => {

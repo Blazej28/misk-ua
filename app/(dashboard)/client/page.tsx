@@ -48,6 +48,7 @@ import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 import { PurchasesDueTile } from '@/components/client/purchases-due-tile'
 import { displayCompanyName } from '@/lib/company/display-name'
 import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
+import { isSwitchingViewMode } from '@/lib/view-mode'
 
 type TaxRow = {
   id: string
@@ -206,8 +207,9 @@ export default function ClientDashboard() {
   // Panel klienta otwarty w trybie księgowej (np. zapamiętany tryb z innego konta na tym telefonie):
   // ten adres to zawsze widok klienta, więc przełączamy tryb sam, bez ekranu „Przełącz na widok klienta”.
   // Bez zapisu: wejście tu z linku nie może sprawić, że księgowa po następnym logowaniu dostanie Panel klienta (BUG-003).
+  // Wyjątek: właśnie wybrano „Tryb księgowej” w przełączniku i trwa przejście na Panel księgowej.
   useEffect(() => {
-    if (viewMode === 'accountant') setViewMode('client', { persist: false })
+    if (viewMode === 'accountant' && !isSwitchingViewMode('accountant')) setViewMode('client', { persist: false })
   }, [viewMode, setViewMode])
 
   if (viewMode === 'accountant') {

@@ -33,7 +33,7 @@ export async function GET() {
     hasClientCompanies(user.id),
   ])
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, client_companies: clientCompanies, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, preview_by: user.previewBy ?? null },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, accountant_company_ids: accountantIn, client_companies: clientCompanies, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, preview_by: user.previewBy ?? null },
     expiresAt: session.exp,
   })
 }
