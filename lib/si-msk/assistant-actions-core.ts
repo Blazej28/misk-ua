@@ -24,7 +24,7 @@ export type MiskaAssistantAction =
   /** Przypomnienie zapisane przez MiSKę (w czacie karta z „Cofnij”) */
   | { type: 'reminder'; id: string; text: string; when: string }
   /** Zmiana zrobiona od razu, z „Cofnij” w czacie (brief, „w porządku”, sugestia) */
-  | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion'; arg: string; companyId: string; label: string }
+  | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause'; arg: string; companyId: string; label: string }
 
 /** Rodzaj maila z fakturą: faktura, przypomnienie o płatności, wezwanie do zapłaty. */
 export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
@@ -32,8 +32,16 @@ export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
 export type MiskaConfirmAction =
   | { type: 'confirm'; op: 'invoice-email'; invoiceId: string; number: string; kind: MiskaEmailKind; to: string; href: string }
   | { type: 'confirm'; op: 'invoice-paid'; invoiceId: string; number: string; paid: boolean; href: string }
+  /** Plan automatycznych przypomnień o płatności (etap 7) – `prev` do „Cofnij” */
+  | { type: 'confirm'; op: 'dunning-plan'; companyId: string; plan: MiskaDunningPlan; prev: MiskaDunningPlan; invoiceId: string; number: string; href: string }
   /** Spotkanie do Kalendarza Google osoby (lib/si-msk/assistant-calendar-tools.ts) */
   | { type: 'confirm'; op: 'calendar-add'; event: MiskaCalendarEvent; when: string; href: string }
+
+export interface MiskaDunningPlan {
+  enabled: boolean
+  before: number
+  after: number[]
+}
 
 export interface MiskaCalendarEvent {
   title: string

@@ -14,7 +14,7 @@ import { GT } from '@/lib/gcal/texts'
 export type ConfirmState = 'pending' | 'running' | 'done' | 'cancelled' | 'error' | 'undone'
 
 export const confirmQuestion = (a: MiskaConfirmAction) =>
-  a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : a.op === 'calendar-add' ? GT.miskaConfirmAdd(a.event.title, a.when) : AT.confirmPaid(a.number, a.paid)
+  a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : a.op === 'calendar-add' ? GT.miskaConfirmAdd(a.event.title, a.when) : a.op === 'dunning-plan' ? AT.confirmDunning(a.plan.enabled, a.plan.before, a.plan.after) : AT.confirmPaid(a.number, a.paid)
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
@@ -29,6 +29,16 @@ export async function runConfirm(a: MiskaConfirmAction): Promise<{ ok: boolean; 
     if (a.op === 'calendar-add') {
       await call('/api/kalendarz-google/events', { method: 'POST', body: JSON.stringify(a.event) })
       return { ok: true, text: GT.miskaAdded(a.event.title, a.when) }
+    }
+    if (a.op === 'dunning-plan') {
+      // te same pola co ekran Ustawienia → Szablony e-mail: pobierz całość, zmień tylko plan przypomnień
+      const cid = encodeURIComponent(a.companyId)
+      const cur = await call<{ settings: Record<string, unknown> }>(`/api/invoicing/settings/email?company_id=${cid}`)
+      await call('/api/invoicing/settings/email', {
+        method: 'PUT',
+        body: JSON.stringify({ ...cur.settings, company_id: a.companyId, reminders_enabled: a.plan.enabled, reminder_before_days: a.plan.before, reminder_after_days: a.plan.after }),
+      })
+      return { ok: true, text: AT.dunningSaved }
     }
     const id = encodeURIComponent(a.invoiceId)
     if (a.op === 'invoice-email') {
@@ -82,14 +92,14 @@ export function MiskaConfirmCard({
             <X className="h-3.5 w-3.5" /> {AT.confirmCancelButton}
           </button>
           <button type="button" onClick={() => onOpen(action.href)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground hover:bg-muted">
-            <ExternalLink className="h-3.5 w-3.5" /> {action.op === 'calendar-add' ? GT.miskaOpenCalendar : AT.confirmOpenButton}
+            <ExternalLink className="h-3.5 w-3.5" /> {action.op === 'calendar-add' ? GT.miskaOpenCalendar : action.op === 'dunning-plan' ? AT.dunningOpen : AT.confirmOpenButton}
           </button>
           {hover && <span className="w-full text-[11px] text-muted-foreground">{AT.confirmVoiceHint}</span>}
         </div>
       ) : (
         <p className="mt-1 flex items-center gap-2 text-muted-foreground">
           <span>{state === 'done' ? AT.confirmDoneLabel : state === 'undone' ? AT.undoneLabel : state === 'cancelled' ? AT.confirmCancelled : AT.confirmErrorLabel}</span>
-          {state === 'done' && action.op === 'invoice-paid' && onUndo && (
+          {state === 'done' && (action.op === 'invoice-paid' || action.op === 'dunning-plan') && onUndo && (
             <button type="button" onClick={onUndo} className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-foreground hover:bg-muted">
               <Undo2 className="h-3 w-3" /> {AT.undoButton}
             </button>
