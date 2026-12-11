@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark } from 'lucide-react'
+import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark, ShoppingBag } from 'lucide-react'
 import Link from 'next/link'
 import { CC_T } from '@/lib/client-comm/texts'
 import { useApp } from '@/lib/context'
@@ -58,6 +58,7 @@ export default function IntegrationsPage() {
   const [loading, setLoading] = useState(true)
   const [waStatus, setWaStatus] = useState<IntegrationStatus>('disconnected')
   const [clientCommStatus, setClientCommStatus] = useState<IntegrationStatus>('disconnected')
+  const [shopStatus, setShopStatus] = useState<IntegrationStatus>('disconnected')
   // WhatsApp i SMS firmy do JEJ klientów: „Połączono”, gdy numer firmy (własny albo od MiSK) jest aktywny
   useEffect(() => {
     if (!activeCompany) return
@@ -73,6 +74,21 @@ export default function IntegrationsPage() {
     return () => { cancelled = true }
   }, [activeCompany])
   const [waInfo, setWaInfo] = useState<{ displayNumber?: string | null; lastMessageAt?: string | null; reason?: string } | null>(null)
+
+  // Продаж через інтернет: «Підключено», коли є підключення Prom.ua / Rozetka / PayPal (помилка останнього завантаження = «Помилка»)
+  useEffect(() => {
+    if (!activeCompany) return
+    let cancelled = false
+    fetch(`/api/ecommerce/connections?companyId=${activeCompany.id}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled || !d) return
+        const list = (d.connections ?? []) as { last_error: string | null }[]
+        setShopStatus(list.some(c => c.last_error) ? 'error' : list.length ? 'connected' : 'disconnected')
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [activeCompany])
 
   // Status WhatsApp sprawdzany automatycznie: konfiguracja Meta + test numeru w Meta (po stronie serwera)
   useEffect(() => {
@@ -154,6 +170,15 @@ export default function IntegrationsPage() {
       status: 'file_import',
       configUrl: '/integrations/bank',
       actionLabel: 'Otwórz',
+    },
+    {
+      id: 'shop',
+      name: 'Продаж через інтернет (Prom.ua, Rozetka)',
+      description: 'Для інтернет-магазинів: замовлення з Prom.ua і Rozetka завантажуються самі, рахунки до них – одним кліком, оплати LiqPay, WayForPay і PayPal привʼязуються до рахунків, зведені виплати – до виписки, собівартість продажу зі складу методом FIFO і щомісячний звіт для бухгалтера.',
+      icon: <ShoppingBag className="h-8 w-8 text-orange-600" />,
+      status: shopStatus,
+      configUrl: '/integrations/sprzedaz-online',
+      actionLabel: 'Відкрити',
     },
     {
       id: 'ksef',
