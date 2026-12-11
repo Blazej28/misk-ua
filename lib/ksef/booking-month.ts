@@ -33,3 +33,24 @@ export function bookingDateForMonth(month: string, issueDate: string | null, acq
   }
   return `${month}-01`
 }
+
+const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+
+/** 'RRRR-MM' albo data → „listopad 2026”. */
+export function monthLabelPl(d: string | null | undefined): string {
+  if (!d) return '—'
+  const [y, m] = String(d).slice(0, 7).split('-').map(Number)
+  return MONTH_NAMES[m - 1] ? `${MONTH_NAMES[m - 1]} ${y}` : String(d).slice(0, 7)
+}
+
+/**
+ * Data księgowania, gdy pole daty zostanie puste (ta sama reguła co serwer):
+ * sprzedaż (Subject1) – data wystawienia; zakup – reguła „Miesiąc kosztu” firmy.
+ */
+export function ruleBookingDate(
+  inv: { subject_type?: string | null; issue_date: string | null; acquisition_date: string | null },
+  rule: string | null | undefined,
+): string | null {
+  if (inv.subject_type === 'Subject1') return day(inv.issue_date)
+  return defaultBookingDate(rule, inv.issue_date, inv.acquisition_date)
+}
