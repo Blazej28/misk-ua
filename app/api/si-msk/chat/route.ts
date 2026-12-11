@@ -21,6 +21,7 @@ import { runMiskaCommand, type MiskaPageContext } from '@/lib/si-msk/commands'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { assistantTools } from '@/lib/si-msk/assistant-tools'
 import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
+import { contractorCheckTool } from '@/lib/si-msk/contractor-check'
 import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
@@ -255,6 +256,9 @@ export async function POST(request: NextRequest) {
     ...(assistant && sections.includes('sales')
       ? { windykacja: dunningTool({ supabase, companyId: companyId!, canEdit: access.isSuperAdmin || access.permissions.includes('invoices'), actions }) }
       : {}),
+    ...(assistant && (sections.includes('sales') || sections.includes('costs'))
+      ? { sprawdz_kontrahenta: contractorCheckTool({ supabase, companyId: companyId!, userId: access.user.id, isSuperAdmin: access.isSuperAdmin, missing: data.missing }) }
+      : {}),
     ...(assistant && !access.isSuperAdmin && !(access.previewBy ?? access.user.previewBy)
       ? {
           dziennik: actionLogTool({ supabase, userId: access.user.id, actions }),
@@ -333,7 +337,8 @@ export async function POST(request: NextRequest) {
       ? { text: draftText, flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)
     // MiSKA nie wiedziała: pytanie idzie do administracji, a użytkownik dostaje informację, że odpowiedź przyjdzie
-    const escalate = shouldEscalate(reviewed.flag)
+    // sprawdzenie kontrahenta odpowiada z rejestrów – „brak historii” w raporcie to nie pytanie do administracji
+    const escalate = shouldEscalate(reviewed.flag) && !used.includes('sprawdz_kontrahenta')
     if (escalate) {
       reviewed.text = withAdminHint(reviewed.text, 'app')
       await notifyAdminsOfQuestion({ question, companyName: data.companyName, channel: 'app' })
