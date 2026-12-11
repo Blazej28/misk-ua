@@ -1,6 +1,7 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { createEditGuard, handleEditConflict, serverNowIso } from '@/lib/edit-conflict'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, Copy, Download, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -98,9 +99,13 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   const [copy, setCopy] = useState({ source: '', scale: '100', start: '', replace: true })
   const today = new Date().toISOString().slice(0, 10)
 
+  // „Ktoś zmienił to w międzyczasie”: chwila wczytania budżetu
+  const loadedAt = useRef(serverNowIso())
   const load = useCallback(async () => {
     try {
-      setData(await api<BudgetData>(`/api/projects/${projectId}/budget`))
+      const fresh = await api<BudgetData>(`/api/projects/${projectId}/budget`)
+      loadedAt.current = serverNowIso()
+      setData(fresh)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -109,7 +114,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
     load()
   }, [load, refreshKey])
 
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  const run = async (fn: () => Promise<unknown>, ok: string, onForce?: () => void) => {
     setBusy(true)
     try {
       await fn()
@@ -118,7 +123,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
       onChanged?.()
       return true
     } catch (e) {
-      toast.error((e as Error).message)
+      if (!onForce || !handleEditConflict(e, { onForce, onReload: () => void load() })) toast.error((e as Error).message)
       return false
     } finally {
       setBusy(false)
@@ -160,7 +165,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
       return n
     })
 
-  const save = async () => {
+  const save = async (force = false) => {
     if (!form) return
     if (!form.v.name.trim()) return toast.error(BUDGET_T.nameRequired)
     const { start_date, end_date, progress_pct, responsible, ...rest } = form.v
@@ -169,9 +174,14 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
     const ok = await run(
       () =>
         form.id
-          ? api(`/api/projects/${projectId}/budget/${form.id}`, { method: 'PATCH', body })
+          ? api(`/api/projects/${projectId}/budget/${form.id}`, {
+              method: 'PATCH',
+              headers: force ? {} : createEditGuard('project_budget_lines', form.id, loadedAt.current).headers(),
+              body,
+            })
           : api(`/api/projects/${projectId}/budget`, { method: 'POST', body }),
       BUDGET_T.saved,
+      () => void save(true),
     )
     if (ok) setForm(null)
   }
@@ -589,7 +599,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
             <Button variant="ghost" onClick={() => setForm(null)}>
               {BUDGET_T.cancel}
             </Button>
-            <Button disabled={busy} onClick={save}>
+            <Button disabled={busy} onClick={() => void save()}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {BUDGET_T.save}
             </Button>
           </DialogFooter>

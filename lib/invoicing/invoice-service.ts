@@ -597,6 +597,11 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
 
 export async function saveItems(invoiceId: string, items: Record<string, unknown>[]) {
   const supabase = createServiceRoleClient()
+  // Usunięcie i wstawienie w jednej transakcji z blokadą faktury (migracja 289): dwa równoczesne zapisy
+  // (np. dwie osoby na tym samym szkicu) nie dublują już pozycji. Bez migracji – po staremu.
+  const rpc = await supabase.rpc('misk_replace_invoice_items', { p_invoice_id: invoiceId, p_items: items.map(i => ({ ...i, invoice_id: invoiceId })) })
+  if (!rpc.error) return null
+  if (!/misk_replace_invoice_items|schema cache|Could not find the function/i.test(rpc.error.message)) return rpc.error.message
   const del = await supabase.from('sales_invoice_items').delete().eq('invoice_id', invoiceId)
   if (del.error) return del.error.message
   if (!items.length) return null

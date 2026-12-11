@@ -96,7 +96,8 @@ export async function PATCH(request: NextRequest) {
     .eq('company_id', g.companyId)
     .select(WORKER_COLUMNS)
     .single()
-  if (error) return jsonError(500, 'Nie udało się zapisać zmian')
+  // „Ktoś zmienił to w międzyczasie” – przeglądarka pokaże wybór (lib/edit-conflict.ts)
+  if (error) return error.message.includes('MISK_CONFLICT|') ? jsonError(409, error.message) : jsonError(500, 'Nie udało się zapisać zmian')
   return NextResponse.json({ worker: data })
 }
 

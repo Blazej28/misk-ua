@@ -33,6 +33,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
+import { UndoButton } from '@/components/activity/undo-button'
 import { AutoTimePill } from '@/components/office/auto-time-pill'
 import { MessagesIndicator } from '@/components/messages-indicator'
 import Link from 'next/link'
@@ -159,6 +160,9 @@ export function AppHeader() {
       
       {/* Wiadomości: czerwona kropka z liczbą nowych */}
       {!personal && <div className="max-lg:hidden"><MessagesIndicator /></div>}
+
+      {/* „Cofnij”: 10 ostatnich własnych zmian w firmie (Ctrl+Z poza polem tekstowym) */}
+      {!personal && <UndoButton />}
 
       {/* Notifications */}
       {!personal && <NotificationsBell />}

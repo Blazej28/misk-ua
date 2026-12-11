@@ -1,4 +1,5 @@
 "use client";
+import { createEditGuard, handleEditConflict } from "@/lib/edit-conflict";
 import { PersonOverlapAlert, WorkerOverlapNote } from "@/components/hr/person-overlaps";
 import { PO } from "@/lib/hr/person-overlap/texts";
 import { PeselHint } from "@/components/hr/pesel-hint";
@@ -1184,6 +1185,8 @@ function WorkerDialog({
 }) {
   const [w, setW] = useState<Partial<Worker>>(worker);
   const [busy, setBusy] = useState(false);
+  // „Ktoś zmienił to w międzyczasie”: liczymy od otwarcia kartoteki
+  const [guard] = useState(() => (worker.id ? createEditGuard("attendance_workers", worker.id) : null));
   const set = (k: keyof Worker, v: unknown) => setW((x) => ({ ...x, [k]: v }));
   const legalOn = useModuleEnabled(companyId, "legalization");
   const type = w.contract_type ?? "civil_law";
@@ -1198,6 +1201,7 @@ function WorkerDialog({
     try {
       await api("/api/hr/attendance/workers", {
         method: w.id ? "PATCH" : "POST",
+        headers: w.id && guard ? guard.headers() : undefined,
         body: JSON.stringify({
           ...w,
           contract_type: type,
@@ -1208,7 +1212,7 @@ function WorkerDialog({
       toast.success("Zapisano");
       onSaved();
     } catch (e) {
-      toast.error((e as Error).message);
+      if (!handleEditConflict(e, { guard: guard ?? undefined, onForce: () => void submit() })) toast.error((e as Error).message);
     } finally {
       setBusy(false);
     }
