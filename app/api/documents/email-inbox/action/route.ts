@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { requireMiskInbox } from '@/lib/mail/misk-inbox'
 import { deleteInboundEmail, emailDocumentToCost, markEmailHandled } from '@/lib/email/inbound'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -16,7 +16,7 @@ export const maxDuration = 120
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; logId?: string; action?: string; documentId?: string }
-  const g = await requireCompanyAccess(body.companyId ?? null, { view: 'documents' })
+  const g = await requireMiskInbox(body.companyId ?? null)
   if (g.error) return g.error
   if (!g.access.isSuperAdmin && !g.access.permissions.some(p => p === 'invoices' || p === 'documents')) {
     return NextResponse.json({ error: 'Brak uprawnień do dokumentów w tej firmie.' }, { status: 403 })

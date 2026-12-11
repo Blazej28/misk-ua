@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Download, FileCheck2, Loader2, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from '@/components/invoicing/api'
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
@@ -36,7 +36,7 @@ export function SignedFileUpload({
     setBusy(true)
     try {
       const prep = await api<{ path: string; token: string }>(base, { method: 'POST', body: JSON.stringify({ action: 'prepare', file_name: f.name, size: f.size }) })
-      const { error } = await createClient().storage.from('invoice-attachments').uploadToSignedUrl(prep.path, prep.token, f, { contentType: mime })
+      const { error } = await (await browserSupabase()).storage.from('invoice-attachments').uploadToSignedUrl(prep.path, prep.token, f, { contentType: mime })
       if (error) throw new Error(error.message)
       await api(base, { method: 'POST', body: JSON.stringify({ action: 'confirm', path: prep.path, file_name: f.name, mime_type: mime, size: f.size }) })
       toast.success('Dodano podpisany protokół')

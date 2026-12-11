@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { categoryLabel } from '@/lib/contracts/categories'
 import { expectedDeductions, normalizeTerms, retentionDueDates, sumLines } from '@/lib/invoicing/contract-terms'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -137,7 +137,7 @@ export function ProjectContracts({
         method: 'POST',
         body: JSON.stringify({ action: 'prepare', file_name: file.name, size: file.size }),
       })
-      const { error } = await createClient()
+      const { error } = await (await browserSupabase())
         .storage.from('invoice-attachments')
         .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
       if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

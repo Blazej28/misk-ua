@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { MISKA_MAIL_COMMAND, miskaPageContext } from '@/lib/si-msk/page-context'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -17,6 +18,7 @@ import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
+import { MiskaHelpBubble } from '@/components/si-msk/miska-help-bubble'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
 import { cn } from '@/lib/utils'
 import { displayCompanyName } from '@/lib/company/display-name'
@@ -97,6 +99,19 @@ export function MiskaFloatingChat() {
     }
   }, [companyId, moduleOn])
 
+  // „Zapytaj MiSKĘ” z innego miejsca (np. zaznaczony tekst maila): okno otwiera się z gotowym pytaniem do uzupełnienia
+  useEffect(() => {
+    const h = (e: Event) => {
+      const text = (e as CustomEvent<{ text?: string }>).detail?.text
+      if (typeof text !== 'string') return
+      setOpen(true)
+      setInput(text.slice(0, 4000))
+      setTimeout(() => inputRef.current?.focus(), 50)
+    }
+    window.addEventListener('miska:ask', h)
+    return () => window.removeEventListener('miska:ask', h)
+  }, [])
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, busy, open])
@@ -170,11 +185,13 @@ export function MiskaFloatingChat() {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, messages: [...history, { role: 'user', content: q }].slice(-20).map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({ companyId, page: miskaPageContext(), messages: [...history, { role: 'user', content: q }].slice(-20).map(m => ({ role: m.role, content: m.content })) }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
       setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
+      // polecenie dla otwartego ekranu (Poczta: załączniki → „Co z tym zrobić?”)
+      if (d.clientAction?.type === 'mail-attachments') window.dispatchEvent(new CustomEvent(MISKA_MAIL_COMMAND, { detail: { action: d.clientAction.action, attIds: d.clientAction.attIds } }))
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
     } catch (e) {
       setMessages([...next, { role: 'assistant', content: (e as Error).message, error: true }])
@@ -190,6 +207,7 @@ export function MiskaFloatingChat() {
 
   return (
     <div className="print:hidden">
+      {!open && <MiskaHelpBubble onStartChat={() => setOpen(true)} />}
       {!open && (
         <button
           type="button"

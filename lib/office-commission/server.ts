@@ -201,6 +201,7 @@ async function correctCommission(
   // Anulowanie faktury biura: faktura prowizyjna jeszcze poza KSeF i bez korekt – anulujemy ją zamiast korygować
   if (allowCancel && after === 0 && !LOCKED_KSEF_STATUSES.includes(String(target.ksef_status ?? '')) && !corrections) {
     await db.from('sales_invoices').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', target.id)
+    await import('@/lib/invoicing/misk-delivery').then(m => m.withdrawSalesInvoiceQuietly(target.id)).catch(() => {})
     await db.from('office_commissions').update({ status: 'issued', error: null, commission_invoice_id: target.id, updated_at: new Date().toISOString() }).eq('id', rowId)
     return { cancelled: String(target.id) }
   }

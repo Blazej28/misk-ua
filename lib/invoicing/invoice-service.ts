@@ -391,6 +391,21 @@ export async function sellerSnapshot(companyId: string) {
   }
 }
 
+/**
+ * Szkic faktury na podglądzie: dane sprzedawcy i numer rachunku z bieżącej firmy (od razu, nie dopiero po wystawieniu).
+ * Przy wystawieniu i tak zapisuje się świeży stan (issueInvoiceNow), więc to tylko podgląd.
+ */
+export async function draftSellerPreview(inv: { company_id: string; bank_account_id?: unknown; bank_account?: unknown }) {
+  const supabase = createServiceRoleClient()
+  const seller = await sellerSnapshot(inv.company_id)
+  let account = (inv.bank_account as string | null) ?? null
+  if (inv.bank_account_id) {
+    const { data: acc } = await supabase.from('company_bank_accounts').select('account_number').eq('id', String(inv.bank_account_id)).maybeSingle()
+    if (acc?.account_number) account = cleanAccount(acc.account_number)
+  }
+  return { seller, bank_account: account }
+}
+
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /**
@@ -428,6 +443,13 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
       } catch (e) {
         console.error('[issueInvoice] prowizja biura:', (e as Error).message)
       }
+    }
+    // Nabywca też używa MiSK (ten sam NIP): faktura od razu w jego Zakupach + powiadomienie „Nowa faktura do zapłaty”
+    try {
+      const { scheduleDelivery } = await import('./misk-delivery')
+      await scheduleDelivery(invoiceId)
+    } catch (e) {
+      console.error('[issueInvoice] dostarczenie do nabywcy w MiSK:', (e as Error).message)
     }
   }
   return r

@@ -1,7 +1,7 @@
 // Panel księgowej 2.0 (beta): po wejściu w firmę klienta tylko 5 głównych zakładek
 // (Sprzedaż, Koszty, ZUS, Podatki, Środki trwałe), sprawy całego biura w „Panel biura”,
 // rzadziej używane działy pod „Więcej”. Ekrany i adresy są te same co w panelu 1.0.
-import {
+import { AtSign,
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
   CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
   FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
@@ -47,6 +47,8 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Fakturowanie biura', icon: Receipt, href: '/biuro/faktury' },
     { title: 'Protokoły przekazania dokumentów', icon: ClipboardList, href: '/companies/protokoly-przekazania' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
+    { title: 'Poczta', icon: AtSign, href: '/poczta' },
   ]
 
   const main: V2Section[] = [

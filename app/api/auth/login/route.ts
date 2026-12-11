@@ -6,6 +6,9 @@ import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-acc
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
 import { recordLogin } from '@/lib/auth/login-history'
+import { isWeakPassword } from '@/lib/auth/weak-password'
+import { AUTH_T } from '@/lib/auth/auth-texts'
+import { clearLoginFailures, loginBlocked, loginClientIp, recordLoginFailure } from '@/lib/auth/login-throttle'
 import {
   SESSION_COOKIE,
   signSession,
@@ -63,9 +66,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Podaj adres e-mail i hasło' }, { status: 400 })
   }
 
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const ip = loginClientIp(request.headers)
   const key = `${ip}:${email}`
-  if (tooManyAttempts(key)) {
+  // Limit w pamięci instancji + wspólny limit w bazie (lib/auth/login-throttle.ts): na konto i na adres IP
+  if (tooManyAttempts(key) || (await loginBlocked(email, ip))) {
     return NextResponse.json(
       { error: 'Zbyt wiele nieudanych prób. Spróbuj ponownie za kilka minut.' },
       { status: 429 },
@@ -90,6 +94,7 @@ export async function POST(request: NextRequest) {
     // Tyle samo pracy co przy złym haśle, żeby czas odpowiedzi nie zdradzał, czy konto istnieje
     await bcrypt.compare(password, DUMMY_HASH).catch(() => false)
     registerFailure(key)
+    await recordLoginFailure(email, ip)
     // Ten sam komunikat dla złego e-maila i hasła (nie zdradzamy, czy konto istnieje)
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
   }
@@ -107,7 +112,14 @@ export async function POST(request: NextRequest) {
 
   if (!valid) {
     registerFailure(key)
+    await recordLoginFailure(email, ip)
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
+  }
+
+  // Zbyt proste hasło (np. dawne domyślne 12345678) nie otwiera prawdziwego konta: każdy mógłby je zgadnąć.
+  // Osoba ustawia nowe hasło kodem z e-maila („Nie pamiętasz hasła?”).
+  if (dbUser.is_demo !== true && isWeakPassword(password)) {
+    return NextResponse.json({ error: AUTH_T.weakLogin, code: 'weak_password' }, { status: 403 })
   }
 
   // Konto bez firmy też może się zalogować: trafi na stronę „Dołącz do firmy”,
@@ -121,6 +133,7 @@ export async function POST(request: NextRequest) {
   const hasCompanies = !!access && access.length > 0
 
   attempts.delete(key)
+  await clearLoginFailures(email)
 
   const maxAge = rememberToMs(remember)
   const isDemo = dbUser.is_demo === true

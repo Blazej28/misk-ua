@@ -41,6 +41,7 @@ import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } fr
 import { InvoiceLinesSplit } from './invoice-lines-split'
 import { RefundPersonSelect } from '@/components/invoicing/refund-person-select'
 import type { RefundPerson } from '@/lib/invoicing/refunds-core'
+import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
 
 /** Klucz localStorage: faktury „KILKA” z rozwiniętą listą pozycji */
 const EXPANDED_KEY = 'tsk:invoice-lines-open'
@@ -155,6 +156,7 @@ function costTypeText(inv: KsefImportedInvoice, categories?: CategoryRow[]) {
 
 /** Źródło faktury zakupowej: KSeF, zdjęcie (WhatsApp / aplikacja) albo e-mail. */
 export function invoiceSourceLabel(inv: { origin?: string | null; submitted_by?: string | null }, emailDoc?: boolean) {
+  if (inv.origin === 'misk') return MD_T.sourceLabel
   if (inv.origin !== 'photo') return 'KSeF'
   return emailDoc ? 'e-mail' : 'zdjęcie'
 }
@@ -415,7 +417,7 @@ export function InvoiceTable({
       )}
       {showAddedBy && (
         <TableCell className="max-w-[9rem] truncate text-sm text-muted-foreground">
-          {invoice.submitted_by ? submitterNames?.[invoice.submitted_by] ?? 'Osoba z zespołu' : invoice.origin === 'photo' ? '—' : 'pobrana z KSeF'}
+          {invoice.submitted_by ? submitterNames?.[invoice.submitted_by] ?? 'Osoba z zespołu' : invoice.origin === 'photo' ? '—' : invoice.origin === 'misk' ? MD_T.sourceLong : 'pobrana z KSeF'}
         </TableCell>
       )}
       {showNetVat && (

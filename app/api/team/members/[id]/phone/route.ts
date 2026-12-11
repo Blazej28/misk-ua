@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
-import { normalizePhone, phoneVariants } from '@/lib/phone'
+import { normalizePhone } from '@/lib/phone'
+import { PHONE_T } from '@/lib/auth/auth-texts'
+import { cancelPendingPhone, phoneTakenByOther, phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsapp/phone-verify'
 
 const STRONG = new Set(['company_owner', 'company_admin'])
 
@@ -17,7 +19,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const raw = typeof body.phone === 'string' ? body.phone.trim() : ''
   const phone = raw ? normalizePhone(raw) : null
   if (raw && !phone) {
-    return NextResponse.json({ success: false, error: 'Nieprawidłowy numer. Wpisz np. +48 600 123 456' }, { status: 400 })
+    return NextResponse.json({ success: false, error: PHONE_T.invalid }, { status: 400 })
   }
 
   const supabase = createServiceRoleClient()
@@ -46,24 +48,25 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   if (phone) {
-    const { data: taken } = await supabase
-      .from('users')
-      .select('id')
-      .in('phone', phoneVariants(phone))
-      .neq('id', member.user_id)
-      .limit(1)
-    if (taken && taken.length > 0) {
-      return NextResponse.json(
-        { success: false, error: 'Ten numer jest już przypisany do innego konta. Jeden numer WhatsApp = jedno konto.' },
-        { status: 409 },
-      )
+    const { data: cur } = await supabase.from('users').select('phone').eq('id', member.user_id).maybeSingle()
+    if (normalizePhone(cur?.phone ?? '') === phone) return NextResponse.json({ success: true, phone: cur?.phone ?? phone, pending: null })
+    // Numer czeka na potwierdzenie: osoba wysyła z tego telefonu na WhatsApp MiSKI „KOD 123456”
+    // (bez tego ktoś mógłby wpisać cudzy numer i przejąć wiadomości tej osoby). Superadmin wpisuje od razu.
+    if (phoneVerificationRequired() && !access.isSuperAdmin) {
+      const r = await startPhoneVerification(member.user_id, phone, access.user.id)
+      if (!r.ok) return NextResponse.json({ success: false, error: r.error }, { status: r.status })
+      return NextResponse.json({ success: true, phone: cur?.phone ?? null, pending: r.pending })
+    }
+    if (await phoneTakenByOther(phone, member.user_id)) {
+      return NextResponse.json({ success: false, error: PHONE_T.taken }, { status: 409 })
     }
   }
 
+  await cancelPendingPhone(member.user_id).catch(() => undefined)
   const { error: upErr } = await supabase
     .from('users')
     .update({ phone, updated_at: new Date().toISOString() })
     .eq('id', member.user_id)
-  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
-  return NextResponse.json({ success: true, phone })
+  if (upErr) return NextResponse.json({ success: false, error: PHONE_T.saveFailed }, { status: 500 })
+  return NextResponse.json({ success: true, phone, pending: null })
 }

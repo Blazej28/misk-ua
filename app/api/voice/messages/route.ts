@@ -1,3 +1,4 @@
+import { isPurchaseNoticeText } from '@/lib/whatsapp/actions/purchase-notice'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest) {
   let otherCompany: { id: string; name: string } | null = null
   if (transcript) {
     const normalized = normalizeText(transcript)
-    intent = detectVoiceIntent(normalized, L, { accountant: hasMessagePrefix(normalized), invoice: isInvoiceRequest(normalized), tax: !!taxIntentOf(transcript) })
+    intent = detectVoiceIntent(normalized, L, { accountant: hasMessagePrefix(normalized), invoice: isInvoiceRequest(normalized), tax: !!taxIntentOf(transcript), purchaseNotice: isPurchaseNoticeText(normalized) })
     findings = findSensitive(transcript, normalized, L)
     // Kilka firm: nagranie wymienia inną firmę niż wybrana w aplikacji → potwierdzenie
     const { data: cu } = await db.from('company_users').select('company_id, companies!inner(id, name, deleted_at)').eq('user_id', me.id).is('companies.deleted_at', null)

@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
+import { AtSign, BookCopy, ClipboardPen, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Building, Car, FileSignature, Gavel, FileStack, FolderKanban, HardHat,
   BarChart3,
   LayoutDashboard,
   LayoutGrid,
@@ -83,7 +83,7 @@ import { ModeSwitcher } from '@/components/mode-switcher'
 import { isPersonalPath } from '@/components/personal/account-type-switcher'
 import { PersonalNav } from '@/components/personal/personal-nav'
 import { CompanyLogoBadge } from '@/components/company/company-logo-badge'
-import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
+import { moduleGranted, moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { moduleForPath } from '@/lib/modules'
 import { isCompanyAccountantRole, isOwnerToolPath } from '@/lib/auth/accountant-hidden'
 import { DemoWishlistNav } from '@/components/demo/demo-wishlist-nav'
@@ -148,6 +148,8 @@ export function useNavModel() {
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
+    { title: 'Poczta', icon: AtSign, href: '/poczta' },
   ].filter(item => !isPlOnlyPath(item.href))
   const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
     {
@@ -276,6 +278,8 @@ export function useNavModel() {
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
+    // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
+    { title: 'Poczta', icon: AtSign, href: '/poczta' },
     // Historia rozmów WhatsApp z MiSKA: każdy członek firmy widzi rozmowy swojej firmy (serwer sprawdza dostęp)
     { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
     // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
@@ -293,7 +297,8 @@ export function useNavModel() {
       title: 'Faktury i sprzedaż',
       icon: FileText,
       items: [
-        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices' },
+        // Noty obciążeniowe i uznaniowe: przycisk „Noty” na liście sprzedaży (bez osobnej pozycji w menu)
+        { title: 'Faktury', icon: FileText, href: '/invoices', area: 'invoices', also: ['/invoices/noty'] },
         { title: 'Faktury cykliczne', icon: Repeat, href: '/invoices/recurring', area: 'invoices' },
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects', area: 'invoices' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy', area: 'site_workers' },
@@ -304,7 +309,6 @@ export function useNavModel() {
         { title: TIRES_T.module, icon: CircleDot, href: '/przechowalnia', area: 'invoices' },
         // Wizyty i rezerwacje (moduł włączany na życzenie)
         { title: BOOKINGS_T.module, icon: CalendarClock, href: '/wizyty', area: 'invoices' },
-        { title: 'Noty obciążeniowe i uznaniowe', icon: FileMinus2, href: '/invoices/noty', area: 'invoices' },
         // Przetargi publiczne (e-Zamówienia, TED) – wspólna lista pobierana codziennie rano
         { title: 'Przetargi', icon: Gavel, href: '/invoices/offers/przetargi', area: 'invoices' },
         // Protokoły odbioru auta (myjnia, oklejanie): w menu dla firm z autami klientów; pozostałe wchodzą z listy ofert
@@ -312,9 +316,10 @@ export function useNavModel() {
           ? [{ title: 'Protokoły odbioru', icon: ClipboardCheck, href: '/invoices/offers/protokoly', area: 'invoices' as ViewArea }]
           : []),
         // Protokoły odbioru robót od protokolantów (zatwierdzanie i faktura z protokołu)
-        { title: 'Protokoły od protokolantów', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
+        { title: 'Protokoły odbioru robót', icon: ClipboardList, href: '/invoices/protokoly-robot', area: 'invoices' },
+        // Odwrotnie: zleceniodawca prosi podwykonawcę o prawo sporządzania jego protokołów (link do przyjęcia)
+        { title: 'Zostań protokolantem firmy', icon: ClipboardPen, href: '/invoices/zostan-protokolantem', area: 'invoices' },
         { title: 'Cennik usług i produktów', icon: ListChecks, href: '/invoices/price-list', area: 'invoices' },
-        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],
     },
     {
@@ -352,10 +357,13 @@ export function useNavModel() {
       title: 'Firma',
       icon: Building2,
       items: [
-        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants', area: 'team' },
+        // Dostępy firmy: każda osoba (Właściciel i Administrator zarządzają, pozostali widzą „Moje dostępy”)
+        { title: 'Dostępy firmy', icon: Users, href: '/client/my-accountants' },
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
+        // Magazyn w „Firma” (decyzja 10.12.2026); uprawnienie jak dotąd z obszaru Faktury
+        { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],
     },
   ]
@@ -364,11 +372,11 @@ export function useNavModel() {
   // Dopóki dostęp się wczytuje, widać tylko pozycje bez obszaru.
   const companyAccess = useCompanyAccess(viewMode === 'client' ? activeCompany?.id : null)
   // Pracownik (widzi tylko to, co sam dodał): w menu wyłącznie „Moje dokumenty” i „WZ od dostawców”
-  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy'
+  const ownOnlyHidden = (href: string) => !!companyAccess?.ownOnly && href !== '/client/documents' && href !== '/invoices/wz-od-dostawcow' && href !== '/program-polecajacy' && href !== '/poczta' && href !== '/client/my-accountants'
   const clientNavGroups = allClientNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false)) && moduleVisible(item.href) && scopeVisible(item.href) && !ownOnlyHidden(item.href)),
+      items: group.items.filter(item => (!item.area || (companyAccess?.view[item.area] ?? false) || moduleGranted(companyAccess, moduleForPath(item.href))) && moduleVisible(item.href) && scopeVisible(item.href) && !ownOnlyHidden(item.href)),
     }))
     .filter(group => group.items.length > 0)
   const visibleTopItems = clientTopItems.filter(item =>
@@ -385,7 +393,7 @@ export function useNavModel() {
   // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
   const clientSidebarOrder = [
     '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
-    '/messages', '/whatsapp', '/si-msk', '/program-polecajacy',
+    '/messages', '/poczta', '/whatsapp', '/si-msk', '/program-polecajacy',
   ]
   type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }
   const clientSidebarEntries: ClientSidebarEntry[] = [

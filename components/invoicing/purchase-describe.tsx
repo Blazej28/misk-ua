@@ -8,6 +8,8 @@ import { CheckCircle2, ClipboardList, FolderKanban, Loader2 } from 'lucide-react
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { noticeAction } from '@/components/purchases/purchase-notices'
+import { NOTICE_UI } from '@/lib/purchases/notice-texts'
 
 export interface DescribeInfo {
   submitted_by_name: string | null
@@ -90,6 +92,7 @@ interface QueueRow {
   created_at: string
   refund_status: string | null
   suggested: { id: string; name: string } | null
+  notice?: { id: string; user_name: string | null; seller: string | null; gross_amount: number | string | null } | null
 }
 
 /** Zakupy: faktury od pracowników czekające na opis (widzi fakturzystka i właściciel). */
@@ -125,6 +128,21 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
     }
   }
 
+  const confirmNotice = async (r: QueueRow) => {
+    if (!r.notice) return
+    setBusy(r.id)
+    try {
+      await noticeAction(r.notice.id, 'confirm')
+      toast.success(NOTICE_UI.confirmedToast)
+      await load()
+      notifyListChanged(PURCHASES_CHANGED, { ids: [r.id] })
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   if (!rows.length) return null
   return (
     <div className="mb-6 rounded-lg border border-sky-300 bg-sky-50/60 p-4 dark:border-sky-500/40 dark:bg-sky-500/10">
@@ -143,13 +161,18 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
                 {r.refund_status === 'to_refund' && <span className="ml-2 text-xs font-normal text-rose-600">do zwrotu</span>}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {[r.notes, r.submitted_by_name ? `przysłał(a) ${r.submitted_by_name}` : null, r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString('pl-PL') : null]
+                {[r.notice ? NOTICE_UI.queueHint(r.notice.user_name, r.notice.seller, NOTICE_UI.money(Number(r.notice.gross_amount ?? 0))) : null, r.notes, r.submitted_by_name ? `przysłał(a) ${r.submitted_by_name}` : null, r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString('pl-PL') : null]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {r.suggested && (
+              {r.notice ? (
+                <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => confirmNotice(r)} title={NOTICE_UI.queueHint(r.notice.user_name, r.notice.seller, NOTICE_UI.money(Number(r.notice.gross_amount ?? 0)))}>
+                  {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+                  {NOTICE_UI.confirm}
+                </Button>
+              ) : r.suggested && (
                 <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => assign(r)} title="Przypisz do projektu proponowanego przez AI i zatwierdź opis">
                   {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FolderKanban className="mr-1 h-4 w-4" />}
                   {r.suggested.name}

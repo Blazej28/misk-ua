@@ -4,11 +4,13 @@ import { MODULES } from '@/lib/modules'
 import {
   INDUSTRIES,
   industryFeatures,
+  industryFromPkd,
   industryShortcuts,
   isIndustry,
   onboardingModuleKeys,
   proposeModules,
   ruleProposal,
+  withoutCovered,
   type ModuleProposal,
   type OnboardingAnalysis,
   type Proposal,
@@ -48,7 +50,7 @@ Dopóki brakuje tematu WYMAGANEGO albo opis jest ogólnikowy, zadaj JEDNO krótk
 
 Odpowiedz WYŁĄCZNIE obiektem JSON:
 {"done":true|false,"question":"pytanie albo null","topic":"klucz tematu pytania albo null","covered":{${TOPICS.map(t => `"${t.key}":bool`).join(',')}},"industry":"jedna z: ${Object.keys(INDUSTRIES).join(', ')}","summary":"2-4 zdania o firmie","activities":["czynności firmy krok po kroku, krótko"],"customers":"kim są klienci albo null","employees":"pracownicy, podwykonawcy albo null","salesChannels":"jak sprzedaje albo null","needs":["potrzeby"],"problems":["konkretne problemy klienta"],"missing":["potrzeby, których program nie obsługuje ani nie ma ich w katalogu modułów wkrótce, krótko, np. Kurierzy"],"upcoming":{"klucz":"krótko dlaczego, po ukraińsku, do klienta"},"hasCar":bool,"hasLeasing":bool,"foreignSubscriptions":bool,"businessType":"services|trade|mixed|other","modulesOn":{"klucz":"krótko dlaczego WŁĄCZYĆ, po ukraińsku, do klienta"},"modulesOff":{"klucz":"krótko dlaczego na razie WYŁĄCZYĆ, po ukraińsku, do klienta"}}
-Każdy klucz modułu z listy podaj DOKŁADNIE RAZ: w "modulesOn" (firma go potrzebuje) albo w "modulesOff" (nie potrzebuje). Uzasadnienie musi pasować do listy: w "modulesOn" piszesz, po co moduł się przyda, w "modulesOff" – dlaczego na razie nie jest potrzebny. W "upcoming" podaj tylko moduły z katalogu „wkrótce”, które naprawdę przydadzą się tej firmie (np. wulkanizacja lub detailing → przechowalnia opon). Proste słowa, bez żargonu.`
+Każdy klucz modułu z listy podaj DOKŁADNIE RAZ: w "modulesOn" (firma go potrzebuje) albo w "modulesOff" (nie potrzebuje). Uzasadnienie musi pasować do listy: w "modulesOn" piszesz, po co moduł się przyda, w "modulesOff" – dlaczego na razie nie jest potrzebny. W "upcoming" podaj tylko moduły z katalogu „wkrótce”, które naprawdę przydadzą się tej firmie (np. wulkanizacja lub detailing → przechowalnia opon). Gdy główny kod działalności to budownictwo (41–43), nie wyłączaj modułów budowlanych (projekty, protokoły odbioru robót, oferty, WZ od dostawców) tylko dlatego, że firma ma też transport, sklep albo sprzedaż towaru. Firma jednoosobowa bez pracowników i podwykonawców: wyłącz kadry, pracowników na budowach, przetargi i kaucje, chyba że klient o nich mówi. Nie podawaj w "upcoming" job_time, gdy włączasz site_workers (godziny z budów zbiera już ten moduł). Proste słowa, bez żargonu.`
 
 function parse(text: string): Record<string, unknown> | null {
   const s = text.indexOf('{')
@@ -162,7 +164,7 @@ export async function onboardingStep(
 
     const fallback = ruleProposal(userText, company.pkdMain, pkdList)
     const industry = isIndustry(d.industry) ? d.industry : fallback.analysis.industry
-    const modules = proposeModules(industry, userText).map(m => aiModule(d, m))
+    const modules = proposeModules(industry, userText, {}, industryFromPkd(company.pkdMain)).map(m => aiModule(d, m))
     const aiUpcoming: Record<string, string> = {}
     if (d.upcoming && typeof d.upcoming === 'object' && !Array.isArray(d.upcoming)) {
       for (const [k, v] of Object.entries(d.upcoming as Record<string, unknown>))
@@ -194,7 +196,7 @@ export async function onboardingStep(
       proposal: {
         analysis,
         modules,
-        upcoming: proposeUpcoming(userText, codes, aiUpcoming),
+        upcoming: withoutCovered(proposeUpcoming(userText, codes, aiUpcoming), modules),
         features: industryFeatures(industry),
         shortcuts: industryShortcuts(industry, modules),
       },

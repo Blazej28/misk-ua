@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { addSelfAsAccountant, appUrl, exactILike, forbidden, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
-import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
+import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
 import { logAccessEvent } from '@/lib/access-history'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = role === 'company_owner' ? [] : cleanPermissions(body.permissions)
+  const permissions = role === 'company_owner' ? [] : accessToSave(role, body.permissions) as Permission[]
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 

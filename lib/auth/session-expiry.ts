@@ -71,7 +71,8 @@ export function installSessionExpiryHandler({ isActive, onExpired }: Options): (
   const originalFetch = window.fetch
   let checking: Promise<void> | null = null
   let fired = false
-  let lastCheck = 0
+  // AuthProvider właśnie sprawdza sesję przy starcie – pierwszy „focus” nie musi pytać drugi raz
+  let lastCheck = Date.now()
 
   const confirmAndHandle = () => {
     if (fired || !isActive()) return Promise.resolve()

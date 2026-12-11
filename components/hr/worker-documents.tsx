@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/components/invoicing/api'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { KIND_LABELS, isExtraKind, canDeleteDocument, RETENTION_YEARS, WORKER_DATE_FIELD } from '@/lib/hr/documents/kinds'
 import { ExtraDocuments, type WorkerDateField } from '@/components/hr/worker-extra-documents'
 
@@ -49,7 +49,7 @@ export async function uploadWorkerFile(
     method: 'POST',
     body: JSON.stringify({ worker_id: workerId, action: 'prepare', file_name: file.name, size: file.size }),
   })
-  const { error } = await createClient()
+  const { error } = await (await browserSupabase())
     .storage.from('invoice-attachments')
     .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
   if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)

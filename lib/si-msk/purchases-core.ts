@@ -122,7 +122,7 @@ export function describePurchases(
   labels: { category?: string | null; project?: string | null } = {},
 ): string {
   const head = [
-    `Zakres: faktury zakupowe (zakładka Zakupy, z KSeF), data wystawienia ${f.from} – ${f.to}`,
+    `Zakres: faktury zakupowe (zakładka Zakupy: e-faktury i zatwierdzone ze zdjęć / paragonów / e-maili), data wystawienia ${f.from} – ${f.to}`,
     f.seller ? `Dostawca: pasujący do „${f.seller}” (fragment nazwy bez wielkości liter i spacji albo NIP)` : 'Dostawca: wszyscy',
     labels.category ? `Kategoria: ${labels.category}` : null,
     labels.project ? `Projekt: ${labels.project}` : null,

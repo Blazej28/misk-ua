@@ -2,26 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, FileUp, History, Loader2, Pencil, Plus, ShieldAlert, Stamp, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, FileUp, History, Loader2, Pencil, Plus, ShieldAlert, Stamp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Slider } from '@/components/ui/slider'
 import { StampPdfDialog, type StampInfo, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
-import { loadImage, prepareStamp } from '@/lib/stamps/image'
+import { CHECKER, StampEditor, type StampMember } from '@/components/stamps/stamp-editor'
 import { ST } from '@/lib/stamps/texts'
 
 type Stamp = StampInfo & { allowed_user_ids?: string[] }
-type Member = { user_id: string; name: string; email: string; role: string }
+type Member = StampMember
 type Use = { id: string; created_at: string; who: string; stamps: string[]; source_name: string | null; result_kind: string; file_name: string | null }
 
-const CHECKER = 'bg-[repeating-conic-gradient(#e2e8f0_0_25%,#fff_0_50%)] bg-[length:14px_14px]'
 
 /** Ustawienia → „Pieczątki i podpisy”: skany pieczątek i podpisów odręcznych, kto może ich używać, podpisywanie PDF i historia. */
 export default function StampsSettingsPage() {
@@ -246,202 +239,5 @@ export default function StampsSettingsPage() {
       )}
       {source && companyId && <StampPdfDialog companyId={companyId} source={source} onClose={() => setSource(null)} onDone={() => load()} />}
     </div>
-  )
-}
-
-function StampEditor({
-  companyId,
-  stamp,
-  image,
-  members,
-  me,
-  onClose,
-  onSaved,
-}: {
-  companyId: string
-  stamp: Stamp | null
-  image: string | null
-  members: Member[]
-  me: string
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const [kind, setKind] = useState(stamp?.kind ?? 'stamp')
-  const [label, setLabel] = useState(stamp?.label ?? '')
-  const [person, setPerson] = useState(stamp?.person_name ?? '')
-  const [fn, setFn] = useState(stamp?.person_function ?? '')
-  const [width, setWidth] = useState(String(stamp?.width_mm ?? 40))
-  const [allowed, setAllowed] = useState<string[]>(stamp?.allowed_user_ids ?? (me ? [me] : []))
-  const [src, setSrc] = useState<HTMLImageElement | null>(null)
-  const [level, setLevel] = useState(35)
-  const [prepared, setPrepared] = useState<{ blob: Blob; url: string } | null>(null)
-  const [saving, setSaving] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (!src) return
-    let off = false
-    let url: string | null = null
-    const t = setTimeout(async () => {
-      const p = await prepareStamp(src, level)
-      if (off) return p && URL.revokeObjectURL(p.url)
-      url = p?.url ?? null
-      setPrepared(p)
-    }, 120)
-    return () => {
-      off = true
-      clearTimeout(t)
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [src, level])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      let r: Response
-      if (stamp) {
-        r = await fetch(`/api/stamps/${stamp.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label, person_name: person, person_function: fn, width_mm: Number(width), allowed_user_ids: allowed }),
-        })
-      } else {
-        if (!prepared) throw new Error(ST.errImage)
-        const fd = new FormData()
-        fd.append('companyId', companyId)
-        fd.append('kind', kind)
-        fd.append('label', label)
-        fd.append('person_name', person)
-        fd.append('person_function', fn)
-        fd.append('width_mm', width)
-        fd.append('allowed', JSON.stringify(allowed))
-        fd.append('file', prepared.blob, 'pieczatka.png')
-        r = await fetch('/api/stamps', { method: 'POST', body: fd })
-      }
-      const j = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(j.error || ST.errSave)
-      toast.success(ST.saved)
-      onSaved()
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const preview = stamp ? image : prepared?.url
-
-  return (
-    <Dialog open onOpenChange={o => !o && !saving && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{stamp ? stamp.label : ST.addTitle}</DialogTitle>
-          {!stamp && <DialogDescription>{ST.fileHint}</DialogDescription>}
-        </DialogHeader>
-        <div className="space-y-4">
-          {!stamp && (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={async e => {
-                  const f = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!f) return
-                  try {
-                    setSrc(await loadImage(f))
-                  } catch {
-                    toast.error(ST.errImage)
-                  }
-                }}
-              />
-              <Button variant="outline" onClick={() => fileRef.current?.click()}>
-                <Upload className="mr-2 h-4 w-4" /> {ST.chooseFile}
-              </Button>
-            </>
-          )}
-          {preview && (
-            <div>
-              <div className="mb-1 text-xs text-muted-foreground">{ST.preview}</div>
-              <div className={`flex h-40 items-center justify-center rounded border ${CHECKER}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={preview} alt="" className="max-h-36 max-w-[95%] object-contain" />
-              </div>
-            </div>
-          )}
-          {!stamp && src && (
-            <div className="space-y-2">
-              <Label>{ST.removeBg}</Label>
-              <Slider value={[level]} min={0} max={100} step={1} onValueChange={v => setLevel(v[0])} />
-              <p className="text-xs text-muted-foreground">{ST.removeBgHint}</p>
-            </div>
-          )}
-          {!stamp && (
-            <div className="space-y-1">
-              <Label>{ST.kind}</Label>
-              <Select value={kind} onValueChange={setKind}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(ST.kinds).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          <div className="space-y-1">
-            <Label>{ST.label}</Label>
-            <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={ST.labelPh} maxLength={120} />
-          </div>
-          {kind !== 'stamp' && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label>{ST.person}</Label>
-                <Input value={person} onChange={e => setPerson(e.target.value)} placeholder={ST.personPh} maxLength={120} />
-              </div>
-              <div className="space-y-1">
-                <Label>{ST.fn}</Label>
-                <Input value={fn} onChange={e => setFn(e.target.value)} placeholder={ST.fnPh} maxLength={120} />
-              </div>
-            </div>
-          )}
-          <div className="space-y-1">
-            <Label>{ST.width}</Label>
-            <Input type="number" min={10} max={150} value={width} onChange={e => setWidth(e.target.value)} className="w-28" />
-          </div>
-          <div className="space-y-2">
-            <Label>{ST.whoCanUse}</Label>
-            <p className="text-xs text-muted-foreground">{ST.whoCanUseHint}</p>
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded border p-2">
-              {members.map(m => (
-                <label key={m.user_id} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={allowed.includes(m.user_id)}
-                    onCheckedChange={c => setAllowed(a => (c ? [...new Set([...a, m.user_id])] : a.filter(x => x !== m.user_id)))}
-                  />
-                  <span>{m.name}</span>
-                  {m.email && <span className="truncate text-xs text-muted-foreground">{m.email}</span>}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            {ST.cancel}
-          </Button>
-          <Button onClick={save} disabled={saving || (!stamp && !prepared)}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {ST.save}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

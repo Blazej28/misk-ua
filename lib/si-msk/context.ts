@@ -123,22 +123,28 @@ export async function buildCompanyData(
   }
 
   if (sections.includes('costs')) {
-    await safe('Faktury zakupowe (te same co w zakładce Zakupy: pobrane z KSeF)', async () => {
+    await safe('Faktury zakupowe (te same co w zakładce Zakupy: e-faktury i zatwierdzone ze zdjęć / paragonów / e-maili)', async () => {
       const { data, error } = await supabase
         .from('ksef_imported_invoices')
-        .select('issue_date, due_date, gross_amount, gross_pln, payment_status, paid_amount')
+        .select('issue_date, due_date, gross_amount, gross_pln, payment_status, paid_amount, photo_review_status')
         .eq('company_id', companyId)
         .eq('subject_type', 'Subject2')
         .neq('review_status', 'hidden')
         .gte('issue_date', yearAgo)
         .limit(5000)
       if (error) throw error
-      return summarizeInvoices((data ?? []).map(r => inPln(r, r.gross_amount)) as InvoiceLike[], today, 'Otrzymane')
+      // Szkice ze zdjęć czekające na „Zatwierdź” nie są jeszcze na liście Zakupów – liczone osobno
+      const rows = data ?? []
+      const drafts = rows.filter(r => r.photo_review_status === 'pending').length
+      const out = summarizeInvoices(rows.filter(r => r.photo_review_status !== 'pending').map(r => inPln(r, r.gross_amount)) as InvoiceLike[], today, 'Otrzymane')
+      if (drafts) out.push(`Szkice ze zdjęć / paragonów czekające na zatwierdzenie (kafelek „Faktury i paragony ze zdjęć”, jeszcze nie w kosztach): ${drafts} szt.`)
+      out.push('Szczegóły konkretnego dokumentu (czy jest, w której firmie, status, link) – narzędzie szukaj_dokumentow.')
+      return out
     })
     await safe('Dokumenty dodane ręcznie i zdjęcia faktur (WhatsApp, „Moje dokumenty”)', async () => {
       const { data, error } = await supabase
         .from('documents')
-        .select('status, created_at, source, document_type, ai_invoice_number, counterparty, amount, duplicate_of, ksef_invoice_id, sales_invoice_id, superseded_at')
+        .select('status, created_at, source, document_type, ai_invoice_number, counterparty, amount, duplicate_of, ksef_invoice_id, sales_invoice_id, superseded_at, ksef_invoice:ksef_imported_invoices!ksef_invoice_id(origin, photo_review_status)')
         .eq('company_id', companyId)
         .gte('created_at', monthStart)
         .order('created_at', { ascending: false })
@@ -146,22 +152,29 @@ export async function buildCompanyData(
       if (error) throw error
       const rows = data ?? []
       const out = [`Dokumenty dodane w tym miesiącu: ${rows.length} (wszystkie są w „Moje dokumenty”)`]
-      const inv = rows.filter(r => r.document_type === 'sales_invoice' || r.document_type === 'cost_invoice').slice(0, 20)
+      const inv = rows.filter(r => r.document_type === 'sales_invoice' || r.document_type === 'cost_invoice' || r.document_type === 'receipt').slice(0, 20)
       if (inv.length) {
-        out.push('Zdjęcia faktur z tego miesiąca (gdzie są w aplikacji):')
+        out.push('Zdjęcia faktur i paragonów dodane w tym miesiącu (gdzie są w aplikacji):')
         for (const r of inv) {
-          const kind = r.document_type === 'sales_invoice' ? 'sprzedaż' : 'zakup'
+          const kind = r.document_type === 'sales_invoice' ? 'sprzedaż' : r.document_type === 'receipt' ? 'paragon' : 'zakup'
+          const linked = (Array.isArray(r.ksef_invoice) ? r.ksef_invoice[0] : r.ksef_invoice) as { origin?: string | null; photo_review_status?: string | null } | null | undefined
           const where = r.duplicate_of
             ? 'dubel – wysłana drugi raz, liczy się pierwszy egzemplarz'
             : r.ksef_invoice_id
-              ? 'jest w KSeF – w Faktury (wersja z KSeF), zdjęcie w historii'
+              ? linked?.origin === 'photo'
+                ? linked.photo_review_status === 'pending'
+                  ? 'szkic w Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” – czeka na „Zatwierdź”'
+                  : 'jest w Faktury → Zakupy (zakup ze zdjęcia, w kosztach miesiąca wystawienia)'
+                : linked?.origin === 'misk'
+                  ? 'jest w Faktury → Zakupy (wystawiona przez sprzedawcę w MiSK), zdjęcie w historii'
+                  : 'jest w KSeF – w Faktury (wersja z KSeF), zdjęcie w historii'
               : r.sales_invoice_id
                 ? r.superseded_at
                   ? 'zapisana w Faktury → Sprzedaż'
                   : 'szkic w Faktury → Sprzedaż (sekcja „Ze zdjęć”), czeka na zatwierdzenie'
                 : r.document_type === 'sales_invoice'
                   ? 'Faktury → Sprzedaż, sekcja „Ze zdjęć” (jeszcze nie zapisana w Fakturach)'
-                  : 'Faktury → Zakupy, sekcja „Ze zdjęć” (czeka na KSeF)'
+                  : 'Moje dokumenty – zakup jeszcze nie powstał (odczyt AI w toku albo błąd odczytu)'
           out.push(`- ${r.ai_invoice_number ?? 'bez numeru'} (${kind}${r.counterparty ? `, ${escapeData(r.counterparty)}` : ''}${r.amount != null ? `, ${Number(r.amount).toFixed(2)} zł` : ''}${r.source === 'whatsapp' ? ', z WhatsApp' : ''}): ${where}`)
         }
       }

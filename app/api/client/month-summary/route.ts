@@ -192,7 +192,7 @@ export async function GET(request: NextRequest) {
           gross: sum(purchases.map(p => p.gross_pln ?? p.gross_amount)),
           recent: purchases.slice(0, 3),
           // Pełna lista miesiąca do rozwinięcia kafelka „Zakupy” na pulpicie
-          list: purchases.slice(0, 100).map(p => ({ id: p.id, invoice_number: p.invoice_number, issue_date: p.issue_date, seller_name: p.seller_name, net: Number(p.net_pln ?? p.net_amount) || 0, vat: Number(p.vat_pln ?? p.vat_amount) || 0, gross_amount: p.gross_amount, gross_pln: Number(p.gross_pln ?? p.gross_amount) || 0, currency: p.currency, origin: p.origin === 'photo' ? 'photo' : 'ksef', payment_status: (p.payment_status as string | null) ?? null })),
+          list: purchases.slice(0, 100).map(p => ({ id: p.id, invoice_number: p.invoice_number, issue_date: p.issue_date, seller_name: p.seller_name, net: Number(p.net_pln ?? p.net_amount) || 0, vat: Number(p.vat_pln ?? p.vat_amount) || 0, gross_amount: p.gross_amount, gross_pln: Number(p.gross_pln ?? p.gross_amount) || 0, currency: p.currency, origin: p.origin === 'photo' ? 'photo' : p.origin === 'misk' ? 'misk' : 'ksef', payment_status: (p.payment_status as string | null) ?? null })),
         }
       : empty,
   })

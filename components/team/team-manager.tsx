@@ -48,11 +48,23 @@ import {
   TEAM_ROLE_HINTS,
   TEAM_ROLE_LABELS,
   roleLabel,
+  MODULE_LEVEL_LABELS,
+  PERSON_MODULES,
+  effectiveModuleLevel,
+  moduleTokens,
+  type ModuleLevel,
   type Permission,
   type TeamRole,
 } from '@/lib/team'
+import type { ModuleFlags, ModuleKey } from '@/lib/modules'
+import { isAccountantHiddenModule } from '@/lib/auth/accountant-hidden'
+import { AccessMatrix, type MatrixMember } from '@/components/team/access-matrix'
+import { MyAccess } from '@/components/team/my-access'
+import { MATRIX_TEXTS, MODULES_EDITOR_TEXTS as MT } from '@/lib/team-access-texts'
+import { useAppOptional } from '@/lib/context'
 import { readViewMode, writeViewMode } from '@/lib/view-mode'
 import { useAuth } from '@/lib/auth'
+import { PendingPhoneNote, type PendingPhoneView } from '@/components/whatsapp/my-number-button'
 
 interface Member {
   id: string
@@ -63,6 +75,8 @@ interface Member {
   last_login_at: string | null
   role: string
   permissions: Permission[]
+  /** Poziomy modułów ustawione tej osobie osobno (brak wpisu = wg roli). */
+  modules?: Partial<Record<ModuleKey, ModuleLevel>>
   is_me: boolean
   /** księgowa, której dostęp udostępniła główna księgowa (null = zaproszona przez właściciela) */
   shared_by_name?: string | null
@@ -107,6 +121,12 @@ const EMPLOYEE_NOTE =
 const CASHIER_LABEL = 'Kasjer: dodawanie raportów z kasy fiskalnej'
 const CASHIER_NOTE =
   'Kasjer dodaje w „Moje dokumenty” raporty z kasy fiskalnej (zdjęcie albo wpis ręczny) i widzi tylko te, które sam dodał. Działa, gdy firma ma włączoną kasę fiskalną w Ustawieniach faktur.'
+const WRITER_LABEL = 'Protokolant: sporządza protokoły odbioru robót'
+const WRITER_NOTE =
+  'Osoba sporządza protokoły odbioru robót tej firmy w „Moje protokoły” (przełącza się tam z menu) – resztę programu widzi według swojej roli. Protokoły czekają na zatwierdzenie w Protokołach odbioru robót.'
+/** „Protokolant” dokłada albo zdejmuje „protocols”. */
+const withWriter = (perms: Permission[], on: boolean): Permission[] =>
+  on ? [...new Set<Permission>([...perms, 'protocols'])] : perms.filter(p => p !== 'protocols')
 /** Pracownik ma zawsze „documents”; „Kasjer” dokłada „cash_reports”. */
 const withCashier = (perms: Permission[], on: boolean): Permission[] =>
   on ? [...new Set<Permission>([...perms, 'documents', 'cash_reports'])] : perms.filter(p => p !== 'cash_reports')
@@ -118,13 +138,19 @@ interface TeamData {
   /** Ta osoba (Właściciel / Administrator) jest też księgową tej firmy. */
   meAccountant?: boolean
   members: Member[]
+  /** Moduły włączone w firmie (do okna „Moduły” i zestawienia). */
+  companyModules?: ModuleFlags
   invitations: Invitation[]
   requests: JoinRequest[]
 }
 
+type Levels = Partial<Record<ModuleKey, ModuleLevel>>
 type Editor =
-  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; accountant?: boolean }
-  | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[] }
+  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; modules?: Levels; accountant?: boolean }
+  | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[]; modules?: Levels }
+
+/** Uprawnienia i poziomy modułów w jednej liście (tak zapisuje je serwer). */
+const accessList = (permissions: Permission[], modules?: Levels) => [...permissions, ...moduleTokens(modules ?? {})]
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('pl-PL')
 
@@ -156,7 +182,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [busy, setBusy] = useState(false)
   const [createdLink, setCreatedLink] = useState<{ link: string; email: string; emailSent: boolean } | null>(null)
-  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string } | null>(null)
+  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string; pending?: PendingPhoneView | null } | null>(null)
   // Oczekujące osoby: wybrana rola i zaznaczone uprawnienia (przed „Zatwierdź”)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
@@ -165,6 +191,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [ksefChecks, setKsefChecks] = useState<Record<string, KsefCheck>>({})
   // Zakładki: „Osoby i uprawnienia” i osobno „Księgowe” (?tab=ksiegowe otwiera księgowe, np. z powiadomienia)
   const [tab, setTab] = useState<'people' | 'accountants'>('people')
+  const [forbidden, setForbidden] = useState(false)
+  const activeCompany = useAppOptional()?.activeCompany ?? null
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('tab') === 'ksiegowe') setTab('accountants')
   }, [])
@@ -183,10 +211,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
     if (!phoneEdit) return
     setBusy(true)
     try {
-      await call(`/api/team/members/${phoneEdit.member.id}/phone`, {
+      const res = (await call(`/api/team/members/${phoneEdit.member.id}/phone`, {
         method: 'PUT',
         body: JSON.stringify({ phone: phoneEdit.phone }),
-      })
+      })) as { pending?: PendingPhoneView | null }
+      // Numer czeka na potwierdzenie kodem z telefonu tej osoby – okno zostaje otwarte z instrukcją
+      if (res?.pending) {
+        setPhoneEdit({ ...phoneEdit, pending: res.pending })
+        return
+      }
       toast.success(phoneEdit.phone.trim() ? 'Zapisano numer WhatsApp' : 'Usunięto numer WhatsApp')
       setPhoneEdit(null)
       await load()
@@ -204,6 +237,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Błąd')
+      setForbidden(e instanceof Error && /tylko dla właściciela i administratora/.test(e.message))
     }
   }, [companyId])
 
@@ -235,7 +269,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
             companyId,
             email: editor.email,
             role: editor.role,
-            permissions: editor.permissions,
+            permissions: accessList(editor.permissions, editor.modules),
           }),
         })
         if (res.selfAccountant) selfAccountantToast(res.already)
@@ -243,7 +277,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
       } else {
         await call(`/api/team/members/${editor.member.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ role: editor.role, permissions: editor.permissions }),
+          body: JSON.stringify({ role: editor.role, permissions: accessList(editor.permissions, editor.modules) }),
         })
         toast.success('Zapisano uprawnienia')
       }
@@ -332,6 +366,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
   }
 
   if (error) {
+    // Osoba bez prawa zarządzania zespołem widzi swoje dostępy („Moje dostępy”)
+    if (forbidden) return <MyAccess companyId={companyId} companyName={activeCompany?.id === companyId ? activeCompany.name : ''} />
     return (
       <Card>
         <CardContent className="p-6 text-sm text-muted-foreground">{error}</CardContent>
@@ -492,6 +528,13 @@ export function TeamManager({ companyId }: { companyId: string }) {
                         />
                         {CASHIER_LABEL}
                       </label>
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox
+                          checked={d.permissions.includes('protocols')}
+                          onCheckedChange={c => setDraft(r, { ...d, permissions: withWriter(d.permissions, c === true) })}
+                        />
+                        {WRITER_LABEL}
+                      </label>
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
@@ -599,6 +642,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       </Badge>
                     ))
                   )}
+                  {Object.entries(m.modules ?? {}).map(([k, l]) => (
+                    <Badge
+                      key={k}
+                      variant="outline"
+                      className={`text-[11px] font-normal ${l === 'none' ? 'border-rose-300 text-rose-700 dark:text-rose-300' : l === 'view' ? 'border-sky-300 text-sky-700 dark:text-sky-300' : 'border-emerald-300 text-emerald-700 dark:text-emerald-300'}`}
+                    >
+                      {PERSON_MODULES.find(x => x.key === k)?.label ?? k}: {MODULE_LEVEL_LABELS[l as ModuleLevel].toLowerCase()}
+                    </Badge>
+                  ))}
                 </div>
               </div>
               {data.canManage && m.is_me && m.role === 'accountant' && (data.isSuperAdmin || data.myRole !== 'accountant') && (
@@ -661,6 +713,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                           member: m,
                           role: m.role as TeamRole,
                           permissions: [...m.permissions],
+                          modules: { ...(m.modules ?? {}) },
                         })
                       }
                     >
@@ -682,6 +735,22 @@ export function TeamManager({ companyId }: { companyId: string }) {
           ))}
         </CardContent>
       </Card>
+
+      {data.canManage && !accTab && data.members.length > 0 && (
+        <AccessMatrix
+          members={data.members as MatrixMember[]}
+          companyModules={data.companyModules ?? null}
+          canEdit={m => !m.is_me && (m.role !== 'company_owner' || isOwnerActor)}
+          onSave={async (m, permissions, modules) => {
+            await call(`/api/team/members/${m.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ role: m.role, permissions: accessList(permissions, modules) }),
+            })
+            toast.success(MATRIX_TEXTS.saved(m.name))
+            await load()
+          }}
+        />
+      )}
 
       {data.canManage && accTab && data.members.some(m => isAcc(m.role)) && (
         <p className="-mt-3 text-xs text-muted-foreground">{ST.cascadeNote}</p>
@@ -741,7 +810,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
 
       {/* Zaproszenie / zmiana uprawnień */}
       <Dialog open={!!editor} onOpenChange={o => !o && setEditor(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editor?.mode === 'invite' && editor.accountant
@@ -785,7 +854,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     value={editor.role}
                     onValueChange={v => {
                       const role = v as TeamRole
-                      setEditor({ ...editor, role, permissions: [...DEFAULT_PERMISSIONS[role]] })
+                      setEditor({ ...editor, role, permissions: [...DEFAULT_PERMISSIONS[role]], modules: {} })
                     }}
                   >
                     <SelectTrigger>
@@ -818,6 +887,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     {CASHIER_LABEL}
                   </label>
                   <p className="text-xs text-muted-foreground">{CASHIER_NOTE}</p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={editor.permissions.includes('protocols')}
+                      onCheckedChange={c => setEditor({ ...editor, permissions: withWriter(editor.permissions, c === true) })}
+                    />
+                    {WRITER_LABEL}
+                  </label>
+                  <p className="text-xs text-muted-foreground">{WRITER_NOTE}</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -843,6 +920,50 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     )
                   })}
                   <p className="text-xs text-muted-foreground">Bez zaznaczeń osoba tylko przegląda dane firmy.</p>
+                  {/* Moduły dla tej osoby osobno: Wg roli / Pełny dostęp / Tylko podgląd / Brak dostępu */}
+                  <div className="space-y-1.5 pt-3">
+                    <Label>{MT.title}</Label>
+                    <p className="text-xs text-muted-foreground">{MT.hint}</p>
+                    <div className="divide-y rounded-md border">
+                      {PERSON_MODULES.filter(m => !data.companyModules || data.companyModules[m.key]).map(mod => {
+                        const hidden = editor.role === 'accountant' && isAccountantHiddenModule(mod.key)
+                        const levels = editor.modules ?? {}
+                        const byRole = effectiveModuleLevel(editor.role, editor.permissions, {}, mod.key)
+                        return (
+                          <div key={mod.key} className="flex items-center justify-between gap-2 px-2 py-1">
+                            <span className="text-xs">{mod.label}</span>
+                            {hidden ? (
+                              <span className="text-[11px] text-muted-foreground">{MT.accountantHidden}</span>
+                            ) : (
+                              <Select
+                                value={levels[mod.key] ?? 'role'}
+                                onValueChange={v => {
+                                  const next = { ...levels }
+                                  if (v === 'role') delete next[mod.key]
+                                  else next[mod.key] = v as ModuleLevel
+                                  setEditor({ ...editor, modules: next })
+                                }}
+                              >
+                                <SelectTrigger className="h-7 w-[170px] text-xs">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="role">
+                                    {MODULE_LEVEL_LABELS.role} ({MT.roleNow}: {MODULE_LEVEL_LABELS[byRole].toLowerCase()})
+                                  </SelectItem>
+                                  {mod.levels.map(l => (
+                                    <SelectItem key={l} value={l}>
+                                      {MODULE_LEVEL_LABELS[l]}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -917,13 +1038,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
             />
             <p className="text-xs text-muted-foreground">Puste pole usuwa numer.</p>
           </div>
+          {phoneEdit?.pending && <PendingPhoneNote pending={phoneEdit.pending} who={phoneEdit.member.name || 'Ta osoba'} />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPhoneEdit(null)} disabled={busy}>
-              Anuluj
+              {phoneEdit?.pending ? 'Zamknij' : 'Anuluj'}
             </Button>
             <Button onClick={savePhone} disabled={busy}>
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Zapisz
+              {phoneEdit?.pending ? 'Wyślij nowy kod' : 'Zapisz'}
             </Button>
           </DialogFooter>
         </DialogContent>

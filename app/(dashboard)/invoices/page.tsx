@@ -15,6 +15,7 @@ import { ProjectsList } from '@/components/invoicing/projects-list'
 import { ArchivedInvoiceList } from '@/components/invoicing/archived-invoice-list'
 import { PhotoInvoicesCard } from '@/components/invoicing/photo-invoices-card'
 import { PurchasesToDescribeCard } from '@/components/invoicing/purchase-describe'
+import { PurchaseNoticesCard } from '@/components/purchases/purchase-notices'
 import { OtherSubjectInvoicesCard } from '@/components/invoicing/other-subject-invoices'
 import { MyApprovalsCard } from '@/components/approvals/my-approvals-card'
 import { NumberingCheckCard } from '@/components/invoicing/numbering-check-card'
@@ -125,6 +126,7 @@ function InvoicesTabs() {
                   <>
                     <MyApprovalsCard key={`a-${activeCompany.id}`} companyId={activeCompany.id} kind="ksef" />
                     <PurchasesToDescribeCard key={`d-${activeCompany.id}`} companyId={activeCompany.id} />
+                    <PurchaseNoticesCard key={`n-${activeCompany.id}`} companyId={activeCompany.id} />
                     <OtherSubjectInvoicesCard key={`o-${activeCompany.id}`} companyId={activeCompany.id} />
                     <PhotoInvoicesCard key={`c-${activeCompany.id}`} companyId={activeCompany.id} kind="cost" />
                   </>

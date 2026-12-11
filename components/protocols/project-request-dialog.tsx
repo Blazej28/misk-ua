@@ -20,6 +20,7 @@ export function ProjectRequestDialog({
   companyId,
   companyName,
   clientName,
+  internal = false,
   open,
   onOpenChange,
   onSent,
@@ -29,6 +30,8 @@ export function ProjectRequestDialog({
   companyName: string
   /** Zleceniodawca z zaproszenia: wtedy „Dodaj projekt” zamiast prośby. */
   clientName?: string | null
+  /** Protokolant z własnej firmy: dodaje projekt jak firma, z dowolnym zleceniodawcą. */
+  internal?: boolean
   open: boolean
   onOpenChange: (v: boolean) => void
   onSent?: () => void
@@ -39,14 +42,16 @@ export function ProjectRequestDialog({
   const [contract, setContract] = useState('')
   const [busy, setBusy] = useState(false)
   const [forceRequest, setForceRequest] = useState(false)
-  const create = !!clientName && !forceRequest
+  const [buyer, setBuyer] = useState('')
+  const [buyerNip, setBuyerNip] = useState('')
+  const create = (internal || !!clientName) && !forceRequest
 
   const add = async () => {
     setBusy(true)
     try {
       const r = await api<{ project: ProtocolProject; existing?: boolean }>('/api/protokolant/projects', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, name, contract_number: contract }),
+        body: JSON.stringify({ company_id: companyId, name, contract_number: contract, ...(internal ? { buyer_name: buyer, buyer_nip: buyerNip } : {}) }),
       })
       toast.success(r.existing ? `Projekt „${r.project.name}” już jest na Twojej liście – wybrano go` : `Dodano projekt „${r.project.name}”`)
       setName('')
@@ -85,7 +90,9 @@ export function ProjectRequestDialog({
           <DialogHeader>
             <DialogTitle>Dodaj projekt (budowę)</DialogTitle>
             <DialogDescription>
-              Projekt dostanie zleceniodawcę {clientName}. Pojawi się od razu na Twojej liście, a firma {companyName} zobaczy go w swoich projektach.
+              {internal
+                ? `Projekt pojawi się od razu na Twojej liście i w Projektach firmy ${companyName}.`
+                : `Projekt dostanie zleceniodawcę ${clientName}. Pojawi się od razu na Twojej liście, a firma ${companyName} zobaczy go w swoich projektach.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -97,6 +104,18 @@ export function ProjectRequestDialog({
               <Label>Umowa nr (opcjonalnie)</Label>
               <Input value={contract} onChange={e => setContract(e.target.value)} placeholder="np. 12/2026" />
             </div>
+            {internal && (
+              <>
+                <div className="space-y-1.5">
+                  <Label>Zleceniodawca (opcjonalnie)</Label>
+                  <Input value={buyer} onChange={e => setBuyer(e.target.value)} autoComplete="off" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Kod ЄДРПОУ / РНОКПП zleceniodawcy (opcjonalnie)</Label>
+                  <Input value={buyerNip} onChange={e => setBuyerNip(e.target.value)} inputMode="numeric" autoComplete="off" />
+                </div>
+              </>
+            )}
           </div>
           {/* Długi link po lewej zawija się, a przycisk zostaje w oknie (wcześniej stopka rozpychała okno) */}
           <DialogFooter className="min-w-0 flex-wrap items-center gap-2 sm:justify-between">

@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
-import { insertSiteProtocol, requireWriter, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
+import { insertSiteProtocol, ownWriterApproves, requireWriter, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
     if (missing) return NextResponse.json({ error: missing }, { status: 400 })
   }
   const now = new Date().toISOString()
+  // Właściciel / fakturzysta z własnej firmy: wysłany protokół od razu zatwierdzony (bez powiadomienia samego siebie)
+  const approve = submit && (await ownWriterApproves(w.writer, w.user.id))
   const r = await insertSiteProtocol({
     ...fields,
     project_id: proj.project?.id ?? null,
@@ -31,11 +33,12 @@ export async function POST(request: NextRequest) {
     company_id: companyId!,
     writer_id: w.writer.id,
     created_by: w.user.id,
-    status: submit ? 'submitted' : 'draft',
+    status: approve ? 'approved' : submit ? 'submitted' : 'draft',
     submitted_at: submit ? now : null,
+    ...(approve ? { approved_at: now, approved_by: w.user.id } : {}),
   })
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
-  if (submit)
+  if (submit && !approve)
     after(() =>
       notifyProtocolSubmitted({
         companyId: companyId!,
@@ -48,5 +51,5 @@ export async function POST(request: NextRequest) {
         corrected: false,
       }),
     )
-  return NextResponse.json(r)
+  return NextResponse.json({ ...r, approved: approve })
 }

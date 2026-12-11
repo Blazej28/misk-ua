@@ -47,7 +47,7 @@ interface Writer {
   defaults?: Record<string, string>
 }
 
-/** ⋯ → „Przenieś do Protokołów”: protokół trafia do Faktury → Protokoły od protokolantów (opcjonalnie z protokolantem). */
+/** ⋯ → „Przenieś do Protokołów”: protokół trafia do Faktury → Protokoły odbioru robót (opcjonalnie z protokolantem). */
 export function MoveToProtocolsDialog({
   doc,
   companyId,
@@ -94,7 +94,7 @@ export function MoveToProtocolsDialog({
         <DialogHeader>
           <DialogTitle>Przenieś do Protokołów</DialogTitle>
           <DialogDescription>
-            „{doc?.name}” trafi do Faktury → Protokoły od protokolantów jako protokół do zatwierdzenia (AI odczyta zleceniodawcę, budowę i prace,
+            „{doc?.name}” trafi do Faktury → Protokoły odbioru robót jako protokół do zatwierdzenia (AI odczyta zleceniodawcę, budowę i prace,
             plik zostanie jako skan). Po zatwierdzeniu jednym kliknięciem zrobisz z niego fakturę.
           </DialogDescription>
         </DialogHeader>

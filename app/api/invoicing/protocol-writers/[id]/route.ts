@@ -10,8 +10,8 @@ export const dynamic = 'force-dynamic'
 
 async function load(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null
-  const { data } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, status').eq('id', id).maybeSingle()
-  return data as { id: string; company_id: string; status: string } | null
+  const { data } = await createServiceRoleClient().from('protocol_writers').select('id, company_id, status, defaults').eq('id', id).maybeSingle()
+  return data as { id: string; company_id: string; status: string; defaults: Record<string, unknown> | null } | null
 }
 
 /**
@@ -41,7 +41,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!('defaults' in body) && !('name' in body)) return NextResponse.json({ ok: true })
   }
   const patch: Record<string, unknown> = {}
-  if ('defaults' in body) patch.defaults = cleanWriterDefaults(body.defaults)
+  // Protokolant z własnej firmy zostaje nim po zmianie podpowiedzi
+  if ('defaults' in body) patch.defaults = cleanWriterDefaults({ ...((body.defaults ?? {}) as Record<string, unknown>), internal: w.defaults?.internal })
   if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim().slice(0, 200)
   if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
   const { error } = await supabase.from('protocol_writers').update(patch).eq('id', id)

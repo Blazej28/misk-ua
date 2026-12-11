@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { requireMiskInbox } from '@/lib/mail/misk-inbox'
 import { setSenderBlocked } from '@/lib/email/inbound'
 
 const OWNER_ROLES = ['company_owner', 'company_admin']
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; sender?: string; blocked?: boolean }
-  const g = await requireCompanyAccess(body.companyId ?? null, { view: 'documents' })
+  const g = await requireMiskInbox(body.companyId ?? null)
   if (g.error) return g.error
   if (!g.access.isSuperAdmin && !OWNER_ROLES.includes(String(g.access.role))) {
     return NextResponse.json({ error: 'Nadawców może blokować Właściciel albo Administrator firmy.' }, { status: 403 })

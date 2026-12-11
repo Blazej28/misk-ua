@@ -249,6 +249,11 @@ async function findProject(
   return null
 }
 
+/** Projekt dla protokołu (po umowie, nazwie budowy, historii nabywcy) – np. przy przenoszeniu do Protokołów. */
+export async function projectForReading(companyId: string, reading: ProtocolReading, buyerNip: string | null): Promise<string | null> {
+  return (await findProject(companyId, reading, buyerNip ? cleanNip(buyerNip) : null).catch(() => null))?.id ?? null
+}
+
 /**
  * Zmiana projektu szkicu z WhatsAppa: nazwa istniejącego projektu, nowy projekt (create) albo null = bez projektu.
  */

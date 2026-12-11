@@ -1,5 +1,6 @@
 'use client'
 
+import { FILES_ROUTE_PREFIX, originalFileUrl } from '@/lib/storage/file-url'
 import { rememberListScroll, useRestoreListScroll, withBack } from '@/lib/list-scroll'
 import { CommentCount, useCommentCounts } from '@/components/comments/comment-count'
 import { RecordComments } from '@/components/comments/record-comments'
@@ -70,6 +71,7 @@ import {
   Stamp,
   ClipboardCheck,
   UserPlus,
+  FileSignature,
 } from 'lucide-react'
 import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
 import { ST } from '@/lib/stamps/texts'
@@ -95,6 +97,8 @@ import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 import { MoveToProtocolsDialog, canMakeInvoiceFrom, invoiceFromDocument } from '@/components/documents/protocol-actions'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
+import { DocumentNextActions } from '@/components/documents/document-next-actions'
+import { NA } from '@/lib/documents/next-actions-texts'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { effectiveFolder, folderLabel, FIXED_FOLDERS, customFolderKey } from '@/lib/contracts/folders'
 import { appendUploadFile, tooBigMessage } from '@/lib/storage/staged-upload'
@@ -132,6 +136,8 @@ interface Document {
   contractId?: string | null
   /** Pytanie księgowej („Wymaga wyjaśnienia”) albo odpowiedź klienta. */
   statusNote?: string | null
+  /** Wgrany plik z podpisem elektronicznym (Profil Zaufany). */
+  eSign?: { count: number; at: string | null; url: string | null } | null
 }
 
 interface DocumentRow {
@@ -170,6 +176,10 @@ interface DocumentRow {
   /** Status w przepływie klient → księgowa (liczy serwer, z faktury z KSeF, gdy powiązana). */
   flow_status?: string
   status_note?: string | null
+  e_signature?: string | null
+  e_signed_count?: number | null
+  e_signed_at?: string | null
+  e_signed_file_url?: string | null
 }
 
 /** Faktura ze zdjęcia a Faktury: dubel, wersja z KSeF, szkic / wystawiona w aplikacji. */
@@ -241,6 +251,7 @@ function rowToDocument(r: DocumentRow): Document {
     doc_date: r.doc_date ?? r.ai_issue_date ?? null,
     folderKey: r.folder_key ?? null,
     contractId: r.company_contract_id ?? null,
+    eSign: r.e_signature ? { count: r.e_signed_count ?? 1, at: r.e_signed_at ?? null, url: r.e_signed_file_url ?? null } : null,
     record: {
       id: r.id,
       type,
@@ -394,6 +405,8 @@ export default function ClientDocumentsPage() {
   const [toWorker, setToWorker] = useState<ToWorkerSource | null>(null)
   const canHr = !!myAccess?.permissions.includes('hr') && moduleOn(myAccess, 'hr')
   const [manageFolders, setManageFolders] = useState(false)
+  // ⋯ → „Co z tym zrobić? (MiSKA)”: okno akcji jak przy załączniku w Poczcie
+  const [nextDoc, setNextDoc] = useState<string | null>(null)
   const docFolders = useDocumentFolders(activeCompany?.id)
   const [showFilters, setShowFilters] = useState(false)
   const activeFilterCount = [filterStatus, filterCategory, filterSource, filterProject, filterDateFrom, filterDateTo].filter(Boolean).length
@@ -535,6 +548,11 @@ export default function ClientDocumentsPage() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Nie udało się zapisać')
     }
+  }
+  // „Zatwierdź – wszystko OK” (lista i podgląd): zdejmuje „Do weryfikacji”, dokument zostaje bez zmian
+  const confirmRecord = async (id: string) => {
+    await patchRecord(id, { verification_status: 'ok' }, 'Zatwierdzono – dokument zostaje, ostrzeżenie zdjęte')
+    setPreviewDoc(d => (d?.record && d.record.id === id ? { ...d, record: { ...d.record, verification: 'ok' } } : d))
   }
   // ⋯ → „Przenieś do firmy z NIP nabywcy”: na dokumencie jest identyfikator innej firmy tej osoby
   const moveToOwnCompany = async (id: string) => {
@@ -1336,6 +1354,19 @@ export default function ClientDocumentsPage() {
                       <div className="flex flex-col">
                         <span className="flex flex-wrap items-center gap-1.5 break-words [overflow-wrap:anywhere]">
                           {doc.file_name}
+                          {doc.eSign && (
+                            <a
+                              href={doc.eSign.url ?? undefined}
+                              target="_blank"
+                              rel="noopener"
+                              onClick={e => e.stopPropagation()}
+                              title={`${ST.eSign.badgeTitle(doc.eSign.count, doc.eSign.at ? new Date(doc.eSign.at).toLocaleString(ST.locale, { dateStyle: 'short', timeStyle: 'short' }) : '')} – ${ST.eSign.downloadSigned}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-600 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            >
+                              <FileSignature className="h-3 w-3" />
+                              {ST.eSign.badge}
+                            </a>
+                          )}
                           <CommentCount counts={docComments[doc.id]} />
                         </span>
                         {doc.message_body && (
@@ -1348,6 +1379,19 @@ export default function ClientDocumentsPage() {
                             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                             <span className="line-clamp-2 max-w-[360px]">Do weryfikacji: {doc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
                           </span>
+                        )}
+                        {doc.record?.verification === 'to_verify' && (
+                          <button
+                            type="button"
+                            className="mt-1 inline-flex w-fit items-center gap-1 rounded border border-emerald-600 px-1.5 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                            onClick={e => {
+                              e.stopPropagation()
+                              void confirmRecord(doc.record!.id)
+                            }}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Zatwierdź – wszystko OK
+                          </button>
                         )}
                         {doc.record?.verification === 'to_verify' && doc.file_url && doc.category !== 'note' && doc.category !== 'cash_report' && (
                           <button
@@ -1520,6 +1564,12 @@ export default function ClientDocumentsPage() {
                             {doc.bank ? <Landmark className="h-4 w-4 mr-2" /> : <Eye className="h-4 w-4 mr-2" />}
                             {doc.bank ? 'Otwórz operacje' : 'Podgląd'}
                           </DropdownMenuItem>
+                          {doc.record && doc.category !== 'note' && doc.category !== 'cash_report' && activeCompany && (
+                            <DropdownMenuItem onClick={() => setNextDoc(doc.record!.id)}>
+                              <Sparkles className="h-4 w-4 mr-2 text-fuchsia-600" />
+                              {NA.menuItem}
+                            </DropdownMenuItem>
+                          )}
                           {doc.record && docFolders.ready && !viewOwnOnly && (
                             <DropdownMenuItem onClick={() => setFolderDoc(doc)}>
                               <FolderOpen className="h-4 w-4 mr-2" />
@@ -1672,7 +1722,25 @@ export default function ClientDocumentsPage() {
               {/* Akcje: co zrobić z dokumentem */}
               {previewDoc.record && (
                 <div className="flex flex-col gap-2 flex-shrink-0">
+                  {previewDoc.record.verification === 'to_verify' && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                      <span className="flex items-start gap-1">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Do weryfikacji: {previewDoc.record.verificationNote || 'nie widać, czy dotyczy firmy'}</span>
+                      </span>
+                      <Button size="sm" className="w-fit bg-emerald-600 text-white hover:bg-emerald-700" disabled={!!docAction} onClick={() => void confirmRecord(previewDoc.record!.id)}>
+                        <CheckCircle2 className="h-4 w-4 mr-1" />
+                        Zatwierdź – wszystko OK
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
+                    {previewDoc.record.invoiceLink?.href && previewDoc.category !== 'sales_invoice' && (
+                      <Button size="sm" variant="outline" onClick={() => router.push(previewDoc.record!.invoiceLink!.href!)} title="Status płatności (do zapłaty / zapłacona) ustawiasz na liście Faktury → Zakupy">
+                        <Receipt className="h-4 w-4 mr-1" />
+                        Otwórz w Zakupach (płatność)
+                      </Button>
+                    )}
                     {!previewDoc.record.invoiceLink &&
                       ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(previewDoc.media_content_type ?? '') &&
                       previewDoc.category !== 'sales_invoice' && (
@@ -1870,6 +1938,14 @@ export default function ClientDocumentsPage() {
                     <ExternalLink className="h-4 w-4 mr-1" />
                     Otwórz
                   </Button>
+                  {previewDoc.file_url.startsWith(FILES_ROUTE_PREFIX) && previewDoc.file_type !== 'pdf' && previewDoc.media_content_type !== 'application/pdf' && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={originalFileUrl(previewDoc.file_url)}>
+                        <Download className="h-4 w-4 mr-1" />
+                        Pobierz oryginał
+                      </a>
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -2262,6 +2338,16 @@ export default function ClientDocumentsPage() {
           onClose={() => setFolderDoc(null)}
           onSaved={loadRecords}
           onFolderCreated={f => docFolders.setFolders(list => [...list, f].sort((a, b) => a.name.localeCompare(b.name, 'pl')))}
+        />
+      )}
+      {activeCompany && (
+        <DocumentNextActions
+          companyId={activeCompany.id}
+          docIds={nextDoc ? [nextDoc] : []}
+          onClose={() => {
+            setNextDoc(null)
+            void loadRecords()
+          }}
         />
       )}
       {manageFolders && activeCompany && (

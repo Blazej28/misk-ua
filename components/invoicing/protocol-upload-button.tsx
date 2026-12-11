@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { FileScan, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from './api'
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
@@ -30,7 +30,7 @@ export function ProtocolUploadButton({ companyId }: { companyId: string }) {
         method: 'POST',
         body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
       })
-      const { error } = await createClient().storage.from('invoice-attachments').uploadToSignedUrl(prep.path, prep.token, file, { contentType: mime })
+      const { error } = await (await browserSupabase()).storage.from('invoice-attachments').uploadToSignedUrl(prep.path, prep.token, file, { contentType: mime })
       if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
       const r = await api<{ id: string }>('/api/invoicing/invoices/from-protocol', {
         method: 'POST',

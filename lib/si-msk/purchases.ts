@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { todayInPoland } from '@/lib/insurance/reminders'
 import { escapeData } from '@/lib/si-msk/scope'
-import { describePurchases, idsByName, resolvePeriod, selectPurchases, type PurchaseInvoice } from '@/lib/si-msk/purchases-core'
+import { describePurchases, idsByName, resolvePeriod, selectPurchases, sellerMatches, type PurchaseInvoice } from '@/lib/si-msk/purchases-core'
 
 type Row = Record<string, unknown>
 const num = (v: unknown) => Number(v) || 0
@@ -54,7 +54,7 @@ export async function purchaseSummary(supabase: SupabaseClient, companyId: strin
   const rows = await all((a, b) =>
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, category_id, project_id, cost_split, review_status')
+      .select('id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, currency, payment_status, paid_amount, category_id, project_id, cost_split, review_status, photo_review_status')
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', period.from)
@@ -63,7 +63,10 @@ export async function purchaseSummary(supabase: SupabaseClient, companyId: strin
       .order('id')
       .range(a, b),
   )
-  const live = rows.filter(r => r.review_status !== 'hidden' && r.review_status !== 'rejected' && r.issue_date)
+  // Jak lista Zakupów: szkice ze zdjęć czekające na „Zatwierdź” nie są jeszcze w kosztach (liczone osobno)
+  const visible = rows.filter(r => r.review_status !== 'hidden' && r.review_status !== 'rejected' && r.issue_date)
+  const live = visible.filter(r => r.photo_review_status !== 'pending')
+  const drafts = visible.filter(r => r.photo_review_status === 'pending' && (!seller || sellerMatches(seller, str(r.seller_name), str(r.seller_nip))))
 
   const splitIds = live.filter(r => r.cost_split).map(r => String(r.id))
   const linesBy = new Map<string, PurchaseInvoice['lines']>()
@@ -104,12 +107,15 @@ export async function purchaseSummary(supabase: SupabaseClient, companyId: strin
   const parts = selectPurchases(invoices, filter)
   const label = (ids: string[] | null, list: { id: string; name: string }[]) =>
     ids ? list.filter(x => ids.includes(x.id)).map(x => escapeData(x.name)).join(', ') : null
-  return describePurchases(
+  const text = describePurchases(
     parts,
     { ...filter, seller: seller ? escapeData(seller) : null },
     { categories: new Map(categories.map(c => [c.id, escapeData(c.name)])), projects: new Map(projects.map(p => [p.id, escapeData(p.name)])) },
     { category: label(categoryIds, categories), project: label(projectIds, projects) },
   )
+  return drafts.length
+    ? `${text}\n\nPoza tym ${drafts.length} szt. ze zdjęć / paragonów czeka na zatwierdzenie (Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć”) – nie są jeszcze wliczone wyżej: ${drafts.slice(0, 5).map(r => `${escapeData(r.seller_name ?? 'bez nazwy')} ${Number(r.gross_amount || 0).toFixed(2)} (${r.issue_date})`).join('; ')}`
+    : text
 }
 
 const dateSchema = z
@@ -125,7 +131,7 @@ const dateSchema = z
 export function purchaseTool(supabase: SupabaseClient, companyId: string, missing: string[]) {
   return tool({
     description:
-      'Sumuje faktury zakupowe tej firmy (zakładka Zakupy, z KSeF): liczba faktur, netto, VAT, brutto, nieopłacone, ' +
+      'Sumuje faktury zakupowe tej firmy (cała lista Zakupów: e-faktury oraz zatwierdzone zakupy ze zdjęć, paragonów i e-maili): liczba faktur, netto, VAT, brutto, nieopłacone, ' +
       'z podziałem na dostawców, miesiące, kategorie kosztów i projekty. Użyj przy pytaniach typu „ile wydaliśmy na X”, ' +
       '„ile zapłaciliśmy firmie X”, „koszty w kategorii Y”, „zakupy na projekt Z”, „najwięksi dostawcy”.',
     inputSchema: z.object({

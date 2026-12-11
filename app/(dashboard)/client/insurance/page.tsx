@@ -284,6 +284,11 @@ export default function ClientInsurancePage() {
                         <FileText className="h-4 w-4" /> {policy.document_name || 'Plik polisy'}
                       </a>
                     )}
+                    {(policy.linked_documents ?? []).map(d => (
+                      <a key={d.id} href={d.url ?? `/client/documents?doc=${d.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]">
+                        <FileText className="h-4 w-4" /> {d.name}
+                      </a>
+                    ))}
                     {policy.payment_confirmation_url ? (
                       <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-green-700 hover:underline [overflow-wrap:anywhere]">
                         <Receipt className="h-4 w-4" /> Potwierdzenie płatności{policy.payment_confirmation_name ? `: ${policy.payment_confirmation_name}` : ''}

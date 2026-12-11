@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getSessionUser, type SessionUser } from '@/lib/session'
-import { canView, effectivePermissions, isOwnOnlyRole, type Permission, type ViewArea } from '@/lib/team'
-import type { ModuleKey } from '@/lib/modules'
+import { getSession, getSessionUser, type SessionUser } from '@/lib/session'
+import { canView, effectivePermissions, isOwnOnlyRole, moduleLevelFor, moduleLevels, type ModuleLevel, type Permission, type ViewArea } from '@/lib/team'
+import { moduleLabel, type ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { ACCOUNTANT_HIDDEN_MESSAGE, accountantBlockedModule } from '@/lib/auth/accountant-hidden'
 
@@ -25,6 +25,8 @@ export interface CompanyAccess {
   permissions: Permission[]
   /** Rola „Pracownik”: trasa pokazuje i zmienia tylko rekordy dodane przez tę osobę. */
   ownOnly: boolean
+  /** Poziomy modułów ustawione tej osobie w Dostępach firmy (brak wpisu = wg roli). */
+  moduleLevels?: Partial<Record<ModuleKey, ModuleLevel>>
   /** Superadmin oglądający program „jako” tę osobę (user to wtedy oglądana osoba). */
   previewBy?: { id: string; name: string; email: string }
 }
@@ -56,15 +58,26 @@ export async function requireCompanyAccess(
   companyId: string | null | undefined,
   opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
+  // Wydajność: wiersz w company_users dla osoby z ciasteczka pobieramy równolegle z kontem (wcześniej po kolei:
+  // 2 rundy do bazy na każde żądanie API). Używamy go tylko, gdy konto z bazy to ta sama osoba.
+  let session: Awaited<ReturnType<typeof getSession>> = null
+  try {
+    session = companyId ? await getSession() : null
+  } catch {
+    session = null // bez ciasteczek (np. wywołanie poza żądaniem) – po prostu bez przyspieszenia
+  }
+  const prefetched = session && companyId ? memberRows(session.uid, companyId) : null
+  prefetched?.catch(() => undefined) // nieużyty (np. superadmin) nie może dać „unhandled rejection”
   const u = await requireUser()
   if (u.error) return u
   const user = u.user
   if (!companyId) return { error: jsonError(400, 'Brak firmy') }
+  const rowsFor = (id: string) => (prefetched && session?.uid === id ? prefetched : memberRows(id, companyId))
 
   const isSuperAdmin = user.role === 'super_admin'
   // „Widok jako użytkownik”: getSessionUser zwrócił już wybraną osobę, więc liczymy dostęp dokładnie jak u niej
   if (user.previewBy) {
-    const g = await memberAccess(user, companyId, opts)
+    const g = await memberAccess(user, companyId, opts, rowsFor(user.id))
     if (g.error) return g
     return { access: { ...g.access, previewBy: user.previewBy } }
   }
@@ -76,7 +89,20 @@ export async function requireCompanyAccess(
     return { access: { user, isSuperAdmin, role: null, permissions: effectivePermissions('company_owner'), ownOnly: false } }
   }
 
-  return memberAccess(user, companyId, opts)
+  return memberAccess(user, companyId, opts, rowsFor(user.id))
+}
+
+type MemberRow = { role: string; permissions: string[] | null }
+
+/** Wiersze tej osoby w company_users firmy (firma nieusunięta). */
+async function memberRows(userId: string, companyId: string): Promise<MemberRow[]> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('role, permissions, companies!inner(deleted_at)')
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
+  return (data ?? []) as MemberRow[]
 }
 
 /** Dostęp członka firmy liczony z jego wiersza w company_users (bez wyjątków dla superadmina). */
@@ -84,26 +110,29 @@ async function memberAccess(
   user: SessionUser,
   companyId: string,
   opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean },
+  rowsPromise: Promise<MemberRow[]>,
 ): Promise<Result<{ access: CompanyAccess }>> {
-  const supabase = createServiceRoleClient()
-  const { data: rows } = await supabase
-    .from('company_users')
-    .select('role, permissions, companies!inner(deleted_at)')
-    .eq('company_id', companyId)
-    .eq('user_id', user.id)
-    .is('companies.deleted_at', null)
-  const m = strongestMembership((rows ?? []) as { role: string; permissions: string[] | null }[])
+  const rows = await rowsPromise
+  const m = strongestMembership(rows)
   if (!m) return { error: jsonError(403, 'Nie masz dostępu do tej firmy') }
 
   const ownOnly = isOwnOnlyRole(m.role)
   // Pracownik tylko tam, gdzie trasa umie pokazać mu wyłącznie jego własne rekordy
   if (ownOnly && !opts.ownOnly) return { error: jsonError(403, 'Pracownik ma dostęp tylko do swoich dokumentów') }
   const permissions = effectivePermissions(m.role, m.permissions)
-  if (opts.permission && !permissions.includes(opts.permission)) {
-    return { error: jsonError(403, 'Nie masz uprawnień do tej operacji') }
-  }
-  if (opts.view && !canView(m.role, permissions, opts.view)) {
-    return { error: jsonError(403, 'Nie masz dostępu do tej części aplikacji') }
+  // Dostęp do modułu ustawiony tej osobie w Dostępach firmy (Brak / Tylko podgląd / Pełny); Pracownik – bez zmian
+  const levels = ownOnly ? {} : moduleLevels(m.role, m.permissions)
+  const level = opts.module ? moduleLevelFor(levels, opts.module) : undefined
+  if (level === 'none') return { error: jsonError(403, personModuleMessage(opts.module!, 'none')) }
+  if (level === 'view' && opts.permission) return { error: jsonError(403, personModuleMessage(opts.module!, 'view')) }
+  // Pełny dostęp (albo podgląd) nadany osobno zastępuje obszar i uprawnienie roli – tylko w trasach tego modułu
+  if (!level) {
+    if (opts.permission && !permissions.includes(opts.permission)) {
+      return { error: jsonError(403, 'Nie masz uprawnień do tej operacji') }
+    }
+    if (opts.view && !canView(m.role, permissions, opts.view)) {
+      return { error: jsonError(403, 'Nie masz dostępu do tej części aplikacji') }
+    }
   }
   // Moduły użytkowe właściciela (Oferty, Pracownicy na budowach, protokolanci, opony): Księgowa nie ma dostępu
   if (accountantBlockedModule(m.role, opts.module)) return { error: jsonError(403, ACCOUNTANT_HIDDEN_MESSAGE) }
@@ -111,7 +140,14 @@ async function memberAccess(
     const off = await moduleDisabledMessage(companyId, opts.module)
     if (off) return { error: jsonError(403, off) }
   }
-  return { access: { user, isSuperAdmin: false, role: m.role, permissions, ownOnly } }
+  return { access: { user, isSuperAdmin: false, role: m.role, permissions, ownOnly, moduleLevels: levels } }
+}
+
+/** Komunikat, gdy osoba nie ma dostępu do modułu albo ma tylko podgląd (Dostępy firmy → Moduły). */
+export function personModuleMessage(module: ModuleKey, level: 'none' | 'view'): string {
+  return level === 'none'
+    ? `Ви не маєте доступу до модуля «${moduleLabel(module)}». Доступ надає власник у «Доступах фірми».`
+    : `Модуль «${moduleLabel(module)}» доступний вам лише для перегляду. Зміни може внести особа з повним доступом.`
 }
 
 /**
@@ -264,4 +300,26 @@ export async function companyIdsWithView(
 /** Czy rekord (dokument / faktura) może zobaczyć lub zmienić osoba z dostępem tylko do własnych rekordów. */
 export function ownsRecord(access: CompanyAccess, addedBy: string | null | undefined): boolean {
   return !access.ownOnly || (!!addedBy && addedBy === access.user.id)
+}
+
+/**
+ * Komunikat, gdy osoba ma w tej firmie wyłączony moduł (albo tylko podgląd, gdy write) – dla ścieżek poza trasami API,
+ * np. poleceń na WhatsAppie. null = może działać (także przy błędzie zapytania).
+ */
+export async function personModuleBlocked(companyId: string, userId: string, module: ModuleKey, write = true): Promise<string | null> {
+  try {
+    const { data } = await createServiceRoleClient()
+      .from('company_users')
+      .select('role, permissions')
+      .eq('company_id', companyId)
+      .eq('user_id', userId)
+    const m = strongestMembership((data ?? []) as { role: string; permissions: string[] | null }[])
+    if (!m) return null
+    const level = moduleLevelFor(moduleLevels(m.role, m.permissions), module)
+    if (level === 'none') return personModuleMessage(module, 'none')
+    if (level === 'view' && write) return personModuleMessage(module, 'view')
+    return null
+  } catch {
+    return null
+  }
 }

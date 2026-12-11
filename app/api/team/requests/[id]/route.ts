@@ -10,7 +10,7 @@ import {
   trySendEmail,
 } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
-import { cleanPermissions, isAssignableRole, roleLabel } from '@/lib/team'
+import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
 import { sendPushToUser } from '@/lib/push/send'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 import { logAccessEvent } from '@/lib/access-history'
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = role === 'company_owner' ? [] : cleanPermissions(body.permissions)
+  const permissions = role === 'company_owner' ? [] : accessToSave(role, body.permissions) as Permission[]
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 

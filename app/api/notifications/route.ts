@@ -76,16 +76,6 @@ export async function GET(request: NextRequest) {
       query = query.eq('status', status)
     }
 
-    const { data: rows, error } = await query.limit(100)
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-    // Tylko powiadomienia z obszarów, do których osoba ma dostęp (np. rola Kadry nie dostaje księgowych)
-    const protocolsOn = (await getCompanyModules(company_id)).site_protocols
-    const visible = (rows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn, kindOf(n.metadata)))
-    const notifications = visible.slice(0, 50)
-
     // Policz nieprzeczytane
     let unreadQuery = supabase
       .from('client_notifications')
@@ -101,7 +91,21 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const { data: unreadRows } = await unreadQuery
+    // Wydajność: lista, moduły firmy i licznik nieprzeczytanych naraz (wcześniej po kolei – 3 rundy do bazy)
+    const [{ data: rows, error }, companyModules, { data: unreadRows }] = await Promise.all([
+      query.limit(100),
+      getCompanyModules(company_id),
+      unreadQuery,
+    ])
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    // Tylko powiadomienia z obszarów, do których osoba ma dostęp (np. rola Kadry nie dostaje księgowych)
+    const protocolsOn = companyModules.site_protocols
+    const visible = (rows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn, kindOf(n.metadata)))
+    const notifications = visible.slice(0, 50)
+
     const unreadCount = (unreadRows ?? []).filter(n => visibleFor(myRole, __g.access.permissions, n.type, protocolsOn, kindOf(n.metadata))).length
 
     return NextResponse.json({

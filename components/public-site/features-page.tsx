@@ -4,7 +4,7 @@ import s from '@/components/public-site/site.module.css'
 import f from '@/components/public-site/features.module.css'
 import { siteFonts } from '@/components/public-site/fonts'
 import { FeaturesCopyButton } from '@/components/public-site/features-copy'
-import { FEATURES_PATHS, featuresTextPath, type FeatureGroup, type FeaturesContent, type FeaturesHero } from '@/lib/marketing/features-types'
+import { FEATURES_PATHS, featuresTextPath, forAudience, isRecent, type FeatureGroup, type FeaturesAudience, type FeaturesContent, type FeaturesHero } from '@/lib/marketing/features-types'
 
 /**
  * Publiczne strony „Funkcje”: /funktsii (wybór), /funktsii/dlia-bukhhalteriv i /funktsii/dlia-firm (osobne linki do wysyłania; adresy w FEATURES_PATHS).
@@ -19,7 +19,7 @@ function Marked({ text }: { text: string }) {
   return <>{parts.map((t, i) => (i % 2 ? <strong key={i} className={f.mark}>{t}</strong> : t))}</>
 }
 
-function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
+function Groups({ groups, where, today, newLabel }: { groups: FeatureGroup[]; where: string; today?: string; newLabel?: string }) {
   return (
     <div className={f.groups}>
       {groups.map(g => (
@@ -29,7 +29,8 @@ function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
           <ul className={f.items}>
             {g.items.map(i => (
               <li key={i.name}>
-                <b>{i.name}</b> – <Marked text={i.text} />
+                <b>{i.name}</b>
+                {newLabel && today && isRecent(i.added, today) && <span className={f.badge}>{newLabel}</span>} – <Marked text={i.text} />
                 {i.where && <span className={f.where}>{where}: {i.where}</span>}
               </li>
             ))}
@@ -37,6 +38,93 @@ function Groups({ groups, where }: { groups: FeatureGroup[]; where: string }) {
         </article>
       ))}
     </div>
+  )
+}
+
+/** Ile dni z nowościami pokazujemy od razu; starsze są pod „Starsze nowości”. */
+const NEWS_OPEN_DAYS = 4
+
+function dateFormat(lang: string) {
+  return new Intl.DateTimeFormat(lang === 'ua' ? 'uk' : lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+}
+
+/** „Nowości” – co zrobiliśmy ostatnio, pogrupowane po dniach (lib/marketing/features.ts → news). */
+function News({ c, audience }: { c: FeaturesContent; audience: FeaturesAudience }) {
+  const n = c.news
+  if (!n) return null
+  const items = n.items.filter(i => forAudience(i.for, audience)).sort((a, b) => b.date.localeCompare(a.date))
+  if (!items.length) return null
+  const days = [...new Set(items.map(i => i.date))]
+  const fmt = dateFormat(c.lang)
+  const day = (d: string) => (
+    <div key={d} className={f.newsDay}>
+      <h3 className={f.newsDate}><time dateTime={d}>{fmt.format(new Date(d))}</time></h3>
+      <ul className={f.items}>
+        {items.filter(i => i.date === d).map(i => (
+          <li key={i.name}>
+            <b>{i.name}</b>
+            {audience !== 'klient' && c.tags && <span className={`${f.tag} ${i.for === 'biuro' ? f.tagOffice : ''}`}>{c.tags[i.for]}</span>} – <Marked text={i.text} />
+            {i.where && <span className={f.where}>{c.textVersion.whereLabel}: {i.where}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+  return (
+    <section className={s.section} id="nowosci" aria-labelledby="news-heading">
+      <div className={s.wrap}>
+        <div className={s.head}>
+          <div>
+            <p className={s.label} style={{ marginBottom: 14 }}>{n.label}</p>
+            <h2 id="news-heading">{n.title}</h2>
+          </div>
+          <p>{n.lead}</p>
+        </div>
+        <div className={f.news}>
+          {days.slice(0, NEWS_OPEN_DAYS).map(day)}
+          {days.length > NEWS_OPEN_DAYS && (
+            <details className={f.newsMore}>
+              <summary>{c.tags?.more ?? '…'}</summary>
+              <div className={f.news}>{days.slice(NEWS_OPEN_DAYS).map(day)}</div>
+            </details>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** „Co planujemy” – funkcje w przygotowaniu (lib/marketing/features.ts → roadmap). */
+function Roadmap({ c, audience }: { c: FeaturesContent; audience: FeaturesAudience }) {
+  const r = c.roadmap
+  if (!r) return null
+  const items = r.items.filter(i => forAudience(i.for, audience))
+  if (!items.length) return null
+  return (
+    <section className={`${s.section} ${s.sectionAlt}`} id="plany" aria-labelledby="roadmap-heading">
+      <div className={s.wrap}>
+        <div className={s.head}>
+          <div>
+            <p className={s.label} style={{ marginBottom: 14 }}>{r.label}</p>
+            <h2 id="roadmap-heading">{r.title}</h2>
+          </div>
+          <p>{r.lead}</p>
+        </div>
+        <div className={f.groups}>
+          <article className={`${f.group} ${f.groupWide}`}>
+            <ul className={f.items}>
+              {items.map(i => (
+                <li key={i.name}>
+                  <b>{i.name}</b>
+                  {audience !== 'klient' && c.tags && <span className={`${f.tag} ${i.for === 'biuro' ? f.tagOffice : ''}`}>{c.tags[i.for]}</span>}
+                  {i.when && <span className={f.when}>{i.when}</span>} – <Marked text={i.text} />
+                </li>
+              ))}
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -66,6 +154,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
   const showAccountant = view === 'ksiegowa' || one
   const showClient = view !== 'index' || one
   const copyAudience = view === 'ksiegowa' ? 'ksiegowa' : view === 'klient' ? 'klient' : null
+  const audience: FeaturesAudience = copyAudience ?? 'wszystko'
 
   return (
     <div className={`${s.page} ${siteFonts}`} lang={c.lang} data-no-i18n>
@@ -86,6 +175,8 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
             {one && <a href={`#${FEATURES_PATHS.anchor.functions}`} className={s.navHide}>{c.nav.client}</a>}
             {!one && <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>}
             {!one && <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>}
+            {c.news && <a href="#nowosci" className={s.navHide}>{c.news.label}</a>}
+            {c.nav.tutorials && c.tutorialsHref && <Link href={c.tutorialsHref} className={s.navHide}>{c.nav.tutorials}</Link>}
             <a href="#tekst" className={s.navHide}>{c.nav.text}</a>
             <Link href="/login" className={s.navHide}>{c.nav.login}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{c.nav.register}</Link>
@@ -150,6 +241,8 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
           </section>
         )}
 
+        <News c={c} audience={audience} />
+
         {showAccountant && (
           <section className={s.section} id="oszczednosc" aria-labelledby="acc-heading">
             <div className={s.wrap}>
@@ -200,7 +293,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
               <p className={f.note}>{a.disclaimer}</p>
 
               <h3 className={f.sub}>{a.featuresTitle}</h3>
-              <Groups groups={a.groups} where={t.whereLabel} />
+              <Groups groups={a.groups} where={t.whereLabel} today={c.today} newLabel={c.tags?.new} />
             </div>
           </section>
         )}
@@ -215,10 +308,12 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
                 </div>
                 <p>{view === 'ksiegowa' ? p.clientsLead : c.client.lead}</p>
               </div>
-              <Groups groups={c.client.groups} where={t.whereLabel} />
+              <Groups groups={c.client.groups} where={t.whereLabel} today={c.today} newLabel={c.tags?.new} />
             </div>
           </section>
         )}
+
+        <Roadmap c={c} audience={audience} />
 
         {showClient && c.upcoming && c.upcoming.items.length > 0 && (
           <section className={s.section} id="wkrotce" aria-labelledby="upcoming-heading">
@@ -230,7 +325,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
                 </div>
                 <p>{c.upcoming.lead}</p>
               </div>
-              <Groups groups={[{ id: 'wkrotce-lista', title: c.upcoming.label, items: c.upcoming.items }]} where={t.whereLabel} />
+              <Groups groups={[{ id: 'wkrotce-lista', title: c.upcoming.label, items: c.upcoming.items }]} where={t.whereLabel} today={c.today} newLabel={c.tags?.new} />
             </div>
           </section>
         )}

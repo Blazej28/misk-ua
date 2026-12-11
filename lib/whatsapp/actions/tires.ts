@@ -1,6 +1,7 @@
 import { appBaseUrl } from '@/lib/email/signature'
 import { withCompany } from '@/lib/company-link'
 import { getCompanyModules } from '@/lib/modules/server'
+import { personModuleBlocked } from '@/lib/auth/company-access'
 import { createDraftFromPhotos } from '@/lib/przechowalnia/drafts'
 import { describeReading } from '@/lib/przechowalnia/reading'
 import { RECOGNIZE_MAX_PHOTOS, RECOGNIZE_TYPES } from '@/lib/przechowalnia/recognize'
@@ -20,7 +21,7 @@ export const tiresAction: WhatsAppAction = {
     if (!ctx.user || !ctx.company) return false
     if (!ctx.media.some(m => m.bytes && RECOGNIZE_TYPES.includes(m.contentType))) return false
     if (!T.photo.waHint.test(ctx.text)) return false
-    return (await getCompanyModules(ctx.company.id)).tire_storage
+    return (await getCompanyModules(ctx.company.id)).tire_storage && !(await personModuleBlocked(ctx.company.id, ctx.user.id, 'tire_storage'))
   },
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null

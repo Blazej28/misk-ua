@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Download, ExternalLink, FileText, Gavel, Loader2, Paperclip, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { createClient } from '@/lib/supabase/client'
+import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from './api'
 
 export interface TenderFile {
@@ -54,7 +54,7 @@ export function TenderFiles({
           method: 'POST',
           body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
         })
-        const { error } = await createClient()
+        const { error } = await (await browserSupabase())
           .storage.from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
         if (error) throw new Error(`Nie udało się wysłać pliku „${file.name}”: ${error.message}`)

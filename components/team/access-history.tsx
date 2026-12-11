@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { KeyRound, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { PERMISSIONS, roleLabel } from '@/lib/team'
+import { MODULE_LEVEL_LABELS, PERMISSIONS, PERSON_MODULES, roleLabel, type ModuleLevel } from '@/lib/team'
 import { groupAccessHistory, type AccessEntry, type InviteGroup } from '@/lib/access-history-group'
 
 type Entry = AccessEntry
@@ -46,7 +46,13 @@ const T = {
   revokedAt: 'Скасовано',
 }
 
-const PERM_LABEL = new Map<string, string>(PERMISSIONS.map(p => [p.key, p.label]))
+const PERM_LABEL = new Map<string, string>([
+  ...PERMISSIONS.map(p => [p.key, p.label] as [string, string]),
+  // Poziomy modułów osoby („module:projects:view” → „Projekty…: Tylko podgląd”)
+  ...PERSON_MODULES.flatMap(m =>
+    (['full', 'view', 'none'] as ModuleLevel[]).map(l => [`module:${m.key}:${l}`, `${m.label}: ${MODULE_LEVEL_LABELS[l]}`] as [string, string]),
+  ),
+])
 
 function permsDiff(before: string[] | null, after: string[] | null): string | null {
   if (!before || !after) return null

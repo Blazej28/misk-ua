@@ -82,6 +82,7 @@ export interface Feature {
   href: string
 }
 export const FEATURES: Record<string, Feature> = {
+  budzet: { id: 'budzet', label: 'Бюджет проєкту (план і факт)', href: '/invoices/projects' },
   rentownosc: { id: 'rentownosc', label: 'Прибутковість проєктів (Звіти)', href: '/client/reports' },
   leasing: { id: 'leasing', label: 'Лізинги', href: '/client/leases' },
   dostawcy: { id: 'dostawcy', label: 'Контрагенти і постачальники', href: '/invoices/contractors' },
@@ -90,7 +91,7 @@ export const FEATURES: Record<string, Feature> = {
   zakupy: { id: 'zakupy', label: 'Вхідні рахунки та витрати', href: '/invoices/cost' },
 }
 const INDUSTRY_FEATURES: Record<IndustryKey, string[]> = {
-  budownictwo: ['rentownosc', 'cennik'],
+  budownictwo: ['budzet', 'rentownosc', 'cennik'],
   handel: ['dostawcy', 'cennik'],
   transport: ['leasing', 'zakupy'],
   it: ['waluty', 'rentownosc'],
@@ -105,8 +106,8 @@ const INDUSTRY_FEATURES: Record<IndustryKey, string[]> = {
 const INDUSTRY_SHORTCUTS: Record<IndustryKey, { href: string; title: string }[]> = {
   budownictwo: [
     { href: '/invoices/projects', title: 'Проєкти' },
-    { href: '/invoices/wz', title: 'Накладні' },
     { href: '/invoices/offers', title: 'Пропозиції' },
+    { href: '/invoices/protokoly-robot', title: 'Акти приймання' },
     { href: '/client/reports', title: 'Звіти' },
   ],
   handel: [
@@ -190,7 +191,7 @@ const INDUSTRY_WORDS: [IndustryKey, RegExp][] = [
   ['uroda', /(перукар|барбер|косметол|салон краси|манікюр|нігт|фізіотерап|масаж|спортзал|фітнес|стоматолог)/],
   [
     'budownictwo',
-    /(будів|будуєм|ремонт квартир|ремонт будин|оздоблюв|фасад|покрівл|штукатур|плитк|сантехн|електромонтаж|мулярн|гіпсокартон|стел[іь]|підлог|девелоп)/,
+    /(будинк|утеплен|покрівельн|бруківк|тротуарн[аі] плитк|сонячн[іa-я]* (панел|станц|електростанц)|теплов\S* насос|коробк[аиу] будинк|генпідряд|генеральн\S* підрядник|земляні робот|земляних робіт|котлован|каналізац|паркан|монтаж вікон|металопластик|будів|будуєм|ремонт квартир|ремонт будин|оздоблюв|фасад|покрівл|штукатур|плитк|сантехн|електромонтаж|мулярн|гіпсокартон|стел[іь]|підлог|девелоп)/,
   ],
   ['transport', /(перевез|вантажоперевез|транспорт|експедиц|фур[аи]|вантажів|автопарк|логіст|кур['’]?єр|переізд)/],
   ['gastronomia', /(ресторан|кафе|кав['’]?ярн|бар(?![а-яіїєґ])|піцер|кейтерин|кухн|готел|хостел|садиб)/],
@@ -208,7 +209,7 @@ const MODULE_WORDS: [string, RegExp][] = [
   ['cash_register', /(прро|касов|чек[иі]?(?![а-яіїєґ])|роздрібн)/],
   ['projects', /(проєкт|проект|замовлен|об['’]?єкт)/],
   ['site_workers', /(субпідрядн|на об['’]?єкт|бригад)/],
-  ['retention', /(гарантійн[аі] утриман|забезпеченн)/],
+  ['retention', /(гарантійн[аі] утриман|забезпеченн|інвестор|генпідряд|генеральн\S* підрядник|девелоп)/],
   ['offers', /(комерційн[аі] пропозиц|пропозиц|кошторис|прорахун)/],
   ['wz_received', /(накладн[іа]? від постачальн|прихідн[аі] накладн|прийом товар|отриман[іа] накладн)/],
   ['wz', /(видатков[аі] накладн|накладн|відвантаж)/],
@@ -225,6 +226,33 @@ const MISSING_WORDS: [string, RegExp][] = [
   ['Кур’єри (Нова пошта, Укрпошта)', /(нова пошта|новою поштою|укрпошт|meest|посилк|відправк)/],
   ['Продажі на маркетплейсах (Prom, Rozetka)', /(prom|rozetka|розетк|маркетплейс|olx)/],
 ]
+
+/** Firma jednoosobowa: bez ludzi nie potrzeba Kadr, pracowników na budowach, przetargów ani kaucji (chyba że opis o nich mówi). */
+const SOLO_WORDS = /(працюю сам|працюю сама|роблю сам|роблю сама|роблю все сам|я сам(?![а-яіїєґ])|я сама(?![а-яіїєґ])|без працівник|без найманих|не маю працівник|не наимаю|одноосіб)/g
+const SOLO_OFF: Record<string, string> = {
+  hr: 'Ви працюєте самі – увімкніть, коли наймете людей або залучите субпідрядників.',
+  site_workers: 'Ви працюєте самі – увімкніть, коли наймете людей або залучите субпідрядників.',
+  tenders: 'Увімкніть, коли почнете брати участь у тендерах.',
+  retention: 'Увімкніть, коли замовник почне утримувати гарантійну суму з ваших рахунків.',
+}
+
+/** Czy opis mówi o firmie jednoosobowej (i nie wspomina jednocześnie o pracownikach). */
+export function isSoloCompany(description: string): boolean {
+  const text = norm(description)
+  if (!new RegExp(SOLO_WORDS.source).test(text)) return false
+  const rest = text.replace(SOLO_WORDS, ' ')
+  return !MODULE_WORDS.some(([k, re]) => (k === 'hr' || k === 'site_workers') && re.test(rest))
+}
+
+/**
+ * Moduły „wkrótce”, które już działają w ramach włączonego modułu: nie podpowiadamy ich jako nowości
+ * (np. godziny na budowach zbierają Pracownicy na budowach).
+ */
+const UPCOMING_COVERED_BY: Record<string, string> = { job_time: 'site_workers' }
+export function withoutCovered(upcoming: UpcomingProposal[], modules: ModuleProposal[]): UpcomingProposal[] {
+  const on = new Set(modules.filter(m => m.on).map(m => m.key))
+  return upcoming.filter(u => !(UPCOMING_COVERED_BY[u.key] && on.has(UPCOMING_COVERED_BY[u.key])))
+}
 
 export interface ModuleProposal {
   key: string
@@ -261,14 +289,26 @@ export interface Proposal {
   shortcuts: NavShortcut[]
 }
 
-/** Moduły dla branży i sygnałów z opisu: każdy moduł onboardingu dostaje on/off i powód. */
-export function proposeModules(industry: IndustryKey, description: string, aiOn: Record<string, string> = {}): ModuleProposal[] {
-  const text = norm(description)
+/**
+ * Moduły dla branży i sygnałów z opisu: każdy moduł onboardingu dostaje on/off i powód.
+ * `pkdIndustry` – branża z głównego kodu działalności: dla budownictwa (41–43) moduły budowlane zostają,
+ * nawet gdy opis wskazuje inną branżę (np. budowlanka z transportem albo sklepem) – opis tylko dokłada.
+ */
+export function proposeModules(
+  industry: IndustryKey,
+  description: string,
+  aiOn: Record<string, string> = {},
+  pkdIndustry: IndustryKey | null = null,
+): ModuleProposal[] {
+  const solo = isSoloCompany(description)
+  const text = norm(description).replace(SOLO_WORDS, ' ')
   const base = new Set(INDUSTRY_MODULES[industry])
+  if (pkdIndustry === 'budownictwo') for (const k of INDUSTRY_MODULES.budownictwo) base.add(k)
   return onboardingModuleKeys().map(key => {
     if (aiOn[key]) return { key, on: true, reason: aiOn[key] }
     const word = MODULE_WORDS.find(([k, re]) => k === key && re.test(text))
     if (word) return { key, on: true, reason: 'Випливає з вашого опису діяльності.' }
+    if (solo && SOLO_OFF[key]) return { key, on: false, reason: SOLO_OFF[key] }
     // legalizacja i podwykonawcy tylko, gdy opis o nich mówi (nie każda firma budowlana ich ma)
     if (key === 'legalization') return { key, on: false, reason: 'Увімкніть, коли наймете іноземців.' }
     if (base.has(key)) return { key, on: true, reason: `Типово для галузі: ${INDUSTRIES[industry]}.` }
@@ -293,6 +333,7 @@ export function industryShortcuts(industry: IndustryKey, modules: ModuleProposal
     '/invoices/recurring': 'recurring',
     '/client/vehicles': 'vehicles',
     '/hr': 'hr',
+    '/invoices/protokoly-robot': 'site_protocols',
   }
   const list = INDUSTRY_SHORTCUTS[industry].filter(s => !off.has(hrefModule[s.href] ?? ''))
   for (const extra of [
@@ -314,15 +355,21 @@ export function detectIndustry(description: string, pkdMain: string | null, pkdC
     const hits = (text.match(new RegExp(re.source, 'g')) ?? []).length
     if (hits && (!best || hits > best.hits)) best = { key, hits }
   }
+  // Opis i kod działalności zgodne (np. „budujemy domy, mamy flotę busów” przy 41.20): wygrywa branża z kodu
+  const fromCode = industryFromPkd(pkdMain)
+  if (best && fromCode && fromCode !== best.key) {
+    const re = INDUSTRY_WORDS.find(([k]) => k === fromCode)?.[1]
+    if (re && re.test(text)) return fromCode
+  }
   if (best) return best.key
-  return industryFromPkd(pkdMain) ?? pkdCodes.map(industryFromPkd).find(Boolean) ?? 'uslugi'
+  return fromCode ?? pkdCodes.map(industryFromPkd).find(Boolean) ?? 'uslugi'
 }
 
 /** Analiza bez AI (zapas, gdy model nie odpowie): branża, moduły, skróty, wnioski do profilu księgowego. */
 export function ruleProposal(description: string, pkdMain: string | null, pkdCodes: string[] = []): Proposal {
   const industry = detectIndustry(description, pkdMain, pkdCodes)
   const text = norm(description)
-  const modules = proposeModules(industry, description)
+  const modules = proposeModules(industry, description, {}, industryFromPkd(pkdMain))
   return {
     analysis: {
       industry,
@@ -343,7 +390,7 @@ export function ruleProposal(description: string, pkdMain: string | null, pkdCod
       source: 'rules',
     },
     modules,
-    upcoming: proposeUpcoming(description, [pkdMain ?? '', ...pkdCodes].filter(Boolean)),
+    upcoming: withoutCovered(proposeUpcoming(description, [pkdMain ?? '', ...pkdCodes].filter(Boolean)), modules),
     features: industryFeatures(industry),
     shortcuts: industryShortcuts(industry, modules),
   }

@@ -64,8 +64,8 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
   const save = async (v: SiteProtocolFormValues, submit: boolean) => {
     setBusy(true)
     try {
-      await api(`/api/protokolant/protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ ...protocolPayload(v), submit }) })
-      toast.success(submit ? 'Protokół wysłany do zatwierdzenia' : 'Zapisano')
+      const r = await api<{ status?: string }>(`/api/protokolant/protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ ...protocolPayload(v), submit }) })
+      toast.success(r.status === 'approved' ? 'Protokół zatwierdzony – możesz wystawić fakturę w firmie' : submit ? 'Protokół wysłany do zatwierdzenia' : 'Zapisano')
       setEditing(false)
       load()
     } catch (e) {
@@ -78,8 +78,8 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
   const submit = async () => {
     setBusy(true)
     try {
-      await api(`/api/protokolant/protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ submit: true }) })
-      toast.success('Protokół wysłany do zatwierdzenia')
+      const r = await api<{ status?: string }>(`/api/protokolant/protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ submit: true }) })
+      toast.success(r.status === 'approved' ? 'Protokół zatwierdzony – możesz wystawić fakturę w firmie' : 'Protokół wysłany do zatwierdzenia')
       load()
     } catch (e) {
       toast.error((e as Error).message)

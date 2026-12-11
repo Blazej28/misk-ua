@@ -99,7 +99,7 @@ export interface InboxSavedDocument {
 }
 
 /** Jak załatwiono mail z dokumentami („do obróbki” → …). */
-export const HANDLED_ACTIONS = ['cost', 'replied', 'rejected', 'done'] as const
+export const HANDLED_ACTIONS = ['cost', 'replied', 'rejected', 'done', 'auto'] as const
 export type HandledAction = (typeof HANDLED_ACTIONS)[number]
 
 /** Opis dokumentu z maila: po nim rozpoznajemy pliki z danego maila („Podgląd”). */
@@ -154,7 +154,79 @@ export async function recentInboxLog(companyId: string, limit = 5): Promise<Inbo
     .order('created_at', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 100))
   if (error) return []
-  return (data ?? []) as InboxLogRow[]
+  const rows = (data ?? []) as InboxLogRow[]
+  // Mail „do obróbki”, którego wszystkie dokumenty są już w Zakupach (zatwierdzone / dodane) albo są dublami,
+  // zmienia się sam na „załatwione” – także wstecznie, przy pierwszym wyświetleniu listy.
+  const open = rows.filter(r => !r.handled_at && (r.status === 'saved' || r.status === 'no_attachments'))
+  if (open.length) {
+    await Promise.all(
+      open.map(async r => {
+        try {
+          const settled = r.status === 'saved' ? await emailDocumentsSettled(companyId, r) : await sameEmailSettled(companyId, r)
+          if (!settled) return
+          const res = await markEmailHandled(companyId, r.id, 'auto', 'auto', { onlyIfOpen: true })
+          if ('ok' in res) {
+            r.handled_at = new Date().toISOString()
+            r.handled_action = 'auto'
+          }
+        } catch (e) {
+          console.error('[email-inbound] auto-załatwione:', (e as Error).message)
+        }
+      }),
+    )
+  }
+  return rows
+}
+
+/** Temat bez „Fwd:/Re:/Odp:/PD:” i znaczników „[Firma]” – ten sam mail przesłany drugi raz ma ten sam temat. */
+function baseSubject(subject: string | null): string {
+  let t = String(subject ?? '')
+  let prev = ''
+  while (prev !== t) {
+    prev = t
+    t = t.replace(/^\s*(?:(?:fwd?|re|odp|pd|aw|wg|tr|vs|ответ|відп|пересл)\s*:|\[[^\]]*\])\s*/i, '')
+  }
+  return t.trim().toLowerCase()
+}
+
+/**
+ * Wszystkie pliki z maila załatwione: faktura jest w Faktury → Zakupy (nie czeka jako szkic ze zdjęcia i nie jest odrzucona),
+ * dokument zatwierdzony/zaksięgowany przez księgową albo to dubel dokumentu, który już jest w aplikacji.
+ */
+async function emailDocumentsSettled(companyId: string, msg: { created_at: string; from_email: string | null; subject: string | null }): Promise<boolean> {
+  const docs = await emailDocuments(companyId, msg)
+  if (!docs.length) return false
+  const { data, error } = await createServiceRoleClient()
+    .from('documents')
+    .select('id, status, ksef_invoice_id, duplicate_of, ksef_invoice:ksef_imported_invoices!ksef_invoice_id(review_status, photo_review_status)')
+    .in(
+      'id',
+      docs.map(d => d.id),
+    )
+  if (error || !data || data.length !== docs.length) return false
+  return (data as unknown as { status: string | null; ksef_invoice_id: string | null; duplicate_of: string | null; ksef_invoice: { review_status: string | null; photo_review_status: string | null } | null }[]).every(d => {
+    if (d.duplicate_of) return true
+    if (d.status === 'approved' || d.status === 'booked') return true
+    const inv = d.ksef_invoice
+    return !!d.ksef_invoice_id && !!inv && inv.review_status !== 'rejected' && inv.photo_review_status !== 'pending'
+  })
+}
+
+/** Mail bez załączników (np. przesłany dalej drugi raz): załatwiony, gdy ten sam mail (temat) przyszedł wcześniej i jest załatwiony. */
+async function sameEmailSettled(companyId: string, msg: InboxLogRow): Promise<boolean> {
+  const base = baseSubject(msg.subject)
+  if (!base) return false
+  const { data } = await createServiceRoleClient()
+    .from('email_inbound_log')
+    .select('id, created_at, from_email, subject, status, handled_at, handled_action')
+    .eq('company_id', companyId)
+    .neq('id', msg.id)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  const same = ((data ?? []) as InboxLogRow[]).filter(r => r.status === 'saved' && baseSubject(r.subject) === base)
+  if (same.some(r => r.handled_at && r.handled_action !== 'rejected')) return true
+  for (const r of same) if (!r.handled_at && (await emailDocumentsSettled(companyId, r))) return true
+  return false
 }
 
 /** Zablokowani nadawcy firmy: pełne adresy i domeny („@bat.pl”). */

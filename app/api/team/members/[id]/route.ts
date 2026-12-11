@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
-import { cleanPermissions, isAssignableRole, isTeamRole } from '@/lib/team'
+import { accessToSave, isAssignableRole, isTeamRole, type Permission } from '@/lib/team'
 import { removeSharedByAccountant } from '@/lib/accountant-share'
 import { logAccessEvent, personOf } from '@/lib/access-history'
 
@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       { status: 400 },
     )
   }
-  const permissions = cleanPermissions(body.permissions)
+  const permissions = accessToSave(role, body.permissions) as Permission[]
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 

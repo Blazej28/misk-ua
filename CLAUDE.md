@@ -15,3 +15,25 @@ Dlatego **każdy PR, który dodaje albo zmienia coś, co widzi użytkownik** (no
 - w opisie PR dodaj linię „Wiedza MiSKI: …” (co dopisano) albo „Wiedza MiSKI: bez zmian (zmiana niewidoczna dla użytkownika)”.
 
 Zmiany czysto techniczne (refaktor, testy, wydajność, poprawka błędu bez zmiany ekranu) nie wymagają wpisu.
+
+## Migracje bazy uruchamiają się same po scaleniu
+
+Workflow `.github/workflows/migracje-bazy.yml` po scaleniu do `main` uruchamia w bazie Supabase każdy nowy plik `scripts/NNN-nazwa.sql` (bez `-ROLLBACK`), po kolei, każdy w transakcji, i zapisuje go w tabeli `public.misk_applied_migrations`. Wynik trafia jako komentarz do scalonego PR. Sekret: `SUPABASE_DB_URL` (Supabase → Connect → Session pooler).
+
+- Nie proś użytkownika o wklejanie migracji w SQL Editor – wystarczy scalić PR. Pisz migracje idempotentnie (`IF NOT EXISTS`, `CREATE OR REPLACE`).
+- Plik, który ma iść ręcznie (np. duży import danych), oznacz linią `-- misk:recznie` – automat go pominie.
+- Plik wklejony już ręcznie: Actions → „Migracje bazy” → Run workflow → „Oznacz jako wykonane” = nazwa pliku.
+- Błąd w pliku: zmiany z niego są wycofane, kolejne pliki czekają; popraw plik w nowym PR.
+
+## Nowości i opis programu do wysyłania (lib/marketing/features.ts)
+
+Publiczne strony z opisem programu (`/funkcje…`, w PL też stałe linki `www.misk.work/dla-biur` i `www.misk.work/dla-firm`) czytają jedną listę: `lib/marketing/features.ts`. Ludzie przekazują te linki dalej zamiast PDF-ów, więc lista musi być aktualna.
+
+Dlatego **każdy PR z nową funkcją widoczną dla użytkownika w tym samym PR dopisuje do `lib/marketing/features.ts`**:
+
+- wpis w `NEWS`: `date` (RRRR-MM-DD, dzień scalenia), `name` (nazwa jak na ekranie), `text` (1–2 zdania prostym językiem, w języku wersji), `for`: `'biuro'` (księgowa, biuro rachunkowe), `'firma'` (właściciel i zespół) albo `'oba'`,
+- pozycję we właściwej grupie (`accountant.groups` – funkcje biura, `client.groups` – funkcje firmy) z `added: 'RRRR-MM-DD'` (znaczek „Nowość” przez 30 dni); poprawkę istniejącej funkcji dopisz do jej opisu,
+- gdy funkcja była w `ROADMAP` („Co planujemy”) – usuń ją stamtąd,
+- bez cen, bez spraw wewnętrznych (panel superadmina, prowizje, migracje) i bez nazw firm klientów.
+
+Data „Stan na” liczy się sama z najnowszego wpisu w `NEWS`. W opisie PR dodaj linię „Nowości: …” (co dopisano) albo „Nowości: bez zmian (zmiana niewidoczna dla użytkownika)”.

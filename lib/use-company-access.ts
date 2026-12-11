@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { Permission, ViewArea } from '@/lib/team'
+import type { ModuleLevel, Permission, ViewArea } from '@/lib/team'
 import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 
 export interface MyCompanyAccess {
@@ -15,14 +15,51 @@ export interface MyCompanyAccess {
   preview?: { userId: string; name: string; role: string | null } | null
   /** Moduły dodatkowe włączone w firmie (brak = starszy serwer, wszystko włączone). */
   modules?: ModuleFlags
+  /** Poziomy modułów ustawione tej osobie w Dostępach firmy (brak wpisu = wg roli). */
+  personalModules?: Partial<Record<ModuleKey, ModuleLevel>>
+  /** Faktyczny dostęp tej osoby do modułów ustawianych osobno („Moje dostępy”). */
+  myModules?: Partial<Record<ModuleKey, ModuleLevel>>
 }
 
 const cache = new Map<string, MyCompanyAccess>()
 const CHANGED = 'company-access-changed'
 
+/**
+ * Wydajność: menu, nagłówek, bramka modułów i strona pytały o to samo naraz (5–6 żądań na każde wejście).
+ * Teraz jedno żądanie na firmę: równoczesne wywołania czekają na to samo, a świeża odpowiedź (do 20 s)
+ * jest używana bez pytania serwera. refreshCompanyAccess i tak wymusza nowe pobranie.
+ */
+const FRESH_MS = 20_000
+const fetchedAt = new Map<string, number>()
+const inflight = new Map<string, Promise<MyCompanyAccess | null>>()
+
+function loadAccess(companyId: string, force: boolean): Promise<MyCompanyAccess | null> {
+  const t = fetchedAt.get(companyId)
+  if (!force && cache.has(companyId) && t && Date.now() - t < FRESH_MS) return Promise.resolve(cache.get(companyId)!)
+  const running = inflight.get(companyId)
+  if (running) return running
+  const p = fetch(`/api/user/company-access?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .then((d: MyCompanyAccess | null) => {
+      if (d) {
+        cache.set(companyId, d)
+        fetchedAt.set(companyId, Date.now())
+      }
+      return d
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflight.delete(companyId)
+    })
+  inflight.set(companyId, p)
+  return p
+}
+
 /** Po zmianie ustawień (np. modułów) – wszystkie miejsca z useCompanyAccess wczytują dostęp ponownie. */
 export function refreshCompanyAccess(companyId: string) {
   cache.delete(companyId)
+  fetchedAt.delete(companyId)
+  inflight.delete(companyId)
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(CHANGED, { detail: companyId }))
 }
 
@@ -50,14 +87,10 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
     }
     setAccess(prev => cache.get(companyId) ?? (version > 0 ? prev : null))
     let cancelled = false
-    fetch(`/api/user/company-access?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: MyCompanyAccess | null) => {
-        if (!d || cancelled) return
-        cache.set(companyId, d)
-        setAccess(d)
-      })
-      .catch(() => {})
+    loadAccess(companyId, false).then(d => {
+      if (!d || cancelled) return
+      setAccess(d)
+    })
     return () => {
       cancelled = true
     }
@@ -69,6 +102,12 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
 /** Czy moduł jest włączony w danym dostępie. Dopóki nie wiadomo – tak (nic nie znika przez wczytywanie). */
 export function moduleOn(access: MyCompanyAccess | null | undefined, module: ModuleKey): boolean {
   return access?.modules?.[module] !== false
+}
+
+/** Moduł nadany tej osobie osobno (pełny dostęp albo podgląd) – widać go w menu nawet bez obszaru roli. */
+export function moduleGranted(access: MyCompanyAccess | null | undefined, module: ModuleKey | null): boolean {
+  const l = module ? access?.personalModules?.[module] : undefined
+  return l === 'full' || l === 'view'
 }
 
 /** Czy moduł dodatkowy jest włączony w firmie. Dopóki nie wiadomo – tak. */

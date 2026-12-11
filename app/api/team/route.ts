@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, getTeamAccess } from '@/lib/team-server'
-import { effectivePermissions } from '@/lib/team'
+import { effectivePermissions, moduleLevels } from '@/lib/team'
+import { getCompanyModules } from '@/lib/modules/server'
 import { missingShareColumns } from '@/lib/accountant-share'
 
 export const dynamic = 'force-dynamic'
@@ -54,6 +55,8 @@ export async function GET(request: NextRequest) {
     last_login_at: r.users?.last_login_at ?? null,
     role: r.role,
     permissions: effectivePermissions(r.role, r.permissions),
+    // Poziomy modułów ustawione tej osobie (Pełny / Tylko podgląd / Brak; brak wpisu = wg roli)
+    modules: moduleLevels(r.role, r.permissions),
     created_at: r.created_at,
     is_me: r.user_id === access.user.id,
     // Udostępnione przez główną księgową („Udostępnij innej księgowej”)
@@ -131,6 +134,8 @@ export async function GET(request: NextRequest) {
     canManage: access.canManage,
     isSuperAdmin: access.isSuperAdmin,
     myRole: access.membership?.role ?? null,
+    // Moduły włączone w firmie (zestawienie „Kto ma jaki dostęp” pokazuje tylko te)
+    companyModules: await getCompanyModules(access.company.id),
     // Właściciel / Administrator, który jest też księgową tej firmy („Zostań księgową tej firmy”)
     meAccountant: members.some(m => m.is_me && m.role === 'accountant'),
     members,

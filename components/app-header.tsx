@@ -1,7 +1,7 @@
 'use client'
 
 import { UiScaleControl } from '@/components/ui-scale-control'
-import { CompanyInboxMenuLabel } from '@/components/nav/company-inbox-menu-label'
+import { CompanyInboxMenuLabel, usePrefetchMenuInboxAddress } from '@/components/nav/company-inbox-menu-label'
 import { Search, LogOut, Settings, ReceiptText, Sun, Moon, Monitor, Languages, Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,6 +48,8 @@ export function AppHeader() {
   const { logout } = useAuth()
   const personal = isPersonalPath(usePathname())
   // У приватній частині шестерня і «Налаштування» в меню облікового запису відкривають особисті налаштування, а не налаштування фірми
+  // Adres e-mail firmy do menu konta pobieramy od razu, żeby po otwarciu menu był gotowy (bez podmiany i skoku)
+  usePrefetchMenuInboxAddress(personal ? null : activeCompany?.id ?? null, currentUser.email)
   const settingsHref = personal ? '/prywatne?tab=ustawienia' : '/settings'
   const { theme, setTheme } = useTheme()
   // Lupa w pasku szuka na liście bieżącego ekranu (np. faktury: kontrahent, NIP, numer)

@@ -293,7 +293,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         </DialogContent>
       </Dialog>
       <Dialog open={linkOpen} onOpenChange={v => !busy && setLinkOpen(v)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Podepnij fakturę do protokołu {p.number}</DialogTitle>
             <DialogDescription>
@@ -314,12 +314,12 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
                   onClick={() => void linkInvoice(c.id)}
                   className="flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted"
                 >
-                  <span className="min-w-0">
-                    <span className="font-medium">{c.status === 'draft' ? 'Szkic faktury' : c.number}</span>
-                    {c.issue_date && <span className="ml-2 text-muted-foreground">{plDateShort(c.issue_date)}</span>}
-                    {c.same_net && <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">ta sama kwota</span>}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 truncate font-medium" title={c.number ?? undefined}>{c.status === 'draft' ? 'Szkic faktury' : c.number}</span>
+                    {c.issue_date && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{plDateShort(c.issue_date)}</span>}
+                    {c.same_net && <span className="shrink-0 whitespace-nowrap rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">ta sama kwota</span>}
                   </span>
-                  <span className="shrink-0 tabular-nums">{fmtMoney(c.net_total)} zł netto</span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums">{fmtMoney(c.net_total)} zł netto</span>
                 </button>
               ))}
             </div>

@@ -7,7 +7,7 @@ import { ModuleOnly } from '@/components/modules/module-only'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Ban, CloudUpload, Copy, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
+import { ArrowLeft, Ban, Check, CloudUpload, Combine, Copy, FileCheck2, FileCode2, FilePlus2, Loader2, Pencil, Plus, RefreshCw, Send, Trash2, Gavel } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +18,10 @@ import { ProtocolProjectPanel } from '@/components/invoicing/protocol-project-pa
 import { invoiceFileName, printWithFileName, safeFilePart } from '@/lib/invoicing/print-name'
 import { downloadElementPdf } from '@/lib/invoicing/element-pdf'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { InvoicePreview } from '@/components/invoicing/invoice-preview'
+import { InvoicePreview, type InvoiceLiveEdit } from '@/components/invoicing/invoice-preview'
+import { canLiveEdit, draftPayload, editedNotes, emptyItem, mergeItems, recalcDraft, type LiveField } from '@/lib/invoicing/live-draft'
+import { customerNotes } from '@/lib/invoicing/internal-notes'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useFollowCompany } from '@/lib/use-follow-company'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
@@ -69,6 +72,108 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
   useEffect(() => {
     load()
   }, [load])
+
+  // ── Edycja szkicu na żywo na podglądzie: zmiana → sumy od razu → autozapis po chwili ──
+  type Draft = { invoice: SalesInvoice; items: SalesInvoiceItem[] }
+  const [selected, setSelected] = useState<number[]>([])
+  const [saveState, setSaveState] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const pending = useRef<Draft | null>(null)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveChain = useRef<Promise<boolean>>(Promise.resolve(true))
+  const saveNow = useCallback((): Promise<boolean> => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveChain.current = saveChain.current.then(async () => {
+      const p = pending.current
+      if (!p) return true
+      pending.current = null
+      setSaveState('saving')
+      try {
+        await api(`/api/invoicing/invoices/${id}/draft`, { method: 'PATCH', body: JSON.stringify(draftPayload(p.invoice, p.items)) })
+        setSaveError(null)
+        setSaveState(pending.current ? 'pending' : 'saved')
+        return true
+      } catch (e) {
+        // Niezapisane zmiany wracają do kolejki (następna zmiana albo „Spróbuj ponownie”)
+        if (!pending.current) pending.current = p
+        setSaveError((e as Error).message)
+        setSaveState('error')
+        return false
+      }
+    })
+    return saveChain.current
+  }, [id])
+  // Wyjście ze strony z niezapisaną zmianą: zapis w tle (keepalive)
+  useEffect(() => {
+    const flush = () => {
+      const p = pending.current
+      if (!p) return
+      pending.current = null
+      fetch(`/api/invoicing/invoices/${id}/draft`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draftPayload(p.invoice, p.items)),
+        keepalive: true,
+      }).catch(() => {})
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [id])
+  const change = useCallback(
+    (fn: (d: Draft) => Draft) => {
+      setData(prev => {
+        if (!prev) return prev
+        const r = fn({ invoice: prev.invoice, items: prev.items })
+        const next = recalcDraft(r.invoice, r.items)
+        pending.current = next
+        return { ...prev, ...next }
+      })
+      setSaveState('pending')
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(() => void saveNow(), 900)
+    },
+    [saveNow],
+  )
+  const live: InvoiceLiveEdit | undefined =
+    data && canLiveEdit(data.invoice)
+      ? {
+          selected,
+          notes: customerNotes(data.invoice.notes),
+          toggle: i => setSelected(prev => (prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i])),
+          setItem: (i, patch) => change(d => ({ ...d, items: d.items.map((it, k) => (k === i ? { ...it, ...patch } : it)) })),
+          addItem: () => change(d => ({ ...d, items: [...d.items, emptyItem(d.items[d.items.length - 1])] })),
+          removeItem: i => {
+            const before = data.items
+            setSelected([])
+            change(d => ({ ...d, items: d.items.filter((_, k) => k !== i) }))
+            toastWithUndo(`Usunięto pozycję ${i + 1}`, () => change(d => ({ ...d, items: before })))
+          },
+          setField: (f: LiveField, v: string) =>
+            change(d => ({ ...d, invoice: { ...d.invoice, [f]: f === 'notes' ? editedNotes(d.invoice.notes, v) : v || null } as SalesInvoice })),
+        }
+      : undefined
+  const mergeSelected = () => {
+    if (!data) return
+    const r = mergeItems(data.items, selected)
+    if ('error' in r) return toast.error(r.error)
+    const before = data.items
+    const n = selected.length
+    setSelected([])
+    change(d => ({ ...d, items: r.items }))
+    toastWithUndo(`Połączono pozycje w jedną (${n})`, () => change(d => ({ ...d, items: before })))
+  }
+  const removeSelected = () => {
+    if (!data) return
+    const before = data.items
+    const n = selected.length
+    const drop = new Set(selected)
+    setSelected([])
+    change(d => ({ ...d, items: d.items.filter((_, k) => !drop.has(k)) }))
+    toastWithUndo(`Usunięto pozycje: ${n}`, () => change(d => ({ ...d, items: before })))
+  }
 
   // Gdy KSeF przetwarza fakturę, sprawdzamy status co 5 s (maks. 12 razy)
   const ksefStatus = data?.invoice.ksef_status
@@ -250,9 +355,11 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         <div className="flex flex-wrap gap-2">
           {inv.status === 'draft' && (
             <Button
-              onClick={() =>
+              onClick={async () => {
+                // Najpierw zapis zmian z podglądu, potem wystawienie
+                if (!(await saveNow())) return toast.error('Nie udało się zapisać zmian w szkicu – popraw je i spróbuj ponownie.')
                 act('issue', () => api(`/api/invoicing/invoices/${id}/issue`, { method: 'POST' }), 'Faktura wystawiona')
-              }
+              }}
               disabled={!!busy}
             >
               {busy === 'issue' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
@@ -261,8 +368,17 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
           )}
           {inv.status !== 'cancelled' && !locked && (
             <Button variant="outline" asChild>
-              <Link href={`/invoices/sales/${id}/edit`}>
-                <Pencil className="mr-2 h-4 w-4" /> Edytuj
+              <Link
+                href={`/invoices/sales/${id}/edit`}
+                onClick={async e => {
+                  if (!pending.current) return
+                  e.preventDefault()
+                  await saveNow()
+                  router.push(`/invoices/sales/${id}/edit`)
+                }}
+                title={live ? 'Pełny formularz: nabywca, płatność, waluta i pozostałe dane' : undefined}
+              >
+                <Pencil className="mr-2 h-4 w-4" /> {live ? 'Edytuj w formularzu' : 'Edytuj'}
               </Link>
             </Button>
           )}
@@ -489,9 +605,48 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       )}
 
+      {live && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-50/95 px-3 py-2 text-sm backdrop-blur dark:bg-amber-950/80 print:hidden" data-live-edit-bar>
+          <span className="mr-auto text-muted-foreground">
+            Szkic: kliknij w pole na fakturze, żeby je zmienić. Sumy liczą się od razu, zmiany zapisują się same.
+          </span>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground" aria-live="polite">
+            {saveState === 'saving' || saveState === 'pending' ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Zapisywanie…
+              </>
+            ) : saveState === 'saved' ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" /> Zapisano
+              </>
+            ) : saveState === 'error' ? (
+              <button type="button" className="text-destructive hover:underline" onClick={() => void saveNow()}>
+                Nie zapisano: {saveError} · Spróbuj ponownie
+              </button>
+            ) : null}
+          </span>
+          <Button size="sm" variant="outline" onClick={live.addItem}>
+            <Plus className="mr-1 h-4 w-4" /> Dodaj pozycję
+          </Button>
+          <Button size="sm" variant="outline" disabled={selected.length < 2} onClick={mergeSelected} title="Zaznacz pozycje kwadracikiem przy numerze, potem połącz je w jedną (ilości albo kwoty się zsumują)">
+            <Combine className="mr-1 h-4 w-4" /> Połącz zaznaczone{selected.length ? ` (${selected.length})` : ''}
+          </Button>
+          {selected.length > 0 && (
+            <>
+              <Button size="sm" variant="ghost" onClick={removeSelected}>
+                <Trash2 className="mr-1 h-4 w-4" /> Usuń zaznaczone ({selected.length})
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+                Odznacz
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="rounded-lg border bg-neutral-100 p-4 print:border-0 print:bg-white print:p-0 dark:bg-neutral-900">
         <div ref={docRef}>
-          <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} duplicateDate={duplicateDate ?? undefined} />
+          <InvoicePreview invoice={inv} items={data.items} showAppFooter={showAppFooter} duplicateDate={duplicateDate ?? undefined} edit={duplicateDate ? undefined : live} />
         </div>
       </div>
       {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
