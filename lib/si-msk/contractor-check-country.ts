@@ -21,7 +21,7 @@ export function normalizeId(raw: string | null | undefined): string | null {
   return null
 }
 
-async function registry(_id: string): Promise<Finding[]> {
+async function registry(_id: string, _name?: string): Promise<Finding[]> {
   return []
 }
 

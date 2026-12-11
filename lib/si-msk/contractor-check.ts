@@ -121,7 +121,7 @@ export async function contractorReport(
   const where = mine.length ? mine.map(h => h.companyName).filter(Boolean) : []
   const ownUrl = mine[0] ? contractorHref(mine[0].c.key) : '/invoices/contractors'
   const [registry, rows] = await Promise.all([
-    id ? C.registry(id).catch(() => [] as Finding[]) : Promise.resolve([] as Finding[]),
+    id ? C.registry(id, c?.name ?? name).catch(() => [] as Finding[]) : Promise.resolve([] as Finding[]),
     mine.length ? payRows(supabase, [...new Set(mine.map(h => h.companyId))], { id, name: c?.name ?? '' }).catch(() => [] as PayRow[]) : Promise.resolve([] as PayRow[]),
   ])
   const purchases = mine.reduce((s, h) => s + h.c.purchases, 0)
