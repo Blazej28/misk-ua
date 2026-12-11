@@ -2,8 +2,9 @@ import { after, NextRequest, NextResponse } from 'next/server'
 import { afterMove, moveDocumentToCompany, moveTargetForDocument } from '@/lib/documents/company-move'
 import { CM_T } from '@/lib/documents/company-move-texts'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { jsonError, ownsRecord, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { roleLabel } from '@/lib/team'
+import { NA } from '@/lib/documents/next-actions-texts'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -33,6 +34,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
  * { action: 'to_cost' } – „Dodaj do kosztów” (PDF / zdjęcie → AI → Faktury → Zakupy, do opisu), zwraca { invoiceId },
  * { action: 'reject' } / { action: 'restore' } – „Odrzuć” (status „Odrzucony”) / „Przywróć”,
  * { action: 'move_company', check? } – „Przenieś do firmy z NIP nabywcy” (inna firma tej osoby z identyfikatorem na dokumencie),
+ * { action: 'message', userId, ids?, note?, sign? } – „Wyślij współpracownikowi”: rozmowa w Wiadomościach z plikami (opcjonalnie do podpisu),
  * { action: 'forward', userId, note? } – „Przekaż do…”: powiadomienie w dzwonku (i push) tylko dla wybranej osoby z firmy.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
-  const body = (await request.json().catch(() => ({}))) as { action?: string; userId?: string; note?: string; check?: boolean }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; userId?: string; note?: string; check?: boolean; ids?: unknown[]; sign?: boolean }
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase
     .from('documents')
@@ -89,6 +91,62 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { data: again } = await supabase.from('documents').select('ksef_invoice_id').eq('id', id).maybeSingle()
     if (again?.ksef_invoice_id) return NextResponse.json({ invoiceId: again.ksef_invoice_id })
     return jsonError(422, r.error)
+  }
+
+  // „Wyślij współpracownikowi”: rozmowa w Wiadomościach z plikami (widać ją u nadawcy i odbiorcy),
+  // opcjonalnie z prośbą o podpis; dzwonek i push prowadzą do tej rozmowy.
+  if (body.action === 'message') {
+    const userId = String(body.userId ?? '')
+    const { data: member } = await supabase.from('company_users').select('user_id').eq('company_id', companyId).eq('user_id', userId).maybeSingle()
+    if (!member || userId === g.access.user.id) return jsonError(400, NA.coworkerErrPerson)
+    const wanted = [...new Set([id, ...(Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : [])])].slice(0, 10)
+    const { data: docs } = await supabase.from('documents').select('id, company_id, file_name, original_file_name, file_path, file_url, mime_type, uploaded_by').in('id', wanted)
+    // tylko dokumenty tej firmy, które osoba może widzieć (Pracownik – tylko swoje)
+    const mine = (docs ?? []).filter(d => d.company_id === companyId && ownsRecord(g.access, d.uploaded_by))
+    const { documentFileBytes } = await import('@/lib/documents/photo-purchase')
+    const files: File[] = []
+    for (const d of mine) {
+      const f = await documentFileBytes(d)
+      if (!f) return jsonError(502, NA.coworkerErrFile(String(d.original_file_name || d.file_name || '')))
+      const name = String(d.original_file_name || d.file_name || 'dokument').slice(0, 200)
+      files.push(new File([f.bytes as BlobPart], name, { type: (d.mime_type as string | null) || f.mime || 'application/octet-stream' }))
+    }
+    if (!files.length) return jsonError(404, NA.coworkerErrFile(''))
+    const { checkFiles } = await import('@/lib/messages/access')
+    const fileErr = checkFiles(files)
+    if (fileErr) return jsonError(400, fileErr)
+    const sign = body.sign === true
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 2000) : ''
+    const subject = (sign ? NA.coworkerSubjectSign : NA.coworkerSubject)(files.map(f => f.name).join(', ')).slice(0, 200)
+    const { data: thread, error: tErr } = await supabase.from('message_threads').insert({ company_id: companyId, subject, created_by: g.access.user.id }).select('id').single()
+    if (tErr || !thread) return jsonError(500, NA.coworkerErrSend)
+    const { error: mErr } = await supabase.from('message_thread_members').insert([g.access.user.id, userId].map(user_id => ({ thread_id: thread.id, user_id })))
+    if (mErr) {
+      await supabase.from('message_threads').delete().eq('id', thread.id)
+      return jsonError(500, NA.coworkerErrSend)
+    }
+    const { addMessage } = await import('@/lib/messages/service')
+    const res = await addMessage({ companyId, threadId: thread.id, senderId: g.access.user.id, body: note || (sign ? NA.coworkerBodySign : NA.coworkerBody), files, needsSignature: sign })
+    if ('error' in res) {
+      await supabase.from('message_threads').delete().eq('id', thread.id)
+      return jsonError(500, res.error)
+    }
+    const { data: me } = await supabase.from('users').select('name, email').eq('id', g.access.user.id).maybeSingle()
+    const who = String(me?.name || me?.email || NA.coworkerSomeone)
+    const link = `/messages?rozmowa=${thread.id}`
+    const title = NA.coworkerNotifTitle(who, subject).slice(0, 200)
+    await supabase.from('client_notifications').insert({
+      company_id: companyId,
+      title,
+      body: note || files.map(f => f.name).join(', '),
+      type: 'document_received',
+      status: 'unread',
+      assigned_to: userId,
+      metadata: { kind: 'document_forwarded', document_ids: mine.map(d => d.id), thread_id: thread.id, from_user: g.access.user.id, link },
+    })
+    const { sendPushToUser } = await import('@/lib/push/send')
+    await sendPushToUser(userId, { title, body: note || files.map(f => f.name).join(', '), url: link, companyId, tag: `doc-message-${thread.id}` }).catch(() => 0)
+    return NextResponse.json({ ok: true, threadId: thread.id })
   }
 
   if (body.action === 'forward') {
