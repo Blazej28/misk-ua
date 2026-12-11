@@ -20,7 +20,8 @@ import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { runMiskaCommand, type MiskaPageContext } from '@/lib/si-msk/commands'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { assistantTools } from '@/lib/si-msk/assistant-tools'
-import { cleanScreens, pickActions, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
+import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
+import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
 import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
@@ -216,6 +217,17 @@ export async function POST(request: NextRequest) {
   const actions: MiskaAssistantAction[] = []
   const tools = {
     ...(assistant ? assistantTools({ screens, actions, mailAvailable: true }) : {}),
+    ...(assistant
+      ? assistantDataTools({
+          supabase,
+          companyId: companyId!,
+          actions,
+          missing: data.missing,
+          sales: sections.includes('sales'),
+          contractors: sections.includes('sales') || sections.includes('costs'),
+          canEdit: access.isSuperAdmin || access.permissions.includes('invoices'),
+        })
+      : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
@@ -266,6 +278,9 @@ export async function POST(request: NextRequest) {
     await supabase.from('ai_assistant_usage').update(tokens).eq('id', row.id)
     const used = [...new Set((result.steps ?? []).flatMap(st => (st.toolCalls ?? []).flatMap(c => (c ? [c.toolName] : []))))]
     const draftText = draftStateText(draftState, 'app')
+    // Asystentka: jeden szkic faktury od razu otwiera się do sprawdzenia (zatwierdza człowiek)
+    const draftHref = assistant && draftState.drafts.length === 1 ? safeHref(draftState.drafts[0].summary.link) : null
+    if (draftHref) actions.push({ type: 'navigate', href: draftHref, title: draftState.drafts[0].summary.companyName })
     const reviewed = draftText
       ? { text: draftText, flag: null, detail: null }
       : reviewAnswer(result.text, data.missing)

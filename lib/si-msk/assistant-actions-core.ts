@@ -19,6 +19,15 @@ export type MiskaAssistantAction =
   | { type: 'navigate'; href: string; title: string }
   | { type: 'copy'; text: string; label: string }
   | { type: 'mail-draft'; to: string; subject: string; text: string; reply: boolean }
+  /** Zapis albo wysyłka: okno czatu pokazuje przycisk, nic się nie dzieje bez kliknięcia (albo „tak” w rozmowie) */
+  | MiskaConfirmAction
+
+/** Rodzaj maila z fakturą: faktura, przypomnienie o płatności, wezwanie do zapłaty. */
+export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
+
+export type MiskaConfirmAction =
+  | { type: 'confirm'; op: 'invoice-email'; invoiceId: string; number: string; kind: MiskaEmailKind; to: string; href: string }
+  | { type: 'confirm'; op: 'invoice-paid'; invoiceId: string; number: string; paid: boolean; href: string }
 
 export const MAX_SCREENS = 250
 
@@ -140,4 +149,44 @@ export function pickActions(list: readonly MiskaAssistantAction[]): MiskaAssista
   const byType = new Map<string, MiskaAssistantAction>()
   for (const a of list) byType.set(a.type, a)
   return [...byType.values()]
+}
+
+/** Zgoda w rozmowie: „tak”, „wyślij”, „potwierdzam” (słowa kraju po znormalizowaniu). Tylko cała krótka wypowiedź. */
+export function confirmReply(normalized: string, yes: readonly string[], no: readonly string[]): 'yes' | 'no' | null {
+  const t = normalized.replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  if (!t || t.split(' ').length > 4) return null
+  if (no.some(w => t === w || t.startsWith(`${w} `))) return 'no'
+  if (yes.some(w => t === w || t.startsWith(`${w} `))) return 'yes'
+  return null
+}
+
+/** Kwota z frazy („1 230,50”, „1230.5 zł”) albo null. */
+export function amountOf(fraza: string): number | null {
+  const m = /^\s*(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*\p{L}{0,3}\.?\s*$/u.exec(fraza)
+  if (!m) return null
+  return Number(`${m[1].replace(/[ \u00a0]/g, '')}.${m[2] ?? '0'}`)
+}
+
+const flat = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l')
+const compact = (s: string) => flat(s).replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * Czy rekord pasuje do frazy: numer dokumentu (bez spacji i ukośników), NIP / kod (same cyfry), kwota brutto
+ * albo wszystkie słowa frazy w nazwie (początki słów, bez wielkości liter i znaków diakrytycznych).
+ */
+export function recordMatches(fraza: string, r: { number?: string | null; name?: string | null; ids?: (string | null | undefined)[]; amount?: number | null; email?: string | null }): boolean {
+  const q = fraza.trim()
+  if (!q) return true
+  const amount = amountOf(q)
+  if (amount != null && r.amount != null && Math.abs(Math.abs(r.amount) - amount) < 0.005) return true
+  const qc = compact(q)
+  if (qc.length >= 2 && r.number && compact(r.number).includes(qc)) return true
+  const digits = q.replace(/\D/g, '')
+  if (digits.length >= 6 && (r.ids ?? []).some(id => id && id.replace(/\D/g, '').includes(digits))) return true
+  if (r.email && q.includes('@') && flat(r.email) === flat(q)) return true
+  const name = flat(r.name ?? '')
+  const nameWords = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const qWords = flat(q).split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
+  if (!qWords.length) return false
+  return qWords.every(w => nameWords.some(nw => nw.startsWith(w)) || (w.length >= 4 && name.includes(w)))
 }
