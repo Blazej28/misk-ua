@@ -1,0 +1,85 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, ExternalLink, Loader2, X } from 'lucide-react'
+import type { MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
+import { AT } from '@/lib/si-msk/assistant-actions-texts'
+
+/**
+ * Etap 2 MiSKi-asystentki: zapis albo wysyłka dopiero po potwierdzeniu człowieka.
+ * Przycisk woła te same API co ekran faktury (z uprawnieniami zalogowanej osoby), nic nie dzieje się bez kliknięcia
+ * albo „tak” w rozmowie. Plik identyczny w PL, SK i UA (teksty: assistant-actions-texts.ts).
+ */
+export type ConfirmState = 'pending' | 'running' | 'done' | 'cancelled' | 'error'
+
+export const confirmQuestion = (a: MiskaConfirmAction) => (a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : AT.confirmPaid(a.number, a.paid))
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+  const d = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error((d as { error?: string }).error || `HTTP ${r.status}`)
+  return d as T
+}
+
+/** Wykonuje potwierdzoną akcję. Zwraca tekst wyniku dla rozmowy (sukces albo błąd). */
+export async function runConfirm(a: MiskaConfirmAction): Promise<{ ok: boolean; text: string }> {
+  try {
+    const id = encodeURIComponent(a.invoiceId)
+    if (a.op === 'invoice-email') {
+      // treść z szablonu firmy – ta sama, którą pokazuje okno „Wyślij e-mailem” na fakturze
+      const prep = await call<{ configured: boolean; cc: string; subject: string; body: string }>(`/api/invoicing/invoices/${id}/email?kind=${a.kind}`)
+      if (prep.configured === false) return { ok: false, text: AT.confirmNoEmail }
+      await call(`/api/invoicing/invoices/${id}/email`, { method: 'POST', body: JSON.stringify({ kind: a.kind, to: a.to, cc: prep.cc, subject: prep.subject, body: prep.body }) })
+      return { ok: true, text: AT.confirmSent(a.kind, a.number, a.to) }
+    }
+    await call(`/api/invoicing/invoices/${id}/payment`, { method: 'POST', body: JSON.stringify({ paid: a.paid }) })
+    return { ok: true, text: AT.confirmSaved(a.number, a.paid) }
+  } catch (e) {
+    return { ok: false, text: AT.confirmFailed((e as Error).message) }
+  }
+}
+
+/** Karta pod odpowiedzią MiSKi: pytanie + „Wyślij / Zapisz”, „Anuluj”, „Otwórz fakturę”. */
+export function MiskaConfirmCard({
+  action,
+  state,
+  onConfirm,
+  onCancel,
+  onOpen,
+}: {
+  action: MiskaConfirmAction
+  state: ConfirmState
+  onConfirm: () => void
+  onCancel: () => void
+  onOpen: (href: string) => void
+}) {
+  const [hover, setHover] = useState(false)
+  const pending = state === 'pending' || state === 'running'
+  return (
+    <div className="mt-2 rounded-xl border border-primary/30 bg-primary/5 p-2.5 text-xs" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <p className="font-medium text-foreground">{confirmQuestion(action)}</p>
+      {pending ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={state === 'running'}
+            onClick={onConfirm}
+            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60"
+          >
+            {state === 'running' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+            {action.op === 'invoice-email' ? AT.confirmSendButton : AT.confirmSaveButton}
+          </button>
+          <button type="button" disabled={state === 'running'} onClick={onCancel} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 hover:bg-muted disabled:opacity-60">
+            <X className="h-3.5 w-3.5" /> {AT.confirmCancelButton}
+          </button>
+          <button type="button" onClick={() => onOpen(action.href)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground hover:bg-muted">
+            <ExternalLink className="h-3.5 w-3.5" /> {AT.confirmOpenButton}
+          </button>
+          {hover && <span className="w-full text-[11px] text-muted-foreground">{AT.confirmVoiceHint}</span>}
+        </div>
+      ) : (
+        <p className="mt-1 text-muted-foreground">{state === 'done' ? AT.confirmDoneLabel : state === 'cancelled' ? AT.confirmCancelled : AT.confirmErrorLabel}</p>
+      )}
+    </div>
+  )
+}

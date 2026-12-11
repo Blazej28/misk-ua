@@ -75,7 +75,28 @@ export const AT = {
   convEnded: 'Розмову завершено.',
   convUnsupported: 'Цей браузер не розпізнає мову наживо. Використайте Chrome, Edge або Safari.',
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
+  // етап 2: збереження / надсилання після підтвердження
+  confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
+    `Надіслати ${kind === 'reminder' ? 'нагадування про оплату рахунку' : kind === 'demand' ? 'вимогу про оплату рахунку' : 'рахунок'} ${number} на адресу ${to}?`,
+  confirmPaid: (number: string, paid: boolean) => (paid ? `Позначити рахунок ${number} як оплачений?` : `Скасувати оплату рахунку ${number} (неоплачений)?`),
+  confirmSendButton: 'Надіслати',
+  confirmSaveButton: 'Зберегти',
+  confirmCancelButton: 'Скасувати',
+  confirmOpenButton: 'Відкрити рахунок',
+  confirmVoiceHint: 'Можете також сказати або написати «так» чи «ні».',
+  confirmSent: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
+    `Надіслано: ${kind === 'reminder' ? 'нагадування' : kind === 'demand' ? 'вимогу про оплату' : 'рахунок'} ${number} на ${to}.`,
+  confirmSaved: (number: string, paid: boolean) => (paid ? `Збережено: рахунок ${number} оплачений.` : `Збережено: рахунок ${number} неоплачений.`),
+  confirmCancelled: 'Скасовано – нічого не надіслано і не змінено.',
+  confirmFailed: (msg: string) => `Не вдалося: ${msg}`,
+  confirmNoEmail: 'Надсилання листів у цій версії не налаштоване – надішліть рахунок з його екрана або з Пошти.',
+  confirmDoneLabel: 'Готово.',
+  confirmErrorLabel: 'Не вдалося – подробиці у відповіді нижче.',
 }
+
+/** Відповідь на кнопку підтвердження в розмові (після нормалізації). Розуміємо також російською і польською. */
+export const CONFIRM_YES = ['так', 'так надішли', 'надішли', 'надсилай', 'підтверджую', 'збережи', 'ок', 'окей', 'добре', 'звісно', 'да', 'отправь', 'wyślij'].map(n)
+export const CONFIRM_NO = ['ні', 'нет', 'скасуй', 'скасувати', 'не надсилай', 'не зберігай', 'стоп', 'залиш', 'nie', 'anuluj'].map(n)
 
 /** Dopisek do instrukcji modelu, gdy odpowiedź będzie czytana na głos (tryb rozmowy). Instrukcje MiSKI są po polsku. */
 export const VOICE_RULE =

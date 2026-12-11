@@ -20,8 +20,9 @@ import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud, useSpeakingId } from '@/components/si-msk/miska-voice'
 import { useMiskaScreens } from '@/components/si-msk/use-miska-screens'
 import { useLanguage } from '@/components/language-provider'
-import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
-import { AT, END_CONVERSATION } from '@/lib/si-msk/assistant-actions-texts'
+import { confirmReply, type MiskaAssistantAction, type MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
+import { MiskaConfirmCard, runConfirm, type ConfirmState } from '@/components/si-msk/miska-confirm'
+import { AT, CONFIRM_NO, CONFIRM_YES, END_CONVERSATION } from '@/lib/si-msk/assistant-actions-texts'
 import { normalizeText } from '@/lib/whatsapp/router'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
 import { MiskaHelpBubble } from '@/components/si-msk/miska-help-bubble'
@@ -44,6 +45,9 @@ interface ChatMessage {
   error?: boolean
   /** Tekst skopiowany przez MiSKę (przycisk „Kopiuj”, gdy przeglądarka nie pozwoliła skopiować sama) */
   copyText?: string
+  /** Zapis / wysyłka czekająca na potwierdzenie (przycisk pod odpowiedzią albo „tak” w rozmowie) */
+  confirm?: MiskaConfirmAction
+  confirmState?: ConfirmState
 }
 interface Status {
   enabled: boolean
@@ -157,8 +161,9 @@ export function MiskaFloatingChat() {
   }, [])
 
   /** Akcje asystentki z odpowiedzi: otwórz ekran, skopiuj, szkic maila w Poczcie. Zwraca tekst do skopiowania (przycisk „Kopiuj”). */
-  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<string | undefined> => {
+  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<{ copyText?: string; confirm?: MiskaConfirmAction }> => {
     let copyText: string | undefined
+    let confirm: MiskaConfirmAction | undefined
     for (const a of actions ?? []) {
       if (a.type === 'navigate') {
         // na telefonie okno zasłania cały ekran – chowamy je, żeby było widać otwartą stronę
@@ -180,9 +185,27 @@ export function MiskaFloatingChat() {
         queueMiskaMailDraft({ to: a.to, subject: a.subject, text: a.text, reply: a.reply })
         if (!(pathname === '/poczta' || pathname.startsWith('/poczta/'))) router.push('/poczta')
         toast.success(AT.mailOpened)
+      } else if (a.type === 'confirm') {
+        confirm = a
       }
     }
-    return copyText
+    return { copyText, confirm }
+  }
+
+  /** Potwierdzenie albo anulowanie akcji z odpowiedzi nr `idx` (przycisk albo „tak” / „nie”). `base` = lista wiadomości, do której dopisać wynik. */
+  const decide = async (idx: number, yes: boolean, base?: ChatMessage[]) => {
+    const list = base ?? messagesRef.current
+    const m = list[idx]
+    if (!m?.confirm || (m.confirmState && m.confirmState !== 'pending')) return
+    const withState = (l: ChatMessage[], st: ConfirmState) => l.map((x, i) => (i === idx ? { ...x, confirmState: st } : x))
+    if (!yes) {
+      setMessages([...withState(list, 'cancelled'), { role: 'assistant', content: AT.confirmCancelled }])
+      return
+    }
+    setMessages(withState(list, 'running'))
+    const r = await runConfirm(m.confirm)
+    setMessages([...withState(messagesRef.current, r.ok ? 'done' : 'error'), { role: 'assistant', content: r.text, ...(r.ok ? {} : { error: true }) }])
+    if (r.ok) toast.success(r.text)
   }
 
   // dostęp i limit dla wybranej firmy (403 = rola bez MiSKi → bez ikonki)
@@ -281,6 +304,15 @@ export function MiskaFloatingChat() {
     if (file) return chatFileTarget(q, offersOn, file.name) === 'offer' ? prepareOffer(q, file) : addDocument(q, file)
     if (offersOn && looksLikeOfferRequest(normalizeSearchText(q))) return prepareOffer(q, null)
     if (!q) return
+    // „tak” / „nie” na czekający przycisk potwierdzenia: bez modelu, od razu wykonuje albo anuluje
+    const pendingIdx = messages.findLastIndex(m => m.confirm && (!m.confirmState || m.confirmState === 'pending'))
+    if (pendingIdx >= 0 && pendingIdx === messages.length - 1) {
+      const answer = confirmReply(normalizeText(q), CONFIRM_YES, CONFIRM_NO)
+      if (answer) {
+        setInput('')
+        return decide(pendingIdx, answer === 'yes', [...messages, { role: 'user', content: q }])
+      }
+    }
     const history = recentForModel(messages)
     const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
     setMessages(next)
@@ -302,8 +334,8 @@ export function MiskaFloatingChat() {
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
-      const copyText = await runActions(Array.isArray(d.actions) ? d.actions : [])
-      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}) }])
+      const { copyText, confirm } = await runActions(Array.isArray(d.actions) ? d.actions : [])
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}), ...(confirm ? { confirm, confirmState: 'pending' as const } : {}) }])
       // polecenie dla otwartego ekranu (Poczta: załączniki → „Co z tym zrobić?”)
       if (d.clientAction?.type === 'mail-attachments') window.dispatchEvent(new CustomEvent(MISKA_MAIL_COMMAND, { detail: { action: d.clientAction.action, attIds: d.clientAction.attIds } }))
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
@@ -440,6 +472,15 @@ export function MiskaFloatingChat() {
                       </Link>
                     )}
                     {m.answerId && <AnswerFeedback answerId={m.answerId} />}
+                    {m.confirm && (
+                      <MiskaConfirmCard
+                        action={m.confirm}
+                        state={m.confirmState ?? 'pending'}
+                        onConfirm={() => void decide(i, true)}
+                        onCancel={() => void decide(i, false)}
+                        onOpen={href => router.push(href)}
+                      />
+                    )}
                     {m.copyText && (
                       <button
                         type="button"

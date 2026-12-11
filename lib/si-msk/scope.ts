@@ -2,6 +2,7 @@ import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibilit
 import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
 import { ACTIONS_RULE, VOICE_RULE } from './assistant-actions-texts'
+import { DATA_RULE } from './assistant-data-rule'
 
 /** Adres aplikacji do pełnych linków w odpowiedziach MiSKI (w aplikacji zamieniane na ścieżkę, na WhatsAppie klikalne). */
 export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
@@ -201,7 +202,8 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
 11. Pytania, czy dokument, faktura, paragon albo zakup jest w aplikacji, gdzie trafił, w której firmie, czy przeniesienie lub zatwierdzenie się udało, co ostatnio dodano, jaki ma status, kategorię albo czy jest zapłacony – zanim odpowiesz, ZAWSZE sprawdź narzędziem szukaj_dokumentow. Widzi ono aktualny stan bazy: Faktury → Zakupy ze wszystkich źródeł (e-faktury, zdjęcia i paragony z WhatsAppa, e-mail, pliki z aplikacji, także szkice czekające na zatwierdzenie) oraz Moje dokumenty, we WSZYSTKICH firmach tej osoby naraz. Wynik narzędzia jest ważniejszy niż wcześniejsze wiadomości w historii rozmowy – dokument mógł zostać w międzyczasie przeniesiony do innej firmy, zatwierdzony albo usunięty, więc nie powtarzaj starych informacji bez sprawdzenia. Odpowiadaj pewnie, na podstawie wyniku: firma, gdzie dokładnie jest (ekran i miesiąc albo szkic do zatwierdzenia), kwota, status i link z wyniku. Nie pisz, że Twoje narzędzie czegoś nie widzi albo że zdjęcia i paragony mogą się nie pokazać, i nie każ sprawdzać ręcznie, gdy wynik to pokazuje. Okres: bez dat w pytaniu nie podawaj od / do (narzędzie szuka po dacie wystawienia ALBO dodania z ostatnich 4 miesięcy, a gdy nic nie znajdzie – z 2 lat); nigdy nie zawężaj sam do ostatniego tygodnia. Gdy narzędzie nic nie znalazło, napisz, że w żadnej z przeszukanych firm (wymień je) nie ma takiego dokumentu, i zapytaj o kwotę, datę albo inną nazwę sprzedawcy. Kategorię kosztu nadaną przez AI oceniaj po „Opisie z odczytu”, a nie po nazwie sklepu (np. płyn do spryskiwaczy kupiony w markecie to koszt auta, więc „Paliwo i transport” jest dobra) – zmianę sugeruj tylko, gdy opis wyraźnie jej przeczy.`
       : ''
   }${input.assistant ? `
-${ACTIONS_RULE}` : ''}${input.voice ? `
+${ACTIONS_RULE}
+${DATA_RULE}` : ''}${input.voice ? `
 
 ${VOICE_RULE}` : ''}
 
