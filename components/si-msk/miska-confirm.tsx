@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ExternalLink, Loader2, X } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Undo2, X } from 'lucide-react'
 import type { MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
 import { AT } from '@/lib/si-msk/assistant-actions-texts'
 
@@ -10,7 +10,7 @@ import { AT } from '@/lib/si-msk/assistant-actions-texts'
  * Przycisk woła te same API co ekran faktury (z uprawnieniami zalogowanej osoby), nic nie dzieje się bez kliknięcia
  * albo „tak” w rozmowie. Plik identyczny w PL, SK i UA (teksty: assistant-actions-texts.ts).
  */
-export type ConfirmState = 'pending' | 'running' | 'done' | 'cancelled' | 'error'
+export type ConfirmState = 'pending' | 'running' | 'done' | 'cancelled' | 'error' | 'undone'
 
 export const confirmQuestion = (a: MiskaConfirmAction) => (a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : AT.confirmPaid(a.number, a.paid))
 
@@ -46,12 +46,15 @@ export function MiskaConfirmCard({
   onConfirm,
   onCancel,
   onOpen,
+  onUndo,
 }: {
   action: MiskaConfirmAction
   state: ConfirmState
   onConfirm: () => void
   onCancel: () => void
   onOpen: (href: string) => void
+  /** „Cofnij” po wykonaniu (tylko zmiana płatności – wysłanego maila nie da się cofnąć) */
+  onUndo?: () => void
 }) {
   const [hover, setHover] = useState(false)
   const pending = state === 'pending' || state === 'running'
@@ -78,7 +81,14 @@ export function MiskaConfirmCard({
           {hover && <span className="w-full text-[11px] text-muted-foreground">{AT.confirmVoiceHint}</span>}
         </div>
       ) : (
-        <p className="mt-1 text-muted-foreground">{state === 'done' ? AT.confirmDoneLabel : state === 'cancelled' ? AT.confirmCancelled : AT.confirmErrorLabel}</p>
+        <p className="mt-1 flex items-center gap-2 text-muted-foreground">
+          <span>{state === 'done' ? AT.confirmDoneLabel : state === 'undone' ? AT.undoneLabel : state === 'cancelled' ? AT.confirmCancelled : AT.confirmErrorLabel}</span>
+          {state === 'done' && action.op === 'invoice-paid' && onUndo && (
+            <button type="button" onClick={onUndo} className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-foreground hover:bg-muted">
+              <Undo2 className="h-3 w-3" /> {AT.undoButton}
+            </button>
+          )}
+        </p>
       )}
     </div>
   )

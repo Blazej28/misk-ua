@@ -1,7 +1,7 @@
 import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
-import { ACTIONS_RULE, VOICE_RULE } from './assistant-actions-texts'
+import { ACTIONS_RULE, SOURCES_RULE, VOICE_RULE } from './assistant-actions-texts'
 import { DATA_RULE } from './assistant-data-rule'
 
 /** Adres aplikacji do pełnych linków w odpowiedziach MiSKI (w aplikacji zamieniane na ścieżkę, na WhatsAppie klikalne). */
@@ -203,7 +203,8 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
       : ''
   }${input.assistant ? `
 ${ACTIONS_RULE}
-${DATA_RULE}` : ''}${input.voice ? `
+${DATA_RULE}
+${SOURCES_RULE}` : ''}${input.voice ? `
 
 ${VOICE_RULE}` : ''}
 

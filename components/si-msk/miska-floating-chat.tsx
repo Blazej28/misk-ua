@@ -6,7 +6,7 @@ import { MISKA_MAIL_COMMAND, miskaPageContext, queueMiskaMailDraft } from '@/lib
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowUp, Copy, FileSignature, Headphones, Loader2, Maximize2, MessageCircle, Mic, Paperclip, PictureInPicture2, RotateCcw, ShieldCheck, Square, X } from 'lucide-react'
+import { ArrowUp, Copy, FileSignature, Headphones, Keyboard, Loader2, Maximize2, MessageCircle, Mic, Paperclip, PictureInPicture2, RotateCcw, ShieldCheck, Square, Volume2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
@@ -51,6 +51,9 @@ interface ChatMessage {
   /** Zapis / wysyłka czekająca na potwierdzenie (przycisk pod odpowiedzią albo „tak” w rozmowie) */
   confirm?: MiskaConfirmAction
   confirmState?: ConfirmState
+  /** Przypomnienie ustawione przez MiSKę (karta z „Cofnij”) */
+  reminder?: { id: string; text: string; when: string }
+  reminderState?: 'set' | 'cancelled'
 }
 interface Status {
   enabled: boolean
@@ -63,6 +66,8 @@ interface Status {
 const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Що ти вмієш зробити?', 'Przygotuj ofertę z zapytania klienta']
 /** Okno zostaje otwarte po przeładowaniu strony w tej karcie (MiSKa jako asystentka „na wierzchu”). */
 const OPEN_KEY = 'miska:open'
+/** Tryb MiSKi w tej przeglądarce: 'voice' (domyślnie) albo 'text' (tylko pisanie i czytanie). */
+const MODE_KEY = 'miska:mode'
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches
 /** Strony z własnym czatem MiSKI: tam ikonka byłaby zdublowana. */
 const HIDDEN_ON = ['/si-msk', '/prywatne']
@@ -110,6 +115,15 @@ export function MiskaFloatingChat() {
   const inputValue = useRef(input)
   inputValue.current = input
   const markVoiceQuestion = useReadAnswerAloud(messages, busy)
+  // tryb „Tylko tekst”: MiSKa nie mówi i nie słucha (np. w biurze, w tramwaju) – zapamiętany w tej przeglądarce
+  const [textOnly, setTextOnlyState] = useState(false)
+  useEffect(() => {
+    try {
+      setTextOnlyState(localStorage.getItem(MODE_KEY) === 'text')
+    } catch {
+      /* bez localStorage */
+    }
+  }, [])
   const convRef = useRef(conv)
   convRef.current = conv
   const dictation = useDictation({
@@ -167,6 +181,32 @@ export function MiskaFloatingChat() {
     dictation.stop()
     stopSpeaking()
   }
+  const setTextOnly = (on: boolean) => {
+    if (on) endConv()
+    setTextOnlyState(on)
+    try {
+      localStorage.setItem(MODE_KEY, on ? 'text' : 'voice')
+    } catch {
+      /* bez localStorage */
+    }
+  }
+
+  // przypomnienia, których czas minął: raz w czacie (serwer oznacza je jako widziane)
+  useEffect(() => {
+    if (!open || !allowed) return
+    let off = false
+    fetch('/api/si-msk/przypomnienia', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { due?: { text: string }[] } | null) => {
+        if (off || !d?.due?.length) return
+        setMessages([...messagesRef.current, ...d.due.map(r => ({ role: 'assistant' as const, content: AT.reminderDue(r.text) }))])
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, allowed])
 
   // okno było otwarte przed przeładowaniem strony – otwórz znowu (komputer)
   useEffect(() => {
@@ -178,9 +218,10 @@ export function MiskaFloatingChat() {
   }, [])
 
   /** Akcje asystentki z odpowiedzi: otwórz ekran, skopiuj, szkic maila w Poczcie. Zwraca tekst do skopiowania (przycisk „Kopiuj”). */
-  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<{ copyText?: string; confirm?: MiskaConfirmAction }> => {
+  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<{ copyText?: string; confirm?: MiskaConfirmAction; reminder?: ChatMessage['reminder'] }> => {
     let copyText: string | undefined
     let confirm: MiskaConfirmAction | undefined
+    let reminder: ChatMessage['reminder']
     for (const a of actions ?? []) {
       if (a.type === 'navigate') {
         // na telefonie okno zasłania cały ekran – chowamy je, żeby było widać otwartą stronę
@@ -204,9 +245,30 @@ export function MiskaFloatingChat() {
         toast.success(AT.mailOpened)
       } else if (a.type === 'confirm') {
         confirm = a
+      } else if (a.type === 'reminder') {
+        reminder = { id: a.id, text: a.text, when: a.when }
       }
     }
-    return { copyText, confirm }
+    return { copyText, confirm, reminder }
+  }
+
+  /** „Cofnij” po wykonanej akcji (np. zapłacona → niezapłacona): odwrotna zmiana bez pytania, bo to powrót do stanu sprzed chwili. */
+  const undo = async (idx: number) => {
+    const m = messagesRef.current[idx]
+    if (!m?.confirm || m.confirmState !== 'done' || m.confirm.op !== 'invoice-paid') return
+    const r = await runConfirm({ ...m.confirm, paid: !m.confirm.paid })
+    const l = messagesRef.current.map((x, i) => (i === idx && r.ok ? { ...x, confirmState: 'undone' as const } : x))
+    setMessages([...l, { role: 'assistant', content: r.ok ? AT.undoneText(m.confirm.number) : r.text, ...(r.ok ? {} : { error: true }) }])
+  }
+
+  /** „Cofnij” przy przypomnieniu ustawionym przez MiSKę */
+  const cancelReminder = async (idx: number) => {
+    const m = messagesRef.current[idx]
+    if (!m?.reminder || m.reminderState === 'cancelled') return
+    const r = await fetch(`/api/si-msk/przypomnienia?id=${encodeURIComponent(m.reminder.id)}`, { method: 'DELETE' }).catch(() => null)
+    if (!r?.ok) return toast.error(AT.confirmFailed(r ? (await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}` : 'offline'))
+    setMessages(messagesRef.current.map((x, i) => (i === idx ? { ...x, reminderState: 'cancelled' as const } : x)))
+    toast.success(AT.reminderCancelled)
   }
 
   /** Potwierdzenie albo anulowanie akcji z odpowiedzi nr `idx` (przycisk albo „tak” / „nie”). `base` = lista wiadomości, do której dopisać wynik. */
@@ -351,8 +413,8 @@ export function MiskaFloatingChat() {
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
-      const { copyText, confirm } = await runActions(Array.isArray(d.actions) ? d.actions : [])
-      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}), ...(confirm ? { confirm, confirmState: 'pending' as const } : {}) }])
+      const { copyText, confirm, reminder } = await runActions(Array.isArray(d.actions) ? d.actions : [])
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}), ...(confirm ? { confirm, confirmState: 'pending' as const } : {}), ...(reminder ? { reminder, reminderState: 'set' as const } : {}) }])
       // polecenie dla otwartego ekranu (Poczta: załączniki → „Co z tym zrobić?”)
       if (d.clientAction?.type === 'mail-attachments') window.dispatchEvent(new CustomEvent(MISKA_MAIL_COMMAND, { detail: { action: d.clientAction.action, attIds: d.clientAction.attIds } }))
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
@@ -417,7 +479,7 @@ export function MiskaFloatingChat() {
                 <PictureInPicture2 className="h-4 w-4" />
               </button>
             )}
-            {dictation.supported && (
+            {dictation.supported && !textOnly && (
               <button
                 type="button"
                 onClick={() => (conv ? endConv() : startConv())}
@@ -507,8 +569,22 @@ export function MiskaFloatingChat() {
                         state={m.confirmState ?? 'pending'}
                         onConfirm={() => void decide(i, true)}
                         onCancel={() => void decide(i, false)}
+                        onUndo={() => void undo(i)}
                         onOpen={href => router.push(href)}
                       />
+                    )}
+                    {m.reminder && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs">
+                        <span className="min-w-0 flex-1">
+                          <span className={cn('font-medium', m.reminderState === 'cancelled' && 'line-through opacity-60')}>⏰ {AT.reminderSaved(m.reminder.when)}</span>
+                          <span className="block truncate text-muted-foreground">{m.reminder.text}</span>
+                        </span>
+                        {m.reminderState !== 'cancelled' && (
+                          <button type="button" onClick={() => void cancelReminder(i)} className="shrink-0 rounded-md border px-2 py-0.5 text-[11px] hover:bg-muted">
+                            {AT.undoButton}
+                          </button>
+                        )}
+                      </div>
                     )}
                     {m.copyText && (
                       <button
@@ -519,7 +595,7 @@ export function MiskaFloatingChat() {
                         <Copy className="h-3 w-3" /> {AT.copyButton}
                       </button>
                     )}
-                    {!m.error && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
+                    {!m.error && !textOnly && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
                   </div>
                 </div>
               ),
@@ -600,6 +676,7 @@ export function MiskaFloatingChat() {
                     aria-label="Pytanie do MiSKI"
                     className="max-h-24 min-h-[36px] min-w-0 flex-1 resize-none rounded-2xl border border-border/70 bg-muted/40 px-3 py-1.5 text-[13px] leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
+                  {!textOnly && (
                   <VoiceNoteButton
                     companyId={companyId}
                     disabled={busy || noQuestionsLeft}
@@ -613,6 +690,7 @@ export function MiskaFloatingChat() {
                     }}
                     onInfo={(q, a) => setMessages([...messages, { role: 'user', content: q }, { role: 'assistant', content: a }])}
                   />
+                  )}
                   <button
                     type="submit"
                     disabled={busy || (!input.trim() && !file) || noQuestionsLeft}
@@ -647,7 +725,17 @@ export function MiskaFloatingChat() {
                     </button>
                   </div>
                 ) : (
-                  <p className="mt-1.5 text-center text-[10px] text-muted-foreground/80">Ważne decyzje podatkowe potwierdź z księgową.</p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted-foreground/80">
+                    <span className="min-w-0 truncate">Ważne decyzje podatkowe potwierdź z księgową.</span>
+                    <span role="group" aria-label={AT.modeHint} title={AT.modeHint} className="flex shrink-0 items-center rounded-full border border-border/70 p-0.5">
+                      <button type="button" aria-pressed={!textOnly} onClick={() => setTextOnly(false)} className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5', !textOnly && 'bg-primary text-primary-foreground')}>
+                        <Volume2 className="h-3 w-3" /> {AT.modeVoice}
+                      </button>
+                      <button type="button" aria-pressed={textOnly} onClick={() => setTextOnly(true)} className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5', textOnly && 'bg-primary text-primary-foreground')}>
+                        <Keyboard className="h-3 w-3" /> {AT.modeText}
+                      </button>
+                    </span>
+                  </div>
                 )}
               </>
             )}
