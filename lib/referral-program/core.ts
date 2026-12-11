@@ -175,3 +175,57 @@ export function anonymizeLevelTwo(rows: { kind: string; amount: number }[]): Lev
     .map(r => ({ kind: r.kind === 'office' ? ('office' as const) : ('company' as const), amount: round2(r.amount) }))
     .sort((a, b) => b.amount - a.amount || a.kind.localeCompare(b.kind))
 }
+
+/**
+ * Stawka partnerska linku (np. agencja, która sama opłaca kampanie): przez `months` miesięcy od przyjścia
+ * każdej firmy z tego linku poziom 1 liczy się po `pct` zamiast zwykłej stawki; potem zwykłe stawki.
+ * Dotyczy tylko firm poleconych bezpośrednio z linku (decyzja 11.12.2026) i tylko tych, które przyszły od `since`.
+ * Poziomy 2 i 3 zawsze po zwykłych stawkach.
+ */
+export interface PartnerTerms {
+  pct: number
+  months: number
+  /** Od kiedy (RRRR-MM-DD) polecenia dostają stawkę partnerską; wcześniejsze – zwykła stawka. */
+  since: string | null
+}
+
+export function partnerTerms(row: { partner_pct?: number | null; partner_months?: number | null; partner_since?: string | null } | null | undefined): PartnerTerms | null {
+  const pct = Number(row?.partner_pct)
+  const months = Number(row?.partner_months)
+  if (!row || row.partner_pct === null || row.partner_pct === undefined || !(pct > 0) || !(months > 0)) return null
+  return { pct: round2(pct), months: Math.round(months), since: row.partner_since ? String(row.partner_since).slice(0, 10) : null }
+}
+
+/** Data RRRR-MM-DD przesunięta o pełne miesiące (31.01 + 1 → 28/29.02). */
+export function addMonthsYmd(ymd: string, months: number): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number)
+  const target = new Date(Date.UTC(y, m - 1 + months, 1))
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(d, last))
+  return target.toISOString().slice(0, 10)
+}
+
+/** Do kiedy (bez tego dnia) polecenie z danego dnia ma stawkę partnerską; null = nie ma. */
+export function partnerUntil(p: PartnerTerms | null, referralDate: string): string | null {
+  if (!p) return null
+  const day = referralDate.slice(0, 10)
+  if (p.since && day < p.since) return null
+  return addMonthsYmd(day, p.months)
+}
+
+/** Stawka partnerska dla faktury z dnia invoiceDate; null = liczymy zwykłą stawką. */
+export function partnerPctFor(p: PartnerTerms | null, level: 1 | 2 | 3, referralDate: string, invoiceDate: string): number | null {
+  if (level !== 1) return null
+  const until = partnerUntil(p, referralDate)
+  return until && invoiceDate.slice(0, 10) < until ? p!.pct : null
+}
+
+/** Walidacja stawki partnerskiej z panelu superadmina: pusty procent = wyłączona. */
+export function cleanPartner(pctRaw: unknown, monthsRaw: unknown): { pct: number; months: number } | null | { error: string } {
+  if (pctRaw === null || pctRaw === undefined || pctRaw === '' || Number(String(pctRaw).replace(',', '.')) === 0) return null
+  const pct = Number(String(pctRaw).replace(',', '.'))
+  if (!Number.isFinite(pct) || pct < 0 || pct > 50) return { error: 'Stawka partnerska musi być liczbą od 0 do 50' }
+  const months = Number(monthsRaw)
+  if (!Number.isInteger(months) || months < 1 || months > 120) return { error: 'Podaj liczbę miesięcy od 1 do 120' }
+  return { pct: round2(pct), months }
+}

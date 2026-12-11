@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, Gift, Loader2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, Gift, Loader2, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { shortCompanyName } from '@/lib/email/signature'
 
 interface Summary {
   settings: { enabled: boolean; l1Pct: number; l2Pct: number; l3Pct: number; discountPct: number }
+  partner: { pct: number; months: number; since: string | null } | null
   code: string
   link: string
   blocked: boolean
@@ -22,7 +23,7 @@ interface Summary {
   balance: { earned: number; used: number; balance: number }
   companyCredit: { earned: number; used: number; balance: number } | null
   currency: string
-  level1: { name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
+  level1: { partnerUntil: string | null; name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
   level2: { kind: 'company' | 'office'; amount: number }[]
   level3: { kind: 'company' | 'office'; amount: number }[]
   months: { month: string; l1: number; l2: number; l3: number; used: number }[]
@@ -134,7 +135,19 @@ export default function ReferralProgramPage() {
                 <li>{T.rule3}</li>
                 <li>{T.rule4}</li>
               </ul>
+              <a href={T.publicPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 pt-1 text-sm font-medium text-emerald-700 underline dark:text-emerald-400">
+                {T.fullRules} <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
+            {data.partner && (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+                <p className="flex items-center gap-1 font-medium">
+                  <Star className="h-4 w-4 text-amber-500" /> {T.partnerTitle}
+                </p>
+                <p className="text-muted-foreground">{T.partnerRule(data.partner.pct, data.partner.months, data.settings.l1Pct)}</p>
+                {data.partner.since && <p className="text-xs text-muted-foreground">{T.partnerSince(date(data.partner.since))}</p>}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -212,7 +225,12 @@ export default function ReferralProgramPage() {
                     <TableRow key={i}>
                       <TableCell className="min-w-[10rem] whitespace-normal break-words font-medium" title={r.name}>{shortCompanyName(r.name)}</TableCell>
                       <TableCell>{kindLabel(r.kind)}</TableCell>
-                      <TableCell>{date(r.since)}</TableCell>
+                      <TableCell>
+                        {date(r.since)}
+                        {r.partnerUntil && data.partner && (
+                          <div className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-400">{T.partnerUntil(data.partner.pct, date(r.partnerUntil))}</div>
+                        )}
+                      </TableCell>
                       <TableCell>
                         <Badge variant={r.status === 'active' ? 'secondary' : 'destructive'}>
                           {r.status === 'active' ? T.statusActive : T.statusBlocked}
