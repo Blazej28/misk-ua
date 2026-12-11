@@ -22,6 +22,7 @@ import { InvoicePreview, type InvoiceLiveEdit } from '@/components/invoicing/inv
 import { canLiveEdit, draftPayload, editedNotes, emptyItem, mergeItems, recalcDraft, type LiveField } from '@/lib/invoicing/live-draft'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { toastWithUndo } from '@/lib/undo-toast'
+import { conflictText, createEditGuard, handleEditConflict, type EditGuard } from '@/lib/edit-conflict'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { useFollowCompany } from '@/lib/use-follow-company'
 import { InvoiceEmailActions } from '@/components/invoicing/invoice-email-dialog'
@@ -62,9 +63,13 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
 
   // Próba wysyłki może rozpocząć akceptację: odświeżamy wtedy panel akceptacji
   const [apprKey, setApprKey] = useState(0)
+  // „Ktoś zmienił to w międzyczasie”: liczymy od chwili wczytania faktury
+  const guard = useRef<EditGuard>(createEditGuard('sales_invoices', id))
   const load = useCallback(async () => {
     try {
-      setData(await api(`/api/invoicing/invoices/${id}`))
+      const fresh = await api<NonNullable<typeof data>>(`/api/invoicing/invoices/${id}`)
+      guard.current.reset()
+      setData(fresh)
     } catch (e) {
       setError((e as Error).message)
     }
@@ -89,20 +94,23 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       pending.current = null
       setSaveState('saving')
       try {
-        await api(`/api/invoicing/invoices/${id}/draft`, { method: 'PATCH', body: JSON.stringify(draftPayload(p.invoice, p.items)) })
+        await api(`/api/invoicing/invoices/${id}/draft`, { method: 'PATCH', headers: guard.current.headers(), body: JSON.stringify(draftPayload(p.invoice, p.items)) })
         setSaveError(null)
         setSaveState(pending.current ? 'pending' : 'saved')
         return true
       } catch (e) {
         // Niezapisane zmiany wracają do kolejki (następna zmiana albo „Spróbuj ponownie”)
         if (!pending.current) pending.current = p
-        setSaveError((e as Error).message)
+        const conflict = handleEditConflict(e, { guard: guard.current, onForce: () => void saveNowRef.current() })
+        setSaveError(conflict ? conflictText((e as Error).message) : (e as Error).message)
         setSaveState('error')
         return false
       }
     })
     return saveChain.current
   }, [id])
+  const saveNowRef = useRef(saveNow)
+  saveNowRef.current = saveNow
   // Wyjście ze strony z niezapisaną zmianą: zapis w tle (keepalive)
   useEffect(() => {
     const flush = () => {
@@ -111,7 +119,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
       pending.current = null
       fetch(`/api/invoicing/invoices/${id}/draft`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...guard.current.headers() },
         body: JSON.stringify(draftPayload(p.invoice, p.items)),
         keepalive: true,
       }).catch(() => {})

@@ -1,5 +1,6 @@
 'use client'
 
+import { createEditGuard, handleEditConflict, type EditGuard } from '@/lib/edit-conflict'
 import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -224,6 +225,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const retentionOn = useModuleEnabled(companyId, 'retention')
   const { departments } = useProductDepartments(companyId)
   const [existing, setExisting] = useState<SalesInvoice | null>(null)
+  // „Ktoś zmienił to w międzyczasie”: liczymy od wczytania faktury do edycji
+  const editGuard = useRef<EditGuard | null>(null)
   const [original, setOriginal] = useState<SalesInvoice | null>(null)
   const [items, setItems] = useState<SalesInvoiceItem[]>([emptyItem()])
   const [before, setBefore] = useState<SalesInvoiceItem[]>([])
@@ -456,6 +459,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
         if (invoiceId) {
           const r = await api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(`/api/invoicing/invoices/${invoiceId}`)
           if (off) return
+          editGuard.current = createEditGuard('sales_invoices', invoiceId)
           setExisting(r.invoice)
           setProjectId(r.invoice.project_id ?? '')
           if (r.invoice.kind === 'ZAL' || r.invoice.kind === 'ROZ' || r.invoice.kind === 'PRO' || r.invoice.kind === 'UPR') setKind(r.invoice.kind)
@@ -878,6 +882,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       const r = invoiceId
         ? await api<{ id: string; number?: string }>(`/api/invoicing/invoices/${invoiceId}`, {
             method: 'PUT',
+            headers: editGuard.current?.headers(),
             body: JSON.stringify(body),
           })
         : await api<{ id: string; number?: string }>('/api/invoicing/invoices', {
@@ -903,6 +908,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       router.push(`/invoices/sales/${r.id}${print && r.number ? '?akcja=druk' : ''}`)
     } catch (e) {
       const err = e as Error & { data?: { errors?: string[]; id?: string } }
+      if (handleEditConflict(e, { guard: editGuard.current ?? undefined, onForce: () => void submit(issue, sendKsef, print) })) return
       setErrors(err.data?.errors ?? [err.message])
       toast.error(err.message)
       // Szkic zapisany, ale nie wystawiony: przejdź do edycji, żeby nie dublować

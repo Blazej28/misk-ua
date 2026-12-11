@@ -65,6 +65,8 @@ async function isMember(companyId: string | null | undefined): Promise<boolean> 
 
 /** Komunikat dla brakującej tabeli (gdy nie uruchomiono jeszcze SQL 008). */
 export function dbError(message: string) {
+  // „Ktoś zmienił to w międzyczasie” (wyzwalacz historii, migracja 289): przeglądarka pokaże wybór
+  if (message.includes('MISK_CONFLICT|')) return NextResponse.json({ error: message, conflict: true }, { status: 409 })
   const missing = /relation .* does not exist|Could not find the table|schema cache/i.test(message)
   return NextResponse.json(
     {
