@@ -7,7 +7,7 @@
  */
 
 /** Co ma zrobić nagranie. Akcje zapisujące dane (faktura, koszt projektu) wymagają potwierdzenia przy wątpliwościach. */
-export type VoiceIntent = 'invoice' | 'tax' | 'project_cost' | 'contract' | 'accountant' | 'other'
+export type VoiceIntent = 'invoice' | 'tax' | 'project_cost' | 'purchase_notice' | 'contract' | 'accountant' | 'other'
 
 export type FindingKind = 'amount' | 'id_number' | 'document_number' | 'personal' | 'contractor' | 'unclear'
 
@@ -71,7 +71,7 @@ export interface VoiceLocale {
   }
 }
 
-const WRITE_INTENTS: VoiceIntent[] = ['invoice', 'project_cost']
+const WRITE_INTENTS: VoiceIntent[] = ['invoice', 'project_cost', 'purchase_notice']
 
 /** Czy intencja zapisuje dane w programie (wtedy wątpliwe kwoty i numery trzeba potwierdzić). */
 export function isWriteIntent(intent: VoiceIntent): boolean {
@@ -82,11 +82,13 @@ export function isWriteIntent(intent: VoiceIntent): boolean {
  * Intencja nagrania. `known` to wyniki istniejących rozpoznań (router intencji podatkowych,
  * prośba o fakturę, prefiks „do księgowej”) – używamy ich, zamiast budować drugi router.
  */
-export function detectVoiceIntent(normalized: string, L: VoiceLocale, known: { accountant: boolean; invoice: boolean; tax: boolean }): VoiceIntent {
+export function detectVoiceIntent(normalized: string, L: VoiceLocale, known: { accountant: boolean; invoice: boolean; tax: boolean; purchaseNotice?: boolean }): VoiceIntent {
   const t = normalized.trim()
   if (!t) return 'other'
   if (known.accountant || L.intents.accountant.test(t)) return 'accountant'
   if (L.intents.projectCost.test(t)) return 'project_cost'
+  // zapowiedź zakupu po wyjściu ze sklepu (lib/purchases) – rozpoznanie z akcji WhatsApp
+  if (known.purchaseNotice) return 'purchase_notice'
   if (known.invoice || L.intents.invoice.test(t)) return 'invoice'
   if (known.tax) return 'tax'
   if (L.intents.contract.test(t)) return 'contract'

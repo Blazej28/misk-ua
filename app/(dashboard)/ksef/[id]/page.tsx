@@ -18,6 +18,7 @@ import { PurchaseProjectPicker } from '@/components/invoicing/purchase-project-p
 import { PurchaseWzPanel } from '@/components/purchases/purchase-wz-panel'
 import { PhotoPurchasePanel, type PhotoFile } from '@/components/invoicing/photo-purchase-panel'
 import { DescribeBanner, type DescribeInfo } from '@/components/invoicing/purchase-describe'
+import { PurchaseNoticeBanner } from '@/components/purchases/purchase-notices'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
@@ -131,6 +132,8 @@ export default function KsefInvoicePreviewPage({
   const [describeInfo, setDescribeInfo] = useState<DescribeInfo | null>(null)
   // Poprawka odczytu zdjęcia: XML i kwoty od nowa
   const [reload, setReload] = useState(0)
+  // zapowiedź zakupu połączona z fakturą: podpowiedź zastępuje zwykły baner „Do opisu”
+  const [noticeStatus, setNoticeStatus] = useState<string | null>(null)
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez wyboru projektu i zakresu
   const projectsOn = useModuleEnabled(meta?.company_id, 'projects')
   const { mismatch } = useFollowCompany(meta?.company_id, backHref)
@@ -473,7 +476,8 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
-          {meta.description_status === 'to_describe' && describeInfo && (
+          <PurchaseNoticeBanner key={`notice-${reload}`} invoiceId={id} onLoaded={setNoticeStatus} onDone={() => setReload(n => n + 1)} />
+          {meta.description_status === 'to_describe' && describeInfo && noticeStatus !== 'suggested' && (
             <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
           )}
           {fromPhoto && (

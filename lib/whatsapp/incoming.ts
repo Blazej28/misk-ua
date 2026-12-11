@@ -40,6 +40,7 @@ import {
 import { getAISettings, recordAIInteraction } from '@/lib/ai-helper'
 import { taxIntentOf } from '@/lib/si-msk/tax-answer'
 import { hasMessagePrefix } from '@/lib/whatsapp/actions/message'
+import { isPurchaseNoticeText } from '@/lib/whatsapp/actions/purchase-notice'
 import { assessVoice, confirmationText, detectVoiceIntent, findSensitive, parseConfirmationReply, VOICE_CONFIRM_MINUTES } from '@/lib/voice/voice-core'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 import { pendingVoiceConfirmation, updateVoiceRows } from '@/lib/voice/store'
@@ -281,7 +282,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
   }
   if (user && input.voice && voiceIds.length && voiceReply === null && body.trim()) {
     const normalized = normalizeForRouter(body)
-    const intent = detectVoiceIntent(normalized, VOICE_LOCALE, { accountant: hasMessagePrefix(normalized), invoice: isInvoiceRequest(normalized), tax: !!taxIntentOf(body) })
+    const intent = detectVoiceIntent(normalized, VOICE_LOCALE, { accountant: hasMessagePrefix(normalized), invoice: isInvoiceRequest(normalized), tax: !!taxIntentOf(body), purchaseNotice: isPurchaseNoticeText(normalized) })
     const findings = findSensitive(body, normalized, VOICE_LOCALE)
     const check = assessVoice({ intent, findings, companiesCount: user.companies.length, companyNamed: !!matchedCompany })
     const candidates = matchedCompany

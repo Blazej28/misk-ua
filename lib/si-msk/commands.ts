@@ -4,6 +4,7 @@ import { addMessage } from '@/lib/messages/service'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
+import { purchaseNoticeAction } from '@/lib/whatsapp/actions/purchase-notice'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
 import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
 import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
@@ -87,6 +88,10 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
   }
 
   const ctx = await panelContext(companyId, access, text, normalized)
+  if (await purchaseNoticeAction.match(ctx)) {
+    const r = await purchaseNoticeAction.handle(ctx)
+    if (r) return { intent: 'polecenie: zapowiedź zakupu', reply: r.reply }
+  }
   if (await projectCostAction.match(ctx)) {
     const r = await projectCostAction.handle(ctx)
     if (r) return { intent: 'polecenie: koszt projektu', reply: r.reply }
