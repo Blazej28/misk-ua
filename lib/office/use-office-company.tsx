@@ -14,6 +14,9 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 export type OfficeCompany = { id: string; name: string; nip: string | null; role: string }
 export const OFFICE_NONE = '__none__'
 
+/** Lista firm biura raz na kartę (Poczta wczytuje ją w menu i na stronie). */
+let cachedList: OfficeCompany[] | null = null
+
 const keyFor = (userId: string) => `misk_office_company:${userId}`
 const EVENT = 'misk-office-company'
 
@@ -25,29 +28,34 @@ function readChoice(userId: string): string | null {
   }
 }
 
-export function useOfficeCompany() {
+/** enabled = false: nic nie wczytuje (np. Poczta poza Panelem księgowej). */
+export function useOfficeCompany(enabled = true) {
   const { currentUser } = useApp()
   const userId = currentUser?.id ?? null
-  const [list, setList] = useState<OfficeCompany[] | null>(null)
+  const [list, setList] = useState<OfficeCompany[] | null>(() => cachedList)
   const [error, setError] = useState<string | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
+  const [chosenFor, setChosenFor] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!enabled) return
     let alive = true
     fetch('/api/office/my-office', { cache: 'no-store' })
       .then(r => r.json())
       .then((d: { success?: boolean; companies?: OfficeCompany[]; error?: string }) => {
         if (!d.success) throw new Error(d.error || 'Не вдалося завантажити компанії')
-        if (alive) setList(d.companies ?? [])
+        cachedList = d.companies ?? []
+        if (alive) setList(cachedList)
       })
       .catch((e: Error) => alive && setError(e.message))
     return () => {
       alive = false
     }
-  }, [])
+  }, [enabled])
   useEffect(() => {
     if (!userId) return
     setChosen(readChoice(userId))
+    setChosenFor(userId)
     const on = () => setChosen(readChoice(userId))
     window.addEventListener(EVENT, on)
     return () => window.removeEventListener(EVENT, on)
@@ -75,7 +83,7 @@ export function useOfficeCompany() {
 
   /** Trzeba zapytać: kilka firm Właściciela i jeszcze bez wyboru. */
   const needsChoice = !!list && list.length > 1 && !office && chosen !== OFFICE_NONE
-  return { list, office, loading: !list && !error, error, needsChoice, none: chosen === OFFICE_NONE, choose }
+  return { list, office, loading: enabled && ((!list && !error) || (!!userId && chosenFor !== userId)), error, needsChoice, none: chosen === OFFICE_NONE, choose }
 }
 
 /** Pasek „Firma biura: …” z wyborem, gdy osoba ma kilka firm Właściciela. */

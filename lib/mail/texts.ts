@@ -108,6 +108,7 @@ export const MT = {
   sent: 'Лист надіслано',
   addAttachment: 'Додати вкладення',
   attachmentsNeedCompany: 'Вкладення можна додати після вибору компанії вгорі екрана.',
+  officeMailHint: (office: string, client: string) => `Скриньки бюро: ${office}. Вкладення зберігаються в компанії клієнта: ${client} (змініть її вгорі екрана).`,
   showCcBcc: 'Копія / Прихована',
   fromAccount: 'Надіслати з',
   recipientsHint: 'Адреси розділяйте комою',

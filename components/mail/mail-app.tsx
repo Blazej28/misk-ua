@@ -32,6 +32,8 @@ import type { DocAction } from '@/lib/documents/next-actions-core'
 import { MISKA_MAIL_COMMAND, setMiskaMailContext, type MiskaMailCommand } from '@/lib/si-msk/page-context'
 import { useMailPrefs } from './mail-prefs'
 import { MAIL_CONNECT_EVENT, MAIL_CONNECT_PARAM } from './mail-connect'
+import { useMailCompany } from './mail-company'
+import { OfficeCompanyBar } from '@/lib/office/use-office-company'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
 import { IconAction, SenderAvatar, Splitter } from './mail-ui'
@@ -57,9 +59,11 @@ const NO_FOLDERS: MailFolder[] = []
 export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }) {
   const priv = scope === 'private'
   const app = useAppOptional()
-  const activeCompany = app?.activeCompany ?? null
   const currentUser = app?.currentUser ?? null
-  const companyId = activeCompany?.id ?? null
+  // Firma skrzynek (w Panelu księgowej: firma biura) i firma, do której zapisują się załączniki (klient)
+  const mc = useMailCompany(scope)
+  const companyId = mc.companyId
+  const docCompanyId = mc.docCompanyId
   const title = priv ? MT.privateTitle : MT.pageTitle
   const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
   const [loading, setLoading] = useState(true)
@@ -145,6 +149,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   }, [priv, scope, ctx, companyId, setAccounts, setAccountId])
 
   useEffect(() => {
+    if (!mc.ready) return
     const sp = new URLSearchParams(window.location.search)
     const connected = sp.get('connected')
     const err = sp.get('error')
@@ -154,7 +159,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     if (connect) setSetupOpen(true)
     if (connected || err || connect) window.history.replaceState(null, '', window.location.pathname)
     loadAccounts(connected)
-  }, [loadAccounts])
+  }, [loadAccounts, mc.ready])
 
   // „+ Podłącz skrzynkę” z lewego menu, gdy Poczta jest już otwarta
   useEffect(() => {
@@ -398,7 +403,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
   // „Co z tym zrobić?” przy załącznikach: zapis w Moich dokumentach, rozpoznanie i akcje MiSKI (też kilka naraz)
   const attActions = useMailAttachmentActions({
-    companyId,
+    companyId: docCompanyId,
     msgKey: accountId && folder && msg ? msgKey(accountId, folder, msg.id) : null,
     attUrl: id => attUrl(id),
     description: `${MT.from}: ${msg?.from?.address ?? ''}${msg?.subject ? ` – ${msg.subject}` : ''}`,
@@ -907,6 +912,15 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         </div>
       )}
 
+      {/* Panel księgowej: skrzynki biura, załączniki do firmy klienta */}
+      {mc.accountant && mc.officeState.needsChoice && <OfficeCompanyBar state={mc.officeState} />}
+      {mc.split && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <Building2 className="h-3.5 w-3.5" />
+          <span>{MT.officeMailHint(mc.companyName ?? '', mc.docCompanyName ?? '')}</span>
+        </div>
+      )}
+
       {/* Adres MiSK firmy: lista maili przyjętych przez MiSK (bez IMAP) */}
       {isMisk && <MiskInboxPanel companyId={companyId!} info={misk!} reloadKey={miskReload} hasOwnAccounts={accounts.length > 0} />}
 
@@ -957,7 +971,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           onOpenChange={setSettingsOpen}
           account={account}
           companyId={priv ? null : companyId}
-          companyName={priv ? null : activeCompany?.name ?? null}
+          companyName={priv ? null : mc.companyName}
           onSaved={a => setAccounts(cur => cur.map(x => (x.id === a.id ? { ...a, hidden_in: a.hidden_in ?? x.hidden_in } : x)))}
           onRemoved={() => {
             setSettingsOpen(false)
@@ -967,15 +981,15 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       )}
       <MailSelectionMenu
         sel={textSel}
-        companyId={companyId}
+        companyId={docCompanyId}
         mail={{ subject: msg?.subject ?? '', from: msg?.from ? addrFull(msg.from) : '', fromName: msg?.from?.name || msg?.from?.address || '', date: longDate(msg?.date ?? null) }}
         onClose={() => setTextSel(null)}
         onSend={sendText}
         onPdfSaved={(id, file) => attActions.openDoc(id, file)}
       />
-      {companyId && (
+      {docCompanyId && (
         <DocumentNextActions
-          companyId={companyId}
+          companyId={docCompanyId}
           docIds={attActions.docIds}
           preselect={attActions.preselect}
           onClose={attActions.close}
@@ -992,7 +1006,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       )}
       <MailProtocolDialog
         protocol={protocol}
-        companyId={companyId}
+        companyId={docCompanyId}
         open={!protocolReplying}
         onChange={setProtocol}
         onReply={
@@ -1011,7 +1025,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       <MailComposeDialog
         draft={draft}
         accounts={accounts}
-        companyId={companyId}
+        companyId={docCompanyId}
         signatureCompanyId={priv ? null : companyId}
         onClose={() => {
           setDraft(null)

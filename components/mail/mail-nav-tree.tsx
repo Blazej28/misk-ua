@@ -14,6 +14,7 @@ import { FolderPane } from './mail-folders'
 import { useMailPrefs } from './mail-prefs'
 import { SenderAvatar } from './mail-ui'
 import { requestMailConnect } from './mail-connect'
+import { useMailCompany } from './mail-company'
 import { MISK_INBOX_ID, ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
 import { MiskAvatar, loadMiskInbox } from './misk-inbox-panel'
 
@@ -110,7 +111,9 @@ export function MailNavEntry({
 /** Drzewko skrzynek i folderów. Poza stroną Poczty samo wczytuje skrzynki i foldery wybranej. */
 export function MailNavTree({ scope }: { scope: MailScope }) {
   const app = useAppOptional()
-  const companyId = app?.activeCompany?.id ?? null
+  // W Panelu księgowej skrzynki należą do firmy biura (jak na stronie Poczty)
+  const mc = useMailCompany(scope)
+  const companyId = mc.companyId
   const userId = app?.currentUser?.id ?? null
   const ctx = mailCtx(scope, companyId, userId)
   const nav = useMailNav(scope)
@@ -149,7 +152,7 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
 
   // Poza stroną Poczty (strona sama wczytuje dane): skrzynki raz na firmę
   useEffect(() => {
-    if (nav.live || (fresh && nav.accounts) || busy.current === `a:${ctx}`) return
+    if (!mc.ready || nav.live || (fresh && nav.accounts) || busy.current === `a:${ctx}`) return
     busy.current = `a:${ctx}`
     ensureMailCtx(scope, ctx)
     Promise.all([
@@ -166,7 +169,7 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       .finally(() => {
         busy.current = null
       })
-  }, [nav.live, fresh, nav.accounts, ctx, scope, companyId])
+  }, [mc.ready, nav.live, fresh, nav.accounts, ctx, scope, companyId])
 
   // …i foldery wybranej skrzynki, jeśli ich jeszcze nie ma
   useEffect(() => {
