@@ -675,6 +675,9 @@ export async function markDescribed(invoiceId: string, userId: string, project: 
   if (error) return { error: error.message }
   // Zatwierdzenie opisu = dokument sprawdzony: szkic ze zdjęcia nie czeka już drugi raz na „Zatwierdź”
   // w karcie zdjęć (koszt i VAT miesiąca wystawienia). Gdy nie był szkicem – nic się nie zmienia.
+  // Faktura z podpowiedzią zapowiedzi zakupu opisana ręcznie → zapowiedź załatwiona
+  const { settleSuggestedForInvoice } = await import('@/lib/purchases/notices')
+  await settleSuggestedForInvoice(inv.id, userId).catch(() => undefined)
   const { approvePurchase } = await import('./photo-review')
   const approved = await approvePurchase(inv.id, userId)
   if (!approved.ok) console.error('[photo-purchase] opis → zatwierdzenie:', approved.error)
