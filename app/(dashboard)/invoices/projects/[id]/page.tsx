@@ -1,6 +1,7 @@
 'use client'
 
-import { use, useCallback, useEffect, useMemo, useState } from 'react'
+import { createEditGuard, handleEditConflict, type EditGuard } from '@/lib/edit-conflict'
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Copy, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
@@ -88,9 +89,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const retentionOn = useModuleEnabled(data?.project?.company_id, 'retention')
   const siteWorkersOn = useSiteWorkersVisible(data?.project?.company_id)
 
+  // „Ktoś zmienił to w międzyczasie”: liczymy od wczytania projektu
+  const guard = useRef<EditGuard>(createEditGuard('projects', id))
   const load = useCallback(async () => {
     try {
-      setData(await api<Data>(`/api/projects/${id}`))
+      const fresh = await api<Data>(`/api/projects/${id}`)
+      guard.current.reset()
+      setData(fresh)
     } catch (e) {
       setError((e as Error).message)
     }
@@ -192,14 +197,17 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             companyId={p.company_id}
             onCancel={() => setEditing(false)}
             onSubmit={async v => {
-              try {
-                await api(`/api/projects/${id}`, { method: 'PUT', body: JSON.stringify(v) })
-                toast.success('Zapisano projekt')
-                setEditing(false)
-                await load()
-              } catch (e) {
-                toast.error((e as Error).message)
+              const save = async (): Promise<void> => {
+                try {
+                  await api(`/api/projects/${id}`, { method: 'PUT', headers: guard.current.headers(), body: JSON.stringify(v) })
+                  toast.success('Zapisano projekt')
+                  setEditing(false)
+                  await load()
+                } catch (e) {
+                  if (!handleEditConflict(e, { guard: guard.current, onForce: () => void save() })) toast.error((e as Error).message)
+                }
               }
+              await save()
             }}
           />
         </div>

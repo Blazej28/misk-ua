@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users, MessageSquareText, Stamp } from 'lucide-react'
+import { Building2, Plug, ChevronRight, SlidersHorizontal, ReceiptText, KeyRound, BellRing, Mail, BarChart3, Users, MessageSquareText, Stamp, History } from 'lucide-react'
 import { ST } from '@/lib/stamps/texts'
+import { AL_T } from '@/lib/activity-log/texts'
 import { CC_T } from '@/lib/client-comm/texts'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
@@ -155,6 +156,14 @@ export default function SettingsPage() {
             description: 'Ustawienia tej firmy: włączanie i wyłączanie modułów, kategorie kosztów i zakresy. Tylko dla administratora.',
             icon: SlidersHorizontal,
             href: '/settings/program',
+            badge: activeCompany?.name,
+          },
+          {
+            id: 'activity-history',
+            title: AL_T.historyTitle,
+            description: AL_T.settingsCard,
+            icon: History,
+            href: '/settings/historia',
             badge: activeCompany?.name,
           },
           {

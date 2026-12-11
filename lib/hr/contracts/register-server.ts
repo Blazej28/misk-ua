@@ -181,10 +181,30 @@ export async function createDraft(
     payment_days: 7,
     ...a.params,
   }
+  const autoNumber = !params.number
   if (!params.number) params.number = await nextNumber(db, a.companyId, a.kind, today)
   if (a.kind === 'employment_contract') params.employment_kind = employmentKindOf(params)
   const missing = missingFor(a.kind, params, a.worker)
-  const { data, error } = await db
+  // Numer jest unikalny w firmie (migracja 289). Dwie osoby naraz: druga dostaje kolejny wolny numer.
+  for (let attempt = 0; ; attempt++) {
+    const r = await insertDraft(db, a, params, missing, template)
+    if (!r.error && r.data) return r.data as RegisterRow
+    const duplicate = r.error?.code === '23505' || /uq_hr_contract_register_number/.test(r.error?.message ?? '')
+    if (!duplicate) throw new Error(r.error?.message ?? 'insert failed')
+    if (!autoNumber) throw new Error(`Umowa o numerze ${params.number} już istnieje w tej firmie – podaj inny numer`)
+    if (attempt >= 4) throw new Error('Nie udało się nadać numeru umowy, spróbuj ponownie')
+    params.number = await nextNumber(db, a.companyId, a.kind, today)
+  }
+}
+
+function insertDraft(
+  db: Db,
+  a: Parameters<typeof createDraft>[1],
+  params: ContractParams,
+  missing: ReturnType<typeof missingFor>,
+  template: { id: string; name: string; body: string; legal_review: boolean },
+) {
+  return db
     .from('hr_contract_register')
     .insert({
       company_id: a.companyId,
@@ -207,8 +227,6 @@ export async function createDraft(
     })
     .select('*')
     .single()
-  if (error || !data) throw new Error(error?.message ?? 'insert failed')
-  return data as RegisterRow
 }
 
 /** Projekt aneksu do podpisanej umowy. */

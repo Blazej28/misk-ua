@@ -1,5 +1,6 @@
 'use client'
 
+import { createEditGuard, handleEditConflict, serverNowIso } from '@/lib/edit-conflict'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -598,7 +599,8 @@ export default function CompaniesPage() {
     }
   }
 
-  const handleSaveCompanyUpdate = async () => {
+  const companiesLoadedAt = useRef(serverNowIso())
+  const handleSaveCompanyUpdate = async (force = false) => {
     if (!selectedCompany || !editingCompany.name) return
     
     setIsSaving(true)
@@ -607,13 +609,19 @@ export default function CompaniesPage() {
     try {
       const response = await fetch(`/api/company/${selectedCompany.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // „Ktoś zmienił to w międzyczasie”: liczymy od wczytania danych firm na tej stronie
+          ...(force ? {} : createEditGuard('companies', selectedCompany.id, companiesLoadedAt.current).headers()),
+        },
         body: JSON.stringify(editingCompany),
       })
       
       const data = await response.json()
+      if (handleEditConflict(new Error(String(data?.error ?? '')), { onForce: () => void handleSaveCompanyUpdate(true) })) return
       
       if (response.ok && data.success) {
+        companiesLoadedAt.current = serverNowIso()
         // Aktualizuj lokalny stan
         setSelectedCompany({ ...selectedCompany, ...editingCompany })
         setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, ...editingCompany } : c))
@@ -1021,7 +1029,7 @@ export default function CompaniesPage() {
               <Button variant="outline" onClick={() => setIsEditCompanyDialogOpen(false)}>
                 Anuluj
               </Button>
-              <Button onClick={handleSaveCompanyUpdate} disabled={isSaving || !editingCompany.name}>
+              <Button onClick={() => void handleSaveCompanyUpdate()} disabled={isSaving || !editingCompany.name}>
                 {isSaving ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
