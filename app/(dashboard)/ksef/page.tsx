@@ -107,8 +107,8 @@ export default function KsefInboxPage() {
   const [syncing, setSyncing] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [partialFor, setPartialFor] = useState<InboxInvoice | null>(null)
-  const [bookFor, setBookFor] = useState<string[] | null>(null)
-  const [moveFor, setMoveFor] = useState<InboxInvoice | null>(null)
+  const [bookFor, setBookFor] = useState<{ invoices: InboxInvoice[]; skipped: number } | null>(null)
+  const [moveFor, setMoveFor] = useState<InboxInvoice[] | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300)
@@ -159,12 +159,14 @@ export default function KsefInboxPage() {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-        }).then(r => r.ok),
+        }).then(async r => (r.ok ? null : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'błąd'))),
       ),
     )
-    const failed = results.filter(ok => !ok).length
-    if (failed) toast.error(`Nie udało się zapisać ${failed} z ${ids.length}`)
-    else toast.success(okMsg)
+    const errors = results.filter((e): e is string => e !== null)
+    if (errors.length) {
+      const first = errors[0]
+      toast.error(ids.length > 1 ? `Nie udało się zapisać ${errors.length} z ${ids.length}: ${first}` : first)
+    } else toast.success(ids.length > 1 ? `${okMsg} (${ids.length})` : okMsg)
     load()
   }
 
@@ -209,6 +211,9 @@ export default function KsefInboxPage() {
       return n
     })
   const allChecked = invoices.length > 0 && selected.size === invoices.length
+  const selectedInvoices = invoices.filter(i => selected.has(i.id))
+  const selectedUnbooked = selectedInvoices.filter(i => i.booking_type === 'none')
+  const selectedBooked = selectedInvoices.filter(i => i.booking_type !== 'none')
 
   if (!companyId) {
     return (
@@ -387,6 +392,16 @@ export default function KsefInboxPage() {
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
           <span className="mr-2 font-medium">Zaznaczone: {selected.size}</span>
+          {selectedUnbooked.length > 0 && (
+            <Button size="sm" onClick={() => setBookFor({ invoices: selectedUnbooked, skipped: selectedBooked.length })}>
+              <BookCheck className="mr-1 h-4 w-4" /> Zaksięguj zaznaczone ({selectedUnbooked.length})
+            </Button>
+          )}
+          {selectedBooked.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setMoveFor(selectedBooked)}>
+              <CalendarClock className="mr-1 h-4 w-4" /> Przenieś do miesiąca ({selectedBooked.length})
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={() => patch([...selected], { review_status: 'accepted' }, 'Zaakceptowano')}>
             <CheckCircle2 className="mr-1 h-4 w-4" /> Akceptuj
           </Button>
@@ -395,9 +410,6 @@ export default function KsefInboxPage() {
           </Button>
           <Button size="sm" variant="outline" onClick={() => patch([...selected], { payment_status: 'paid' }, 'Oznaczono jako zapłacone')}>
             <Banknote className="mr-1 h-4 w-4" /> Zapłacone
-          </Button>
-          <Button size="sm" onClick={() => setBookFor([...selected])}>
-            <BookCheck className="mr-1 h-4 w-4" /> Zaksięguj
           </Button>
         </div>
       )}
@@ -546,7 +558,7 @@ export default function KsefInboxPage() {
                             </DropdownMenuItem>
                           ))}
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => setBookFor([inv.id])}>
+                          <DropdownMenuItem onClick={() => setBookFor({ invoices: [inv], skipped: 0 })}>
                             <BookCheck className="mr-2 h-4 w-4" />
                             {inv.booking_type === 'none' ? 'Zaksięguj (koszt / przychód)' : 'Zmień księgowanie'}
                           </DropdownMenuItem>
@@ -556,7 +568,7 @@ export default function KsefInboxPage() {
                             </DropdownMenuItem>
                           )}
                           {inv.booking_type !== 'none' && (
-                            <DropdownMenuItem onClick={() => setMoveFor(inv)}>
+                            <DropdownMenuItem onClick={() => setMoveFor([inv])}>
                               <CalendarClock className="mr-2 h-4 w-4" /> Przenieś do innego miesiąca
                             </DropdownMenuItem>
                           )}
@@ -593,20 +605,24 @@ export default function KsefInboxPage() {
         }}
       />
       <MoveMonthDialog
-        invoice={moveFor}
+        invoices={moveFor}
         onOpenChange={v => !v && setMoveFor(null)}
         onConfirm={async month => {
-          if (moveFor) await patch([moveFor.id], { move_to_month: month }, 'Przeniesiono do innego miesiąca')
+          // Faktury, które już są w tym miesiącu, zostają bez zmian
+          const ids = (moveFor ?? []).filter(i => (i.booking_date ?? i.issue_date ?? '').slice(0, 7) !== month).map(i => i.id)
+          if (ids.length) await patch(ids, { move_to_month: month }, 'Przeniesiono do innego miesiąca')
         }}
       />
 
       <BookDialog
         open={!!bookFor}
         onOpenChange={v => !v && setBookFor(null)}
-        count={bookFor?.length ?? 0}
+        invoices={bookFor?.invoices ?? []}
+        skipped={bookFor?.skipped ?? 0}
+        rule={monthRule}
         defaultType={direction === 'sale' ? 'revenue' : 'cost'}
         onConfirm={async b => {
-          if (bookFor) await patch(bookFor, { booking: b }, 'Zaksięgowano')
+          if (bookFor) await patch(bookFor.invoices.map(i => i.id), { booking: b }, 'Zaksięgowano')
         }}
       />
     </div>

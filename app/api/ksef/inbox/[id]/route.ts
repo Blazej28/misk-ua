@@ -310,6 +310,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!isMonth(body.move_to_month)) return NextResponse.json({ error: 'Zły miesiąc' }, { status: 400 })
     const bookedType = (update.booking_type as string | undefined) ?? invoice.booking_type
     if (!bookedType || bookedType === 'none') return NextResponse.json({ error: 'Najpierw zaksięguj fakturę' }, { status: 400 })
+    // Zamknięty miesiąc (skąd albo dokąd) blokuje przeniesienie – najpierw trzeba go otworzyć w „Zamknięciu miesiąca”
+    const fromMonth = String(invoice.booking_date ?? invoice.issue_date ?? '').slice(0, 7)
+    const months = [...new Set([fromMonth, body.move_to_month].filter(isMonth))]
+    const { data: closed } = await supabase.from('month_closings').select('month').eq('company_id', invoice.company_id).eq('status', 'closed').in('month', months)
+    if (closed?.length) {
+      const list = closed.map((c: { month: string }) => `${c.month.slice(5, 7)}.${c.month.slice(0, 4)}`).join(' i ')
+      return NextResponse.json({ error: `Miesiąc ${list} jest zamknięty. Otwórz go w „Zamknięciu miesiąca”, żeby przenieść fakturę ${invoice.invoice_number ?? ''}`.trim() }, { status: 409 })
+    }
     update.booking_date = bookingDateForMonth(body.move_to_month, invoice.issue_date, invoice.acquisition_date)
   }
 
