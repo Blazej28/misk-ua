@@ -6,6 +6,7 @@ import { decodeBrief, setBriefPrefs } from '@/lib/si-msk/brief'
 import { restoreAnomaly } from '@/lib/si-msk/anomalies'
 import { withdrawSuggestion } from '@/lib/si-msk/suggestions'
 import { resumeDunning } from '@/lib/si-msk/dunning'
+import { addMemory, getMemory, setMemory } from '@/lib/si-msk/user-memory'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +46,16 @@ export async function POST(request: NextRequest) {
     }
     if (body.op === 'suggestion') {
       return (await withdrawSuggestion(db, user.id, arg)) ? NextResponse.json({ ok: true }) : jsonError(404, 'Sugestia jest już rozpatrywana')
+    }
+    if (body.op === 'ask-first') {
+      await setMemory(db, user.id, { ask_first: arg === '1' })
+      return NextResponse.json({ ok: true })
+    }
+    if (body.op === 'memory-forget' || body.op === 'memory-restore') {
+      const m = await getMemory(db, user.id)
+      const items = body.op === 'memory-forget' ? m.items.filter(x => x !== arg) : addMemory(m.items, arg)
+      await setMemory(db, user.id, { memory: items })
+      return NextResponse.json({ ok: true })
     }
     return jsonError(400, 'Nieznana akcja')
   } catch (e) {

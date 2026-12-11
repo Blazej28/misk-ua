@@ -25,8 +25,10 @@ export type MiskaAssistantAction =
   | { type: 'reminder'; id: string; text: string; when: string }
   /** Etap 9: przełączenie firmy klienta (księgowa) i opcjonalnie otwarcie ekranu */
   | { type: 'switch-company'; companyId: string; name: string; href: string | null }
+  /** Etap 10: „cofnij ostatnie” z dziennika działań – cofnięcie wykonuje przeglądarka */
+  | { type: 'log-undo'; id: string; label: string; undo: MiskaUndo }
   /** Zmiana zrobiona od razu, z „Cofnij” w czacie (brief, „w porządku”, sugestia) */
-  | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause'; arg: string; companyId: string; label: string }
+  | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause' | 'ask-first' | 'memory-forget' | 'memory-restore'; arg: string; companyId: string; label: string }
 
 /** Rodzaj maila z fakturą: faktura, przypomnienie o płatności, wezwanie do zapłaty. */
 export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
@@ -172,6 +174,8 @@ export function cleanMailDraft(raw: { do?: unknown; temat?: unknown; tresc?: unk
 }
 
 /** Ostatnia akcja danego rodzaju wygrywa (model mógł np. poprawić szkic maila w drugim kroku). */
+import type { MiskaUndo } from '@/lib/si-msk/action-log-core'
+
 export function pickActions(list: readonly MiskaAssistantAction[]): MiskaAssistantAction[] {
   const byType = new Map<string, MiskaAssistantAction>()
   for (const a of list) byType.set(a.type, a)

@@ -28,6 +28,9 @@ import { anomalyTool } from '@/lib/si-msk/anomalies'
 import { cashForecastTool } from '@/lib/si-msk/cash-forecast'
 import { dunningTool } from '@/lib/si-msk/dunning'
 import { officeTool } from '@/lib/si-msk/office'
+import { actionLogTool, logServerActions } from '@/lib/si-msk/action-log'
+import { getMemory, memoryRule, memoryTool } from '@/lib/si-msk/user-memory'
+import { AT as MISKA_AT } from '@/lib/si-msk/assistant-actions-texts'
 import { markFeedbackAsked, shouldAskFeedback, suggestionTool } from '@/lib/si-msk/suggestions'
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
@@ -252,6 +255,18 @@ export async function POST(request: NextRequest) {
     ...(assistant && sections.includes('sales')
       ? { windykacja: dunningTool({ supabase, companyId: companyId!, canEdit: access.isSuperAdmin || access.permissions.includes('invoices'), actions }) }
       : {}),
+    ...(assistant && !access.isSuperAdmin && !(access.previewBy ?? access.user.previewBy)
+      ? {
+          dziennik: actionLogTool({ supabase, userId: access.user.id, actions }),
+          pamiec: memoryTool({
+            supabase,
+            userId: access.user.id,
+            companyId: companyId!,
+            actions,
+            labels: { saved: MISKA_AT.memorySaved, forgot: MISKA_AT.memoryForgot, askFirst: MISKA_AT.askFirstSet },
+          }),
+        }
+      : {}),
     ...(assistant && (access.role === 'accountant' || access.role === 'accountant_admin')
       ? { biuro: officeTool({ supabase, userId: access.user.id, actions }) }
       : {}),
@@ -279,6 +294,8 @@ export async function POST(request: NextRequest) {
   // etap 5b: co jakiś czas (raz na 14 dni, w dłuższej rozmowie) MiSKa sama pyta o potrzeby
   const askFeedback = assistant && !access.isSuperAdmin && (await shouldAskFeedback(supabase, access.user.id, hist.messages.length).catch(() => false))
   if (askFeedback) void markFeedbackAsked(supabase, access.user.id).catch(() => {})
+  // etap 10: pamięć preferencji osoby i „pytaj przed każdą zmianą”
+  const userMemoryRule = assistant && !access.isSuperAdmin ? memoryRule(await getMemory(supabase, access.user.id).catch(() => ({ items: [], askFirst: false }))) : ''
   const system = buildSystemPrompt({
     companyName: data.companyName,
     role: access.role,
@@ -289,7 +306,7 @@ export async function POST(request: NextRequest) {
     docSearchTool: sections.includes('costs'),
     invoiceTool,
     modules,
-    knowledge: await loadKnowledge(supabase, companyId!),
+    knowledge: [await loadKnowledge(supabase, companyId!), userMemoryRule].filter(Boolean).join('\n'),
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     assistant,
     voice,
@@ -341,6 +358,7 @@ export async function POST(request: NextRequest) {
       model: SI_MODEL,
       ...tokens,
     })
+    if (assistant) await logServerActions(supabase, access.user.id, pickActions(actions)).catch(() => {})
     return NextResponse.json({ success: true, answer: reviewed.text, answerId, actions: pickActions(actions) }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
     // bez treści pytania w logach serwera; zgłoszenie trafia do panelu superadmina

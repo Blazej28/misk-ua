@@ -6,7 +6,7 @@ import { MISKA_MAIL_COMMAND, miskaPageContext, queueMiskaMailDraft } from '@/lib
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowUp, Copy, FileSignature, Headphones, Keyboard, Loader2, Maximize2, MessageCircle, Mic, Paperclip, PictureInPicture2, RotateCcw, ShieldCheck, Square, Volume2, X } from 'lucide-react'
+import { ArrowUp, Copy, FileSignature, Headphones, Keyboard, Loader2, Maximize2, MessageCircle, Mic, Paperclip, PictureInPicture2, RotateCcw, History, ShieldCheck, Square, Volume2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
@@ -25,6 +25,8 @@ import { useBargeIn } from '@/components/si-msk/miska-barge-in'
 import { useLanguage } from '@/components/language-provider'
 import { confirmReply, type MiskaAssistantAction, type MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
 import { MiskaConfirmCard, runConfirm, type ConfirmState } from '@/components/si-msk/miska-confirm'
+import { logClientAction, markLogUndone, MiskaLogPanel, runUndo } from '@/components/si-msk/miska-log'
+import { undoForConfirm } from '@/lib/si-msk/action-log-core'
 import { AT, CONFIRM_NO, CONFIRM_YES, END_CONVERSATION } from '@/lib/si-msk/assistant-actions-texts'
 import { normalizeText } from '@/lib/whatsapp/router'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
@@ -100,6 +102,8 @@ export function MiskaFloatingChat() {
   const [convPaused, setConvPaused] = useState(false)
   const emptyRuns = useRef(0)
   const speakingId = useSpeakingId()
+  /** etap 10: dziennik działań zamiast listy wiadomości */
+  const [logOpen, setLogOpen] = useState(false)
   const [status, setStatus] = useState<Status | null>(null)
   const [allowed, setAllowed] = useState(false)
   const [input, setInput] = useState('')
@@ -256,6 +260,12 @@ export function MiskaFloatingChat() {
           toast.success(AT.switchedCompany(c.name))
           if (a.href) router.push(a.href)
         } else toast.info(AT.switchFailed)
+      } else if (a.type === 'log-undo') {
+        const r = await runUndo(a.undo)
+        if (r.ok) {
+          markLogUndone({ id: a.id })
+          toast.success(r.text)
+        } else toast.error(r.text)
       } else if (a.type === 'reminder') {
         reminder = { id: a.id, text: a.text, when: a.when }
       } else if (a.type === 'undoable') {
@@ -273,6 +283,8 @@ export function MiskaFloatingChat() {
     const r = c.op === 'dunning-plan' ? await runConfirm({ ...c, plan: c.prev, prev: c.plan }) : await runConfirm({ ...c, paid: !c.paid })
     const l = messagesRef.current.map((x, i) => (i === idx && r.ok ? { ...x, confirmState: 'undone' as const } : x))
     const done = c.op === 'dunning-plan' ? AT.undoneDunning : AT.undoneText(c.number)
+    const back = undoForConfirm(c)
+    if (r.ok && back) markLogUndone({ match: back })
     setMessages([...l, { role: 'assistant', content: r.ok ? done : r.text, ...(r.ok ? {} : { error: true }) }])
   }
 
@@ -283,6 +295,7 @@ export function MiskaFloatingChat() {
     const r = await fetch('/api/si-msk/cofnij', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: u.op, arg: u.arg, companyId: u.companyId }) }).catch(() => null)
     if (!r?.ok) return toast.error(AT.confirmFailed(r ? (await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}` : 'offline'))
     setMessages(messagesRef.current.map((x, i) => (i === idx ? { ...x, undoables: x.undoables?.map((y, k) => (k === j ? { ...y, undone: true } : y)) } : x)))
+    markLogUndone({ match: { kind: 'change', op: u.op, arg: u.arg, companyId: u.companyId } })
     toast.success(AT.undoDone)
   }
 
@@ -293,6 +306,7 @@ export function MiskaFloatingChat() {
     const r = await fetch(`/api/si-msk/przypomnienia?id=${encodeURIComponent(m.reminder.id)}`, { method: 'DELETE' }).catch(() => null)
     if (!r?.ok) return toast.error(AT.confirmFailed(r ? (await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}` : 'offline'))
     setMessages(messagesRef.current.map((x, i) => (i === idx ? { ...x, reminderState: 'cancelled' as const } : x)))
+    markLogUndone({ match: { kind: 'reminder', id: m.reminder.id } })
     toast.success(AT.reminderCancelled)
   }
 
@@ -309,7 +323,10 @@ export function MiskaFloatingChat() {
     setMessages(withState(list, 'running'))
     const r = await runConfirm(m.confirm)
     setMessages([...withState(messagesRef.current, r.ok ? 'done' : 'error'), { role: 'assistant', content: r.text, ...(r.ok ? {} : { error: true }) }])
-    if (r.ok) toast.success(r.text)
+    if (r.ok) {
+      toast.success(r.text)
+      logClientAction(companyId, r.text, undoForConfirm(m.confirm))
+    }
   }
 
   // dostęp i limit dla wybranej firmy (403 = rola bez MiSKi → bez ikonki)
@@ -516,6 +533,16 @@ export function MiskaFloatingChat() {
                 <Headphones className="h-4 w-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setLogOpen(v => !v)}
+              aria-pressed={logOpen}
+              aria-label={AT.logOpen}
+              title={AT.logOpen}
+              className={cn('rounded-full p-1.5 hover:bg-white/15', logOpen && 'bg-white text-primary hover:bg-white/90')}
+            >
+              <History className="h-4 w-4" />
+            </button>
             {messages.length > 0 && (
               <button type="button" onClick={clear} aria-label="Nowa rozmowa" title="Nowa rozmowa" className="rounded-full p-1.5 hover:bg-white/15">
                 <RotateCcw className="h-4 w-4" />
@@ -537,7 +564,8 @@ export function MiskaFloatingChat() {
             </button>
           </div>
 
-          <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto bg-muted/30 px-3 py-3 text-[13px] leading-relaxed">
+          {logOpen && <MiskaLogPanel onClose={() => setLogOpen(false)} />}
+          <div ref={scrollRef} className={cn('flex-1 space-y-2.5 overflow-y-auto bg-muted/30 px-3 py-3 text-[13px] leading-relaxed', logOpen && 'hidden')}>
             <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-card px-3 py-2 text-card-foreground shadow-sm ring-1 ring-border/60">
               Cześć! Jestem <strong>MiSKA</strong>. Zapytaj mnie o swoją firmę, faktury, podatki, terminy albo o to, jak coś zrobić w programie.
             </div>

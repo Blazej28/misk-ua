@@ -1,0 +1,53 @@
+import { tool } from 'ai'
+import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { AT, REMINDER_TZ } from '@/lib/si-msk/assistant-actions-texts'
+import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
+import { logEntriesFor, logText, type MiskaLogEntry, type MiskaUndo } from '@/lib/si-msk/action-log-core'
+
+/** Etap 10: zapis i odczyt dziennika działań MiSKi (miska_action_log). Błędy zapisu nie psują odpowiedzi. */
+export async function logAction(db: SupabaseClient, userId: string, e: { label: string; undo: MiskaUndo | null; companyId: string | null }) {
+  await db.from('miska_action_log').insert({ user_id: userId, company_id: e.companyId, label: e.label.slice(0, 300), undo: e.undo })
+}
+
+export async function logServerActions(db: SupabaseClient, userId: string, actions: MiskaAssistantAction[]) {
+  const rows = logEntriesFor(actions, { reminder: (text, when) => `⏰ ${AT.reminderSaved(when)} – ${text}`, switched: AT.switchedCompany })
+  if (!rows.length) return
+  await db.from('miska_action_log').insert(rows.map(e => ({ user_id: userId, company_id: e.companyId, label: e.label.slice(0, 300), undo: e.undo })))
+}
+
+export async function listLog(db: SupabaseClient, userId: string, limit = 30): Promise<MiskaLogEntry[]> {
+  const since = new Date(Date.now() - 14 * 86400000).toISOString()
+  const { data, error } = await db
+    .from('miska_action_log')
+    .select('id, label, undo, undone_at, created_at, company_id')
+    .eq('user_id', userId)
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) return []
+  return (data ?? []) as MiskaLogEntry[]
+}
+
+export async function markUndone(db: SupabaseClient, userId: string, id: string) {
+  await db.from('miska_action_log').update({ undone_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId).is('undone_at', null)
+}
+
+export function actionLogTool(o: { supabase: SupabaseClient; userId: string; actions: MiskaAssistantAction[] }) {
+  return tool({
+    description:
+      'Dziennik działań MiSKi (ostatnie 14 dni): „co dziś zrobiłaś?”, „co zmieniłaś?” – akcja „lista”. „Cofnij to”, „cofnij ostatnie”, „cofnij punkt 3” – akcja „cofnij” z numerem z listy (1 = najnowsze); ' +
+      'cofnięcie robi przeglądarka (te same uprawnienia co osoba). Wysłanych maili nie da się cofnąć.',
+    inputSchema: z.object({ akcja: z.enum(['lista', 'cofnij']), nr: z.number().int().min(1).max(30).optional().nullable() }),
+    execute: async ({ akcja, nr }) => {
+      const rows = await listLog(o.supabase, o.userId)
+      if (akcja === 'lista') return logText(rows, REMINDER_TZ)
+      const pick = nr ? rows[nr - 1] : rows.find(r => r.undo && !r.undone_at)
+      if (!pick) return { ok: false, blad: 'Nie ma takiej pozycji w dzienniku.' }
+      if (pick.undone_at) return { ok: false, blad: 'To działanie jest już cofnięte.' }
+      if (!pick.undo) return { ok: false, blad: 'Tego działania nie da się cofnąć (np. wysłany mail).' }
+      o.actions.push({ type: 'log-undo', id: pick.id, label: pick.label, undo: pick.undo })
+      return { ok: true, cofam: pick.label, uwaga: 'Cofam w przeglądarce. Powiedz jednym zdaniem.' }
+    },
+  })
+}
