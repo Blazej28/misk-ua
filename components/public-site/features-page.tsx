@@ -176,6 +176,7 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
             {!one && <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>}
             {!one && <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>}
             {c.news && <a href="#nowosci" className={s.navHide}>{c.news.label}</a>}
+            {c.nav.tutorials && c.tutorialsHref && <Link href={c.tutorialsHref} className={s.navHide}>{c.nav.tutorials}</Link>}
             <a href="#tekst" className={s.navHide}>{c.nav.text}</a>
             <Link href="/login" className={s.navHide}>{c.nav.login}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{c.nav.register}</Link>

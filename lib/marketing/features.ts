@@ -70,7 +70,9 @@ export const FEATURES: FeaturesContent = {
     login: 'Увійти',
     all: 'Усі функції',
     register: 'Зареєструвати компанію',
+    tutorials: 'Інструкції',
   },
+  tutorialsHref: '/instruktsii',
   pages: {
     accountant: {
       meta: {
