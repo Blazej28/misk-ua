@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
 import { SetupProgress } from '@/components/client/setup-progress'
+import { MonthBalanceTile } from '@/components/client/month-balance-tile'
 import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
@@ -272,8 +273,6 @@ export default function ClientDashboard() {
 
   const items = data?.items ?? []
   const checklist = data?.checklist ?? null
-  const doneCount = items.filter(i => DONE_ITEM.has(i.status)).length
-  const progress = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0
   const openItems = items.filter(i => !DONE_ITEM.has(i.status))
   const isCurrent = month === thisMonth
 
@@ -425,38 +424,42 @@ export default function ClientDashboard() {
               </Link>
             </div>
 
-            {/* Pasek kompletności i kafel „VAT od księgowej” w jednym rzędzie, w siatce kafelków miesiąca */}
+            {/* Bilans miesiąca i kafel „VAT od księgowej” w jednym rzędzie, w siatce kafelków miesiąca */}
             {(() => {
               const wide = view.invoices && view.documents
               // Kafel VAT tylko u czynnego płatnika VAT (forma firmy, jak menu)
               const vatTile = view.finance && activeCompany.vat_payer !== false
               return (
-            <div className={`mt-5 grid items-center gap-3 ${!vatTile ? '' : wide ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
-              <div className={`min-w-0 max-w-2xl ${!vatTile ? '' : wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-3' : 'col-span-2') : 'col-span-2 sm:col-span-1'}`}>
-                <div className="mb-2 flex items-end justify-between">
-                  <span className="text-sm text-white/65">Kompletność dokumentów</span>
-                  <span className="text-3xl font-bold tracking-tight tabular-nums">
-                    {progress}<span className="text-lg text-white/60">%</span>
-                  </span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
-                  <div
-                    className="h-full rounded-full bg-[linear-gradient(90deg,oklch(0.70_0.14_166),oklch(0.84_0.13_150))] shadow-[0_0_16px_oklch(0.75_0.14_166/0.6)] transition-[width] duration-700"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <p className="mt-2 text-xs text-white/55">
-                  {items.length > 0
-                    ? `${doneCount} z ${items.length} pozycji listy dokumentów`
-                    : 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc'}
-                </p>
-              </div>
+            <div className={`mt-5 grid items-stretch gap-3 ${!vatTile ? '' : wide ? 'grid-cols-2 xl:grid-cols-4' : 'max-w-2xl grid-cols-2'}`}>
+              {/* Bilans miesiąca: sprzedaż netto minus koszty netto, zielony na plus, czerwony na minus (zamiast paska kompletności dokumentów) */}
+              {wide && (() => {
+                const zus = taxes.find(t => t.key === 'zus')
+                const pit = taxes.find(t => t.key === 'pit')
+                const it = data?.incomeTax
+                // Podatek dochodowy firmy od księgowej (bez PIT-4 – to podatek pracowników z list płac), inaczej szacunek
+                const pitOwn = (pit?.rows ?? []).filter(r => r.tax_type !== 'PIT4')
+                const incomeTax = pitOwn.length > 0
+                  ? { label: pit!.label, amount: pitOwn.reduce((a, r) => a + (Number(r.amount) || 0), 0), estimate: false }
+                  : it && it.base !== 'none' ? { label: it.label, amount: it.tax, estimate: true } : null
+                return (
+                  <div className={`min-w-0 ${!vatTile ? 'max-w-3xl' : data?.incomeTax ? 'col-span-2 xl:col-span-3' : 'col-span-2'}`}>
+                    <MonthBalanceTile
+                      sales={data?.sales.net ?? 0}
+                      costs={data?.purchases.net ?? 0}
+                      incomeTax={incomeTax}
+                      social={view.finance && zus?.set ? { label: zus.label, amount: zus.amount } : null}
+                      loading={loading}
+                      fmt={v => pln(v)}
+                    />
+                  </div>
+                )
+              })()}
 
             {/* VAT od księgowej: kwota z „Informacji o zobowiązaniach” (PDF) albo status oczekiwania */}
             {vatTile && (() => {
               const v = taxes.find(t => t.key === 'vat')!
               const rest = Math.max(0, Math.round((v.amount - v.paidAmount) * 100) / 100)
-              // Kafel obok paska kompletności, w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma)
+              // Kafel obok bilansu miesiąca, w kolumnie nad CIT/PIT (albo nad VAT, gdy kafla podatku dochodowego nie ma)
               const col = wide ? (data?.incomeTax ? 'col-span-2 xl:col-span-1 xl:col-start-4' : 'col-span-2 xl:col-span-1 xl:col-start-3') : 'col-span-2 sm:col-span-1'
               return (
                   <div className={`${col} flex min-w-0 flex-col gap-2 rounded-xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10`}>
