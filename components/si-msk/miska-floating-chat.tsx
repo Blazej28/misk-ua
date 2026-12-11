@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { createPortal } from 'react-dom'
 import { MISKA_MAIL_COMMAND, miskaPageContext, queueMiskaMailDraft } from '@/lib/si-msk/page-context'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowUp, Copy, FileSignature, Headphones, Loader2, Maximize2, MessageCircle, Mic, Paperclip, RotateCcw, ShieldCheck, Square, X } from 'lucide-react'
+import { ArrowUp, Copy, FileSignature, Headphones, Loader2, Maximize2, MessageCircle, Mic, Paperclip, PictureInPicture2, RotateCcw, ShieldCheck, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
@@ -19,6 +20,8 @@ import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
 import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud, useSpeakingId } from '@/components/si-msk/miska-voice'
 import { useMiskaScreens } from '@/components/si-msk/use-miska-screens'
+import { useMiskaPip } from '@/components/si-msk/miska-pip'
+import { useBargeIn } from '@/components/si-msk/miska-barge-in'
 import { useLanguage } from '@/components/language-provider'
 import { confirmReply, type MiskaAssistantAction, type MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
 import { MiskaConfirmCard, runConfirm, type ConfirmState } from '@/components/si-msk/miska-confirm'
@@ -138,6 +141,20 @@ export function MiskaFloatingChat() {
     const t = setTimeout(() => startListening(), 400)
     return () => clearTimeout(t)
   }, [conv, convPaused, open, busy, speakingId, listening, startListening])
+
+  // przerywanie głosem: MiSKa mówi, a osoba zaczyna mówić → cisza i od razu słuchamy
+  useBargeIn(conv && !convPaused && open, !!speakingId, () => {
+    stopSpeaking()
+    startListening()
+  })
+
+  // okno na wierzchu (Chrome, Edge): czat w osobnym oknie nad innymi programami
+  const pip = useMiskaPip()
+  const closePip = pip.close
+  useEffect(() => {
+    if (!open) closePip()
+  }, [open, closePip])
+  const wrapPip = (el: ReactElement) => (pip.container ? createPortal(el, pip.container) : el)
 
   const startConv = () => {
     emptyRuns.current = 0
@@ -371,11 +388,11 @@ export function MiskaFloatingChat() {
         </button>
       )}
 
-      {open && (
+      {open && wrapPip(
         <div
           role="dialog"
           aria-label="Czat z MiSKĄ"
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(540px,calc(100dvh-2rem))] sm:w-[340px] sm:rounded-3xl sm:border sm:border-border/60 sm:shadow-[0_20px_50px_-12px_rgba(15,23,42,0.35)] 2xl:bottom-6 2xl:right-6 2xl:h-[min(600px,calc(100dvh-3rem))] 2xl:w-[360px]"
+          className={pip.active ? 'flex h-full w-full flex-col overflow-hidden bg-background' : "fixed inset-0 z-50 flex flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(540px,calc(100dvh-2rem))] sm:w-[340px] sm:rounded-3xl sm:border sm:border-border/60 sm:shadow-[0_20px_50px_-12px_rgba(15,23,42,0.35)] 2xl:bottom-6 2xl:right-6 2xl:h-[min(600px,calc(100dvh-3rem))] 2xl:w-[360px]"}
         >
           <div className="flex items-center gap-2.5 bg-gradient-to-r from-primary to-emerald-600 px-3 py-2 text-primary-foreground">
             <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-white/50">
@@ -388,6 +405,18 @@ export function MiskaFloatingChat() {
                 <span className="truncate" title={activeCompany?.name}>{activeCompany?.name ? displayCompanyName(activeCompany.name) : 'Twoja firma'}</span>
               </p>
             </div>
+            {pip.supported && (
+              <button
+                type="button"
+                onClick={() => (pip.active ? pip.close() : void pip.open('MiSKa'))}
+                aria-pressed={pip.active}
+                aria-label={pip.active ? AT.pipBack : AT.pipOpen}
+                title={pip.active ? AT.pipBack : AT.pipHint}
+                className={cn('rounded-full p-1.5 hover:bg-white/15', pip.active && 'bg-white text-primary hover:bg-white/90')}
+              >
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
+            )}
             {dictation.supported && (
               <button
                 type="button"
