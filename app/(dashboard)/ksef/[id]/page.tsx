@@ -1,5 +1,6 @@
 'use client'
 
+import { PersonOverlapBanner } from '@/components/hr/person-overlaps'
 import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
@@ -247,6 +248,8 @@ export default function KsefInvoicePreviewPage({
           )}
         </div>
       </div>
+
+      {meta?.subject_type === 'Subject2' && <PersonOverlapBanner companyId={meta.company_id} invoiceId={meta.id} />}
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl print:hidden">

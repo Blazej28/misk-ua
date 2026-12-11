@@ -330,6 +330,7 @@ const dict: Record<string, string> = {
   "Szukaj: kontrahent, nazwa pliku albo kwota": "Пошук: контрагент, назва файлу або сума",
   "Szyfrowane połączenie": "Зашифроване з’єднання",
   "Tak": "Так",
+  "Te same osoby: Kadry i faktury": "Ті самі особи: кадри і рахунки",
   "Tej faktury nie można podpiąć (inny zleceniodawca, anulowana albo już przy innym protokole": "Цей рахунок не можна прив'язати (інший замовник, анульований або вже в іншому протоколі",
   "Ten moduł nie dotyczy firmy": "Цей модуль не стосується фірми",
   "Ten protokół nie ma skanu": "Цей протокол не має скану",

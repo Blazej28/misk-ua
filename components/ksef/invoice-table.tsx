@@ -1,5 +1,6 @@
 'use client'
 
+import { PO } from '@/lib/hr/person-overlap/texts'
 import { innerLinkProps, rowLinkHandlers } from '@/lib/list-scroll'
 import { ApprovalBadge } from '@/components/approvals/approval-badge'
 import { CommentCount } from '@/components/comments/comment-count'
@@ -20,7 +21,7 @@ import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
 import { settledByOffset } from '@/lib/invoicing/offset'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins, ArrowLeftRight } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins, ArrowLeftRight, AlertTriangle } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -393,6 +394,14 @@ export function InvoiceTable({
           )}
           <div className="truncate"><RowLink href={href} title={invoice.seller_name ?? undefined}>{invoice.seller_name}</RowLink></div>
           <div className="text-muted-foreground">{invoice.seller_nip}</div>
+          {invoice.person_warning && (
+            <Badge
+              className="mt-0.5 gap-1 whitespace-nowrap bg-red-600 px-1.5 py-0 text-[10px] font-normal text-white hover:bg-red-600"
+              title={PO.invoiceBadgeTitle(invoice.person_warning.person)}
+            >
+              <AlertTriangle className="h-3 w-3" /> {PO.invoiceBadge}
+            </Badge>
+          )}
         </TableCell>
       )}
       {showBuyer && (
@@ -501,6 +510,11 @@ export function InvoiceTable({
             offsetAmount={invoice.offset_amount}
             paidAmount={invoice.paid_amount}
           />
+          {invoice.person_warning && invoice.payment_status !== 'paid' && (
+            <div className="mt-1 max-w-[11rem] whitespace-normal text-[11px] font-medium leading-tight text-red-700 dark:text-red-400" title={PO.invoiceBadgeTitle(invoice.person_warning.person)}>
+              {PO.payWarnShort}
+            </div>
+          )}
           {!!invoice.offset_amount && Number(invoice.offset_amount) > 0.005 && (
             <div
               className="mt-0.5 max-w-[11rem] whitespace-normal text-[11px] leading-tight text-violet-700 dark:text-violet-400"
