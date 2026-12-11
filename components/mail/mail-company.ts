@@ -10,6 +10,7 @@ import { useOfficeCompany } from '@/lib/office/use-office-company'
  *   więc nie zmieniają się przy przełączaniu klientów; udostępnianie skrzynki = osoby z biura, stopka i
  *   „Adres MiSK firmy” = firmy biura. Załączniki zapisują się w firmie klienta wybranej u góry ekranu
  *   (bez wybranego klienta – w firmie biura).
+ * - Wybrana u góry własna firma (Właściciel/Administrator) – zawsze ta firma, także w Panelu księgowej.
  * - Bez firmy biura (np. pracownik biura, który nie jest Właścicielem) – wybrana firma, jak u klienta.
  */
 export function useMailCompany(scope: 'company' | 'private' = 'company') {
@@ -17,7 +18,10 @@ export function useMailCompany(scope: 'company' | 'private' = 'company') {
   const accountant = scope === 'company' && app?.viewMode === 'accountant'
   const officeState = useOfficeCompany(accountant)
   const active = app?.activeCompany ?? null
-  const office = accountant ? officeState.office : null
+  // Własna firma osoby (jest w niej Właścicielem albo Administratorem, np. wybrana u góry) działa jak u klienta:
+  // jej skrzynki, jej stopka, jej ukrywanie. Firma biura zastępuje tylko firmę klienta biura.
+  const ownActive = !!active && !!officeState.list?.some(c => c.id === active.id)
+  const office = accountant && !ownActive ? officeState.office : null
   const mailbox = office ?? active
   const doc = active ?? office
   return {
@@ -33,5 +37,7 @@ export function useMailCompany(scope: 'company' | 'private' = 'company') {
     docCompanyName: doc?.name ?? null,
     /** Skrzynki biura, a dokumenty klienta (pokazujemy pasek z informacją). */
     split: !!office && !!active && office.id !== active.id,
+    /** Pytanie „Która firma to Twoje biuro?” – tylko gdy u góry jest firma klienta. */
+    askOffice: accountant && !ownActive && officeState.needsChoice,
   }
 }

@@ -913,7 +913,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       )}
 
       {/* Panel księgowej: skrzynki biura, załączniki do firmy klienta */}
-      {mc.accountant && mc.officeState.needsChoice && <OfficeCompanyBar state={mc.officeState} />}
+      {mc.askOffice && <OfficeCompanyBar state={mc.officeState} />}
       {mc.split && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <Building2 className="h-3.5 w-3.5" />
