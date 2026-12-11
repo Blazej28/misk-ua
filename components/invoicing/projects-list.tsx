@@ -11,6 +11,7 @@ import { useModuleEnabled, useSiteWorkersVisible } from '@/lib/use-company-acces
 import { api } from './api'
 import { money } from './invoice-payments-panel'
 import { ProjectForm, emptyProject } from './project-form'
+import { PROJECT_FORM_T } from '@/lib/invoicing/project-form-texts'
 
 export interface ProjectRow {
   id: string
@@ -190,12 +191,12 @@ export function ProjectsList({ companyId }: { companyId: string }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Nowy projekt</DialogTitle>
-            <DialogDescription>Po zapisaniu dołączysz do niego faktury sprzedaży.</DialogDescription>
+            <DialogTitle>{PROJECT_FORM_T.dialogTitle}</DialogTitle>
+            <DialogDescription>{PROJECT_FORM_T.dialogDesc}</DialogDescription>
           </DialogHeader>
           <ProjectForm
             initial={emptyProject}
-            submitLabel="Utwórz projekt"
+            submitLabel={PROJECT_FORM_T.create}
             companyId={companyId}
             onCancel={() => setOpen(false)}
             onSubmit={async v => {
