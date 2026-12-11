@@ -1651,6 +1651,8 @@ export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' | 'Subject3' | 'Sub
 
 export interface KsefImportedInvoice {
   id: string
+  /** Wystawca jest też w Kadrach (lib/hr/person-overlap) – tylko na liście Zakupów */
+  person_warning?: { id: string; person: string; contract: string | null; strength: 'sure' | 'likely'; kinds: string[] } | null
   company_id: string
   ksef_number: string // Numer referencyjny KSeF - UNIQUE
   invoice_number: string // Numer faktury wystawcy

@@ -1,5 +1,6 @@
 'use client'
 
+import { PersonOverlapBanner } from '@/components/hr/person-overlaps'
 import { useEffect, useState } from 'react'
 import { Check, Copy, Landmark, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -102,6 +103,7 @@ export function PurchasePayDialog({
           <DialogTitle>Zapłać fakturę {invoice.invoice_number}</DialogTitle>
           <DialogDescription>Skopiuj dane do przelewu w swoim banku. Wkrótce przelew zlecisz stąd bezpośrednio.</DialogDescription>
         </DialogHeader>
+        <PersonOverlapBanner companyId={invoice.company_id} invoiceId={invoice.id} pay />
         {loading ? (
           <div className="flex h-32 items-center justify-center text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />

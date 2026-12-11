@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
   '/hr/deklaracje': 'Deklaracje PIT-11, PIT-4R',
   '/hr/documents': 'Dokumenty kadrowe',
   '/hr/dokumentacja': 'Dokumentacja BHP i badania',
+  '/hr/te-same-osoby': 'Te same osoby: Kadry i faktury',
   '/hr/employees': 'Pracownicy',
   '/hr/employees/:id': 'Karta pracownika',
   '/hr/employees/new': 'Nowy pracownik',

@@ -1,5 +1,6 @@
 'use client'
 
+import { PO } from '@/lib/hr/person-overlap/texts'
 import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -43,6 +44,8 @@ export type EmployeeFormValues = {
   fp_relief_until: string
   id_doc_type: string
   id_doc_number: string
+  nip: string
+  bank_account: string
   pit2: boolean
   ppk: boolean
   elevated_costs: boolean
@@ -74,6 +77,8 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     fp_relief_until: '',
     id_doc_type: '',
     id_doc_number: '',
+    nip: '',
+    bank_account: '',
     pit2: true,
     ppk: false,
     elevated_costs: false,
@@ -107,6 +112,8 @@ export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
     fp_relief_until: e.fp_relief_until ? e.fp_relief_until.slice(0, 10) : '',
     id_doc_type: e.id_doc_type ?? '',
     id_doc_number: e.id_doc_number ?? '',
+    nip: (e as { nip?: string | null }).nip ?? '',
+    bank_account: (e as { bank_account?: string | null }).bank_account ?? '',
     pit2: e.pit2 ?? true,
     ppk: e.ppk ?? false,
     elevated_costs: e.elevated_costs ?? false,
@@ -177,6 +184,11 @@ export function EmployeeForm({
           {text('birth_date', 'Data urodzenia (uzupełnia się z PESEL)', { type: 'date' })}
           {text('email', 'E-mail', { type: 'email' })}
           {text('phone', 'Telefon', { type: 'tel' })}
+          {text('nip', PO.fieldNip, { inputMode: 'numeric', maxLength: 13 })}
+          <div className="space-y-2">
+            {text('bank_account', PO.fieldBank, { maxLength: 40 })}
+            <p className="text-xs text-muted-foreground">{PO.fieldHint}</p>
+          </div>
         </CardContent>
       </Card>
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { WorkerOverlapNote } from '@/components/hr/person-overlaps'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -67,6 +68,7 @@ export default function EditEmployeePage() {
           </Button>
         )}
       </div>
+      {employee && <WorkerOverlapNote companyId={employee.company_id} kind="employee" id={employee.id} />}
       {loadError ? (
         <p className="text-destructive">{loadError}</p>
       ) : !employee ? (

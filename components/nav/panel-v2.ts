@@ -4,7 +4,7 @@
 import { AtSign,
   Archive, ArrowDownLeft, ArrowUpRight, Bot, BookCopy, BookOpen, Building, Building2, Calculator, CalendarClock,
   CalendarDays, Car, CheckSquare, ClipboardList, FileBarChart, FileCheck2, FileDown, FileMinus2, FileSignature, FileSpreadsheet,
-  FileStack, FileText, FolderKanban, FolderOpen, Globe, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
+  FileStack, FileText, FolderKanban, FolderOpen, Globe, UserX, HardHat, Landmark, LayoutDashboard, LayoutGrid, ListChecks,
   Mail, MessageSquare, CircleDot, PackageCheck, PenLine, Plane, Receipt, Repeat, Scale, Send, Shield, Gift, Sparkles, Timer, Truck, Users, Users2, Warehouse,
   type LucideIcon,
   ShieldCheck,
@@ -140,6 +140,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
+        { title: 'Te same osoby: Kadry i faktury', icon: UserX, href: '/hr/te-same-osoby' },
       ],
     },
     {

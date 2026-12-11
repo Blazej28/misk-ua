@@ -21,6 +21,8 @@ export const EMPLOYEE_TEXT_FIELDS = [
   'id_doc_type',
   'id_doc_number',
   'education',
+  'nip',
+  'bank_account',
 ] as const
 
 export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date', 'fp_relief_until'] as const
@@ -65,6 +67,8 @@ export function sanitizeEmployeeInput(
     education: ['vocational', 'secondary_vocational', 'secondary_general', 'post_secondary', 'higher'],
   }
   for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k] as string)) out[k] = null
+  if (out.nip) out.nip = (out.nip as string).replace(/[^\dA-Za-z]/g, '').toUpperCase().slice(0, 20)
+  if (out.bank_account) out.bank_account = (out.bank_account as string).replace(/\s+/g, ' ').trim().slice(0, 40)
   if (out.id_doc_number) out.id_doc_number = (out.id_doc_number as string).replace(/\s/g, '').toUpperCase().slice(0, 20)
   if ('status' in src) {
     if (!EMPLOYEE_STATUSES.includes(src.status as never)) return { error: 'Nieprawidłowy status' }
