@@ -11,6 +11,7 @@ const nextConfig = {
   // czcionki z polskimi znakami do generatora umów (czytane z dysku w funkcji)
   outputFileTracingIncludes: {
     '/api/hr/contracts/generate': ['./lib/hr/contracts/fonts/*.ttf'],
+    '/api/poczta/text-pdf': ['./lib/hr/contracts/fonts/*.ttf'],
   },
   // Nagłówki bezpieczeństwa dla wszystkich stron i API (CSP bez ograniczania skryptów, żeby nie zablokować aplikacji)
   async headers() {

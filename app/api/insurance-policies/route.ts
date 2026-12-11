@@ -83,7 +83,19 @@ export async function GET(request: NextRequest) {
       ).catch(e => console.error('[insurance-policies GET] vehicle fix', e))
     }
 
-    return NextResponse.json({ policies })
+    // Dokumenty przypięte do polis w „Moje dokumenty” (OWU, IPID, klauzule, aneksy – „Co z tym zrobić?” → „Dodaj do polisy”)
+    const ids = policies.map(p => p.id)
+    const linked = ids.length
+      ? ((await supabase.from('documents').select('id, file_name, file_url, insurance_policy_id').eq('company_id', companyId).in('insurance_policy_id', ids).limit(1000)).data ?? [])
+      : []
+    const withDocs = policies.map(p => ({
+      ...p,
+      linked_documents: linked
+        .filter(d => d.insurance_policy_id === p.id && d.file_url !== p.document_url)
+        .map(d => ({ id: String(d.id), name: String(d.file_name ?? ''), url: (d.file_url as string | null) ?? null })),
+    }))
+
+    return NextResponse.json({ policies: withDocs })
   } catch (error) {
     console.error('[insurance-policies GET]', error)
     return NextResponse.json({ error: 'Błąd pobierania polis' }, { status: 500 })

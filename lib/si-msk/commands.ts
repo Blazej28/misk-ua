@@ -5,6 +5,7 @@ import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
+import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
 import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
 
 /**
@@ -18,18 +19,56 @@ export interface MiskaCommandResult {
   intent: string
   /** Sprawa przekazana księgowej (do statystyk skuteczności MiSKI) */
   forwarded?: boolean
+  /** Akcja do wykonania na otwartym ekranie (Poczta: załączniki → okno „Co z tym zrobić?”) */
+  clientAction?: { type: 'mail-attachments'; action: MailCommandAction; attIds: string[] }
 }
+
+/** Co jest otwarte na ekranie osoby (wysyła okno czatu; MiSKA nie widzi treści maili w bazie). */
+export interface MiskaPageContext {
+  mail?: { subject: string; from: string; attachments: { id: string; name: string }[] }
+}
+
 
 /** Розмова з бухгалтером для повідомлень із чату MiSKA («MiSKA: <особа>»). */
 export const MISKA_THREAD_PREFIX = 'MiSKA'
 
-export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string }): Promise<MiskaCommandResult | null> {
+export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string; page?: MiskaPageContext | null }): Promise<MiskaCommandResult | null> {
   const { companyId, access } = input
   const text = input.question.trim()
   const normalized = normalizeText(text)
   if (!text) return null
 
   if (isHelpCommand(normalized)) return { intent: 'polecenie: pomoc', reply: panelHelpText() }
+
+  // Відкритий лист у Пошті: дії з вкладеннями виконує екран Пошти (ті самі вікна, що й кнопка «Що з цим зробити?»)
+  const mailCmd = mailCommandFor(normalized)
+  if (mailCmd) {
+    const m = input.page?.mail
+    if (!m) return { intent: 'polecenie: załączniki maila', reply: 'Відкрийте лист у **Пошті** (меню → Пошта) і напишіть це ще раз у цьому віконці – тоді я побачу його вкладення. Можна також натиснути ✨ «Що з цим зробити?» біля вкладення.' }
+    if (!m.attachments.length) return { intent: 'polecenie: załączniki maila', reply: `Лист «${m.subject || 'без теми'}» не має вкладень. Виділіть мишкою частину тексту – з'явиться панель: Зробити PDF, Надіслати, Нотатка, Нагадування.` }
+    const atts = mailCmd.which === 'all' ? m.attachments : mailCmd.which.map(n => m.attachments[n < 0 ? m.attachments.length - 1 : n - 1]).filter((a): a is { id: string; name: string } => !!a)
+    if (!atts.length) return { intent: 'polecenie: załączniki maila', reply: `У цьому листі ${m.attachments.length} вкладень: ${m.attachments.map((a, i) => `${i + 1}. ${a.name}`).join(', ')}. Напишіть, якого стосується команда.` }
+    const what: Record<MailCommandAction, string> = {
+      analyze: 'перевіряю, що це, і показую, що з цим можна зробити',
+      save: 'зберігаю в Моїх документах',
+      purchase: 'додаю до Закупівель',
+      invoice: 'готую чернетку рахунку',
+      protocol: 'відкриваю протокол',
+      policy: 'відкриваю прив’язку до поліса',
+      worker: 'відкриваю додавання до картки працівника',
+      contract: 'відкриваю вибір папки і договору',
+      project: 'відкриваю прив’язку до проєкту',
+      coworker: 'відкриваю надсилання колезі',
+      mail: 'готую лист із цими файлами',
+      sign: 'відкриваю підпис і печатку',
+      tax: 'переношу до Податки та ЄСВ',
+    }
+    return {
+      intent: `polecenie: załączniki maila (${mailCmd.action})`,
+      reply: `📎 ${atts.map(a => a.name).join(', ')}: зберігаю в Моїх документах і ${what[mailCmd.action]} – вікно «Що з цим зробити?» відкриється поруч.`,
+      clientAction: { type: 'mail-attachments', action: mailCmd.action, attIds: atts.map(a => a.id) },
+    }
+  }
 
   if (hasMessagePrefix(normalized)) {
     const body = stripMessagePrefix(text, normalized)
