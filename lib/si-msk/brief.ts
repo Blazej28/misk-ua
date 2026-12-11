@@ -10,6 +10,7 @@ import { AT, BRIEF_PROMPT, REMINDER_TZ } from '@/lib/si-msk/assistant-actions-te
 import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
 import { agendaText } from '@/lib/si-msk/assistant-agenda'
 import { anomaliesText, detectAnomalies } from '@/lib/si-msk/anomalies'
+import { cashForecastLine } from '@/lib/si-msk/cash-forecast'
 import { localParts } from '@/lib/si-msk/reminders-core'
 
 /**
@@ -49,12 +50,13 @@ export function decodeBrief(s: string): BriefPrefs | null {
 
 /** Treść briefu: plan dnia + nietypowe rzeczy, ułożone krótko przez model w języku wersji (zapas: surowy skrót). */
 export async function briefText(db: SupabaseClient, o: { companyId: string; userId: string; sections: readonly string[] }, now = new Date()): Promise<string> {
-  const [agenda, anomalies] = await Promise.all([
+  const [agenda, anomalies, cash] = await Promise.all([
     agendaText(db, { ...o, days: 7 }, now).catch(e => `plan: brak danych (${(e as Error).message})`),
     detectAnomalies(db, o, now).then(anomaliesText).catch(() => ''),
+    o.sections.includes('taxes') ? cashForecastLine(db, o, now).catch(() => '') : Promise.resolve(''),
   ])
   const { data: c } = await db.from('companies').select('name').eq('id', o.companyId).maybeSingle()
-  const input = `Firma: ${c?.name ?? ''}\n\n${agenda}\n\n## Nietypowe rzeczy\n${anomalies}`
+  const input = `Firma: ${c?.name ?? ''}\n\n${agenda}\n\n## Nietypowe rzeczy\n${anomalies}${cash ? `\n\n## Prognoza gotówki (szacunek)\n${cash}` : ''}`
   for (const model of BRIEF_MODELS) {
     try {
       const { text } = await generateText({ model, system: BRIEF_PROMPT, prompt: input, maxOutputTokens: 400, abortSignal: AbortSignal.timeout(25_000) })

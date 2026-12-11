@@ -25,6 +25,7 @@ import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
 import { anomalyTool } from '@/lib/si-msk/anomalies'
+import { cashForecastTool } from '@/lib/si-msk/cash-forecast'
 import { markFeedbackAsked, shouldAskFeedback, suggestionTool } from '@/lib/si-msk/suggestions'
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
@@ -245,6 +246,7 @@ export async function POST(request: NextRequest) {
     ...(assistant && (sections.includes('costs') || sections.includes('taxes'))
       ? { anomalie: anomalyTool({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }) }
       : {}),
+    ...(assistant && sections.includes('taxes') ? { prognoza_gotowki: cashForecastTool({ supabase, companyId: companyId!, sections }) } : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
