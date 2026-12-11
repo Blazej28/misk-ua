@@ -169,15 +169,15 @@ export function FeaturesPage({ c, view }: { c: FeaturesContent; view: FeaturesVi
               <b>{c.brand.big}</b>
             </span>
           </Link>
-          <nav className={s.nav} aria-label="Menu">
+          <nav className={`${s.nav} ${s.navTight}`} aria-label="Menu">
             {view !== 'index' && <Link href={FEATURES_PATHS.index} className={s.navHide}>{c.nav.all}</Link>}
             {one && <a href="#oszczednosc" className={s.navHide}>{c.nav.accountant}</a>}
             {one && <a href={`#${FEATURES_PATHS.anchor.functions}`} className={s.navHide}>{c.nav.client}</a>}
             {!one && <Link href={FEATURES_PATHS.ksiegowa} className={s.navHide} aria-current={view === 'ksiegowa' ? 'page' : undefined}>{c.nav.accountant}</Link>}
             {!one && <Link href={FEATURES_PATHS.klient} className={s.navHide} aria-current={view === 'klient' ? 'page' : undefined}>{c.nav.client}</Link>}
-            {c.news && <a href="#nowosci" className={s.navHide}>{c.news.label}</a>}
+            {c.news && <a href="#nowosci" className={`${s.navHide} ${s.navMid}`}>{c.news.label}</a>}
             {c.nav.tutorials && c.tutorialsHref && <Link href={c.tutorialsHref} className={s.navHide}>{c.nav.tutorials}</Link>}
-            <a href="#tekst" className={s.navHide}>{c.nav.text}</a>
+            <a href="#tekst" className={`${s.navHide} ${s.navWide}`}>{c.nav.text}</a>
             <Link href="/login" className={s.navHide}>{c.nav.login}</Link>
             <Link href="/register" className={`${s.btn} ${s.btnSm}`}>{c.nav.register}</Link>
           </nav>
