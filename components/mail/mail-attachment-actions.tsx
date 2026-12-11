@@ -105,7 +105,9 @@ export function useMailAttachmentActions(opts: {
         }
       }
     } finally {
-      toast.dismiss(tid)
+      // Zamiana zamiast toast.dismiss: dismiss tuż po utworzeniu bywa gubiony i „Zapisuję…” wisiał bez końca
+      if (ids.length) toast.success(NA.stepSaved(ids.length), { id: tid, duration: 2500 })
+      else toast.error(NA.stepSavedNone, { id: tid, duration: 4000 })
       setBusy(new Set())
     }
     if (ids.length) {

@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SearchableSelect } from '@/components/ui/searchable-select'
@@ -794,6 +795,7 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[] | null>(null)
   const [userId, setUserId] = useState('')
   const [note, setNote] = useState('')
+  const [sign, setSign] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     fetch(`/api/documents/${ids[0]}/action`)
@@ -804,9 +806,10 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
   const send = async () => {
     setBusy(true)
     try {
-      for (const id of ids) await postJson(`/api/documents/${id}/action`, { action: 'forward', userId, note })
+      // Jedna rozmowa w Wiadomościach ze wszystkimi plikami (widać ją w „Wiadomościach” u obu osób)
+      const r = await postJson<{ threadId?: string }>(`/api/documents/${ids[0]}/action`, { action: 'message', ids, userId, note, sign })
       const name = people?.find(p => p.id === userId)?.name ?? ''
-      toast.success(NA.coworkerDone(name))
+      toast.success(NA.coworkerDone(name), r?.threadId ? { action: { label: NA.coworkerOpen, onClick: () => window.open(`/messages?rozmowa=${r.threadId}`, '_blank') }, duration: 8000 } : undefined)
       onDone(name)
     } catch (e) {
       toast.error((e as Error).message)
@@ -841,6 +844,10 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
               <Label>{NA.coworkerNote}</Label>
               <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={NA.coworkerNotePlaceholder} maxLength={1000} />
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox checked={sign} onCheckedChange={v => setSign(v === true)} className="mt-0.5" />
+              <span>{NA.coworkerSign}</span>
+            </label>
           </div>
         )}
         <DialogFooter>
