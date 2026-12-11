@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
-import { RT } from '@/lib/hr/contracts/register-texts'
+import { KT, RT } from '@/lib/hr/contracts/register-texts'
+import { trialTooLong } from '@/lib/hr/contracts/templates'
 import { fieldList, mergeParams } from '@/lib/hr/contracts/register'
 import { paramsSchema } from '@/lib/hr/contracts/register-schema'
 import { approveRow, loadRow, loadWorker, markSigned, renderRow, terminateRow, updateDraftParams } from '@/lib/hr/contracts/register-server'
@@ -60,7 +61,11 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   if (b.action === 'fill') {
     if (row.status !== 'draft') return jsonError(400, RT.errors.notDraft)
     const worker = await loadWorker(db, row.company_id, row.worker_id)
-    const updated = await updateDraftParams(db, row, mergeParams(row.params, b.params ?? {}), worker).catch(() => null)
+    const merged = mergeParams(row.params, b.params ?? {})
+    if (row.kind === 'employment_contract' && merged.employment_kind === 'trial' && merged.start && merged.end && trialTooLong(merged.start, merged.end)) {
+      return jsonError(400, KT.trialTooLong)
+    }
+    const updated = await updateDraftParams(db, row, merged, worker).catch(() => null)
     if (!updated) return jsonError(500, RT.errors.save)
     return NextResponse.json({ row: updated })
   }

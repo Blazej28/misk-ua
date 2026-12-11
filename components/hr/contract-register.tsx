@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, CornerDownRight, Eye, FileCheck2, FilePlus2, Loader2, MoreHorizontal, PenLine, Scale, Trash2, Upload, XCircle } from 'lucide-react'
+import { ArrowRightCircle, BadgeCheck, CornerDownRight, Eye, FileCheck2, FilePlus2, Loader2, MoreHorizontal, PenLine, Scale, Trash2, Upload, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/components/invoicing/api'
 import { openWorkerFile, uploadWorkerFile } from '@/components/hr/worker-documents'
@@ -14,8 +14,20 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { RT } from '@/lib/hr/contracts/register-texts'
-import { SHOWN_STATUSES, dmy, money, type ContractParams, type ShownStatus } from '@/lib/hr/contracts/register'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { KT, RT } from '@/lib/hr/contracts/register-texts'
+import { EMPLOYMENT_KIND_LABELS, trialTooLong } from '@/lib/hr/contracts/templates'
+import {
+  SHOWN_STATUSES,
+  dmy,
+  fixedTermUsage,
+  money,
+  nextContractSuggestion,
+  rowEmploymentKind,
+  type ContractParams,
+  type EmploymentKind,
+  type ShownStatus,
+} from '@/lib/hr/contracts/register'
 
 interface Row {
   id: string
@@ -76,13 +88,15 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
   const [fill, setFill] = useState<{ row: Row; annex?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<{ row: Row; action: 'approve' | 'sign' | 'terminate' } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
+  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
   const fileInput = useRef<HTMLInputElement>(null)
   const scanFor = useRef<Row | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ rows: Row[]; missingTable?: boolean }>(`/api/hr/contracts/register?companyId=${encodeURIComponent(companyId)}`)
+      const r = await api<{ rows: Row[]; missingTable?: boolean; today?: string }>(`/api/hr/contracts/register?companyId=${encodeURIComponent(companyId)}`)
       setRows(r.rows)
+      if (r.today) setToday(r.today)
       setMissingTable(!!r.missingTable)
     } catch (e) {
       toast.error((e as Error).message)
@@ -130,6 +144,25 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
       if (r.document_id) await openWorkerFile(r.document_id).catch(() => {})
       await load()
       onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // po okresie próbnym / umowie na czas określony: projekt następnej umowy z tymi samymi warunkami
+  const prepareNext = async (row: Row, kind: EmploymentKind) => {
+    setBusy(row.id)
+    try {
+      const r = await api<{ row: Row; message: string }>('/api/hr/contracts/register', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, action: 'next', contract_id: row.id, employment_kind: kind }),
+      })
+      toast.success(r.message)
+      await load()
+      setHighlight(r.row.id)
+      if (r.row.missing?.length) setFill({ row: { ...r.row, shown: 'draft' } })
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -193,13 +226,24 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
       ? `${RT.labels.start.toLowerCase()} ${dmy(r.params.effective)}`
       : `${dmy(r.start_date) || '…'} – ${r.terminated_at ? dmy(r.terminated_at) : r.end_date ? dmy(r.end_date) : r.params.indefinite || r.params.employment_kind === 'indefinite' ? RT.indefinite : '…'}`
 
-  const line = (r: Row, annex: boolean) => (
+  const line = (r: Row, annex: boolean) => {
+    const ek = annex ? null : rowEmploymentKind(r)
+    const usage = ek === 'fixed' || (ek === 'trial' && KT.limit.countTrial) ? fixedTermUsage(rows, { ...r, kind: ek }) : null
+    const over = usage && (usage.overCount || usage.overMonths)
+    const next = annex ? null : nextContractSuggestion(r, rows, today)
+    return (
     <TableRow key={r.id} id={`reg-${r.id}`} className={highlight === r.id ? 'bg-primary/5' : ''}>
       <TableCell className="font-medium">{annex ? <span className="flex items-center gap-1 pl-3 text-muted-foreground"><CornerDownRight className="h-3.5 w-3.5" /> {who(r)}</span> : who(r)}</TableCell>
       <TableCell className="whitespace-nowrap">
         <div>
           {annex ? RT.docType.annex : RT.kind[r.kind]} {r.number ?? ''}
         </div>
+        {ek && <div className="text-xs text-muted-foreground">{KT.kindShort[ek]}</div>}
+        {over && (
+          <span className="flex max-w-[16rem] items-start gap-1 whitespace-normal text-[11px] text-red-700 dark:text-red-400">
+            <Scale className="mt-0.5 h-3 w-3 shrink-0" /> {KT.overLimit(usage)}
+          </span>
+        )}
         {r.legal_review && (
           <span className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400" title={RT.legalReview}>
             <Scale className="h-3 w-3" /> {RT.legalReviewShort}
@@ -212,6 +256,18 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
           {RT.status[r.shown]}
         </Badge>
         {r.status === 'draft' && r.missing?.length > 0 && <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{RT.missingBadge(r.missing.length)}</div>}
+        {next && (
+          <div className="mt-1.5 max-w-[18rem] space-y-1 text-[11px] text-sky-800 dark:text-sky-300">
+            <p>{next.reason === 'fixed_left' ? KT.next.fixed_left(next.usage) : KT.next[next.reason]}</p>
+            <div className="flex flex-wrap gap-1">
+              {next.options.map((k, i) => (
+                <Button key={k} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-6 px-2 text-[11px]" disabled={busy === r.id} onClick={() => prepareNext(r, k)}>
+                  <ArrowRightCircle className="mr-1 h-3 w-3" /> {KT.next.prepare(KT.kindShort[k])}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </TableCell>
       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{RT.source[r.source]}</TableCell>
       <TableCell className="text-right">
@@ -290,7 +346,8 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
         </div>
       </TableCell>
     </TableRow>
-  )
+    )
+  }
 
   if (missingTable) return null
 
@@ -348,6 +405,7 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
         <FillDialog
           companyId={companyId}
           row={fill.row}
+          rows={rows}
           annex={!!fill.annex}
           onClose={() => setFill(null)}
           onSaved={async () => {
@@ -416,7 +474,7 @@ function ConfirmDialog({ action, row, onClose, onConfirm }: { action: 'approve' 
 }
 
 /** Uzupełnienie projektu albo nowy aneks (tylko zmieniane pola). */
-function FillDialog({ companyId, row, annex, onClose, onSaved }: { companyId: string; row: Row; annex: boolean; onClose: () => void; onSaved: () => void }) {
+function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { companyId: string; row: Row; rows: Row[]; annex: boolean; onClose: () => void; onSaved: () => void }) {
   const fields = FILL_FIELDS[annex || row.doc_type === 'annex' ? 'annex' : 'contract'][row.kind]
   const p = annex ? ({} as ContractParams) : row.params
   const [v, setV] = useState<Record<string, string>>(() =>
@@ -427,6 +485,16 @@ function FillDialog({ companyId, row, annex, onClose, onSaved }: { companyId: st
   const [indefinite, setIndefinite] = useState(annex ? false : !!row.params.indefinite)
   const [saving, setSaving] = useState(false)
   const isAnnexForm = annex || row.doc_type === 'annex'
+  // umowa o pracę: rodzaj (okres próbny / czas określony / nieokreślony) zamiast samego „na czas nieokreślony”
+  const withKind = !isAnnexForm && row.kind === 'employment_contract'
+  const [kind, setKind] = useState<EmploymentKind>(() => rowEmploymentKind(row) ?? 'indefinite')
+  const pickKind = (k: EmploymentKind) => {
+    setKind(k)
+    setIndefinite(k === 'indefinite')
+  }
+  const trialLong = withKind && kind === 'trial' && !!v.start && !!v.end && trialTooLong(v.start, v.end)
+  const usage = withKind && (kind === 'fixed' || (kind === 'trial' && KT.limit.countTrial)) && v.start && v.end ? fixedTermUsage(rows, { ...row, start_date: v.start, end_date: v.end, terminated_at: null, kind }) : null
+  const over = usage && (usage.overCount || usage.overMonths)
 
   const num = (s: string) => {
     const n = Number(s.replace(/\s/g, '').replace(',', '.'))
@@ -449,7 +517,9 @@ function FillDialog({ companyId, row, annex, onClose, onSaved }: { companyId: st
       if (v.start) params.start = v.start
       if (indefinite) params.indefinite = true
       else if (v.end) params.end = v.end
+      if (withKind) params.employment_kind = kind
     }
+    if (trialLong) return void toast.error(KT.trialTooLong)
     setSaving(true)
     try {
       if (annex) {
@@ -482,6 +552,26 @@ function FillDialog({ companyId, row, annex, onClose, onSaved }: { companyId: st
           <p className="text-sm text-amber-700 dark:text-amber-400">{RT.errors.stillMissing(row.missing.map(m => RT.fields[m] ?? m).join(', '))}</p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
+          {withKind && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>{KT.kindLabel}</Label>
+              <Select value={kind} onValueChange={x => pickKind(x as EmploymentKind)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(EMPLOYMENT_KIND_LABELS) as EmploymentKind[]).map(k => (
+                    <SelectItem key={k} value={k}>
+                      {EMPLOYMENT_KIND_LABELS[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{kind === 'trial' ? KT.trialHint : kind === 'fixed' ? KT.fixedHint : KT.indefiniteHint}</p>
+              {trialLong && <p className="text-xs text-red-700 dark:text-red-400">{KT.trialTooLong}</p>}
+              {usage && <p className={`text-xs ${over ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`}>{over ? KT.overLimit(usage) : KT.usage(usage)}</p>}
+            </div>
+          )}
           {isAnnexForm && (
             <div className="space-y-1.5">
               <Label>{RT.annexEffective}</Label>
@@ -512,9 +602,11 @@ function FillDialog({ companyId, row, annex, onClose, onSaved }: { companyId: st
               <Input type="date" value={end} disabled={indefinite} onChange={e => setEnd(e.target.value)} />
             </div>
           )}
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <Checkbox checked={indefinite} onCheckedChange={c => setIndefinite(c === true)} /> {RT.annexIndefinite}
-          </label>
+          {!withKind && (
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={indefinite} onCheckedChange={c => setIndefinite(c === true)} /> {RT.annexIndefinite}
+            </label>
+          )}
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>

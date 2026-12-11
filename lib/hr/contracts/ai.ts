@@ -1,6 +1,7 @@
 import { generateText } from '@/lib/ai/private'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
+import { EMPLOYMENT_KIND_LABELS, type EmploymentKind } from './templates'
 
 /**
  * Odczyt AI dokumentu kadrowego (PDF albo zdjęcie): jaki to dokument, kogo dotyczy, co z nim zrobić i do kiedy.
@@ -43,6 +44,7 @@ const Ai = z.object({
   last_name: z.string().nullish().catch(null),
   pesel: z.string().nullish().catch(null),
   contract_kind: z.enum(['civil_law', 'employment_contract', 'task_order', 'annex', 'other']).nullish().catch(null),
+  employment_kind: z.enum(['trial', 'fixed', 'indefinite']).nullish().catch(null),
   contract_number: z.string().nullish().catch(null),
   contract_date: z.string().nullish().catch(null),
   contract_start: z.string().nullish().catch(null),
@@ -69,6 +71,8 @@ export interface HrContractReading {
   last_name: string | null
   pesel: string | null
   contract_kind: string | null
+  /** umowa o pracę: na okres próbny / na czas określony / na czas nieokreślony */
+  employment_kind: EmploymentKind | null
   contract_number: string | null
   contract_date: string | null
   contract_start: string | null
@@ -93,6 +97,7 @@ const EMPTY: Omit<HrContractReading, 'ok' | 'note'> = {
   last_name: null,
   pesel: null,
   contract_kind: null,
+  employment_kind: null,
   contract_number: null,
   contract_date: null,
   contract_start: null,
@@ -117,6 +122,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "deadline": najbliższy termin do dotrzymania "YYYY-MM-DD" (np. odpowiedź komornikowi liczona od daty dokumentu lub doręczenia, koniec okresu wypowiedzenia, koniec L4) albo null,
  "important": true gdy dokument wymaga działania księgowej lub ma termin (zajęcia, wypowiedzenia, L4, pisma z urzędów) — false dla zwykłych dokumentów do archiwum,
  "contract_kind": przy umowie "civil_law" | "employment_contract" | "task_order" | "annex" | "other", inaczej null,
+ "employment_kind": przy umowie o pracę jej rodzaj: "trial" (na okres próbny / ze skúšobnou dobou jako osobna krótka umowa / з випробуванням), "fixed" (na czas określony / na dobu určitú / строковий), "indefinite" (na czas nieokreślony / na dobu neurčitú / безстроковий); inaczej null,
  "contract_number": numer umowy dokładnie jak w dokumencie albo null,
  "contract_date": data zawarcia "YYYY-MM-DD" albo null,
  "contract_start": od kiedy umowa obowiązuje "YYYY-MM-DD" (jeśli nie podano osobno, data zawarcia) albo null,
@@ -156,6 +162,7 @@ export function toHrReading(raw: unknown): HrContractReading | null {
     last_name: str(a.last_name, 100),
     pesel: pesel.length === 11 ? pesel : null,
     contract_kind: a.contract_kind ?? null,
+    employment_kind: a.contract_kind === 'employment_contract' ? (a.employment_kind ?? (isoDate(a.contract_end) ? null : 'indefinite')) : null,
     contract_number: str(a.contract_number, 100),
     contract_date: isoDate(a.contract_date),
     contract_start: isoDate(a.contract_start),
@@ -169,6 +176,10 @@ export function toHrReading(raw: unknown): HrContractReading | null {
   }
   if (reading.valid_until && reading.issued_on && reading.valid_until < reading.issued_on) reading.valid_until = null
   if (reading.contract_end && reading.contract_start && reading.contract_end < reading.contract_start) reading.contract_end = null
+  // rodzaj umowy o pracę widać od razu w opisie pliku
+  if (reading.employment_kind && reading.summary && !reading.summary.toLowerCase().includes(EMPLOYMENT_KIND_LABELS[reading.employment_kind].toLowerCase())) {
+    reading.summary = `${EMPLOYMENT_KIND_LABELS[reading.employment_kind]}. ${reading.summary}`.slice(0, 600)
+  }
   reading.note = a.confidence < 0.6 ? 'Odczyt niepewny, sprawdź dane' : ''
   return reading
 }
