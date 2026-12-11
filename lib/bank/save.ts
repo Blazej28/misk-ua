@@ -5,6 +5,7 @@ import { applyMatch, autoPick, markAutoMatched, openInvoices, type BankTx } from
 import { applyPurchaseMatch, openPurchaseInvoices } from './purchase'
 import { autoPickPurchase } from './purchase-rank'
 import { notifyUncovered } from './coverage'
+import { linkPayoutsToBank } from '@/lib/ecommerce/server'
 import { matchTaxPayments, notifyMissingTaxInfo } from '@/lib/tax/payments'
 import { round2 } from './text'
 import { ensureStatementAccount, syncCompanyAccounts, type StatementAccount } from './own-accounts'
@@ -119,7 +120,12 @@ export async function saveStatement(opts: {
       for (const r of tr ?? []) transferIds.add(r.id)
     }
   }
-  const toMatch = txs.filter(t => !transferIds.has(t.id))
+  // Зведені виплати Prom.ua / Rozetka / LiqPay / WayForPay / PayPal (продаж через інтернет): переказ у виписці
+  // повʼязується з виплатою і не шукає рахунку; без міграції 250 нічого не робить
+  const shopIds: Set<string> = txs.some(t => t.amount > 0)
+    ? await linkPayoutsToBank(companyId, txs.filter(t => t.amount > 0 && !transferIds.has(t.id)).map(t => t.id)).catch(() => new Set<string>())
+    : new Set<string>()
+  const toMatch = txs.filter(t => !transferIds.has(t.id) && !shopIds.has(t.id))
   let matched = 0
   let matchedPurchases = 0
   let prepaid = 0

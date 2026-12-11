@@ -6,6 +6,7 @@
     { "path": "/api/cron/client-notify", "schedule": "5 * * * *" },
     { "path": "/api/cron/wizyty", "schedule": "20 * * * *" },
     { "path": "/api/cron/comm-billing", "schedule": "35 * * * *" },
-    { "path": "/api/cron/purchase-notices", "schedule": "45 * * * *" }
+    { "path": "/api/cron/purchase-notices", "schedule": "45 * * * *" },
+    { "path": "/api/cron/ecommerce-sync", "schedule": "55 */3 * * *" }
   ]
 }
