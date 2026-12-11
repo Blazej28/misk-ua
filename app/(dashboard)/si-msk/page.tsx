@@ -330,7 +330,7 @@ export default function SiMskPage() {
               <Textarea
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                placeholder={dictation.listening ? 'Słucham… mów po polsku' : 'Zapytaj MiSKĘ…'}
+                placeholder={dictation.listening ? 'Słucham…' : 'Zapytaj MiSKĘ…'}
                 rows={2}
                 maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
                 onKeyDown={e => {

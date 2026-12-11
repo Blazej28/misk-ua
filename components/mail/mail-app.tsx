@@ -29,7 +29,7 @@ import { MailAttachmentBar, MailAttachmentSelect } from './mail-attachment-bar'
 import { DocumentNextActions } from '@/components/documents/document-next-actions'
 import { NA } from '@/lib/documents/next-actions-texts'
 import type { DocAction } from '@/lib/documents/next-actions-core'
-import { MISKA_MAIL_COMMAND, setMiskaMailContext, type MiskaMailCommand } from '@/lib/si-msk/page-context'
+import { MISKA_MAIL_COMMAND, MISKA_MAIL_DRAFT, setMiskaMailContext, takeMiskaMailDraft, type MiskaMailCommand } from '@/lib/si-msk/page-context'
 import { useMailPrefs } from './mail-prefs'
 import { MAIL_CONNECT_EVENT, MAIL_CONNECT_PARAM } from './mail-connect'
 import { useMailCompany } from './mail-company'
@@ -437,6 +437,28 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     const h = (e: Event) => miskaCmd.current((e as CustomEvent<MiskaMailCommand>).detail)
     window.addEventListener(MISKA_MAIL_COMMAND, h)
     return () => window.removeEventListener(MISKA_MAIL_COMMAND, h)
+  }, [])
+  // Szkic maila podyktowany MiSCe: otwiera okno pisania (nowy mail albo odpowiedź na otwarty); wysyła człowiek
+  const miskaDraft = useRef<() => void>(() => {})
+  miskaDraft.current = () => {
+    const a = account ?? accounts[0]
+    if (!a) return
+    const d = takeMiskaMailDraft()
+    if (!d) return
+    if (d.reply && msg && folder) {
+      startCompose('reply')
+      setDraft(prev => (prev ? { ...prev, text: `${d.text}${prev.text}` } : prev))
+      return
+    }
+    setDraft({ accountId: a.id, to: d.to, cc: '', subject: d.subject, text: `${d.text}${signatureBlock(a)}`, quote: '', source: null })
+  }
+  useEffect(() => {
+    miskaDraft.current()
+  }, [accounts.length])
+  useEffect(() => {
+    const h = () => miskaDraft.current()
+    window.addEventListener(MISKA_MAIL_DRAFT, h)
+    return () => window.removeEventListener(MISKA_MAIL_DRAFT, h)
   }, [])
 
   // Zaznaczony tekst w treści maila: pasek „Kopiuj / Zapytaj MiSKĘ / Wyślij / Zrób PDF / Notatka / Przypomnienie”

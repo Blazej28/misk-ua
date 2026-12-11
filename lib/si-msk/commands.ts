@@ -8,6 +8,8 @@ import { purchaseNoticeAction } from '@/lib/whatsapp/actions/purchase-notice'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
 import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
 import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
+import { findScreen, openTarget, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
+import { AT, OPEN_VERBS, SCREEN_ALIASES, SCREEN_STOP_WORDS } from '@/lib/si-msk/assistant-actions-texts'
 
 /**
  * Команди в чаті MiSKA в застосунку – ті самі, що через WhatsApp (без телефону і без відповіді ТАК/НІ):
@@ -22,6 +24,8 @@ export interface MiskaCommandResult {
   forwarded?: boolean
   /** Akcja do wykonania na otwartym ekranie (Poczta: załączniki → okno „Co z tym zrobić?”) */
   clientAction?: { type: 'mail-attachments'; action: MailCommandAction; attIds: string[] }
+  /** Akcje asystentki w oknie czatu (otwórz ekran) */
+  actions?: MiskaAssistantAction[]
 }
 
 /** Co jest otwarte na ekranie osoby (wysyła okno czatu; MiSKA nie widzi treści maili w bazie). */
@@ -33,13 +37,20 @@ export interface MiskaPageContext {
 /** Розмова з бухгалтером для повідомлень із чату MiSKA («MiSKA: <особа>»). */
 export const MISKA_THREAD_PREFIX = 'MiSKA'
 
-export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string; page?: MiskaPageContext | null }): Promise<MiskaCommandResult | null> {
+export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string; page?: MiskaPageContext | null; screens?: readonly MiskaScreen[] }): Promise<MiskaCommandResult | null> {
   const { companyId, access } = input
   const text = input.question.trim()
   const normalized = normalizeText(text)
   if (!text) return null
 
   if (isHelpCommand(normalized)) return { intent: 'polecenie: pomoc', reply: panelHelpText() }
+
+  // „Otwórz Zakupy”, „przejdź do Poczty”: tylko ekrany z menu tej osoby; niepewne dopasowanie idzie do modelu (narzędzie otworz_ekran)
+  const target = input.screens?.length ? openTarget(normalized, OPEN_VERBS) : null
+  if (target) {
+    const { screen } = findScreen(target, input.screens!, { normalize: normalizeText, stop: SCREEN_STOP_WORDS, aliases: SCREEN_ALIASES })
+    if (screen) return { intent: 'polecenie: otwórz ekran', reply: AT.opening(screen.title), actions: [{ type: 'navigate', href: screen.href, title: screen.title }] }
+  }
 
   // Відкритий лист у Пошті: дії з вкладеннями виконує екран Пошти (ті самі вікна, що й кнопка «Що з цим зробити?»)
   const mailCmd = mailCommandFor(normalized)
