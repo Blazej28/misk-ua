@@ -269,7 +269,7 @@ export function MiskaFloatingChat() {
   const undo = async (idx: number) => {
     const m = messagesRef.current[idx]
     const c = m?.confirm
-    if (!c || m.confirmState !== 'done' || c.op === 'invoice-email') return
+    if (!c || m.confirmState !== 'done' || c.op === 'invoice-email' || c.op === 'calendar-add') return
     const r = c.op === 'dunning-plan' ? await runConfirm({ ...c, plan: c.prev, prev: c.plan }) : await runConfirm({ ...c, paid: !c.paid })
     const l = messagesRef.current.map((x, i) => (i === idx && r.ok ? { ...x, confirmState: 'undone' as const } : x))
     const done = c.op === 'dunning-plan' ? AT.undoneDunning : AT.undoneText(c.number)

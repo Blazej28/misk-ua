@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { handleBookingEmail } from '@/lib/gcal/booking-mail'
 import { isDemoCompany } from '@/lib/demo/guard'
 import { saveWhatsAppDocument } from '@/lib/whatsapp/actions/document'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
@@ -340,6 +341,17 @@ export async function handleReceivedEmail(event: ReceivedEmailEvent): Promise<Re
       .single()
     if (logErr || !log) {
       out[token] = logErr?.code === '23505' ? 'duplicate' : `log error: ${logErr?.message}`
+      continue
+    }
+    // Mail z systemu rezerwacji (np. Booksy): wizyta trafia sama do Kalendarza Google osób, które to włączyły
+    const booking = await handleBookingEmail({ companyId, logId: String(log.id), fromEmail, subject, body: full?.body ?? null }).catch(e => {
+      console.error('[email/inbound] kalendarz', (e as Error).message)
+      return null
+    })
+    if (booking?.notes.length) await supabase.from('email_inbound_log').update({ note: booking.notes.join('\n').slice(0, 4000) }).eq('id', log.id)
+    if (booking?.handled && !wanted.length) {
+      await markEmailHandled(companyId, String(log.id), 'auto', booking.userIds[0])
+      out[token] = 'booking → calendar'
       continue
     }
     if (!wanted.length) {
