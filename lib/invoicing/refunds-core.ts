@@ -3,17 +3,19 @@
  *
  * Komu zwrócić (ksef_imported_invoices.refund_to):
  *  - 'u:<id>' — osoba z zespołu firmy (konto w aplikacji),
- *  - 'e:<uuid>' — pracownik z Kadr,
+ *  - 'e:<uuid>' — pracownik z Kadr (employees),
+ *  - 'w:<uuid>' — osoba z kartoteki Kadr (attendance_workers, listy obecności),
+ *  - 'p:<uuid>' — osoba dodana tylko do zwrotów (expense_refund_payees), gdy dodający nie ma dostępu do Kadr,
  *  - NULL — domyślnie osoba, która przesłała dokument (submitted_by), np. zdjęcie paragonu z WhatsAppa.
  */
 
-export const PERSON_KEY_RE = /^[ue]:[A-Za-z0-9_-]{1,64}$/
+export const PERSON_KEY_RE = /^[uewp]:[A-Za-z0-9_-]{1,64}$/
 
 export interface RefundPerson {
   key: string
   name: string
-  /** 'team' = konto w aplikacji, 'hr' = pracownik z Kadr */
-  source: 'team' | 'hr'
+  /** 'team' = konto w aplikacji, 'hr' = pracownik z Kadr, 'other' = osoba dodana tylko do zwrotów */
+  source: 'team' | 'hr' | 'other'
   email?: string | null
   phone?: string | null
 }
