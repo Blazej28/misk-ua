@@ -346,6 +346,7 @@ const dict: Record<string, string> = {
   "Szukaj: kontrahent, nazwa pliku albo kwota": "Suche: Partner, Dateiname oder Betrag",
   "Szyfrowane połączenie": "Verschlüsselte Verbindung",
   "Tak": "Ja",
+  "Te same osoby: Kadry i faktury": "Gleiche Personen: Personal und Rechnungen",
   "Tej faktury nie można podpiąć (inny zleceniodawca, anulowana albo już przy innym protokole": "Diese Rechnung kann nicht verknüpft werden (anderer Auftraggeber, storniert oder bereits bei einem anderen Protokoll",
   "Ten moduł nie dotyczy firmy": "Dieses Modul gilt nicht für die Firma",
   "Ten protokół nie ma skanu": "Dieses Protokoll hat keinen Scan",

@@ -1,5 +1,6 @@
 'use client'
 
+import { PersonOverlapAlert } from '@/components/hr/person-overlaps'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { Employee } from '@/lib/types'
@@ -85,6 +86,8 @@ export default function EmployeesPage() {
           </Button>
         </Link>
       </div>
+
+      <PersonOverlapAlert companyId={activeCompany?.id} />
 
       {/* Search */}
       <Card>

@@ -14,6 +14,7 @@ import { AtSign, BookCopy, ClipboardPen, CalendarClock, FileCheck2, Scale, FileB
   FileText,
   FolderOpen,
   Globe,
+  UserX,
   CalendarDays,
   ClipboardList,
   MessageSquare,
@@ -226,6 +227,7 @@ export function useNavModel() {
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
+        { title: 'Te same osoby: Kadry i faktury', icon: UserX, href: '/hr/te-same-osoby' },
       ],
     },
   ]
@@ -352,6 +354,7 @@ export function useNavModel() {
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja', area: 'hr' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
+        { title: 'Te same osoby: Kadry i faktury', icon: UserX, href: '/hr/te-same-osoby', area: 'hr' },
       ],
     },
     {

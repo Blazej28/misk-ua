@@ -128,6 +128,11 @@ export function useMailAttachmentActions(opts: {
       setDocIds([])
       setPreselect(null)
     },
+    /** Dokument usunięty z Moich dokumentów – załącznik znów można zapisać. */
+    forget: (docId: string) => {
+      for (const [k, v] of savedCache) if (v.docId === docId) savedCache.delete(k)
+      files.current.delete(docId)
+    },
     fileFor: (docId: string) => files.current.get(docId) ?? null,
     /** Okno „Co z tym zrobić?” dla dokumentu zapisanego gdzie indziej (np. PDF z zaznaczonego tekstu). */
     openDoc: (docId: string, file: File | null, action: DocAction | null = null) => {

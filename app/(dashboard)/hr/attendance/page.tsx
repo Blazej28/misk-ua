@@ -1,4 +1,6 @@
 "use client";
+import { PersonOverlapAlert, WorkerOverlapNote } from "@/components/hr/person-overlaps";
+import { PO } from "@/lib/hr/person-overlap/texts";
 import { PeselHint } from "@/components/hr/pesel-hint";
 import { AddressAutocomplete } from "@/components/ui/address-autocomplete";
 import { birthDateAfterPeselChange } from "@/lib/hr/pesel";
@@ -516,6 +518,8 @@ export default function AttendancePage() {
           </ul>
         </div>
       )}
+
+      <PersonOverlapAlert companyId={companyId} />
 
       <Tabs value={tab} onValueChange={setTab}>
         <div className="flex flex-wrap items-center gap-3">
@@ -1249,6 +1253,7 @@ function WorkerDialog({
         <DialogHeader>
           <DialogTitle>{w.id ? "Edytuj osobę" : "Nowa osoba"}</DialogTitle>
         </DialogHeader>
+        {w.id && <WorkerOverlapNote companyId={companyId} kind="attendance" id={w.id} />}
         <div className="grid gap-3 sm:grid-cols-2">
           {field("first_name", "Imię")}
           {field("last_name", "Nazwisko")}
@@ -1297,6 +1302,11 @@ function WorkerDialog({
               },
             })}
             <PeselHint pesel={w.pesel} birthDate={w.birth_date} />
+          </div>
+          {field("nip", PO.fieldNip, { inputMode: "numeric", maxLength: 13 })}
+          <div className="space-y-1">
+            {field("bank_account", PO.fieldBank, { maxLength: 40 })}
+            <p className="text-xs text-muted-foreground">{PO.fieldHint}</p>
           </div>
           {field("birth_date", "Data urodzenia (uzupełnia się z PESEL)", {
             type: "date",

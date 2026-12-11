@@ -5,6 +5,7 @@ import { startPendingPurchaseApprovalsQuietly } from '@/lib/approvals/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { invoiceSearchOr } from '@/lib/invoicing/search-filter'
+import { quickScanQuietly, warningsForInvoices } from '@/lib/hr/person-overlap/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -122,6 +123,8 @@ export async function GET(request: NextRequest) {
   await ensureKsefExchangeRatesQuietly(companyId)
   // Nowe faktury zakupu (pobrane po utworzeniu ścieżki) trafiają na pasującą ścieżkę akceptacji
   if (sp.get('subjectType') !== 'Subject1') after(() => startPendingPurchaseApprovalsQuietly(companyId))
+  // Ta sama osoba w Kadrach i na fakturach: nowe faktury sprawdzane najwyżej co 10 minut (lib/hr/person-overlap)
+  if (sp.get('subjectType') === 'Subject2') after(() => quickScanQuietly(companyId))
   const [list, sums] = await Promise.all([
     grouped
       ? listQuery
@@ -233,8 +236,12 @@ export async function GET(request: NextRequest) {
     : { data: [] }
   const emailSet = new Set((emailDocs ?? []).map((d: { id: string }) => d.id))
   const purchases = subjectType === 'Subject2'
+  // Wystawca jest też w Kadrach (umowa / wypłaty) – znaczek „osoba z Kadr” i ostrzeżenie przy płatności
+  const personWarnings = purchases ? await warningsForInvoices(companyId, rows.map(r => (r as { id: string }).id)).catch(() => ({})) : {}
   const invoices = rows.map(r => {
     const out: Record<string, unknown> = r.document_id && emailSet.has(r.document_id) ? { ...r, email_source: true } : { ...r }
+    const pw = (personWarnings as Record<string, unknown>)[(r as { id: string }).id]
+    if (pw) out.person_warning = pw
     // Kolumna „Opis dostawcy” (lista zakupów): co dostawca sprzedał
     if (purchases) out.supplier_desc = supplierDescription(r as Parameters<typeof supplierDescription>[0])
     return out
