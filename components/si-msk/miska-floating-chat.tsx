@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { MISKA_MAIL_COMMAND, miskaPageContext } from '@/lib/si-msk/page-context'
+import { MISKA_MAIL_COMMAND, miskaPageContext, queueMiskaMailDraft } from '@/lib/si-msk/page-context'
 import Image from 'next/image'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { ArrowUp, FileSignature, Loader2, Maximize2, MessageCircle, Paperclip, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { ArrowUp, Copy, FileSignature, Headphones, Loader2, Maximize2, MessageCircle, Mic, Paperclip, RotateCcw, ShieldCheck, Square, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { useQueuedSend } from '@/lib/use-queued-send'
@@ -16,7 +17,12 @@ import { addDocumentFromChat, CHAT_FILE_ACCEPT, chatFileTarget } from '@/compone
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
-import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
+import { SpeakButton, stopSpeaking, useDictation, useReadAnswerAloud, useSpeakingId } from '@/components/si-msk/miska-voice'
+import { useMiskaScreens } from '@/components/si-msk/use-miska-screens'
+import { useLanguage } from '@/components/language-provider'
+import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
+import { AT, END_CONVERSATION } from '@/lib/si-msk/assistant-actions-texts'
+import { normalizeText } from '@/lib/whatsapp/router'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
 import { MiskaHelpBubble } from '@/components/si-msk/miska-help-bubble'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
@@ -36,6 +42,8 @@ interface ChatMessage {
   answerId?: string | null
   offerId?: string
   error?: boolean
+  /** Tekst skopiowany przez MiSKę (przycisk „Kopiuj”, gdy przeglądarka nie pozwoliła skopiować sama) */
+  copyText?: string
 }
 interface Status {
   enabled: boolean
@@ -46,6 +54,9 @@ interface Status {
 }
 
 const SUGGESTIONS = ['Jakie mam najbliższe terminy podatkowe?', 'Ile faktur jest po terminie płatności?', 'Що ти вмієш зробити?', 'Przygotuj ofertę z zapytania klienta']
+/** Okno zostaje otwarte po przeładowaniu strony w tej karcie (MiSKa jako asystentka „na wierzchu”). */
+const OPEN_KEY = 'miska:open'
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches
 /** Strony z własnym czatem MiSKI: tam ikonka byłaby zdublowana. */
 const HIDDEN_ON = ['/si-msk', '/prywatne']
 
@@ -55,7 +66,26 @@ export function MiskaFloatingChat() {
   const companyId = activeCompany?.id
   const moduleOn = useModuleEnabled(companyId, 'si_msk')
   const offersOn = useModuleEnabled(companyId, 'offers')
-  const [open, setOpen] = useState(false)
+  const router = useRouter()
+  const screens = useMiskaScreens()
+  const { lang: uiLang } = useLanguage()
+  const screensRef = useRef(screens)
+  screensRef.current = screens
+  const [open, setOpenState] = useState(false)
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    try {
+      if (v) sessionStorage.setItem(OPEN_KEY, '1')
+      else sessionStorage.removeItem(OPEN_KEY)
+    } catch {
+      /* bez sessionStorage */
+    }
+  }
+  // tryb rozmowy: MiSKa słucha, odpowiada głosem i znów słucha (rozpoznawanie mowy w przeglądarce)
+  const [conv, setConv] = useState(false)
+  const [convPaused, setConvPaused] = useState(false)
+  const emptyRuns = useRef(0)
+  const speakingId = useSpeakingId()
   const [status, setStatus] = useState<Status | null>(null)
   const [allowed, setAllowed] = useState(false)
   const [input, setInput] = useState('')
@@ -66,21 +96,96 @@ export function MiskaFloatingChat() {
   const fileRef = useRef<HTMLInputElement>(null)
   // rozmowa trzymana 24 h na serwerze (osobno dla każdej firmy): wraca po zamknięciu okna i przeładowaniu
   const { messages, setMessages, clear, reload } = useMiskaHistory<ChatMessage>(companyId, allowed)
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const askRef = useRef<(text: string) => void>(() => {})
   const { queued, queueIfBusy } = useQueuedSend(busy, text => askRef.current(text))
   const inputValue = useRef(input)
   inputValue.current = input
   const markVoiceQuestion = useReadAnswerAloud(messages, busy)
+  const convRef = useRef(conv)
+  convRef.current = conv
   const dictation = useDictation({
     getText: () => inputValue.current,
     setText: setInput,
     onDone: text => {
+      emptyRuns.current = 0
+      if (convRef.current && END_CONVERSATION.test(normalizeText(text).replace(/[.,!?]+/g, '').trim())) {
+        setInput('')
+        setConv(false)
+        setMessages([...messagesRef.current, { role: 'assistant', content: AT.convEnded }])
+        return
+      }
       markVoiceQuestion()
       askRef.current(text)
     },
+    onEmpty: failed => {
+      if (!convRef.current) return
+      emptyRuns.current += 1
+      if (failed || emptyRuns.current >= 2) setConvPaused(true)
+    },
   })
 
-  // dostęp i limit dla wybranej firmy (403 = rola bez MiSKI → bez ikonki)
+  // pętla rozmowy: gdy MiSKa skończy myśleć i mówić, mikrofon włącza się sam
+  const listening = dictation.listening
+  const startListening = dictation.start
+  useEffect(() => {
+    if (!conv || convPaused || !open || busy || speakingId || listening) return
+    const t = setTimeout(() => startListening(), 400)
+    return () => clearTimeout(t)
+  }, [conv, convPaused, open, busy, speakingId, listening, startListening])
+
+  const startConv = () => {
+    emptyRuns.current = 0
+    setConvPaused(false)
+    setConv(true)
+  }
+  const endConv = () => {
+    setConv(false)
+    setConvPaused(false)
+    dictation.stop()
+    stopSpeaking()
+  }
+
+  // okno było otwarte przed przeładowaniem strony – otwórz znowu (komputer)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(OPEN_KEY) === '1' && !isPhone()) setOpenState(true)
+    } catch {
+      /* bez sessionStorage */
+    }
+  }, [])
+
+  /** Akcje asystentki z odpowiedzi: otwórz ekran, skopiuj, szkic maila w Poczcie. Zwraca tekst do skopiowania (przycisk „Kopiuj”). */
+  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<string | undefined> => {
+    let copyText: string | undefined
+    for (const a of actions ?? []) {
+      if (a.type === 'navigate') {
+        // na telefonie okno zasłania cały ekran – chowamy je, żeby było widać otwartą stronę
+        if (isPhone()) {
+          dictation.stop()
+          setConv(false)
+          setOpen(false)
+        }
+        router.push(a.href)
+      } else if (a.type === 'copy') {
+        copyText = a.text
+        try {
+          await navigator.clipboard.writeText(a.text)
+          toast.success(AT.copied(a.label))
+        } catch {
+          toast.info(AT.copyFailed)
+        }
+      } else if (a.type === 'mail-draft') {
+        queueMiskaMailDraft({ to: a.to, subject: a.subject, text: a.text, reply: a.reply })
+        if (!(pathname === '/poczta' || pathname.startsWith('/poczta/'))) router.push('/poczta')
+        toast.success(AT.mailOpened)
+      }
+    }
+    return copyText
+  }
+
+  // dostęp i limit dla wybranej firmy (403 = rola bez MiSKi → bez ikonki)
   useEffect(() => {
     setAllowed(false)
     setStatus(null)
@@ -185,11 +290,20 @@ export function MiskaFloatingChat() {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, page: miskaPageContext(), messages: [...history, { role: 'user', content: q }].slice(-20).map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({
+          companyId,
+          page: miskaPageContext(),
+          screens: screensRef.current,
+          assistant: true,
+          voice: convRef.current,
+          lang: uiLang,
+          messages: [...history, { role: 'user', content: q }].slice(-20).map(m => ({ role: m.role, content: m.content })),
+        }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
-      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
+      const copyText = await runActions(Array.isArray(d.actions) ? d.actions : [])
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}) }])
       // polecenie dla otwartego ekranu (Poczta: załączniki → „Co z tym zrobić?”)
       if (d.clientAction?.type === 'mail-attachments') window.dispatchEvent(new CustomEvent(MISKA_MAIL_COMMAND, { detail: { action: d.clientAction.action, attIds: d.clientAction.attIds } }))
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
@@ -242,6 +356,18 @@ export function MiskaFloatingChat() {
                 <span className="truncate" title={activeCompany?.name}>{activeCompany?.name ? displayCompanyName(activeCompany.name) : 'Twoja firma'}</span>
               </p>
             </div>
+            {dictation.supported && (
+              <button
+                type="button"
+                onClick={() => (conv ? endConv() : startConv())}
+                aria-pressed={conv}
+                aria-label={conv ? AT.convEnd : AT.convStart}
+                title={conv ? AT.convEnd : AT.convStartHint}
+                className={cn('rounded-full p-1.5 hover:bg-white/15', conv && 'bg-white text-primary hover:bg-white/90')}
+              >
+                <Headphones className="h-4 w-4" />
+              </button>
+            )}
             {messages.length > 0 && (
               <button type="button" onClick={clear} aria-label="Nowa rozmowa" title="Nowa rozmowa" className="rounded-full p-1.5 hover:bg-white/15">
                 <RotateCcw className="h-4 w-4" />
@@ -253,8 +379,7 @@ export function MiskaFloatingChat() {
             <button
               type="button"
               onClick={() => {
-                dictation.stop()
-                stopSpeaking()
+                endConv()
                 setOpen(false)
               }}
               aria-label="Zamknij czat"
@@ -315,6 +440,15 @@ export function MiskaFloatingChat() {
                       </Link>
                     )}
                     {m.answerId && <AnswerFeedback answerId={m.answerId} />}
+                    {m.copyText && (
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(m.copyText!).then(() => toast.success(AT.copiedShort)).catch(() => toast.error(AT.copyFailed))}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                      >
+                        <Copy className="h-3 w-3" /> {AT.copyButton}
+                      </button>
+                    )}
                     {!m.error && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
                   </div>
                 </div>
@@ -392,7 +526,7 @@ export function MiskaFloatingChat() {
                     }}
                     rows={1}
                     maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
-                    placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : dictation.listening ? 'Słucham… mów po polsku' : 'Zapytaj MiSKĘ…'}
+                    placeholder={noQuestionsLeft ? 'Limit pytań na dziś wykorzystany' : dictation.listening ? 'Słucham…' : 'Zapytaj MiSKĘ…'}
                     aria-label="Pytanie do MiSKI"
                     className="max-h-24 min-h-[36px] min-w-0 flex-1 resize-none rounded-2xl border border-border/70 bg-muted/40 px-3 py-1.5 text-[13px] leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
@@ -418,7 +552,33 @@ export function MiskaFloatingChat() {
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
                   </button>
                 </form>
-                <p className="mt-1.5 text-center text-[10px] text-muted-foreground/80">Ważne decyzje podatkowe potwierdź z księgową.</p>
+                {conv ? (
+                  <div className="mt-2 flex items-center gap-2 rounded-xl bg-primary/10 px-2.5 py-1.5 text-[12px] text-primary">
+                    {convPaused ? (
+                      <>
+                        <span className="min-w-0 flex-1">{AT.convPaused}</span>
+                        <button type="button" onClick={startConv} className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
+                          <Mic className="h-3 w-3" /> {AT.convResume}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className={cn('h-2 w-2 shrink-0 rounded-full', listening ? 'animate-pulse bg-red-500' : busy ? 'animate-pulse bg-amber-500' : 'bg-primary')} />
+                        <span className="min-w-0 flex-1 font-medium">{speakingId ? AT.convSpeaking : busy ? AT.convThinking : AT.convListening}</span>
+                        {speakingId && (
+                          <button type="button" onClick={() => stopSpeaking()} className="inline-flex items-center gap-1 rounded-full border border-primary/40 px-2.5 py-1 text-[11px]">
+                            <Square className="h-3 w-3 fill-current" /> {AT.convInterrupt}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button type="button" onClick={endConv} aria-label={AT.convEnd} title={AT.convEnd} className="rounded-full p-1 hover:bg-primary/15">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-center text-[10px] text-muted-foreground/80">Ważne decyzje podatkowe potwierdź z księgową.</p>
+                )}
               </>
             )}
           </div>

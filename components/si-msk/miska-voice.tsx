@@ -6,6 +6,7 @@ import { Mic, Square, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { joinDictation, speakableText, speechChunks } from '@/lib/si-msk/voice'
 import { cn } from '@/lib/utils'
+import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 
 /**
  * Rozmowa głosem z MiSKĄ (bez nowych usług: rozpoznawanie i synteza mowy wbudowane w przeglądarkę).
@@ -33,7 +34,8 @@ function setSpeaking(id: string | null) {
 
 function polishVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices()
-  const pl = voices.filter(v => v.lang?.toLowerCase().startsWith('pl'))
+  // głos w języku wersji (sk / uk), nie polski – odpowiedzi MiSKI są w języku wersji
+  const pl = voices.filter(v => v.lang?.toLowerCase().startsWith(VOICE_LOCALE.lang))
   // głosy „Google”/„Natural”/„Online” brzmią najlepiej
   return pl.find(v => /google|natural|online|zosia|paulina/i.test(v.name)) ?? pl[0] ?? null
 }
@@ -59,7 +61,7 @@ export function speakText(id: string, text: string) {
   setSpeaking(id)
   chunks.forEach((chunk, i) => {
     const u = new SpeechSynthesisUtterance(chunk)
-    u.lang = 'pl-PL'
+    u.lang = VOICE_LOCALE.bcp47
     if (voice) u.voice = voice
     u.rate = 1.05
     if (i === chunks.length - 1) {
@@ -154,19 +156,22 @@ export function useDictation({
   getText,
   setText,
   onDone,
-  lang = 'pl-PL',
+  lang = VOICE_LOCALE.bcp47,
+  onEmpty,
 }: {
   getText: () => string
   setText: (t: string) => void
   onDone: (t: string) => void
   /** Język rozpoznawania mowy (np. 'sk-SK' w onboardingu). */
   lang?: string
+  /** Koniec słuchania bez słów (cisza albo błąd mikrofonu – `failed`); tryb rozmowy liczy puste próby */
+  onEmpty?: (failed: boolean) => void
 }) {
   const [supported, setSupported] = useState(false)
   const [listening, setListening] = useState(false)
   const rec = useRef<any>(null)
-  const cb = useRef({ getText, setText, onDone })
-  cb.current = { getText, setText, onDone }
+  const cb = useRef({ getText, setText, onDone, onEmpty })
+  cb.current = { getText, setText, onDone, onEmpty }
 
   useEffect(() => {
     setSupported(!!recognitionCtor())
@@ -227,6 +232,7 @@ export function useDictation({
       const spoken = joinDictation(finalText, interim)
       if (!spoken) {
         if (!failed) cb.current.setText(base)
+        cb.current.onEmpty?.(failed)
         return
       }
       const full = joinDictation(base, spoken)
@@ -244,7 +250,7 @@ export function useDictation({
 
   const toggle = useCallback(() => (listening ? stop() : start()), [listening, start, stop])
 
-  return { supported, listening, toggle, stop }
+  return { supported, listening, toggle, stop, start }
 }
 
 /** Przycisk mikrofonu w polu pytania do MiSKI. */

@@ -19,6 +19,10 @@ import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
 import { runMiskaCommand, type MiskaPageContext } from '@/lib/si-msk/commands'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
+import { assistantTools } from '@/lib/si-msk/assistant-tools'
+import { cleanScreens, pickActions, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
+import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
+import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
@@ -56,6 +60,14 @@ function cleanPage(v: unknown): MiskaPageContext | null {
         .filter(a => a.id && a.name),
     },
   }
+}
+
+/** Ekrany z menu tej osoby (wysyła okno czatu) + zakładki pochodne (np. Faktury → Zakupy). */
+function screensFrom(v: unknown): MiskaScreen[] {
+  const list = cleanScreens(v)
+  const hrefs = new Set(list.map(s => s.href))
+  for (const x of EXTRA_SCREENS) if (hrefs.has(x.needs) && !hrefs.has(x.href)) list.push({ title: x.title, href: x.href })
+  return list
 }
 
 /** GET /api/si-msk/chat?companyId= – zakres danych dla mojej roli i pozostały limit na dziś. */
@@ -98,13 +110,17 @@ export async function POST(request: NextRequest) {
   const { access } = g
   const question = hist.messages[hist.messages.length - 1].content
   const supabase = createServiceRoleClient()
+  // okno czatu: lista ekranów z menu osoby (otwórz ekran) i tryb rozmowy głosowej (krótsze odpowiedzi do czytania)
+  const screens = body?.assistant === true ? await localizeScreens(screensFrom(body?.screens), body?.lang) : []
+  const voice = body?.voice === true
+  const assistant = body?.assistant === true
 
   // Polecenia (jak przez WhatsApp): „бухгалтеру: …”, „додай витрату … до проєкту …”, „допомога” / „що ти вмієш?”.
   // MiSKA wykonuje je od razu, bez modelu i bez liczenia do dziennego limitu pytań.
   {
     const started = Date.now()
     const page = cleanPage(body?.page)
-    const cmd = await runMiskaCommand({ companyId: companyId!, access, question, page }).catch(e => {
+    const cmd = await runMiskaCommand({ companyId: companyId!, access, question, page, screens }).catch(e => {
       console.error('[si-msk] polecenie:', (e as Error).message?.slice(0, 200))
       return { intent: 'polecenie (błąd)', reply: 'Не вдалося виконати команду. Спробуйте ще раз за хвилину.' }
     })
@@ -132,7 +148,7 @@ export async function POST(request: NextRequest) {
         intent: cmd.intent,
         response_ms: Date.now() - started,
       })
-      return NextResponse.json({ success: true, answer: cmd.reply, answerId, command: cmd.intent, clientAction: 'clientAction' in cmd ? cmd.clientAction ?? null : null }, { headers: { 'Cache-Control': 'no-store' } })
+      return NextResponse.json({ success: true, answer: cmd.reply, answerId, command: cmd.intent, clientAction: 'clientAction' in cmd ? cmd.clientAction ?? null : null, actions: 'actions' in cmd ? cmd.actions ?? [] : [] }, { headers: { 'Cache-Control': 'no-store' } })
     }
   }
 
@@ -197,7 +213,9 @@ export async function POST(request: NextRequest) {
   const modules = siModulesFor(access.role, access.permissions, access.isSuperAdmin)
   const draftState = newDraftState()
   const nip = invoiceTool ? ((await supabase.from('companies').select('nip').eq('id', companyId!).maybeSingle()).data?.nip as string | null | undefined) ?? null : null
+  const actions: MiskaAssistantAction[] = []
   const tools = {
+    ...(assistant ? assistantTools({ screens, actions, mailAvailable: true }) : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
@@ -231,6 +249,8 @@ export async function POST(request: NextRequest) {
     modules,
     knowledge: await loadKnowledge(supabase, companyId!),
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
+    assistant,
+    voice,
   })
 
   try {
@@ -275,7 +295,7 @@ export async function POST(request: NextRequest) {
       model: SI_MODEL,
       ...tokens,
     })
-    return NextResponse.json({ success: true, answer: reviewed.text, answerId }, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.json({ success: true, answer: reviewed.text, answerId, actions: pickActions(actions) }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
     // bez treści pytania w logach serwera; zgłoszenie trafia do panelu superadmina
     console.error('[si-msk] model error:', (e as Error).name, (e as Error).message?.slice(0, 200))
