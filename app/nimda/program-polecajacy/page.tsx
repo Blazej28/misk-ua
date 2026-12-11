@@ -36,6 +36,9 @@ interface CodeRow {
   l3Pct: number | null
   blocked: boolean
   note: string | null
+  partnerPct: number | null
+  partnerMonths: number | null
+  partnerSince: string | null
   referrals: number
   earned: number
   used: number
@@ -128,7 +131,11 @@ export default function NimdaReferralPage() {
           </Button>
           <div>
             <h1 className="text-xl font-semibold text-white">Program polecający</h1>
-            <p className="text-sm text-zinc-400">Prowizje od faktur MiSK poleconych firm: poziomy 1–3, linki osób i firm, odliczanie od faktur, blokady nadużyć</p>
+            <p className="text-sm text-zinc-400">Prowizje od faktur MiSK poleconych firm: poziomy 1–3, linki osób i firm, odliczanie od faktur, blokady nadużyć.{' '}
+              <a href="/polecaj" target="_blank" rel="noreferrer" className="underline">
+                Publiczny opis programu
+              </a>
+            </p>
           </div>
         </div>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void call('POST')}>
@@ -222,6 +229,9 @@ export default function NimdaReferralPage() {
                 <th className="p-2">Kod</th>
                 <th className="p-2">Poleceń</th>
                 <th className="p-2">Stawka 1 / 2 / 3 (%)</th>
+                <th className="p-2" title="Np. agencja, która sama opłaca kampanie: procent poziomu 1 przez N miesięcy od przyjścia każdej firmy z tego linku, potem zwykła stawka">
+                  Stawka partnerska (% / mies. / od)
+                </th>
                 <th className="p-2 text-right">Naliczone</th>
                 <th className="p-2 text-right">Odliczone</th>
                 <th className="p-2 text-right">Saldo</th>
@@ -234,7 +244,7 @@ export default function NimdaReferralPage() {
               ))}
               {!codeList.length && (
                 <tr>
-                  <td colSpan={8} className="p-4 text-center text-zinc-500">
+                  <td colSpan={9} className="p-4 text-center text-zinc-500">
                     Brak linków polecających
                   </td>
                 </tr>
@@ -325,6 +335,10 @@ function CodeLine({ row, settings, busy, onSave }: { row: CodeRow; settings: Set
   const [l3, setL3] = useState(row.l3Pct === null ? '' : String(row.l3Pct))
   const str = (v: number | null) => (v === null ? '' : String(v))
   const dirty = l1 !== str(row.l1Pct) || l2 !== str(row.l2Pct) || l3 !== str(row.l3Pct)
+  const [pp, setPp] = useState(str(row.partnerPct))
+  const [pm, setPm] = useState(row.partnerMonths === null ? '24' : String(row.partnerMonths))
+  const [ps, setPs] = useState(row.partnerSince ?? '')
+  const partnerDirty = pp !== str(row.partnerPct) || (pp !== '' && (pm !== String(row.partnerMonths ?? '') || ps !== (row.partnerSince ?? '')))
   return (
     <tr className="border-t border-zinc-800">
       <td className="p-2">
@@ -345,6 +359,23 @@ function CodeLine({ row, settings, busy, onSave }: { row: CodeRow; settings: Set
             </Button>
           )}
         </div>
+      </td>
+      <td className="p-2">
+        <div className="flex items-center gap-1">
+          <Input className="h-8 w-14" placeholder="—" value={pp} onChange={e => setPp(e.target.value)} aria-label="Stawka partnerska %" />
+          <Input className="h-8 w-14" value={pm} onChange={e => setPm(e.target.value)} aria-label="Liczba miesięcy" />
+          <Input className="h-8 w-36" type="date" value={ps} onChange={e => setPs(e.target.value)} aria-label="Od kiedy (puste = dziś)" />
+          {partnerDirty && (
+            <Button size="sm" className="h-8" disabled={busy} onClick={() => onSave({ partnerPct: pp, partnerMonths: pm, partnerSince: ps })}>
+              Zapisz
+            </Button>
+          )}
+        </div>
+        {row.partnerPct !== null && (
+          <Badge className="mt-1 bg-amber-500/20 text-amber-300">
+            Partner: {row.partnerPct}% przez {row.partnerMonths} mies.{row.partnerSince ? ` (firmy od ${row.partnerSince})` : ''}
+          </Badge>
+        )}
       </td>
       <td className="p-2 text-right whitespace-nowrap">{fmtMoney(row.earned)}</td>
       <td className="p-2 text-right whitespace-nowrap">{fmtMoney(row.used)}</td>

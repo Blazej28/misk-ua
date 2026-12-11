@@ -12,6 +12,9 @@ import {
   detectAbuse,
   normalizeCode,
   parseSettings,
+  partnerPctFor,
+  partnerTerms,
+  partnerUntil,
   randomCode,
   round2,
   type ReferralSettings,
@@ -58,6 +61,10 @@ export interface CodeRow {
   l3_pct: number | null
   blocked: boolean
   note: string | null
+  /** Stawka partnerska (migracja 278): procent poziomu 1 przez partner_months miesięcy od przyjścia firmy. */
+  partner_pct?: number | null
+  partner_months?: number | null
+  partner_since?: string | null
 }
 
 interface ReferralRow {
@@ -440,7 +447,9 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
             }
             continue
           }
-          const pct = pctFor(code, l.level, settings)
+          // Stawka partnerska (np. 25% przez 24 mies.) dla firm z linku partnera, potem zwykła stawka
+          const pct =
+            partnerPctFor(partnerTerms(code), l.level, String(ref.created_at).slice(0, 10), String(inv.issue_date)) ?? pctFor(code, l.level, settings)
           if (status !== 'accrued' || pct <= 0 || base <= 0) continue
           inserts.push({
             referral_id: ref.id,
@@ -611,7 +620,9 @@ export async function referralSummary(userId: string, companyId: string | null) 
     month(String(u.created_at).slice(0, 7)).used += Number(u.amount_net)
   }
 
+  const partner = partnerTerms(code)
   const level1 = (l1 ?? []).map(r => ({
+    partnerUntil: partnerUntil(partner, String(r.created_at).slice(0, 10)),
     name: compName.get(String(r.referred_company_id)) || userName.get(String(r.referred_user_id)) || '—',
     kind: r.referred_kind === 'office' ? 'office' : 'company',
     since: String(r.created_at).slice(0, 10),
@@ -631,6 +642,7 @@ export async function referralSummary(userId: string, companyId: string | null) 
       l3Pct: pctFor(code, 3, settings),
       discountPct: settings.discountPct,
     },
+    partner: partner ? { pct: partner.pct, months: partner.months, since: partner.since } : null,
     code: code.code,
     blocked: code.blocked,
     isCompany: !!code.company_id,
@@ -720,6 +732,9 @@ export async function referralAdminOverview() {
       l3Pct: x.l3_pct === null || x.l3_pct === undefined ? null : Number(x.l3_pct),
       blocked: x.blocked === true,
       note: x.note ?? null,
+      partnerPct: x.partner_pct === null || x.partner_pct === undefined ? null : Number(x.partner_pct),
+      partnerMonths: x.partner_months === null || x.partner_months === undefined ? null : Number(x.partner_months),
+      partnerSince: x.partner_since ? String(x.partner_since).slice(0, 10) : null,
       referrals: refCount.get(x.id) ?? 0,
       ...(balances.get(x.id) ?? { earned: 0, used: 0, balance: 0 }),
       ...(x.company_id ? companyBal.get(String(x.company_id)) ?? {} : {}),
@@ -747,10 +762,29 @@ export async function referralAdminOverview() {
 
 export async function adminUpdateCode(
   codeId: string,
-  patch: { l1Pct?: number | null; l2Pct?: number | null; l3Pct?: number | null; blocked?: boolean; note?: string | null },
+  patch: {
+    l1Pct?: number | null
+    l2Pct?: number | null
+    l3Pct?: number | null
+    blocked?: boolean
+    note?: string | null
+    partner?: { pct: number; months: number; since?: string | null } | null
+  },
 ) {
   const db = createServiceRoleClient()
   const row: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  if (patch.partner !== undefined) {
+    if (patch.partner === null) Object.assign(row, { partner_pct: null, partner_months: null, partner_since: null })
+    else {
+      // Data startu stawki partnerskiej ustawia się przy pierwszym włączeniu; zmiana procentu jej nie przesuwa
+      const { data: cur } = await db.from('referral_codes').select('partner_since').eq('id', codeId).maybeSingle()
+      Object.assign(row, {
+        partner_pct: patch.partner.pct,
+        partner_months: patch.partner.months,
+        partner_since: patch.partner.since || cur?.partner_since || new Date().toISOString().slice(0, 10),
+      })
+    }
+  }
   if (patch.l1Pct !== undefined) row.l1_pct = patch.l1Pct
   if (patch.l2Pct !== undefined) row.l2_pct = patch.l2Pct
   if (patch.l3Pct !== undefined) row.l3_pct = patch.l3Pct

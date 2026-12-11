@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
-import { cleanOptionalPct, cleanSettings } from '@/lib/referral-program/core'
+import { cleanOptionalPct, cleanPartner, cleanSettings } from '@/lib/referral-program/core'
 import {
   adminAssignReferral,
   adminDeleteReferral,
@@ -40,7 +40,7 @@ export async function PUT(request: NextRequest) {
 }
 
 /**
- * PATCH { type: 'code', codeId, l1Pct, l2Pct, l3Pct, blocked, note } – indywidualne stawki / blokada linku (osoby albo firmy);
+ * PATCH { type: 'code', codeId, l1Pct, l2Pct, l3Pct, blocked, note, partnerPct, partnerMonths, partnerSince } – indywidualne stawki / blokada linku (osoby albo firmy);
  * PATCH { type: 'referral', id, status, reason } – blokada polecenia (cofa naliczone prowizje) albo odblokowanie.
  */
 export async function PATCH(request: NextRequest) {
@@ -56,6 +56,13 @@ export async function PATCH(request: NextRequest) {
       patch[k] = v
     }
     if (typeof b.blocked === 'boolean') patch.blocked = b.blocked
+    if ('partnerPct' in b) {
+      // Stawka partnerska: procent poziomu 1 przez N miesięcy od przyjścia firmy (pusty procent = wyłączona)
+      const p = cleanPartner(b.partnerPct, b.partnerMonths)
+      if (p && 'error' in p) return NextResponse.json({ error: p.error }, { status: 400 })
+      const since = typeof b.partnerSince === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.partnerSince) ? b.partnerSince : null
+      patch.partner = p ? { ...p, since } : null
+    }
     if ('note' in b) patch.note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 500) : null
     const err = await adminUpdateCode(b.codeId, patch)
     if (err) return NextResponse.json({ error: err }, { status: 500 })
