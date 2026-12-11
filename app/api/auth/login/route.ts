@@ -147,6 +147,7 @@ export async function POST(request: NextRequest) {
     ...(sid ? { sid } : {}),
   })
 
+  const accountantIds = await accountantCompanyIds(dbUser.id)
   const user = {
     id: dbUser.id,
     email: dbUser.email,
@@ -158,7 +159,8 @@ export async function POST(request: NextRequest) {
     updated_at: dbUser.updated_at,
     has_companies: hasCompanies,
     is_demo: isDemo,
-    company_accountant: (await accountantCompanyIds(dbUser.id)).length > 0,
+    company_accountant: accountantIds.length > 0,
+    accountant_company_ids: accountantIds,
     // Tylko księgowa (bez własnej firmy jako klient): po zalogowaniu Panel księgowej, nie Panel klienta
     client_companies: await hasClientCompanies(dbUser.id),
     protocol_writer: await isProtocolWriter(dbUser.id, dbUser.email).catch(() => false),

@@ -185,7 +185,7 @@ export async function accountantCompanyIds(userId: string): Promise<string[]> {
     .eq('user_id', userId)
     .in('role', COMPANY_ACCOUNTANT_ROLES)
     .is('companies.deleted_at', null)
-  return [...new Set((data ?? []).map((r: { company_id: string }) => r.company_id))]
+  return [...new Set((data ?? []).map((r: { company_id: string }) => r.company_id))].sort()
 }
 
 /**
