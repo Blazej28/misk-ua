@@ -1,5 +1,5 @@
 import { CONTRACT_REMINDER_DAYS } from '@/lib/hr/attendance/reminder-days'
-import { LEX, RT, workTimeText } from './register-texts'
+import { KT, LEX, RT, workTimeText } from './register-texts'
 
 /**
  * Rejestr umów pracowniczych i aneksów (tabela hr_contract_register) – logika wspólna dla PL, SK i UA.
@@ -103,10 +103,14 @@ export const annexHasChange = (p: ContractParams) =>
 
 export const fieldList = (keys: string[]) => keys.map(k => RT.fields[k] ?? k).join(', ')
 
-/** Rodzaj umowy o pracę z dat: bez końca = nieokreślony, okres próbny tylko gdy powiedziano. */
+/**
+ * Rodzaj umowy o pracę: wybrany wprost (okres próbny / czas określony – brak daty końca to brak danych,
+ * o który program dopyta), inaczej z dat: bez końca = nieokreślony.
+ */
 export function employmentKindOf(p: ContractParams): EmploymentKind {
-  if (p.employment_kind === 'trial' && p.end) return 'trial'
-  if (p.indefinite || !p.end) return 'indefinite'
+  if (p.indefinite) return 'indefinite'
+  if (p.employment_kind === 'trial' || p.employment_kind === 'fixed') return p.employment_kind
+  if (!p.end) return 'indefinite'
   return 'fixed'
 }
 
@@ -119,6 +123,8 @@ export function mergeParams(base: ContractParams, add: ContractParams): Contract
   }
   if (add.end) out.indefinite = false
   if (add.indefinite) out.end = null
+  if (add.employment_kind === 'indefinite') Object.assign(out, { indefinite: true, end: null })
+  else if (add.employment_kind && !add.indefinite) out.indefinite = false
   return out
 }
 
@@ -136,6 +142,135 @@ export function applyAnnex(contract: ContractParams, annex: ContractParams): Con
   if (next.indefinite) next.employment_kind = 'indefinite'
   else if (annex.end && next.employment_kind === 'indefinite') next.employment_kind = 'fixed'
   return next
+}
+
+// ——— rodzaje umowy o pracę: limit umów na czas określony i następna umowa ———
+
+/** Wiersz rejestru potrzebny do liczenia limitu i podpowiedzi następnej umowy. */
+export interface KindRowLike extends RegisterRowLike {
+  id: string
+  worker_id: string
+  doc_type: string
+  kind: string
+  params: ContractParams
+}
+
+/** Rodzaj umowy o pracę z wiersza rejestru (null = zlecenie albo aneks). */
+export function rowEmploymentKind(r: Pick<KindRowLike, 'doc_type' | 'kind' | 'params' | 'end_date'>): EmploymentKind | null {
+  if (r.doc_type !== 'contract' || r.kind !== 'employment_contract') return null
+  const p = r.params ?? {}
+  return employmentKindOf({ ...p, end: p.end ?? r.end_date ?? null })
+}
+
+const MONTH_DAYS = 365.25 / 12
+const addDay = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10)
+
+export interface FixedTermUsage {
+  /** umowy wliczane do limitu (łącznie z tą, którą sprawdzamy) */
+  count: number
+  /** łączny czas tych umów w miesiącach */
+  months: number
+  overCount: boolean
+  overMonths: boolean
+  /** ile jeszcze umów / miesięcy zostało (null = kraj nie ma takiego limitu) */
+  leftCount: number | null
+  leftMonths: number | null
+}
+
+/**
+ * Limit umów na czas określony z tą samą osobą (KT.limit: PL art. 25¹ KP – 33 miesiące i 3 umowy, okres próbny
+ * się nie liczy; SK § 48 ZP – 2 roki i 3 umowy, przerwa ≥ 6 miesięcy zaczyna liczenie od nowa; UA bez liczb).
+ * Liczy podpisane / do podpisu / zakończone umowy tej osoby, które zaczęły się nie później niż sprawdzana,
+ * plus samą sprawdzaną (także projekt).
+ */
+export function fixedTermUsage(rows: KindRowLike[], target: Pick<KindRowLike, 'id' | 'worker_id' | 'start_date' | 'end_date' | 'terminated_at'> & { kind?: EmploymentKind | null }): FixedTermUsage {
+  const L = KT.limit
+  const counts = (k: EmploymentKind | null) => k === 'fixed' || (k === 'trial' && L.countTrial)
+  const periods: { start: string; end: string }[] = []
+  for (const r of rows) {
+    if (r.id === target.id || r.worker_id !== target.worker_id || r.status === 'draft') continue
+    if (!counts(rowEmploymentKind(r)) || !r.start_date) continue
+    if (target.start_date && r.start_date > target.start_date) continue
+    const end = r.terminated_at || r.end_date
+    if (end) periods.push({ start: r.start_date, end })
+  }
+  const targetEnd = target.terminated_at || target.end_date
+  if (counts(target.kind ?? null) && target.start_date && targetEnd) periods.push({ start: target.start_date, end: targetEnd })
+  periods.sort((a, b) => a.start.localeCompare(b.start))
+  // SK: przerwa co najmniej resetGapDays zaczyna liczenie od nowa
+  let chain = periods
+  if (L.resetGapDays) {
+    for (let i = periods.length - 1; i > 0; i--) {
+      if (days(periods[i - 1].end, periods[i].start) - 1 >= L.resetGapDays) {
+        chain = periods.slice(i)
+        break
+      }
+    }
+  }
+  const totalDays = chain.reduce((sum, p) => sum + Math.max(0, days(p.start, p.end) + 1), 0)
+  const months = Math.round((totalDays / MONTH_DAYS) * 10) / 10
+  const count = chain.length
+  return {
+    count,
+    months,
+    // UA: bez liczb, ale kolejna umowa na czas określony z rzędu wymaga podstawy (art. 23 KZpP)
+    overCount: L.maxCount !== null ? count > L.maxCount : L.repeatNeedsReason && count > 1,
+    overMonths: L.maxMonths !== null && months > L.maxMonths + 0.05,
+    leftCount: L.maxCount !== null ? Math.max(0, L.maxCount - count) : null,
+    leftMonths: L.maxMonths !== null ? Math.max(0, Math.floor((L.maxMonths - months) * 10) / 10) : null,
+  }
+}
+
+export interface NextSuggestion {
+  /** rodzaje do wyboru (pierwszy = polecany) */
+  options: EmploymentKind[]
+  reason: 'after_trial' | 'fixed_left' | 'limit_reached'
+  /** dzień po końcu obecnej umowy */
+  start: string
+  usage: FixedTermUsage
+}
+
+/** Ile dni po końcu umowy jeszcze podpowiadamy następną. */
+export const NEXT_AFTER_END_DAYS = 60
+
+/**
+ * Podpowiedź następnej umowy: okres próbny albo umowa na czas określony, która kończy się w ciągu 30 dni
+ * (albo skończyła się niedawno), a ta osoba nie ma jeszcze kolejnej umowy w rejestrze.
+ */
+export function nextContractSuggestion(row: KindRowLike, rows: KindRowLike[], today: string): NextSuggestion | null {
+  const kind = rowEmploymentKind(row)
+  if (kind !== 'trial' && kind !== 'fixed') return null
+  if (row.status !== 'signed' || !row.end_date || row.terminated_at) return null
+  const toEnd = days(today, row.end_date)
+  if (toEnd > EXPIRING_DAYS || toEnd < -NEXT_AFTER_END_DAYS) return null
+  const later = rows.some(
+    r => r.id !== row.id && r.worker_id === row.worker_id && r.doc_type === 'contract' && r.status !== 'terminated' && ((r.start_date ?? '9999') > row.end_date! || (!r.start_date && r.status === 'draft')),
+  )
+  if (later) return null
+  const start = addDay(row.end_date, 1)
+  const usageNow = fixedTermUsage(rows, { ...row, kind })
+  if (kind === 'trial') return { options: ['fixed', 'indefinite'], reason: 'after_trial', start, usage: usageNow }
+  const L = KT.limit
+  const noMore = (L.maxCount !== null && usageNow.count >= L.maxCount) || (L.maxMonths !== null && usageNow.months >= L.maxMonths - 0.05) || L.repeatNeedsReason
+  if (noMore) return { options: ['indefinite', 'fixed'], reason: 'limit_reached', start, usage: usageNow }
+  return { options: ['fixed', 'indefinite'], reason: 'fixed_left', start, usage: usageNow }
+}
+
+/** Parametry następnej umowy: warunki z obecnej, początek dzień po jej końcu. */
+export function nextContractParams(prev: ContractParams, start: string, kind: EmploymentKind): ContractParams {
+  return {
+    start,
+    end: null,
+    indefinite: kind === 'indefinite',
+    employment_kind: kind,
+    position: prev.position,
+    salary: prev.salary,
+    work_time: prev.work_time,
+    workplace: prev.workplace,
+    representative: prev.representative,
+    payment: prev.payment,
+    payment_days: prev.payment_days,
+  }
 }
 
 // ——— odczyt poleceń z tekstu (MiSKA, WhatsApp) ———
