@@ -68,12 +68,15 @@ export const AT = {
   convEnd: 'Завершити розмову',
   convListening: 'Слухаю…',
   convThinking: 'Думаю…',
-  convSpeaking: 'Говорю…',
+  convSpeaking: 'Говорю… (можете перебити)',
   convInterrupt: 'Перервати',
   convPaused: 'Розмову призупинено – я нічого не почула.',
   convResume: 'Продовжити',
   convEnded: 'Розмову завершено.',
   convUnsupported: 'Цей браузер не розпізнає мову наживо. Використайте Chrome, Edge або Safari.',
+  pipOpen: 'Вікно поверх інших',
+  pipHint: 'Вікно поверх інших: MiSKA в маленькому вікні над іншими програмами (Chrome, Edge)',
+  pipBack: 'Повернути у віконце на сторінці',
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
