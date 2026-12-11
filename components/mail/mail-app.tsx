@@ -992,12 +992,14 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           companyId={docCompanyId}
           docIds={attActions.docIds}
           preselect={attActions.preselect}
+          suspended={!!protocol || !!draft}
+          onDeleted={attActions.forget}
           onClose={attActions.close}
           mail={{
             texts: [msg?.subject ?? '', msg?.from ? addrFull(msg.from) : ''],
             onMail: ids => {
+              // okno akcji chowa się na czas pisania maila i wraca z resztą dokumentów
               const files = ids.map(attActions.fileFor).filter((f): f is File => !!f)
-              attActions.close()
               forwardFiles(files)
             },
             onProtocol: openProtocol,
