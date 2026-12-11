@@ -34,11 +34,24 @@ export type MiskaConfirmAction =
   | { type: 'confirm'; op: 'invoice-paid'; invoiceId: string; number: string; paid: boolean; href: string }
   /** Plan automatycznych przypomnień o płatności (etap 7) – `prev` do „Cofnij” */
   | { type: 'confirm'; op: 'dunning-plan'; companyId: string; plan: MiskaDunningPlan; prev: MiskaDunningPlan; invoiceId: string; number: string; href: string }
+  /** Spotkanie do Kalendarza Google osoby (lib/si-msk/assistant-calendar-tools.ts) */
+  | { type: 'confirm'; op: 'calendar-add'; event: MiskaCalendarEvent; when: string; href: string }
 
 export interface MiskaDunningPlan {
   enabled: boolean
   before: number
   after: number[]
+}
+
+export interface MiskaCalendarEvent {
+  title: string
+  date: string
+  start?: string | null
+  end?: string | null
+  endDate?: string | null
+  allDay?: boolean
+  location?: string | null
+  description?: string | null
 }
 
 export const MAX_SCREENS = 250
