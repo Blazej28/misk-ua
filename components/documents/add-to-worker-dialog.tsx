@@ -40,10 +40,13 @@ export function AddToWorkerDialog({
   source,
   onClose,
   onRemove,
+  onSaved,
 }: {
   companyId: string
   source: ToWorkerSource | null
   onClose: () => void
+  /** Po dodaniu do kartoteki (imię i nazwisko osoby) */
+  onSaved?: (who: string) => void
   onRemove?: (id: string) => Promise<void>
 }) {
   const [workers, setWorkers] = useState<WorkerRow[] | null>(null)
@@ -101,6 +104,7 @@ export function AddToWorkerDialog({
         action: { label: TW.openFile, onClick: () => window.open(link, '_blank') },
         duration: 8000,
       })
+      onSaved?.(who)
       if (remove && onRemove) for (const docId of source.ids?.length ? source.ids : [source.id]) await onRemove(docId)
       onClose()
     } catch (e) {

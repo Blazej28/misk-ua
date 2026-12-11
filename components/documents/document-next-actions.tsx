@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
-  Briefcase, Calculator, Check, ClipboardCheck, FileText, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus,
+  Briefcase, Calculator, Check, ClipboardCheck, ExternalLink, FileText, Trash2, X, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { AddToWorkerDialog, type ToWorkerSource } from '@/components/documents/a
 import { MoveToProtocolsDialog, invoiceFromDocument } from '@/components/documents/protocol-actions'
 import { DocumentFolderDialog, useDocumentFolders } from '@/components/documents/document-folders'
 import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import { DocThumb } from '@/components/documents/doc-thumb'
 import { availableActions, rankActions, type DocAction, type DocKind } from '@/lib/documents/next-actions-core'
 import { NA, NA_LOCALE, NA_SRV } from '@/lib/documents/next-actions-texts'
 
@@ -80,7 +82,7 @@ async function postJson<T>(url: string, body: unknown, method = 'POST'): Promise
 }
 
 /**
- * „Co z tym zrobić?” – po zapisie pliku w Moich dokumentach MiSKA mówi, co to jest, i proponuje akcje
+ * „Co z tym zrobić?” – po zapisie pliku w Moich dokumentach MiSKa mówi, co to jest, i proponuje akcje
  * (Zakupy, polisa, kartoteka pracownika, protokół, projekt, umowa, współpracownik, mail, podpis, Podatki).
  * Przy kilku dokumentach naraz jedna akcja dla wszystkich. Okno zostaje otwarte – można zrobić kilka rzeczy.
  */
@@ -89,13 +91,19 @@ export function DocumentNextActions({
   docIds,
   mail,
   preselect,
+  suspended = false,
+  onDeleted,
   onClose,
 }: {
   companyId: string
   docIds: string[]
   mail?: NextActionsMail
-  /** Akcja wybrana od razu (np. polecenie dla MiSKI w czacie) */
+  /** Akcja wybrana od razu (np. polecenie dla MiSKi w czacie) */
   preselect?: DocAction | null
+  /** Okno chowa się na chwilę (np. otwarte okno protokołu), stan zostaje */
+  suspended?: boolean
+  /** Dokument usunięty z Moich dokumentów z poziomu okna */
+  onDeleted?: (id: string) => void
   onClose: () => void
 }) {
   const open = docIds.length > 0
@@ -106,6 +114,14 @@ export function DocumentNextActions({
   const [done, setDone] = useState<Partial<Record<DocAction, string>>>({})
   const [pick, setPick] = useState<DocAction | null>(null)
   const [dialog, setDialog] = useState<{ action: DocAction; ids: string[] } | null>(null)
+  // kilka dokumentów: zaznaczenie, usunięte z listy, co zrobiono z którym plikiem
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [removed, setRemoved] = useState<Set<string>>(new Set())
+  const [docDone, setDocDone] = useState<Record<string, string[]>>({})
+  const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [hover, setHover] = useState<{ id: string; top: number } | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const key = docIds.join(',')
 
   useEffect(() => {
@@ -116,12 +132,17 @@ export function DocumentNextActions({
     setDone({})
     setPick(null)
     setDialog(null)
+    setRemoved(new Set())
+    setDocDone({})
+    setConfirmDel(null)
+    setHover(null)
     let cancelled = false
     postJson<{ documents: NextActionsInfo[]; can: Can }>('/api/documents/next-actions', { companyId, ids: key.split(','), texts: mail?.texts ?? [] })
       .then(r => {
         if (cancelled) return
         setDocs(r.documents)
         setCan(r.can)
+        setSel(new Set(r.documents.map(d => d.id)))
       })
       .catch(e => !cancelled && setError((e as Error).message))
     return () => {
@@ -130,9 +151,13 @@ export function DocumentNextActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, companyId])
 
-  const many = (docs?.length ?? 0) > 1
+  const list = useMemo(() => (docs ?? []).filter(d => !removed.has(d.id)), [docs, removed])
+  const chosen = useMemo(() => list.filter(d => sel.has(d.id)), [list, sel])
+  const many = list.length > 1
+  const manyChosen = chosen.length > 1
   const actions = useMemo(() => {
     if (!docs || !can) return { top: [] as DocAction[], rest: [] as DocAction[] }
+    const base = chosen.length ? chosen : list
     const avail = availableActions({
       canInvoice: can.invoices,
       canProtocols: can.protocols,
@@ -141,45 +166,66 @@ export function DocumentNextActions({
       canFolders: can.folders,
       canProjects: can.projects,
       inMail: !!mail,
-      allPdf: many ? docs.some(isPdf) : docs.every(isPdf),
-      allReadable: many ? docs.some(isReadable) : docs.every(isReadable),
-      many,
+      allPdf: base.length > 1 ? base.some(isPdf) : base.every(isPdf),
+      allReadable: base.length > 1 ? base.some(isReadable) : base.every(isReadable),
+      many: base.length > 1,
     })
-    return rankActions(docs, avail)
-  }, [docs, can, mail, many])
+    return rankActions(base, avail)
+  }, [docs, can, mail, chosen, list])
 
-  // polecenie z czatu MiSKI: od razu właściwa akcja
+  // polecenie z czatu MiSKi: od razu właściwa akcja
   useEffect(() => {
     if (preselect && docs && can && [...actions.top, ...actions.rest].includes(preselect)) void run(preselect)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselect, docs, can])
 
-  const mark = (a: DocAction, note: string) => setDone(d => ({ ...d, [a]: note }))
-  const eligible = (a: DocAction) => (docs ?? []).filter(d => (a === 'sign' ? isPdf(d) : a === 'invoice' || a === 'protocol' || a === 'purchase' ? isReadable(d) : true))
+  /** Zrobione: znaczek przy akcji i przy każdym pliku; przy kilku plikach odznaczamy zrobione, żeby od razu wybrać kolejne. */
+  const mark = (a: DocAction, note: string, ids?: string[]) => {
+    setDone(d => ({ ...d, [a]: note }))
+    if (!ids?.length) return
+    const label = note ? `${NA.doneAction[a]}: ${note}` : NA.doneAction[a]
+    setDocDone(m => {
+      const next = { ...m }
+      for (const id of ids) next[id] = [...(next[id] ?? []).filter(x => x !== label), label]
+      return next
+    })
+    if (list.length > 1) {
+      setSel(prev => {
+        const left = new Set([...prev].filter(id => !ids.includes(id)))
+        if (left.size) return left
+        // wszystko zaznaczone zrobione → zaznacz pliki, z którymi jeszcze nic się nie stało
+        return new Set(list.filter(d => !ids.includes(d.id) && !docDone[d.id]?.length).map(d => d.id))
+      })
+    }
+  }
+  const eligible = (a: DocAction) => chosen.filter(d => (a === 'sign' ? isPdf(d) : a === 'invoice' || a === 'protocol' || a === 'purchase' ? isReadable(d) : true))
 
   const run = async (a: DocAction, only?: string) => {
     if (!docs) return
-    const list = only ? docs.filter(d => d.id === only) : eligible(a)
-    if (!list.length) return
-    if (SINGLE.includes(a) && list.length > 1) return setPick(a)
+    const targets = only ? list.filter(d => d.id === only) : eligible(a)
+    if (!targets.length) return
+    if (SINGLE.includes(a) && targets.length > 1) return setPick(a)
     setPick(null)
-    const ids = list.map(d => d.id)
+    const ids = targets.map(d => d.id)
     switch (a) {
       case 'save':
-        toast.success(many ? NA.savedNoteMany(docs.length) : NA.savedNote, { action: { label: NA.openDocuments, onClick: () => window.open(`/client/documents?doc=${ids[0]}`, '_blank') } })
-        return onClose()
+        toast.success(ids.length > 1 ? NA.savedNoteMany(ids.length) : NA.savedNote, { action: { label: NA.openDocuments, onClick: () => window.open(`/client/documents?doc=${ids[0]}`, '_blank') } })
+        if (!many) return onClose()
+        return mark(a, '', ids)
       case 'mail':
         mail?.onMail(ids)
-        return mark(a, '')
+        return mark(a, '', ids)
       case 'purchase': {
         setBusy(a)
         const tid = toast.loading(NA.purchaseBusy)
         let ok = 0
         let last: string | null = null
-        for (const d of list) {
+        const okIds: string[] = []
+        for (const d of targets) {
           try {
             const r = await postJson<{ invoiceId?: string }>(`/api/documents/${d.id}/action`, { action: 'to_cost' })
             ok++
+            okIds.push(d.id)
             last = r.invoiceId ?? last
           } catch (e) {
             toast.error(`${d.name}: ${(e as Error).message}`)
@@ -187,12 +233,12 @@ export function DocumentNextActions({
         }
         setBusy(null)
         if (!ok) return toast.dismiss(tid)
-        toast.success(list.length > 1 ? `${NA.purchaseDone}. ${NA.partial(ok, list.length)}` : NA.purchaseDone, {
+        toast.success(targets.length > 1 ? `${NA.purchaseDone}. ${NA.partial(ok, targets.length)}` : NA.purchaseDone, {
           id: tid,
           action: last ? { label: NA.purchaseOpen, onClick: () => window.open(`/ksef/${last}?from=invoices`, '_blank') } : undefined,
           duration: 8000,
         })
-        return mark(a, NA.doneLabel.purchase)
+        return mark(a, '', okIds)
       }
       case 'invoice': {
         setBusy(a)
@@ -201,7 +247,7 @@ export function DocumentNextActions({
           const r = await invoiceFromDocument(ids[0])
           toast.success(NA.invoiceDone, { id: tid })
           window.open(`/invoices/sales/${r.invoiceId}`, '_blank')
-          mark(a, NA.doneLabel.sales)
+          mark(a, '', ids)
         } catch (e) {
           toast.error((e as Error).message, { id: tid, duration: 10000 })
         } finally {
@@ -211,8 +257,10 @@ export function DocumentNextActions({
       }
       case 'protocol':
         if (mail?.onProtocol) {
+          // okno protokołu z Poczty; to okno chowa się na ten czas i wraca z resztą dokumentów
           mail.onProtocol(ids[0])
-          return onClose()
+          if (!many) return onClose()
+          return mark(a, '', ids)
         }
         return setDialog({ action: a, ids })
       default:
@@ -222,7 +270,7 @@ export function DocumentNextActions({
 
   const docName = (id: string) => docs?.find(d => d.id === id)?.name ?? ''
   const suggestFor = (a: DocAction): Target | undefined => {
-    const s = (docs ?? []).map(d => (a === 'policy' ? d.suggest.policy : a === 'worker' ? d.suggest.worker : a === 'project' ? d.suggest.project : undefined)).find(Boolean)
+    const s = (chosen.length ? chosen : list).map(d => (a === 'policy' ? d.suggest.policy : a === 'worker' ? d.suggest.worker : a === 'project' ? d.suggest.project : undefined)).find(Boolean)
     return s
   }
   const targetLine = (a: DocAction) => {
@@ -240,7 +288,7 @@ export function DocumentNextActions({
       <button
         key={a}
         type="button"
-        disabled={!!busy}
+        disabled={!!busy || !chosen.length}
         onClick={() => run(a)}
         className={`group flex w-full items-start gap-3 rounded-xl border text-left transition hover:border-primary/50 hover:bg-primary/[0.03] disabled:opacity-60 ${
           big ? 'bg-gradient-to-br from-primary/[0.06] to-transparent p-3 shadow-sm' : 'p-2.5'
@@ -252,7 +300,7 @@ export function DocumentNextActions({
         <span className="min-w-0 flex-1">
           <span className={`block font-medium leading-tight ${big ? 'text-[14px]' : 'text-[13px]'}`}>
             {a === 'protocol' && !mail ? NA.action.protocolMove : NA.action[a]}
-            {many && n > 1 && !SINGLE.includes(a) && a !== 'save' && <span className="font-normal text-muted-foreground"> · {NA.forAll(n)}</span>}
+            {manyChosen && n > 1 && !SINGLE.includes(a) && a !== 'save' && <span className="font-normal text-muted-foreground"> · {NA.forAll(n)}</span>}
           </span>
           {target && <span className="mt-0.5 block truncate text-[12px] font-medium text-primary">→ {target}</span>}
           {big && <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{a === 'protocol' && !mail ? NA.actionHint.protocolMove : NA.actionHint[a]}</span>}
@@ -263,9 +311,9 @@ export function DocumentNextActions({
   }
 
   const kindsLine = () => {
-    if (!docs?.length) return null
+    if (!list.length) return null
     if (!many) {
-      const d = docs[0]
+      const d = list[0]
       return d.confident && d.kind !== 'other' ? NA.looksLike(NA.kind[d.kind] ?? d.kind) : NA.unsure
     }
     return null
@@ -277,7 +325,125 @@ export function DocumentNextActions({
     if (d.done.sales) chips.push(NA.doneLabel.sales)
     if (d.done.policy) chips.push(`${NA.doneLabel.policy}${d.done.policy.label ? `: ${d.done.policy.label}` : ''}`)
     if (d.done.project?.label) chips.push(d.done.project.label)
+    for (const c of docDone[d.id] ?? []) if (!chips.includes(c)) chips.push(c)
     return chips
+  }
+
+  const toggle = (id: string) =>
+    setSel(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const dropFromList = (id: string) => {
+    setRemoved(r => new Set(r).add(id))
+    setSel(prev => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
+    setHover(null)
+  }
+  const deleteDoc = async (id: string) => {
+    setDeleting(id)
+    try {
+      const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || j.success === false) throw new Error(j.error || NA.errGeneric)
+      toast.success(NA.deleted(docName(id)))
+      onDeleted?.(id)
+      dropFromList(id)
+      if (list.length <= 1) onClose()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setDeleting(null)
+      setConfirmDel(null)
+    }
+  }
+  const showPreview = (id: string, el: HTMLElement) => {
+    if (typeof window === 'undefined' || window.innerWidth < 1024) return
+    setHover({ id, top: el.getBoundingClientRect().top })
+  }
+  const hoverDoc = hover ? list.find(d => d.id === hover.id) : undefined
+  const previewPos = (() => {
+    const box = contentRef.current?.getBoundingClientRect()
+    if (!box || !hover || typeof window === 'undefined') return null
+    const w = 360
+    const left = box.right + 16 + w <= window.innerWidth ? box.right + 16 : box.left - 16 - w >= 0 ? box.left - 16 - w : null
+    if (left === null) return null
+    const top = Math.max(16, Math.min(hover.top - 40, window.innerHeight - 520))
+    return { left, top, w }
+  })()
+
+  const docRow = (d: NextActionsInfo) => {
+    const chips = doneChips(d)
+    const checked = sel.has(d.id)
+    return (
+      <div
+        key={d.id}
+        onMouseEnter={e => showPreview(d.id, e.currentTarget)}
+        onMouseLeave={() => setHover(h => (h?.id === d.id ? null : h))}
+        className={`group flex items-center gap-2.5 rounded-lg border bg-background p-2 transition ${many && checked ? 'border-primary/50 ring-1 ring-primary/20' : ''} ${many && !checked ? 'opacity-70' : ''}`}
+      >
+        {many && (
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => toggle(d.id)}
+            aria-label={NA.selectDoc}
+            className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
+          />
+        )}
+        <button
+          type="button"
+          title={NA.openFile}
+          onClick={() => d.fileUrl && window.open(d.fileUrl, '_blank')}
+          className="shrink-0"
+        >
+          <DocThumb doc={d} width={44} className="h-[58px] w-[44px]" />
+        </button>
+        <div className="min-w-0 flex-1 cursor-default" onClick={() => many && toggle(d.id)}>
+          <p className="truncate text-[13px] font-medium">{d.name}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.confident ? NA.kind[d.kind] : NA.kind.other}</span>
+            {chips.map(c => (
+              <span key={c} className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                ✓ {c}
+              </span>
+            ))}
+          </div>
+        </div>
+        {confirmDel === d.id ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="hidden text-[12px] text-red-700 sm:inline">{NA.deleteConfirm}</span>
+            <Button size="sm" variant="destructive" className="h-7 px-2 text-xs" disabled={deleting === d.id} onClick={() => deleteDoc(d.id)}>
+              {deleting === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : NA.deleteYes}
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDel(null)}>
+              {NA.deleteNo}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100">
+            {d.fileUrl && (
+              <button type="button" title={NA.openFile} onClick={() => window.open(d.fileUrl as string, '_blank')} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <ExternalLink className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button type="button" title={NA.deleteDoc} onClick={() => setConfirmDel(d.id)} className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600">
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+            {many && (
+              <button type="button" title={NA.removeFromList} onClick={() => dropFromList(d.id)} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
   }
 
   const sub = dialog
@@ -285,17 +451,17 @@ export function DocumentNextActions({
 
   return (
     <>
-      <Dialog open={open && !sub} onOpenChange={o => !o && !busy && onClose()}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl [&>*]:min-w-0">
+      <Dialog open={open && !sub && !suspended} onOpenChange={o => !o && !busy && onClose()}>
+        <DialogContent ref={contentRef} className="max-h-[90dvh] overflow-y-auto sm:max-w-xl [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-indigo-500 text-white shadow">
                 <Sparkles className="h-4 w-4" />
               </span>
-              {many ? NA.titleMany(docIds.length) : NA.title}
+              {many ? NA.titleMany(list.length) : NA.title}
             </DialogTitle>
             <DialogDescription className="break-words">
-              {many ? NA.savedNoteMany(docIds.length) : <><span className="font-medium text-foreground">{docs?.[0]?.name}</span> · {NA.savedNote}</>}
+              {many ? NA.savedNoteMany(list.length) : NA.savedNote}
             </DialogDescription>
           </DialogHeader>
 
@@ -308,21 +474,27 @@ export function DocumentNextActions({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Co rozpoznała MiSKA */}
-              <div className="rounded-xl bg-muted/50 p-3 text-sm">
-                {kindsLine() && <p className="font-medium">{kindsLine()}</p>}
-                {many && <p className="mb-1.5 font-medium">{NA.looksLikeMany}</p>}
-                {(many ? docs : docs.filter(d => doneChips(d).length)).map(d => (
-                  <div key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[13px]">
-                    {many && <span className="max-w-[260px] truncate">{d.name}</span>}
-                    {many && <span className="rounded-full bg-background px-2 py-0.5 text-[11px] text-muted-foreground">{d.confident ? NA.kind[d.kind] : NA.kind.other}</span>}
-                    {doneChips(d).map(c => (
-                      <span key={c} className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                        ✓ {c}
-                      </span>
-                    ))}
+              {/* Co rozpoznała MiSKa: miniaturki, zaznaczanie, podgląd po najechaniu, usuwanie */}
+              <div className="space-y-1.5 rounded-xl bg-muted/50 p-2.5 text-sm">
+                {kindsLine() && <p className="px-0.5 font-medium">{kindsLine()}</p>}
+                {many && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                    <p className="font-medium">{NA.selectedOf(chosen.length, list.length)}</p>
+                    <div className="flex gap-1 text-[12px]">
+                      <button type="button" className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={() => setSel(new Set(list.map(d => d.id)))}>
+                        {NA.selectAll}
+                      </button>
+                      <button type="button" className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={() => setSel(new Set(list.filter(d => !doneChips(d).length).map(d => d.id)))}>
+                        {NA.selectNotDone}
+                      </button>
+                      <button type="button" className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted" onClick={() => setSel(new Set())}>
+                        {NA.selectNone}
+                      </button>
+                    </div>
                   </div>
-                ))}
+                )}
+                <div className="max-h-[260px] space-y-1.5 overflow-y-auto">{list.map(docRow)}</div>
+                {many && <p className="px-0.5 text-[12px] text-muted-foreground">{chosen.length ? NA.multiHint : NA.noneSelected}</p>}
               </div>
 
               {pick ? (
@@ -375,7 +547,7 @@ export function DocumentNextActions({
           suggested={suggestFor('policy') ?? null}
           onClose={() => setDialog(null)}
           onDone={label => {
-            mark('policy', label)
+            mark('policy', label, sub.ids)
             setDialog(null)
           }}
         />
@@ -387,7 +559,7 @@ export function DocumentNextActions({
           suggested={suggestFor('project')?.id ?? null}
           onClose={() => setDialog(null)}
           onDone={label => {
-            mark('project', label)
+            mark('project', label, sub.ids)
             setDialog(null)
           }}
         />
@@ -397,7 +569,7 @@ export function DocumentNextActions({
           ids={sub.ids}
           onClose={() => setDialog(null)}
           onDone={label => {
-            mark('coworker', label)
+            mark('coworker', label, sub.ids)
             setDialog(null)
           }}
         />
@@ -407,7 +579,7 @@ export function DocumentNextActions({
           ids={sub.ids}
           onClose={() => setDialog(null)}
           onDone={label => {
-            mark('tax', label)
+            mark('tax', label, sub.ids)
             setDialog(null)
           }}
         />
@@ -419,6 +591,7 @@ export function DocumentNextActions({
             ? ({ id: sub.ids[0], name: sub.ids.length > 1 ? sub.ids.map(docName).join(', ') : docName(sub.ids[0]), ids: sub.ids, suggestWorkerId: suggestFor('worker')?.id } satisfies ToWorkerSource)
             : null
         }
+        onSaved={who => sub && mark('worker', who, sub.ids)}
         onClose={() => setDialog(null)}
       />
       <MoveToProtocolsDialog
@@ -427,7 +600,7 @@ export function DocumentNextActions({
         onClose={() => setDialog(null)}
         onDone={r => {
           toast.success(`${NA.doneLabel.protocol}: ${r.number}`, { action: { label: NA.open, onClick: () => window.open(`/invoices/protokoly-robot/${r.protocolId}`, '_blank') } })
-          mark('protocol', r.number)
+          mark('protocol', r.number, sub?.ids)
           setDialog(null)
         }}
       />
@@ -436,10 +609,21 @@ export function DocumentNextActions({
           companyId={companyId}
           source={{ kind: 'document', id: firstSub.id, name: firstSub.name } satisfies StampSource}
           onClose={() => setDialog(null)}
-          onDone={() => mark('sign', '')}
+          onDone={() => mark('sign', '', [firstSub.id])}
         />
       )}
-      {sub?.action === 'contract' && firstSub && <FolderStep companyId={companyId} doc={firstSub} onClose={() => setDialog(null)} onDone={() => mark('contract', '')} />}
+      {hoverDoc && previewPos && open && !sub && !suspended && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[60] rounded-xl border bg-background p-2 shadow-2xl"
+            style={{ left: previewPos.left, top: previewPos.top, width: previewPos.w }}
+          >
+            <DocThumb doc={hoverDoc} width={previewPos.w - 16} className="max-h-[480px] w-full" />
+            <p className="mt-1.5 truncate px-0.5 text-[12px] text-muted-foreground">{hoverDoc.name}</p>
+          </div>,
+          document.body,
+        )}
+      {sub?.action === 'contract' && firstSub && <FolderStep companyId={companyId} doc={firstSub} onClose={() => setDialog(null)} onDone={() => mark('contract', '', [firstSub.id])} />}
     </>
   )
 }
