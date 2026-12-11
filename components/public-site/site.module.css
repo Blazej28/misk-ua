@@ -217,3 +217,9 @@
 
 /* MiSK Україна: Bricolage nie ma cyrylicy – dla uk/ru nagłówki w IBM Plex Sans */
 .cyr h1, .cyr h2, .cyr h3, .cyr .fact strong, .cyr .logo { font-family: var(--font-plex), 'Segoe UI', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+
+/* Menu stron „Funkcje”: każda pozycja w jednej linii; na węższych ekranach mniej ważne pozycje się chowają */
+.navTight { gap: 18px; font-size: .95rem; flex-wrap: nowrap; }
+.navTight a { white-space: nowrap; }
+@media (max-width: 1200px) { .navWide { display: none; } }
+@media (max-width: 1000px) { .navTight { gap: 14px; font-size: .9rem; } .navMid { display: none; } }
