@@ -107,6 +107,9 @@ export const AT = {
   undoneDunning: 'Скасовано: план нагадувань повернувся до попереднього.',
   dunningOpen: 'Налаштування нагадувань',
   dunningPaused: (n: number) => `Нагадування призупинено для ${n} рах.`,
+  // etap 9: MiSKA для бюро
+  switchedCompany: (name: string) => `Перемкнено на компанію ${name}`,
+  switchFailed: 'Не можу перемкнути на цю компанію – виберіть її в «Змінити компанію».',
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>

@@ -76,7 +76,7 @@ const HIDDEN_ON = ['/si-msk', '/prywatne']
 
 export function MiskaFloatingChat() {
   const pathname = usePathname() || ''
-  const { activeCompany } = useApp()
+  const { activeCompany, userCompanies, setActiveCompany } = useApp()
   const companyId = activeCompany?.id
   const moduleOn = useModuleEnabled(companyId, 'si_msk')
   const offersOn = useModuleEnabled(companyId, 'offers')
@@ -249,6 +249,13 @@ export function MiskaFloatingChat() {
         toast.success(AT.mailOpened)
       } else if (a.type === 'confirm') {
         confirm = a
+      } else if (a.type === 'switch-company') {
+        const c = userCompanies.find(x => String(x.id) === a.companyId)
+        if (c) {
+          if (String(activeCompany?.id) !== String(c.id)) setActiveCompany(c)
+          toast.success(AT.switchedCompany(c.name))
+          if (a.href) router.push(a.href)
+        } else toast.info(AT.switchFailed)
       } else if (a.type === 'reminder') {
         reminder = { id: a.id, text: a.text, when: a.when }
       } else if (a.type === 'undoable') {
