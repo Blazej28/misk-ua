@@ -42,6 +42,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!access.canManage) return forbidden()
 
   const isOwnerActor = access.isSuperAdmin || access.membership?.role === 'company_owner'
+  // Własne uprawnienia: tylko Właściciel i tylko w swoich dodatkowych rolach (np. Księgowa) – bez zmiany roli
+  if (member.user_id === access.user.id && !access.isSuperAdmin) {
+    if (!isOwnerActor || member.role === 'company_owner') return forbidden('Swoje uprawnienia może zmienić tylko właściciel firmy')
+    if (body.role && body.role !== member.role) return forbidden('Własnej roli nie można zmienić – usuń ją albo dodaj nową')
+  }
   const role = body.role ?? member.role
   if (!isTeamRole(role)) return NextResponse.json({ success: false, error: 'Nieznana rola' }, { status: 400 })
 
