@@ -1,4 +1,4 @@
--- 253 (2026-12-11): Kalendarz Google – połączenie osoby z jej Kalendarzem Google (Integracje → „Kalendarz Google”)
+-- 255 (2026-12-11): Kalendarz Google – połączenie osoby z jej Kalendarzem Google (Integracje → „Kalendarz Google”)
 --   calendar_connections: konto Google osoby (token odświeżania i dostępu tylko zaszyfrowane, klucz na serwerze),
 --     booking_company_id + booking_auto: maile z systemu rezerwacji (np. Booksy) przekazane na adres MiSK tej firmy
 --     wpisują się same do kalendarza tej osoby.
@@ -6,7 +6,7 @@
 --     i żeby ten sam mail nie dodał wizyty drugi raz).
 --   Treści kalendarza nie są zapisywane w MiSK – aplikacja czyta je na bieżąco z Google.
 --   Dostęp tylko z serwera (RLS bez polityk).
--- Można uruchomić wielokrotnie. Wycofanie: 253-kalendarz-google-ROLLBACK.sql
+-- Można uruchomić wielokrotnie. Wycofanie: 255-kalendarz-google-ROLLBACK.sql
 DO $$
 DECLARE user_type text; company_type text;
 BEGIN

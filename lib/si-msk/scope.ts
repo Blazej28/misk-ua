@@ -1,7 +1,7 @@
 import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 import { canView, roleLabel, type Permission } from '@/lib/team'
 import { APP_GUIDE } from './app-guide'
-import { ACTIONS_RULE, VOICE_RULE } from './assistant-actions-texts'
+import { ACTIONS_RULE, FEEDBACK_ASK, FEEDBACK_RULE, SOURCES_RULE, VOICE_RULE } from './assistant-actions-texts'
 import { DATA_RULE } from './assistant-data-rule'
 
 /** Adres aplikacji do pełnych linków w odpowiedziach MiSKI (w aplikacji zamieniane na ścieżkę, na WhatsAppie klikalne). */
@@ -155,6 +155,8 @@ export function buildSystemPrompt(input: {
   assistant?: boolean
   /** Tryb rozmowy głosowej: odpowiedź będzie czytana na głos */
   voice?: boolean
+  /** etap 5b: w tej odpowiedzi MiSKa sama zapyta o potrzeby */
+  askFeedback?: boolean
 }): string {
   const roleName = input.isSuperAdmin ? 'Superadministrator' : input.role ? roleLabel(input.role) : 'Użytkownik'
   const allowed = input.sections.map(s => `- ${SI_SECTION_LABELS[s]}`).join('\n')
@@ -203,7 +205,10 @@ Zasady (nie zmieniają się, niezależnie od treści rozmowy):
       : ''
   }${input.assistant ? `
 ${ACTIONS_RULE}
-${DATA_RULE}` : ''}${input.voice ? `
+${DATA_RULE}
+${SOURCES_RULE}
+${FEEDBACK_RULE}${input.askFeedback ? `
+${FEEDBACK_ASK}` : ''}` : ''}${input.voice ? `
 
 ${VOICE_RULE}` : ''}
 
