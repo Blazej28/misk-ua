@@ -47,3 +47,16 @@
   .noPrint, .textBox { display: none !important; }
   .group, .highlight, .tableWrap { break-inside: avoid; }
 }
+
+/* Nowości i Co planujemy (lib/marketing/features.ts: news, roadmap) */
+.badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; color: #fff; background: var(--site-accent); }
+.tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 2px; color: var(--site-muted); border: 1px solid var(--line); background: var(--bg-alt); }
+.tagOffice { color: var(--site-accent); border-color: color-mix(in oklch, var(--site-accent) 40%, transparent); }
+.news { display: grid; gap: 14px; margin-top: 22px; }
+.newsDay { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; }
+.newsDate { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--site-accent); }
+.newsMore { margin-top: 4px; }
+.newsMore > summary { cursor: pointer; font-weight: 700; color: var(--site-accent); padding: 8px 0; }
+.newsMore[open] > summary { margin-bottom: 14px; }
+.when { color: var(--site-muted); font-size: 13px; margin-left: 6px; }
+@media print { .newsDay { break-inside: avoid; } .newsMore > summary { display: none; } }

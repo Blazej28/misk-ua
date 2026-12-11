@@ -10,6 +10,51 @@ export interface FeatureItem {
   text: string
   /** Gdzie jest w menu (opcjonalnie). */
   where?: string
+  /** Data dodania (RRRR-MM-DD). Przez NEW_DAYS dni od tej daty funkcja ma znaczek „Nowość”. */
+  added?: string
+}
+
+/** Dla kogo jest wpis: biuro rachunkowe / księgowa, firma (właściciel i zespół) albo jedni i drudzy. */
+export type FeatureFor = 'biuro' | 'firma' | 'oba'
+
+/**
+ * Status funkcji: dostępna (lista funkcji), nowość (wpis w `news` z datą, a w liście znaczek przez NEW_DAYS dni),
+ * planowana (wpis w `roadmap` – jeszcze jej nie ma).
+ */
+export type FeatureStatus = 'dostepne' | 'nowosc' | 'planowane'
+
+/** Przez tyle dni od `added` funkcja na liście ma znaczek „Nowość”. */
+export const NEW_DAYS = 30
+
+/** Wpis w sekcji „Nowości” – co zrobiliśmy ostatnio, z datą. Najnowsze pokazują się na górze. */
+export interface NewsItem {
+  /** RRRR-MM-DD */
+  date: string
+  name: string
+  text: string
+  for: FeatureFor
+  where?: string
+}
+
+/** Wpis w sekcji „Co planujemy” – funkcja, której jeszcze nie ma (bez obietnic terminów, chyba że są pewne). */
+export interface PlanItem {
+  name: string
+  text: string
+  for: FeatureFor
+  /** Opcjonalnie: kiedy (np. „I kwartał 2027”). */
+  when?: string
+}
+
+/** Czy funkcja dodana `added` jest jeszcze „nowością” w dniu `today` (RRRR-MM-DD). */
+export function isRecent(added: string | undefined, today: string): boolean {
+  if (!added) return false
+  const d = (Date.parse(today) - Date.parse(added)) / 86_400_000
+  return d >= 0 && d <= NEW_DAYS
+}
+
+/** Czy wpis dla `f` pokazujemy odbiorcy strony (księgowa widzi wszystko, firma – firma i oba). */
+export function forAudience(f: FeatureFor, audience: FeaturesAudience): boolean {
+  return audience !== 'klient' || f !== 'biuro'
 }
 
 export interface FeatureGroup {
@@ -102,6 +147,14 @@ export interface FeaturesContent {
     groups: FeatureGroup[]
   }
   upcoming?: { label: string; title: string; lead: string; items: FeatureItem[] }
+  /** „Nowości” – co zrobiliśmy ostatnio (data, dla kogo). Jedno źródło dla /funkcje, stron dla biur i firm i misk.work. */
+  news?: { label: string; title: string; lead: string; items: NewsItem[] }
+  /** „Co planujemy” – funkcje w przygotowaniu (oprócz modułów „Wkrótce”). */
+  roadmap?: { label: string; title: string; lead: string; items: PlanItem[] }
+  /** Etykiety znaczków. */
+  tags?: { biuro: string; firma: string; oba: string; new: string; planned: string; more: string }
+  /** Data, od której liczymy „nowości” (RRRR-MM-DD) – zwykle najnowszy wpis w `news`. */
+  today?: string
   textVersion: {
     title: string
     lead: string

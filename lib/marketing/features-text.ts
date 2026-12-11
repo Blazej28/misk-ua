@@ -1,4 +1,4 @@
-import { FEATURES_PATHS, type FeatureGroup, type FeaturesAudience, type FeaturesContent } from './features-types'
+import { FEATURES_PATHS, type FeatureGroup, type FeaturesAudience, forAudience, type FeaturesContent } from './features-types'
 
 /** Lista funkcji jako zwykły tekst (Markdown) – do skopiowania, wklejenia do ChatGPT albo wysłania mailem. */
 
@@ -19,6 +19,14 @@ export function parseAudience(v: string | null | undefined): FeaturesAudience {
 export function featuresText(c: FeaturesContent, audience: FeaturesAudience, siteUrl?: string): string {
   const out: string[] = [`# ${c.textVersion.docTitle}`, `${c.updatedLabel}: ${c.updated}`, '', c.contact.slogan, '']
 
+  if (c.news && c.news.items.length) {
+    const tag = (f: 'biuro' | 'firma' | 'oba') => (c.tags ? ` [${c.tags[f]}]` : '')
+    out.push(`## ${c.news.title}`, c.news.lead, '')
+    for (const n of [...c.news.items].filter(n => forAudience(n.for, audience)).sort((x, y) => y.date.localeCompare(x.date)))
+      out.push(`- ${n.date} – **${n.name}**${audience === 'wszystko' ? tag(n.for) : ''} – ${n.text}`)
+    out.push('')
+  }
+
   if (audience !== 'klient') {
     const a = c.accountant
     out.push(`## ${a.title}`, a.lead, '', `### ${a.savingsTitle}`)
@@ -36,6 +44,11 @@ export function featuresText(c: FeaturesContent, audience: FeaturesAudience, sit
     if (audience === 'klient') out.push(`## ${k.title}`, k.lead, '')
     else out.push(`## ${c.pages.clientsTitle}`, c.pages.clientsLead, '')
     for (const g of k.groups) out.push(groupText(g, c.textVersion.whereLabel), '')
+    if (c.roadmap && c.roadmap.items.length) {
+      out.push(`## ${c.roadmap.title}`, c.roadmap.lead, '')
+      for (const i of c.roadmap.items.filter(i => forAudience(i.for, audience))) out.push(`- **${i.name}**${i.when ? ` (${i.when})` : ''} – ${i.text}`)
+      out.push('')
+    }
     if (c.upcoming && c.upcoming.items.length) {
       out.push(`## ${c.upcoming.title}`, c.upcoming.lead, '')
       for (const i of c.upcoming.items) out.push(`- **${i.name}** – ${i.text}`)
