@@ -206,8 +206,12 @@ export interface NewMailAccount {
   token_expires_at?: string | null
 }
 
-/** Nowa skrzynka albo ponowne połączenie tej samej (ten sam adres) – bez dubli. Zwraca id. */
-export async function upsertMailAccount(userId: string, a: NewMailAccount): Promise<string> {
+/**
+ * Nowa skrzynka albo ponowne połączenie tej samej (ten sam adres) – bez dubli. Zwraca id.
+ * onlyCompanyId: NOWA firmowa skrzynka jest domyślnie widoczna tylko w firmie, w której ją podłączono
+ * (pozostałe firmy osoby dopisuje się w „Pokazuj w firmach”). Ponowne połączenie nie zmienia widoczności.
+ */
+export async function upsertMailAccount(userId: string, a: NewMailAccount, onlyCompanyId?: string | null): Promise<string> {
   const email = a.email.trim().toLowerCase()
   const { data: existing, error: e1 } = await db().from('mail_accounts').select('id').eq('user_id', userId).ilike('email', email)
   if (e1) dbError(e1)
@@ -224,7 +228,15 @@ export async function upsertMailAccount(userId: string, a: NewMailAccount): Prom
   if ((count ?? 0) >= MAX_MAIL_ACCOUNTS) throw new MailError(MT.errLimit)
   const { data, error } = await db().from('mail_accounts').insert({ ...row, is_private: !!a.is_private }).select('id').single()
   if (error) dbError(error)
-  return data.id as string
+  const id = data.id as string
+  if (!a.is_private && onlyCompanyId) {
+    const mine = await memberCompanies(userId)
+    if (mine.has(onlyCompanyId)) {
+      // Brak tabeli ukrywania (stara baza) nie może blokować podłączenia skrzynki
+      await setMailHidden(userId, id, [...mine].filter(c => c !== onlyCompanyId)).catch(() => undefined)
+    }
+  }
+  return id
 }
 
 export async function updateMailAccount(userId: string, id: string, patch: Record<string, unknown>): Promise<void> {

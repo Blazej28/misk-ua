@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       imap_host: null,
       smtp_host: null,
       username: null,
-    })
+    }, state.co ?? null)
     return back(`connected=${encodeURIComponent(accountId)}`)
   } catch (e) {
     return back(`error=${encodeURIComponent((e as Error).message || MT.errMicrosoft)}`)
