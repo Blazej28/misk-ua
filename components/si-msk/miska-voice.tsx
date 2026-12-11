@@ -44,15 +44,76 @@ export function speechOutputSupported() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
 }
 
+/* naturalny głos (etap 8): OpenAI przez /api/si-msk/glos; bez klucza albo przy błędzie – głos przeglądarki */
+let natural: boolean | null = null // null = nie wiadomo, false = brak klucza w tej sesji
+let audioEl: HTMLAudioElement | null = null
+let ttsAbort: AbortController | null = null
+const NATURAL_MAX = 1500
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
+
+function audio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null
+  if (!audioEl) audioEl = new Audio()
+  return audioEl
+}
+
 export function stopSpeaking() {
-  if (!speechOutputSupported()) return
-  window.speechSynthesis.cancel()
+  ttsAbort?.abort()
+  ttsAbort = null
+  if (audioEl) {
+    audioEl.pause()
+    audioEl.onended = null
+    audioEl.onerror = null
+  }
+  if (speechOutputSupported()) window.speechSynthesis.cancel()
   setSpeaking(null)
 }
 
-/** Czyta tekst odpowiedzi po polsku. `id` pozwala pokazać, która odpowiedź jest właśnie czytana. */
+/** true = gra albo przerwane; false = użyj głosu przeglądarki. */
+async function speakNatural(id: string, text: string): Promise<boolean> {
+  const a = audio()
+  if (!a || natural === false || text.length > NATURAL_MAX) return false
+  const ac = new AbortController()
+  ttsAbort = ac
+  try {
+    const r = await fetch('/api/si-msk/glos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: ac.signal })
+    if (r.status === 204) {
+      natural = false
+      return false
+    }
+    if (!r.ok) return false
+    const blob = await r.blob()
+    if (ac.signal.aborted || currentSpeakingId !== id) return true
+    const url = URL.createObjectURL(blob)
+    const done = () => {
+      URL.revokeObjectURL(url)
+      if (currentSpeakingId === id) setSpeaking(null)
+    }
+    a.onended = done
+    a.onerror = done
+    a.src = url
+    await a.play()
+    natural = true
+    return true
+  } catch {
+    return ac.signal.aborted
+  }
+}
+
+/** Czyta odpowiedź MiSKI: naturalnym głosem (gdy jest klucz OpenAI), inaczej głosem przeglądarki. `id` = która odpowiedź jest czytana. */
 export function speakText(id: string, text: string) {
-  if (!speechOutputSupported()) return
+  stopSpeaking()
+  const clean = speakableText(text).trim()
+  if (!clean) return
+  setSpeaking(id)
+  void speakNatural(id, clean).then(ok => {
+    if (!ok && currentSpeakingId === id) speakBrowser(id, text)
+  })
+}
+
+/** Głos wbudowany w przeglądarkę (zapas). */
+function speakBrowser(id: string, text: string) {
+  if (!speechOutputSupported()) return setSpeaking(null)
   const synth = window.speechSynthesis
   synth.cancel()
   const chunks = speechChunks(speakableText(text))
@@ -74,6 +135,11 @@ export function speakText(id: string, text: string) {
 
 /** iPhone pozwala mówić tylko po dotknięciu: „budzimy” syntezę przy kliknięciu mikrofonu. */
 function unlockSpeech() {
+  const a = audio()
+  if (a && natural !== false) {
+    a.src = SILENT_WAV
+    a.play().catch(() => undefined)
+  }
   if (!speechOutputSupported()) return
   try {
     const u = new SpeechSynthesisUtterance(' ')

@@ -110,6 +110,23 @@ export const AT = {
   // etap 9: MiSKA для бюро
   switchedCompany: (name: string) => `Перемкнено на компанію ${name}`,
   switchFailed: 'Не можу перемкнути на цю компанію – виберіть її в «Змінити компанію».',
+  // etap 10: журнал дій, пам'ять, «питай перед зміною»
+  logOpen: 'Журнал дій MiSKA',
+  logTitle: 'Що зробила MiSKA (14 днів)',
+  logClose: 'Назад до розмови',
+  logEmpty: 'Поки нічого – тут буде кожна зміна, зроблена MiSKA, з кнопкою «Скасувати».',
+  logUndo: 'Скасувати',
+  logUndone: 'скасовано',
+  logNoUndo: 'без скасування',
+  logLocale: 'uk-UA',
+  askFirstLabel: 'Питай перед кожною зміною',
+  askFirstHint: 'MiSKA спершу спитає «Зробити…?», перш ніж поставити нагадування, ранковий огляд чи щось змінити.',
+  memoryTitle: "MiSKA пам'ятає про вас",
+  memoryEmpty: 'Нічого. Скажіть, напр., «запам\'ятай, що мені потрібні суми з ПДВ».',
+  memoryForget: 'Забути',
+  memorySaved: (t: string) => `Запам'ятовано: ${t}`,
+  memoryForgot: (t: string) => `Забуто: ${t}`,
+  askFirstSet: (on: boolean) => (on ? 'Увімкнено: питаю перед кожною зміною' : 'Вимкнено: питання перед кожною зміною'),
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
