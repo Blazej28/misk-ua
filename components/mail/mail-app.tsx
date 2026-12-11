@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, ArrowLeft, Building2, ChevronDown, EyeOff, Download, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
+  AlertTriangle, ArrowLeft, Building2, CalendarPlus, ChevronDown, EyeOff, Download, FileText, Flag, Forward, Image as ImageIcon, LayoutPanelLeft, Loader2, Mail, MailOpen,
   Pencil, Plus, RefreshCw, Reply, ReplyAll, RotateCcw, Search, Settings, Sparkles, Trash2, Users, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAppOptional } from '@/lib/context'
 import { cleanQuote, htmlToPlain, prefixedSubject } from '@/lib/mail/compose'
+import { CalendarEventDialog, type CalendarEventSource } from '@/components/gcal/calendar-event-dialog'
+import { GT } from '@/lib/gcal/texts'
 import { signatureHtml, type EmailSignature } from '@/lib/email/signature'
 import { MAIL_LOCALE, MT } from '@/lib/mail/texts'
 import { matchesSearch } from '@/lib/search-text'
@@ -463,6 +465,13 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
 
   // Zaznaczony tekst w treści maila: pasek „Kopiuj / Zapytaj MiSKĘ / Wyślij / Zrób PDF / Notatka / Przypomnienie”
   const [textSel, setTextSel] = useState<MailSelection | null>(null)
+  // „Dodaj do kalendarza”: MiSKa czyta otwarty mail i wpisuje termin do okna (zapisuje człowiek)
+  const [calSource, setCalSource] = useState<CalendarEventSource | null>(null)
+  const openCalendar = () => {
+    if (!msg) return
+    const body = cleanQuote(msg.text?.trim() || (msg.html ? htmlToPlain(msg.html) : ''))
+    setCalSource({ subject: msg.subject, from: msg.from ? addrFull(msg.from) : null, text: `${msg.subject ?? ''}\n\n${body}` })
+  }
   useEffect(() => setTextSel(null), [msg?.id])
   const sendText = (text: string) => {
     const a = account ?? accounts[0]
@@ -696,6 +705,9 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
               </IconAction>
             </div>
             <div className="ml-auto flex items-center gap-0.5">
+              <IconAction label={GT.addToCalendar} onClick={openCalendar}>
+                <CalendarPlus className="h-4 w-4" />
+              </IconAction>
               <IconAction label={msg.flagged ? MT.unflag : MT.flag} active={msg.flagged} onClick={() => setFlags({ flagged: !msg.flagged })}>
                 <Flag className={`h-4 w-4 ${msg.flagged ? 'fill-red-500 text-red-500' : ''}`} />
               </IconAction>
@@ -1028,6 +1040,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
           }}
         />
       )}
+      <CalendarEventDialog open={!!calSource} source={calSource} onOpenChange={v => !v && setCalSource(null)} />
       <MailProtocolDialog
         protocol={protocol}
         companyId={docCompanyId}

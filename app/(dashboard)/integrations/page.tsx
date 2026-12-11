@@ -4,12 +4,13 @@ import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark, ShoppingBag } from 'lucide-react'
+import { MessageSquare, FileText, Settings, ExternalLink, CheckCircle2, XCircle, AlertCircle, Clock, Plus, Landmark, ShoppingBag, CalendarDays } from 'lucide-react'
 import Link from 'next/link'
 import { CC_T } from '@/lib/client-comm/texts'
 import { useApp } from '@/lib/context'
 import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
 import { InstallAppCard } from '@/components/pwa/install-app-card'
+import { GT } from '@/lib/gcal/texts'
 
 type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon' | 'file_import'
 
@@ -57,6 +58,19 @@ export default function IntegrationsPage() {
   const [ksefStatus, setKsefStatus] = useState<IntegrationStatus>('disconnected')
   const [loading, setLoading] = useState(true)
   const [waStatus, setWaStatus] = useState<IntegrationStatus>('disconnected')
+  const [gcalStatus, setGcalStatus] = useState<IntegrationStatus>('disconnected')
+  // Kalendarz Google: połączenie osoby (nie firmy) – „Połączono” albo „Błąd”, gdy Google cofnął zgodę
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/kalendarz-google?light=1')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled || !d) return
+        setGcalStatus(d.connected ? (d.error ? 'error' : 'connected') : 'disconnected')
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
   const [clientCommStatus, setClientCommStatus] = useState<IntegrationStatus>('disconnected')
   const [shopStatus, setShopStatus] = useState<IntegrationStatus>('disconnected')
   // WhatsApp i SMS firmy do JEJ klientów: „Połączono”, gdy numer firmy (własny albo od MiSK) jest aktywny
@@ -179,6 +193,15 @@ export default function IntegrationsPage() {
       status: shopStatus,
       configUrl: '/integrations/sprzedaz-online',
       actionLabel: 'Відкрити',
+    },
+    {
+      id: 'google-calendar',
+      name: GT.name,
+      description: GT.integrationDesc,
+      icon: <CalendarDays className="h-8 w-8 text-blue-600" />,
+      status: gcalStatus,
+      configUrl: '/integrations/kalendarz-google',
+      actionLabel: GT.open,
     },
     {
       id: 'ksef',

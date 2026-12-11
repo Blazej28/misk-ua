@@ -21,6 +21,7 @@ import { runMiskaCommand, type MiskaPageContext } from '@/lib/si-msk/commands'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { assistantTools } from '@/lib/si-msk/assistant-tools'
 import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
+import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
 import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
@@ -228,6 +229,8 @@ export async function POST(request: NextRequest) {
           canEdit: access.isSuperAdmin || access.permissions.includes('invoices'),
         })
       : {}),
+    // Kalendarz Google osoby (nie w podglądzie „jako użytkownik” – cudzego kalendarza nie czytamy)
+    ...(assistant && !(access.previewBy ?? access.user.previewBy) ? assistantCalendarTools({ userId: access.user.id, actions, missing: data.missing }) : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {

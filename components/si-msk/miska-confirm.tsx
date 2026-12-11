@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, ExternalLink, Loader2, X } from 'lucide-react'
 import type { MiskaConfirmAction } from '@/lib/si-msk/assistant-actions-core'
 import { AT } from '@/lib/si-msk/assistant-actions-texts'
+import { GT } from '@/lib/gcal/texts'
 
 /**
  * Etap 2 MiSKi-asystentki: zapis albo wysyłka dopiero po potwierdzeniu człowieka.
@@ -12,7 +13,8 @@ import { AT } from '@/lib/si-msk/assistant-actions-texts'
  */
 export type ConfirmState = 'pending' | 'running' | 'done' | 'cancelled' | 'error'
 
-export const confirmQuestion = (a: MiskaConfirmAction) => (a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : AT.confirmPaid(a.number, a.paid))
+export const confirmQuestion = (a: MiskaConfirmAction) =>
+  a.op === 'invoice-email' ? AT.confirmEmail(a.kind, a.number, a.to) : a.op === 'calendar-add' ? GT.miskaConfirmAdd(a.event.title, a.when) : AT.confirmPaid(a.number, a.paid)
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
@@ -24,6 +26,10 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 /** Wykonuje potwierdzoną akcję. Zwraca tekst wyniku dla rozmowy (sukces albo błąd). */
 export async function runConfirm(a: MiskaConfirmAction): Promise<{ ok: boolean; text: string }> {
   try {
+    if (a.op === 'calendar-add') {
+      await call('/api/kalendarz-google/events', { method: 'POST', body: JSON.stringify(a.event) })
+      return { ok: true, text: GT.miskaAdded(a.event.title, a.when) }
+    }
     const id = encodeURIComponent(a.invoiceId)
     if (a.op === 'invoice-email') {
       // treść z szablonu firmy – ta sama, którą pokazuje okno „Wyślij e-mailem” na fakturze
@@ -73,7 +79,7 @@ export function MiskaConfirmCard({
             <X className="h-3.5 w-3.5" /> {AT.confirmCancelButton}
           </button>
           <button type="button" onClick={() => onOpen(action.href)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground hover:bg-muted">
-            <ExternalLink className="h-3.5 w-3.5" /> {AT.confirmOpenButton}
+            <ExternalLink className="h-3.5 w-3.5" /> {action.op === 'calendar-add' ? GT.miskaOpenCalendar : AT.confirmOpenButton}
           </button>
           {hover && <span className="w-full text-[11px] text-muted-foreground">{AT.confirmVoiceHint}</span>}
         </div>

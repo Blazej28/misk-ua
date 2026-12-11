@@ -28,6 +28,19 @@ export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
 export type MiskaConfirmAction =
   | { type: 'confirm'; op: 'invoice-email'; invoiceId: string; number: string; kind: MiskaEmailKind; to: string; href: string }
   | { type: 'confirm'; op: 'invoice-paid'; invoiceId: string; number: string; paid: boolean; href: string }
+  /** Spotkanie do Kalendarza Google osoby (lib/si-msk/assistant-calendar-tools.ts) */
+  | { type: 'confirm'; op: 'calendar-add'; event: MiskaCalendarEvent; when: string; href: string }
+
+export interface MiskaCalendarEvent {
+  title: string
+  date: string
+  start?: string | null
+  end?: string | null
+  endDate?: string | null
+  allDay?: boolean
+  location?: string | null
+  description?: string | null
+}
 
 export const MAX_SCREENS = 250
 
