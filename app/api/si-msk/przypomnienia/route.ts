@@ -21,7 +21,7 @@ export async function GET() {
   const db = createServiceRoleClient()
   const { data, error } = await db
     .from('miska_reminders')
-    .select('id, text, remind_at, link, company_id')
+    .select('id, text, remind_at, link, company_id, kind')
     .eq('user_id', u.id)
     .eq('status', 'sent')
     .is('seen_at', null)

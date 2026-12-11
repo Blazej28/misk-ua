@@ -54,6 +54,8 @@ interface ChatMessage {
   /** Przypomnienie ustawione przez MiSKę (karta z „Cofnij”) */
   reminder?: { id: string; text: string; when: string }
   reminderState?: 'set' | 'cancelled'
+  /** zmiany zrobione od razu z „Cofnij” (poranny brief, „w porządku”, sugestia) */
+  undoables?: { label: string; op: string; arg: string; companyId: string; undone?: boolean }[]
 }
 interface Status {
   enabled: boolean
@@ -197,9 +199,10 @@ export function MiskaFloatingChat() {
     let off = false
     fetch('/api/si-msk/przypomnienia', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then((d: { due?: { text: string }[] } | null) => {
+      .then((d: { due?: { text: string; kind?: string }[] } | null) => {
         if (off || !d?.due?.length) return
-        setMessages([...messagesRef.current, ...d.due.map(r => ({ role: 'assistant' as const, content: AT.reminderDue(r.text) }))])
+        const show = (r: { text: string; kind?: string }) => (r.kind === 'brief' ? AT.briefDue(r.text) : r.kind === 'info' ? r.text : AT.reminderDue(r.text))
+        setMessages([...messagesRef.current, ...d.due.map(r => ({ role: 'assistant' as const, content: show(r) }))])
       })
       .catch(() => {})
     return () => {
@@ -218,8 +221,9 @@ export function MiskaFloatingChat() {
   }, [])
 
   /** Akcje asystentki z odpowiedzi: otwórz ekran, skopiuj, szkic maila w Poczcie. Zwraca tekst do skopiowania (przycisk „Kopiuj”). */
-  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<{ copyText?: string; confirm?: MiskaConfirmAction; reminder?: ChatMessage['reminder'] }> => {
+  const runActions = async (actions: MiskaAssistantAction[] | undefined): Promise<{ copyText?: string; confirm?: MiskaConfirmAction; reminder?: ChatMessage['reminder']; undoables?: ChatMessage['undoables'] }> => {
     let copyText: string | undefined
+    const undoables: NonNullable<ChatMessage['undoables']> = []
     let confirm: MiskaConfirmAction | undefined
     let reminder: ChatMessage['reminder']
     for (const a of actions ?? []) {
@@ -247,9 +251,11 @@ export function MiskaFloatingChat() {
         confirm = a
       } else if (a.type === 'reminder') {
         reminder = { id: a.id, text: a.text, when: a.when }
+      } else if (a.type === 'undoable') {
+        undoables.push({ label: a.label, op: a.op, arg: a.arg, companyId: a.companyId })
       }
     }
-    return { copyText, confirm, reminder }
+    return { copyText, confirm, reminder, ...(undoables.length ? { undoables } : {}) }
   }
 
   /** „Cofnij” po wykonanej akcji (np. zapłacona → niezapłacona): odwrotna zmiana bez pytania, bo to powrót do stanu sprzed chwili. */
@@ -259,6 +265,16 @@ export function MiskaFloatingChat() {
     const r = await runConfirm({ ...m.confirm, paid: !m.confirm.paid })
     const l = messagesRef.current.map((x, i) => (i === idx && r.ok ? { ...x, confirmState: 'undone' as const } : x))
     setMessages([...l, { role: 'assistant', content: r.ok ? AT.undoneText(m.confirm.number) : r.text, ...(r.ok ? {} : { error: true }) }])
+  }
+
+  /** „Cofnij” przy zmianie zrobionej od razu (brief, „w porządku”, sugestia) */
+  const undoChange = async (idx: number, j: number) => {
+    const u = messagesRef.current[idx]?.undoables?.[j]
+    if (!u || u.undone) return
+    const r = await fetch('/api/si-msk/cofnij', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: u.op, arg: u.arg, companyId: u.companyId }) }).catch(() => null)
+    if (!r?.ok) return toast.error(AT.confirmFailed(r ? (await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}` : 'offline'))
+    setMessages(messagesRef.current.map((x, i) => (i === idx ? { ...x, undoables: x.undoables?.map((y, k) => (k === j ? { ...y, undone: true } : y)) } : x)))
+    toast.success(AT.undoDone)
   }
 
   /** „Cofnij” przy przypomnieniu ustawionym przez MiSKę */
@@ -413,8 +429,8 @@ export function MiskaFloatingChat() {
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
-      const { copyText, confirm, reminder } = await runActions(Array.isArray(d.actions) ? d.actions : [])
-      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}), ...(confirm ? { confirm, confirmState: 'pending' as const } : {}), ...(reminder ? { reminder, reminderState: 'set' as const } : {}) }])
+      const { copyText, confirm, reminder, undoables } = await runActions(Array.isArray(d.actions) ? d.actions : [])
+      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null, ...(copyText ? { copyText } : {}), ...(confirm ? { confirm, confirmState: 'pending' as const } : {}), ...(reminder ? { reminder, reminderState: 'set' as const } : {}), ...(undoables ? { undoables } : {}) }])
       // polecenie dla otwartego ekranu (Poczta: załączniki → „Co z tym zrobić?”)
       if (d.clientAction?.type === 'mail-attachments') window.dispatchEvent(new CustomEvent(MISKA_MAIL_COMMAND, { detail: { action: d.clientAction.action, attIds: d.clientAction.attIds } }))
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
@@ -573,6 +589,16 @@ export function MiskaFloatingChat() {
                         onOpen={href => router.push(href)}
                       />
                     )}
+                    {m.undoables?.map((u, j) => (
+                      <div key={j} className="mt-2 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs">
+                        <span className={cn('min-w-0 flex-1 font-medium', u.undone && 'line-through opacity-60')}>✓ {u.label}</span>
+                        {!u.undone && (
+                          <button type="button" onClick={() => void undoChange(i, j)} className="shrink-0 rounded-md border px-2 py-0.5 text-[11px] hover:bg-muted">
+                            {AT.undoButton}
+                          </button>
+                        )}
+                      </div>
+                    ))}
                     {m.reminder && (
                       <div className="mt-2 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs">
                         <span className="min-w-0 flex-1">
