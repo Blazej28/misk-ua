@@ -102,7 +102,9 @@ export interface FeaturesContent {
   lang: string
   meta: { title: string; description: string }
   brand: { small: string; big: string; home: string }
-  nav: { all: string; accountant: string; client: string; upcoming: string; text: string; login: string; register: string }
+  nav: { all: string; accountant: string; client: string; upcoming: string; text: string; login: string; register: string; tutorials?: string }
+  /** Adres strony samouczków (link w menu). */
+  tutorialsHref?: string
   /** Meta i nagłówki dwóch osobnych stron do wysyłania. */
   pages: {
     accountant: { meta: { title: string; description: string }; hero: FeaturesHero }
