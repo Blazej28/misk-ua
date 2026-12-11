@@ -1,4 +1,4 @@
--- Wycofanie 251: usuwa wykryte pary osób (także oznaczenia „to w porządku”) oraz pola NIP i konta w Kadrach.
+-- Wycofanie 252: usuwa wykryte pary osób (także oznaczenia „to w porządku”) oraz pola NIP i konta w Kadrach.
 BEGIN;
 DROP TABLE IF EXISTS public.person_overlap_scans;
 DROP TABLE IF EXISTS public.person_overlaps;

@@ -1,11 +1,11 @@
 -- ============================================================
--- 251: Ta sama osoba w Kadrach i na fakturach kosztowych (oraz dwa razy w Kadrach)
+-- 252: Ta sama osoba w Kadrach i na fakturach kosztowych (oraz dwa razy w Kadrach)
 --   person_overlaps       – wykryte pary: osoba z Kadr ↔ sprzedawca z faktur (kind 'invoice_seller')
 --                           albo dwie karty tej samej osoby w Kadrach (kind 'duplicate');
 --                           status 'open' (ostrzegamy) / 'ok' („to w porządku, inna usługa” – bez ponownych ostrzeżeń)
 --   person_overlap_scans  – kiedy firma była ostatnio sprawdzona (szybkie i pełne sprawdzenie)
 --   attendance_workers / employees: nip, bank_account – NIP działalności i numer konta do wypłat (do dopasowania)
--- Idempotentny. Wycofanie: 251-ta-sama-osoba-kadry-faktury-ROLLBACK.sql
+-- Idempotentny. Wycofanie: 252-ta-sama-osoba-kadry-faktury-ROLLBACK.sql
 -- ============================================================
 BEGIN;
 
