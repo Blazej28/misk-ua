@@ -5,13 +5,14 @@ import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { decodeBrief, setBriefPrefs } from '@/lib/si-msk/brief'
 import { restoreAnomaly } from '@/lib/si-msk/anomalies'
 import { withdrawSuggestion } from '@/lib/si-msk/suggestions'
+import { resumeDunning } from '@/lib/si-msk/dunning'
 
 export const dynamic = 'force-dynamic'
 
 /**
  * POST /api/si-msk/cofnij {op, arg, companyId} – „Cofnij” przy akcji MiSKi w okienku czatu:
  * brief = przywróć poprzednie ustawienia porannego briefu (własne), anomaly = pokaż znowu rzecz oznaczoną „w porządku”,
- * suggestion = wycofaj własną sugestię. Zawsze tylko w granicach uprawnień zalogowanej osoby.
+ * suggestion = wycofaj własną sugestię, dunning-pause = wznów przypomnienia o płatności. Zawsze tylko w granicach uprawnień zalogowanej osoby.
  */
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
@@ -34,6 +35,12 @@ export async function POST(request: NextRequest) {
       const g = await requireCompanyAccess(body.companyId)
       if (g.error) return g.error
       await restoreAnomaly(db, body.companyId!, arg)
+      return NextResponse.json({ ok: true })
+    }
+    if (body.op === 'dunning-pause') {
+      const g = await requireCompanyAccess(body.companyId, { permission: 'invoices' })
+      if (g.error) return g.error
+      await resumeDunning(db, body.companyId!, arg.split(','))
       return NextResponse.json({ ok: true })
     }
     if (body.op === 'suggestion') {

@@ -261,10 +261,12 @@ export function MiskaFloatingChat() {
   /** „Cofnij” po wykonanej akcji (np. zapłacona → niezapłacona): odwrotna zmiana bez pytania, bo to powrót do stanu sprzed chwili. */
   const undo = async (idx: number) => {
     const m = messagesRef.current[idx]
-    if (!m?.confirm || m.confirmState !== 'done' || m.confirm.op !== 'invoice-paid') return
-    const r = await runConfirm({ ...m.confirm, paid: !m.confirm.paid })
+    const c = m?.confirm
+    if (!c || m.confirmState !== 'done' || c.op === 'invoice-email') return
+    const r = c.op === 'dunning-plan' ? await runConfirm({ ...c, plan: c.prev, prev: c.plan }) : await runConfirm({ ...c, paid: !c.paid })
     const l = messagesRef.current.map((x, i) => (i === idx && r.ok ? { ...x, confirmState: 'undone' as const } : x))
-    setMessages([...l, { role: 'assistant', content: r.ok ? AT.undoneText(m.confirm.number) : r.text, ...(r.ok ? {} : { error: true }) }])
+    const done = c.op === 'dunning-plan' ? AT.undoneDunning : AT.undoneText(c.number)
+    setMessages([...l, { role: 'assistant', content: r.ok ? done : r.text, ...(r.ok ? {} : { error: true }) }])
   }
 
   /** „Cofnij” przy zmianie zrobionej od razu (brief, „w porządku”, sugestia) */

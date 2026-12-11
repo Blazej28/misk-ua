@@ -98,6 +98,15 @@ export const AT = {
   suggestionPushTitle: 'MiSKA: ваша пропозиція',
   suggestionDone: (text: string, solution: string) => `💡 Ваша пропозиція «${text}» – готово: ${solution}`,
   undoDone: 'Скасовано.',
+  // etap 7: стягнення боргів
+  confirmDunning: (on: boolean, before: number, after: number[]) =>
+    on
+      ? `Зберегти план: нагадування про оплату ${before ? `за ${before} дн. до строку і ` : ''}${after.length ? `через ${after.join(', ')} дн. після строку` : 'без нагадувань після строку'}? Нагадування надходитимуть клієнтам з e-mail автоматично.`
+      : 'Вимкнути автоматичні нагадування про оплату?',
+  dunningSaved: 'Збережено: план нагадувань про оплату.',
+  undoneDunning: 'Скасовано: план нагадувань повернувся до попереднього.',
+  dunningOpen: 'Налаштування нагадувань',
+  dunningPaused: (n: number) => `Нагадування призупинено для ${n} рах.`,
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>

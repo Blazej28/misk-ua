@@ -25,6 +25,7 @@ import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
 import { anomalyTool } from '@/lib/si-msk/anomalies'
 import { cashForecastTool } from '@/lib/si-msk/cash-forecast'
+import { dunningTool } from '@/lib/si-msk/dunning'
 import { markFeedbackAsked, shouldAskFeedback, suggestionTool } from '@/lib/si-msk/suggestions'
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
@@ -244,6 +245,9 @@ export async function POST(request: NextRequest) {
       ? { anomalie: anomalyTool({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }) }
       : {}),
     ...(assistant && sections.includes('taxes') ? { prognoza_gotowki: cashForecastTool({ supabase, companyId: companyId!, sections }) } : {}),
+    ...(assistant && sections.includes('sales')
+      ? { windykacja: dunningTool({ supabase, companyId: companyId!, canEdit: access.isSuperAdmin || access.permissions.includes('invoices'), actions }) }
+      : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
