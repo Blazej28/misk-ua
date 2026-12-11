@@ -22,6 +22,9 @@ import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { assistantTools } from '@/lib/si-msk/assistant-tools'
 import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
+import { briefTool } from '@/lib/si-msk/brief'
+import { anomalyTool } from '@/lib/si-msk/anomalies'
+import { markFeedbackAsked, shouldAskFeedback, suggestionTool } from '@/lib/si-msk/suggestions'
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
 import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
@@ -230,6 +233,15 @@ export async function POST(request: NextRequest) {
         })
       : {}),
     ...(assistant ? agendaTools({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }) : {}),
+    ...(assistant && !access.isSuperAdmin
+      ? {
+          poranny_brief: briefTool({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }),
+          zapisz_sugestie: suggestionTool({ supabase, companyId: companyId!, userId: access.user.id, actions }),
+        }
+      : {}),
+    ...(assistant && (sections.includes('costs') || sections.includes('taxes'))
+      ? { anomalie: anomalyTool({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }) }
+      : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
@@ -251,6 +263,9 @@ export async function POST(request: NextRequest) {
     question,
     route: 'miska' as const,
   }
+  // etap 5b: co jakiś czas (raz na 14 dni, w dłuższej rozmowie) MiSKa sama pyta o potrzeby
+  const askFeedback = assistant && !access.isSuperAdmin && (await shouldAskFeedback(supabase, access.user.id, hist.messages.length).catch(() => false))
+  if (askFeedback) void markFeedbackAsked(supabase, access.user.id).catch(() => {})
   const system = buildSystemPrompt({
     companyName: data.companyName,
     role: access.role,
@@ -265,6 +280,7 @@ export async function POST(request: NextRequest) {
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     assistant,
     voice,
+    askFeedback,
   })
 
   try {

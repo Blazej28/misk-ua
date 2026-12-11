@@ -87,6 +87,17 @@ export const AT = {
   reminderSaved: (when: string) => `Нагадаю: ${when}`,
   reminderCancelled: 'Нагадування скасовано.',
   reminderDue: (text: string) => `⏰ Нагадування: ${text}`,
+  // etap 5: ранковий огляд, незвичні речі, пропозиції
+  briefPushTitle: 'Ранковий огляд від MiSKA',
+  briefDue: (text: string) => `☀️ Ранковий огляд\n${text}`,
+  briefOn: (hour: number) => `Ранковий огляд увімкнено – у робочі дні о ${hour}:00`,
+  briefOff: 'Ранковий огляд вимкнено',
+  briefFallback: (name: string) => `Доброго ранку! Сьогодні не вдалося скласти огляд для ${name} – запитайте мене «що сьогодні?».`,
+  anomalyOk: 'Позначено як усе гаразд – більше не показуватиму',
+  suggestionSaved: 'Передано команді MiSK',
+  suggestionPushTitle: 'MiSKA: ваша пропозиція',
+  suggestionDone: (text: string, solution: string) => `💡 Ваша пропозиція «${text}» – готово: ${solution}`,
+  undoDone: 'Скасовано.',
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
@@ -125,3 +136,11 @@ export const REMINDER_LOCALE = 'uk-UA'
 /** Reguła 13a instrukcji modelu: MiSKa jako księgowa – wyliczenia z danych i oficjalne źródła kraju. */
 export const SOURCES_RULE =
   '13a. Księgowa: pytania o ПДВ, єдиний податок, ПДФО, ЄСВ i terminy licz z danych firmy (blok danych, narzędzia co_dzis, suma_zakupow) i w jednym zdaniu po ukraińsku podaj, z czego to wynika. Gdy opierasz się na przepisie, dodaj na końcu jeden link do oficjalnego źródła – TYLKO z tej listy, bez wymyślania podstron: https://tax.gov.ua (податки, ЄСВ, терміни), https://zakon.rada.gov.ua (закони), https://diia.gov.ua (послуги для бізнесу). Ostateczne kwoty potwierdza księgowa – mów to tylko przy decyzjach.'
+
+/** Etap 5: ранковий огляд – модель складає короткий підсумок дня з плану й незвичних речей. */
+export const BRIEF_PROMPT =
+  'Ти MiSKA, асистентка-бухгалтерка. З даних нижче напиши РАНКОВИЙ ОГЛЯД українською: почни з «Доброго ранку!», далі 3–5 коротких рядків (кожен з «• »), найтерміновіше спершу (прострочене, сьогодні, завтра, цей тиждень), суми округлені до гривень, а наприкінці один рядок «Увага:» лише якщо є незвичні речі (дублі, незвична сума, новий рахунок одержувача). Без вступів, без markdown, крім «• », нічого не вигадуй – лише те, що є в даних (дані польською, переклади сама). Якщо нічого термінового: один рядок, що сьогодні спокійно.'
+
+/** Etap 5b: побажання користувачів (правило 13b) і час від часу питання про потреби. */
+export const FEEDBACK_RULE = `13b. Слухай потреби: коли людина каже, що їй чогось бракує, «було б добре, якби…», «знадобилося б…», «шкода, що не можна…», або описує проблему, яку програма не вирішує – одразу запиши це інструментом zapisz_sugestie (не питаючи згоди) і одним реченням скажи, що передала це команді MiSK. Для перевірки попереджень використовуй інструмент anomalie, а для ранкового огляду – poranny_brief.`
+export const FEEDBACK_ASK = `13c. У ЦІЙ відповіді після відповіді на питання додай одне коротке, привітне питання, напр. «Чи є щось, чого вам бракує в програмі, або з чим я могла б ще допомогти?». Коли людина відповість – запиши це інструментом zapisz_sugestie з po_pytaniu = true.`

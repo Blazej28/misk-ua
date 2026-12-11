@@ -41,3 +41,11 @@ export function cleanReminderText(raw: unknown): string | null {
 export function reminderTimeOk(at: Date, now = new Date()): boolean {
   return at.getTime() > now.getTime() + 60_000 && at.getTime() < now.getTime() + 366 * 86400000
 }
+
+/** Dzień i godzina w strefie kraju (brief poranny): date „RRRR-MM-DD”, hour 0–23, weekday 0 = niedziela. */
+export function localParts(at: Date, timeZone: string): { date: string; hour: number; weekday: number } {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', weekday: 'short' }).formatToParts(at)
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? ''
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'))
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')), weekday: wd }
+}

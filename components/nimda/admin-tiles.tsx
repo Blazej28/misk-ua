@@ -14,8 +14,7 @@ import {
   Receipt,
   Sparkles,
   UserCheck,
-  UserPlus,
-} from 'lucide-react'
+  UserPlus, Lightbulb } from 'lucide-react'
 import { AQ_UI } from '@/lib/si-msk/answer-quality-texts'
 
 /** Kolory ikon (pełne klasy, żeby Tailwind je zobaczył). */
@@ -72,6 +71,7 @@ export const ADMIN_SECTIONS: { title: string; tiles: Tile[] }[] = [
   {
     title: 'Jakość i aktywność',
     tiles: [
+      { href: '/nimda/sugestie', title: 'Sugestie użytkowników', desc: 'Czego brakuje ludziom – zebrane przez MiSKę', icon: Lightbulb, tone: 'amber' },
       { href: '/nimda/bledy', title: 'Błędy użytkowników', desc: 'Czerwone komunikaty: kto, kiedy, firma, ekran', icon: AlertTriangle, tone: 'red' },
       { href: '/nimda/aktywnosc', title: 'Aktywność', desc: 'Wejścia i czas na panelach per firma', icon: MousePointerClick, tone: 'violet' },
     ],
