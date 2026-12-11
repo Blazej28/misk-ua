@@ -32,20 +32,20 @@ export function unsealMailSecret(sealed: string | null | undefined): string | nu
 }
 
 /** Podpisany parametr state logowania Microsoft: kto zaczął i kiedy (ważny 15 minut). */
-export function signOAuthState(payload: { uid: string; acc?: string | null; priv?: boolean }): string {
+export function signOAuthState(payload: { uid: string; acc?: string | null; priv?: boolean; co?: string | null }): string {
   const body = Buffer.from(JSON.stringify({ ...payload, t: Date.now(), n: randomBytes(8).toString('hex') })).toString('base64url')
   const sig = createHmac('sha256', `mail-oauth-state:${secret()}`).update(body).digest('base64url')
   return `${body}.${sig}`
 }
 
-export function verifyOAuthState(state: string | null): { uid: string; acc?: string | null; priv?: boolean } | null {
+export function verifyOAuthState(state: string | null): { uid: string; acc?: string | null; priv?: boolean; co?: string | null } | null {
   if (!state || !state.includes('.')) return null
   const [body, sig] = state.split('.')
   const want = createHmac('sha256', `mail-oauth-state:${secret()}`).update(body).digest()
   const got = Buffer.from(sig, 'base64url')
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null
   try {
-    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { uid: string; acc?: string | null; priv?: boolean; t: number }
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { uid: string; acc?: string | null; priv?: boolean; co?: string | null; t: number }
     if (!p.uid || Date.now() - p.t > 15 * 60 * 1000) return null
     return p
   } catch {
