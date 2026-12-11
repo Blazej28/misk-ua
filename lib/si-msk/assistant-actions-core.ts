@@ -23,6 +23,8 @@ export type MiskaAssistantAction =
   | MiskaConfirmAction
   /** Przypomnienie zapisane przez MiSKę (w czacie karta z „Cofnij”) */
   | { type: 'reminder'; id: string; text: string; when: string }
+  /** Etap 9: przełączenie firmy klienta (księgowa) i opcjonalnie otwarcie ekranu */
+  | { type: 'switch-company'; companyId: string; name: string; href: string | null }
   /** Zmiana zrobiona od razu, z „Cofnij” w czacie (brief, „w porządku”, sugestia) */
   | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause'; arg: string; companyId: string; label: string }
 
