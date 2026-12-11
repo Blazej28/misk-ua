@@ -128,7 +128,9 @@ export function useNavModel() {
     : isSuperAdmin || String(activeRole) === 'owner' || activeRole === 'super_admin' || activeRole === 'accountant_admin' || activeRole === 'company_owner' || activeRole === 'company_admin'
   
   // Zakres księgowości wg formy prawnej i opodatkowania wybranej firmy (JDG nie widzi planu kont i CIT, sp. z o.o. – KPiR)
-  const scope = accountingScope(activeCompany)
+  // Działy, które nie dotyczą firmy, w ogóle nie pokazują się w menu; można je włączyć ręcznie
+  // w Ustawieniach programu → „Księgowość wg formy firmy” (moduleAccess.scopeOn).
+  const scope = accountingScope(activeCompany, moduleAccess?.scopeOn)
   const kpirTitle = !scope.known ? 'KPiR i ewidencja ryczałtu' : scope.ryczalt ? 'Ewidencja przychodów (ryczałt)' : 'KPiR'
   const scopeVisible = (href: string) => {
     const need = scopeForPath(href.split('?')[0])
@@ -482,17 +484,12 @@ export function useNavModel() {
     ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
     : [...clientTopItems, ...allClientNavGroups.flatMap(g => g.items)]
   ).filter((item, i, arr) => !isPlOnlyPath(item.href) && !moduleVisible(item.href) && !(ownerToolsHidden && isOwnerToolPath(item.href)) && !hrHidden(item.href) && arr.findIndex(x => x.href === item.href) === i)
-  // Pozycje schowane, bo nie dotyczą formy firmy (np. KPiR w spółce z o.o., rejestry VAT u niepłatnika VAT)
-  const hiddenScopeItems = (viewMode === 'accountant'
-    ? [...accountantTopItems, ...allAccountantNavGroups.flatMap(g => g.items)]
-    : allClientNavGroups.flatMap(g => g.items).filter(item => !item.area || (companyAccess?.view[item.area] ?? false))
-  ).filter((item, i, arr) => !isPlOnlyPath(item.href) && moduleVisible(item.href) && !scopeVisible(item.href) && arr.findIndex(x => x.href === item.href) === i)
 
   return {
     pathname, viewMode, activeCompany, getInitials, isAccountant, isAdmin, messageBadge,
     accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
     visibleTopItems, clientNavGroups, clientNavItems, clientSidebarEntries, activeClientHref, activeClientGroupId,
-    managementNavItems, hiddenModuleItems, hiddenScopeItems, scope,
+    managementNavItems, hiddenModuleItems, scope,
     panelVersion, setPanelVersion, panelV2, v2,
   }
 }

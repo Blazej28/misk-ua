@@ -39,7 +39,6 @@ import { BookCopy, CalendarClock, FileCheck2, Scale, FileBarChart, BookOpen, Bui
   Warehouse,
   ListChecks,
   ChevronRight,
-  EyeOff,
   Mail,
   Sparkles,
   type LucideIcon,
@@ -91,7 +90,7 @@ export function AppSidebar() {
   const pathname = usePathname()
   const { currentUser, viewMode, setViewMode, activeCompany } = useApp()
   const {
-    getInitials, accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId, hiddenScopeItems,
+    getInitials, accountantTopItems, accountantNavGroups, activeAccountantHref, activeAccountantGroupId,
     clientSidebarEntries, activeClientHref, activeClientGroupId,
     panelVersion, setPanelVersion, panelV2, v2,
   } = useNavModel()
@@ -155,7 +154,7 @@ export function AppSidebar() {
         )}
         {panelV2 && !isPersonalPath(pathname) && (
           <Suspense fallback={null}>
-            <PanelV2SidebarNav v2={v2} formHidden={hiddenScopeItems} />
+            <PanelV2SidebarNav v2={v2} />
           </Suspense>
         )}
 
@@ -224,38 +223,6 @@ export function AppSidebar() {
                     </Collapsible>
                   )
                 })}
-                {/* Działy księgowości, które nie dotyczą formy wybranej firmy (np. KPiR w spółce z o.o.) – zwinięte na dole */}
-                {hiddenScopeItems.length > 0 && (
-                  <Collapsible
-                    asChild
-                    open={openClientGroups.includes('acc-form-hidden')}
-                    onOpenChange={(open) => toggleClientGroup('acc-form-hidden', open)}
-                  >
-                    <SidebarMenuItem data-nav-group="acc-form-hidden">
-                      <CollapsibleTrigger asChild>
-                        <SidebarMenuButton className="nav-item nav-group opacity-70" title="Menu pokazuje działy pasujące do formy prawnej, opodatkowania i VAT firmy">
-                          <EyeOff className="h-4 w-4" />
-                          <span className="flex-1 truncate">Nie dotyczy tej firmy ({hiddenScopeItems.length})</span>
-                          <ChevronRight className={`h-4 w-4 shrink-0 transition-transform duration-200 ${openClientGroups.includes('acc-form-hidden') ? 'rotate-90' : ''}`} />
-                        </SidebarMenuButton>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <SidebarMenuSub className="nav-sub">
-                          {hiddenScopeItems.map((item) => (
-                            <SidebarMenuSubItem key={item.href}>
-                              <SidebarMenuSubButton asChild className="nav-subitem opacity-70">
-                                <Link href={item.href}>
-                                  <item.icon className="h-4 w-4" />
-                                  <span>{item.title}</span>
-                                </Link>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      </CollapsibleContent>
-                    </SidebarMenuItem>
-                  </Collapsible>
-                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

@@ -402,6 +402,7 @@ const dict: Record<string, string> = {
   "Właściciel firmy nie udostępnił Ci rachunków bankowych – nie widzisz sald ani wyciągów": "Der Inhaber hat Ihnen die Bankkonten nicht freigegeben – Sie sehen weder Salden noch Auszüge",
   "Właściciel firmy nie udostępnił Ci {n} rachunków – nie widzisz ich salda ani wyciągów": "Der Inhaber hat Ihnen {n} Konten nicht freigegeben – Sie sehen weder Salden noch Auszüge",
   "Właściciel może to zmienić w szczegółach rachunku: Ustawienia rachunku → Pokaż księgowej ten rachunek": "Der Inhaber kann das in den Kontodetails ändern: Kontoeinstellungen → Dieses Konto der Buchhaltung zeigen",
+  "Włącz w menu": "Im Menü anzeigen",
   "Włączony Caps Lock": "Feststelltaste ist aktiv",
   "Zacznij od": "Beginnen mit",
   "Zakupy": "Einkauf",

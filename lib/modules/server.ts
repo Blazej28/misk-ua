@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { moduleFlags, moduleLabel, type ModuleFlags, type ModuleKey } from '@/lib/modules'
+import { cleanScopeOn, type ScopeKey } from '@/lib/tax-forms'
 
 /**
  * Moduły włączone w firmie. Gdy kolumny jeszcze nie ma (przed migracją 040) albo zapytanie
@@ -47,5 +48,24 @@ export async function companiesWithModuleDisabled(companyIds: string[], module: 
     )
   } catch {
     return new Set()
+  }
+}
+
+/**
+ * Działy księgowości włączone ręcznie w Ustawieniach programu („Pokaż w menu”) mimo formy firmy.
+ * Gdy kolumny jeszcze nie ma albo zapytanie się nie uda – brak ręcznych włączeń (menu wg formy firmy).
+ */
+export async function getCompanyScopeOn(companyId: string): Promise<ScopeKey[]> {
+  try {
+    const supabase = createServiceRoleClient()
+    const { data, error } = await supabase
+      .from('companies')
+      .select('scope_sections_on')
+      .eq('id', companyId)
+      .maybeSingle()
+    if (error || !data) return []
+    return cleanScopeOn((data as { scope_sections_on?: string[] | null }).scope_sections_on)
+  } catch {
+    return []
   }
 }
