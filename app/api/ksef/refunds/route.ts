@@ -19,31 +19,87 @@ import {
  *        all = wszystkie niezwrócone; miesiąc = dokumenty z tego miesiąca (także już zwrócone)
  * PUT  { companyId, key, name, bank_account, email, phone } → zapis danych do przelewu zwrotu
  * POST { companyId, ids, refund_status: 'refunded'|'to_refund' } → „Zwrócono” / „Cofnij” dla wielu dokumentów
+ * POST { companyId, action: 'add_person', name } → „+ Dodaj pracownika” z listy „Komu zwrócić” → { person }
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any
 
+const foldName = (s: string) => s.toLocaleLowerCase('pl').replace(/\s+/g, ' ').trim()
+
 async function loadPeople(supabase: Db, companyId: string): Promise<RefundPerson[]> {
-  const [{ data: members }, { data: employees }] = await Promise.all([
-    supabase.from('company_users').select('user_id, users(id, name, email, phone)').eq('company_id', companyId).limit(500),
+  // company_users ma dwa klucze do users (user_id i shared_by) – bez wskazania klucza zapytanie zwracało błąd i pustą listę
+  const [members, employees, workers, extra] = await Promise.all([
+    supabase.from('company_users').select('user_id, users!company_users_user_id_fkey(id, name, email, phone)').eq('company_id', companyId).limit(500),
     supabase.from('employees').select('id, first_name, last_name, status, email, phone').eq('company_id', companyId).limit(2000),
+    supabase.from('attendance_workers').select('id, first_name, last_name, active, phone').eq('company_id', companyId).limit(2000),
+    supabase.from('expense_refund_payees').select('person_key, name, email, phone').eq('company_id', companyId).like('person_key', 'p:%').limit(500),
   ])
+  for (const r of [members, employees, workers, extra]) if (r.error) console.error('[refunds] lista osób:', r.error.message)
   const out: RefundPerson[] = []
   const seen = new Set<string>()
-  for (const m of (members ?? []) as { user_id: string; users: { id: string; name: string | null; email: string | null; phone: string | null } | null }[]) {
+  const hrNames = new Set<string>()
+  for (const m of (members.data ?? []) as { user_id: string; users: { id: string; name: string | null; email: string | null; phone: string | null } | null }[]) {
     const key = `u:${m.user_id}`
     if (seen.has(key) || !PERSON_KEY_RE.test(key)) continue
     seen.add(key)
     out.push({ key, name: m.users?.name || m.users?.email || 'Osoba z zespołu', source: 'team', email: m.users?.email ?? null, phone: m.users?.phone ?? null })
   }
-  for (const e of (employees ?? []) as { id: string; first_name: string | null; last_name: string | null; status: string | null; email: string | null; phone: string | null }[]) {
+  for (const e of (employees.data ?? []) as { id: string; first_name: string | null; last_name: string | null; status: string | null; email: string | null; phone: string | null }[]) {
     if (e.status === 'terminated') continue
     const name = `${e.first_name ?? ''} ${e.last_name ?? ''}`.trim()
     if (!name) continue
+    hrNames.add(foldName(name))
     out.push({ key: `e:${e.id}`, name, source: 'hr', email: e.email, phone: e.phone })
   }
+  // Kartoteka Kadr (listy obecności) – ta sama osoba bywa też w employees, wtedy pokazujemy ją raz
+  for (const w of (workers.data ?? []) as { id: string; first_name: string | null; last_name: string | null; active: boolean | null; phone: string | null }[]) {
+    if (w.active === false) continue
+    const name = `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()
+    if (!name || hrNames.has(foldName(name))) continue
+    hrNames.add(foldName(name))
+    out.push({ key: `w:${w.id}`, name, source: 'hr', email: null, phone: w.phone })
+  }
+  for (const p of (extra.data ?? []) as { person_key: string; name: string; email: string | null; phone: string | null }[]) {
+    if (!PERSON_KEY_RE.test(p.person_key)) continue
+    out.push({ key: p.person_key, name: p.name, source: 'other', email: p.email, phone: p.phone })
+  }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+}
+
+/**
+ * „+ Dodaj pracownika” z listy „Komu zwrócić”: z dostępem do Kadr osoba trafia do kartoteki Kadr
+ * (attendance_workers), bez niego – tylko na listę zwrotów (expense_refund_payees, klucz p:).
+ */
+async function addPerson(companyId: string, userId: string, rawName: unknown) {
+  const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ').slice(0, 140) : ''
+  const parts = name.split(' ')
+  if (parts.length < 2) return jsonError(400, 'Wpisz imię i nazwisko')
+  const supabase = createServiceRoleClient()
+  const people = await loadPeople(supabase, companyId)
+  const same = people.find(p => foldName(p.name) === foldName(name))
+  if (same) return NextResponse.json({ person: same, existing: true })
+
+  const hr = await requireCompanyAccess(companyId, { permission: 'hr', module: 'hr' })
+  if (!hr.error) {
+    const first = parts.slice(0, -1).join(' ')
+    const last = parts[parts.length - 1]
+    const { data, error } = await supabase
+      .from('attendance_workers')
+      .insert({ company_id: companyId, first_name: first, last_name: last, created_by: userId })
+      .select('id, first_name, last_name, phone')
+      .single()
+    if (error || !data) return jsonError(500, 'Nie udało się dodać pracownika')
+    const person: RefundPerson = { key: `w:${data.id}`, name: `${data.first_name} ${data.last_name}`.trim(), source: 'hr', email: null, phone: data.phone ?? null }
+    return NextResponse.json({ person })
+  }
+  const key = `p:${crypto.randomUUID()}`
+  const { error } = await supabase
+    .from('expense_refund_payees')
+    .insert({ company_id: companyId, person_key: key, name, updated_by: userId, updated_at: new Date().toISOString() })
+  if (error) return jsonError(500, 'Nie udało się dodać osoby')
+  const person: RefundPerson = { key, name, source: 'other', email: null, phone: null }
+  return NextResponse.json({ person })
 }
 
 export async function GET(request: NextRequest) {
@@ -176,6 +232,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const g = await requireCompanyAccess(body.companyId, { permission: 'documents' })
   if (g.error) return g.error
+  if (body.action === 'add_person') return addPerson(body.companyId, g.access.user.id, body.name)
   const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown) => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 1000) : []
   if (!ids.length) return jsonError(400, 'Zaznacz dokumenty')
   const status = body.refund_status
