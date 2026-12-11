@@ -31,6 +31,7 @@ import { NA } from '@/lib/documents/next-actions-texts'
 import type { DocAction } from '@/lib/documents/next-actions-core'
 import { MISKA_MAIL_COMMAND, setMiskaMailContext, type MiskaMailCommand } from '@/lib/si-msk/page-context'
 import { useMailPrefs } from './mail-prefs'
+import { MAIL_CONNECT_EVENT, MAIL_CONNECT_PARAM } from './mail-connect'
 import { MessageRow } from './mail-list'
 import { FolderPane } from './mail-folders'
 import { IconAction, SenderAvatar, Splitter } from './mail-ui'
@@ -147,11 +148,23 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     const sp = new URLSearchParams(window.location.search)
     const connected = sp.get('connected')
     const err = sp.get('error')
+    const connect = sp.get(MAIL_CONNECT_PARAM)
     if (connected) toast.success(MT.setupConnected)
     if (err) toast.error(err, { duration: 12000 })
-    if (connected || err) window.history.replaceState(null, '', window.location.pathname)
+    if (connect) setSetupOpen(true)
+    if (connected || err || connect) window.history.replaceState(null, '', window.location.pathname)
     loadAccounts(connected)
   }, [loadAccounts])
+
+  // „+ Podłącz skrzynkę” z lewego menu, gdy Poczta jest już otwarta
+  useEffect(() => {
+    const open = () => {
+      setSetupOpen(true)
+      if (new URLSearchParams(window.location.search).has(MAIL_CONNECT_PARAM)) window.history.replaceState(null, '', window.location.pathname)
+    }
+    window.addEventListener(MAIL_CONNECT_EVENT, open)
+    return () => window.removeEventListener(MAIL_CONNECT_EVENT, open)
+  }, [])
 
   const loadFolders = useCallback(async (id: string) => {
     try {
