@@ -24,6 +24,8 @@ export interface LandingUser {
   client_companies?: boolean
   is_demo?: boolean
   protocol_writer?: boolean
+  /** Udziałowiec z dostępem do Panelu inwestora */
+  investor?: boolean
   has_personal?: boolean
 }
 
@@ -52,6 +54,8 @@ export function landingPath(u: LandingUser, preferred: ViewMode | null): string 
   const superAdmin = u.role === 'super_admin'
   // Protokolant bez własnej firmy: od razu jego panel protokołów
   if (u.protocol_writer && u.has_companies === false && !superAdmin) return '/protokolant'
+  // Inwestor bez własnej roli w żadnej firmie: od razu Panel inwestora
+  if (u.investor && u.has_companies === false && !superAdmin) return '/inwestor'
   if (u.is_demo && u.has_companies === false) return '/demo'
   if (!superAdmin && u.has_companies === false) return u.has_personal ? '/prywatne' : '/join'
   if (superAdmin) return '/nimda'

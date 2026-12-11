@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-access'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
+import { isInvestor } from '@/lib/investor/access'
 import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
 import { recordLogin } from '@/lib/auth/login-history'
 import { isWeakPassword } from '@/lib/auth/weak-password'
@@ -164,6 +165,7 @@ export async function POST(request: NextRequest) {
     // Tylko księgowa (bez własnej firmy jako klient): po zalogowaniu Panel księgowej, nie Panel klienta
     client_companies: await hasClientCompanies(dbUser.id),
     protocol_writer: await isProtocolWriter(dbUser.id, dbUser.email).catch(() => false),
+    investor: await isInvestor(dbUser.id, dbUser.email).catch(() => false),
   }
   const res = NextResponse.json({ success: true, user, expiresAt: Date.now() + maxAge })
   // Nowe logowanie kończy ewentualny powrót z demo poprzedniej osoby

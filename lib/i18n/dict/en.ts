@@ -240,6 +240,7 @@ const dict: Record<string, string> = {
   "Otwórz": "Open",
   "Otwórz fakturę": "Open invoice",
   "Otwórz w Zakupach (płatność": "Open in Purchases (payment",
+  "Panel inwestora": "Investor panel",
   "Panel klienta": "Client panel",
   "Panel klienta firmy": "Company client panel",
   "Panel księgowej": "Accountant panel",
