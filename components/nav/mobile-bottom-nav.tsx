@@ -212,7 +212,6 @@ export function MobileBottomNav() {
           groups={groups}
           activeHref={activeHref}
           hidden={nav.hiddenModuleItems}
-          formHidden={nav.hiddenScopeItems}
           management={nav.managementNavItems}
           autoFocus={focusSearch}
           onClose={() => setMoreOpen(false)}
@@ -265,7 +264,6 @@ function MoreScreen({
   groups,
   activeHref,
   hidden,
-  formHidden,
   management,
   autoFocus,
   onClose,
@@ -276,7 +274,6 @@ function MoreScreen({
   groups: { id: string; title: string; items: Tile[] }[]
   activeHref?: string
   hidden: Tile[]
-  formHidden: Tile[]
   management: Tile[]
   autoFocus: boolean
   onClose: () => void
@@ -287,7 +284,6 @@ function MoreScreen({
   const [query, setQuery] = useState('')
   const [editPins, setEditPins] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
-  const [showFormHidden, setShowFormHidden] = useState(false)
   const [pins, setPins] = useState<string[]>(DEFAULT_PINS)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -435,28 +431,6 @@ function MoreScreen({
                     ))}
                   </ul>
                   <Link href="/settings" onClick={onClose} className="mt-2 inline-block text-[13px] font-semibold text-primary">Włącz w ustawieniach</Link>
-                </>
-              )}
-            </div>
-          )}
-
-          {formHidden.length > 0 && (
-            <div className="mt-3 rounded-2xl border border-dashed border-border p-3">
-              <button type="button" onClick={() => setShowFormHidden(s => !s)} className="flex w-full items-center gap-2 text-[13px] text-muted-foreground">
-                <EyeOff className="h-4 w-4" />
-                <span className="flex-1 text-left">Nie dotyczy tej firmy ({formHidden.length})</span>
-                <span className="font-semibold text-primary">{showFormHidden ? 'Ukryj' : 'Pokaż'}</span>
-              </button>
-              {showFormHidden && (
-                <>
-                  <ul className="mt-2 space-y-1 text-[13px] text-muted-foreground">
-                    {formHidden.map(t => (
-                      <li key={t.href}>
-                        <Link href={t.href} onClick={onClose} className="flex items-center gap-2 hover:text-foreground"><t.icon className="h-4 w-4" />{t.title}</Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-[12px] text-muted-foreground">Menu pokazuje działy księgowości pasujące do formy prawnej, opodatkowania i VAT firmy. Zmienisz je w danych firmy.</p>
                 </>
               )}
             </div>

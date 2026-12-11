@@ -19,6 +19,8 @@ export interface MyCompanyAccess {
   personalModules?: Partial<Record<ModuleKey, ModuleLevel>>
   /** Faktyczny dostęp tej osoby do modułów ustawianych osobno („Moje dostępy”). */
   myModules?: Partial<Record<ModuleKey, ModuleLevel>>
+  /** Działy księgowości włączone w firmie ręcznie mimo formy firmy (np. 'pelna', 'vat'). */
+  scopeOn?: string[]
 }
 
 const cache = new Map<string, MyCompanyAccess>()

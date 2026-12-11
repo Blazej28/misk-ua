@@ -402,6 +402,7 @@ const dict: Record<string, string> = {
   "Właściciel firmy nie udostępnił Ci rachunków bankowych – nie widzisz sald ani wyciągów": "Владелец фирмы не открыл вам банковские счета – вы не видите остатки и выписки",
   "Właściciel firmy nie udostępnił Ci {n} rachunków – nie widzisz ich salda ani wyciągów": "Владелец фирмы не открыл вам счета ({n}) – вы не видите их остатки и выписки",
   "Właściciel może to zmienić w szczegółach rachunku: Ustawienia rachunku → Pokaż księgowej ten rachunek": "Владелец может изменить это в карточке счёта: Настройки счёта → Показать счёт бухгалтеру",
+  "Włącz w menu": "Включить в меню",
   "Włączony Caps Lock": "Включён Caps Lock",
   "Zacznij od": "Начать с",
   "Zakupy": "Покупки",

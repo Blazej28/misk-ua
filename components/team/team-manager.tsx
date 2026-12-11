@@ -664,6 +664,22 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     <DropdownMenuItem onClick={openAccountantMode}>
                       <Briefcase className="h-4 w-4 mr-2" /> Otwórz Tryb księgowej
                     </DropdownMenuItem>
+                    {/* Właściciel ustawia uprawnienia i moduły swojej roli Księgowa (rola Właściciela zostaje pełna) */}
+                    {isOwnerActor && (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          setEditor({
+                            mode: 'edit',
+                            member: m,
+                            role: m.role as TeamRole,
+                            permissions: [...m.permissions],
+                            modules: { ...(m.modules ?? {}) },
+                          })
+                        }
+                      >
+                        <Pencil className="h-4 w-4 mr-2" /> Zmień uprawnienia
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       className="text-destructive"
@@ -740,7 +756,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
         <AccessMatrix
           members={data.members as MatrixMember[]}
           companyModules={data.companyModules ?? null}
-          canEdit={m => !m.is_me && (m.role !== 'company_owner' || isOwnerActor)}
+          // Własna kolumna: Właściciel może ustawiać swoje dodatkowe role (np. Księgowa); wiersz Właściciela zawsze pełny
+          canEdit={m => (m.is_me ? isOwnerActor && m.role !== 'company_owner' : m.role !== 'company_owner' || isOwnerActor)}
           onSave={async (m, permissions, modules) => {
             await call(`/api/team/members/${m.id}`, {
               method: 'PATCH',
@@ -847,7 +864,10 @@ export function TeamManager({ companyId }: { companyId: string }) {
               {!(editor.mode === 'invite' && editor.accountant) && (
               <div className="space-y-1.5">
                 <Label>Rola</Label>
-                {editor.mode === 'edit' && editor.role === 'company_owner' && !isOwnerActor ? (
+                {editor.mode === 'edit' && editor.member.is_me ? (
+                  // Własna dodatkowa rola (np. Księgowa): tylko uprawnienia i moduły, bez zmiany roli
+                  <p className="text-sm">{TEAM_ROLE_LABELS[editor.role]}</p>
+                ) : editor.mode === 'edit' && editor.role === 'company_owner' && !isOwnerActor ? (
                   <p className="text-sm">{TEAM_ROLE_LABELS.company_owner}</p>
                 ) : (
                   <Select

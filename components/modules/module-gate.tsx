@@ -23,7 +23,8 @@ function ScopeGate({ children }: { children: React.ReactNode }) {
   const { activeCompany } = useApp()
   const [force, setForce] = useState<string | null>(null)
   const need = scopeForPath(pathname ?? '')
-  const scope = accountingScope(activeCompany)
+  const access = useCompanyAccess(need ? activeCompany?.id : null)
+  const scope = accountingScope(activeCompany, access?.scopeOn)
   if (!need || !activeCompany || scope[need] || force === `${activeCompany.id}:${pathname}`) return <>{children}</>
   return (
     <div className="mx-auto max-w-xl py-10">
@@ -40,6 +41,9 @@ function ScopeGate({ children }: { children: React.ReactNode }) {
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
                 <Link href="/companies">Zmień formę w „Moi klienci”</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/settings/program#forma-firmy">Włącz w menu</Link>
               </Button>
               <Button size="sm" variant="outline" onClick={() => setForce(`${activeCompany.id}:${pathname}`)}>
                 Pokaż mimo to

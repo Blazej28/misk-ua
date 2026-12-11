@@ -402,6 +402,7 @@ const dict: Record<string, string> = {
   "Właściciel firmy nie udostępnił Ci rachunków bankowych – nie widzisz sald ani wyciągów": "The company owner has not shared the bank accounts with you – you do not see balances or statements",
   "Właściciel firmy nie udostępnił Ci {n} rachunków – nie widzisz ich salda ani wyciągów": "The company owner has not shared {n} accounts with you – you do not see their balances or statements",
   "Właściciel może to zmienić w szczegółach rachunku: Ustawienia rachunku → Pokaż księgowej ten rachunek": "The owner can change this in the account details: Account settings → Show this account to the accountant",
+  "Włącz w menu": "Show in menu",
   "Włączony Caps Lock": "Caps Lock is on",
   "Zacznij od": "Start from",
   "Zakupy": "Purchases",
