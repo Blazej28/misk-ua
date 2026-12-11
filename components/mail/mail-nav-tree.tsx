@@ -13,6 +13,7 @@ import { accountUrl, mailApi, type MailAccountPublic, type MailFolder } from './
 import { FolderPane } from './mail-folders'
 import { useMailPrefs } from './mail-prefs'
 import { SenderAvatar } from './mail-ui'
+import { requestMailConnect } from './mail-connect'
 import { MISK_INBOX_ID, ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
 import { MiskAvatar, loadMiskInbox } from './misk-inbox-panel'
 
@@ -216,7 +217,7 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       return (
         <div className="flex flex-col gap-0.5">
           {miskRow}
-          <Link href={href} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+          <Link href={`${href}?podlacz=1`} onClick={e => { if (onMail) { e.preventDefault(); requestMailConnect() } sidebar?.setOpenMobile?.(false) }} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
             <Plus className="h-4 w-4" />
             {MT.addAccount}
           </Link>
@@ -224,7 +225,7 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       )
     }
     return (
-      <Link href={href} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+      <Link href={`${href}?podlacz=1`} onClick={e => { if (onMail) { e.preventDefault(); requestMailConnect() } sidebar?.setOpenMobile?.(false) }} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
         <Plus className="h-4 w-4" />
         {MT.addAccount}
       </Link>
