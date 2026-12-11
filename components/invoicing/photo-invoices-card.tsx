@@ -1,7 +1,7 @@
 'use client'
 
 import { notifyListChanged, PURCHASES_CHANGED, SALES_CHANGED, useLiveList } from '@/lib/live-list'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Camera, CheckCheck, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LateDocumentAlerts } from './late-document-alerts'
+import { toastWithUndo, UNDO_WINDOW_MS } from '@/lib/undo-toast'
 
 type Status = 'waiting' | 'reading' | 'error' | 'to_review' | 'approved'
 
@@ -110,10 +111,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     return () => clearTimeout(t)
   }, [rows, polls, load])
 
-  const reviewable = useMemo(() => rows.filter(r => r.status === 'to_review' && (!sales || canInvoice)), [rows, sales, canInvoice])
-  const pending = rows.filter(r => r.status !== 'approved')
-  const failed = rows.filter(r => r.status === 'error').length
+  /** Szkice usunięte w karcie, ale jeszcze w oknie „Cofnij” (zapytanie do serwera idzie po 10 s) */
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const visible = useMemo(() => rows.filter(r => !hidden.has(r.id)), [rows, hidden])
+  const reviewable = useMemo(() => visible.filter(r => r.status === 'to_review' && (!sales || canInvoice)), [visible, sales, canInvoice])
+  /** Sprzedaż: każdy niezatwierdzony szkic / odczyt można usunąć (pojedynczo albo zaznaczone) */
+  const discardable = useMemo(() => (sales && canInvoice ? visible.filter(r => r.status !== 'approved') : []), [visible, sales, canInvoice])
+  const selectable = sales ? discardable : reviewable
+  const pending = visible.filter(r => r.status !== 'approved')
+  const failed = visible.filter(r => r.status === 'error').length
   const chosen = reviewable.filter(r => selected.has(r.id))
+  const chosenDiscard = discardable.filter(r => selected.has(r.id))
 
   const toggle = (id: string, on: boolean) =>
     setSelected(s => {
@@ -201,6 +209,75 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     }
   }
 
+  /** Okno „Usunąć szkic?”: tylko szkic (plik zostaje w „Moje dokumenty”) albo też plik */
+  const [discarding, setDiscarding] = useState<PhotoInvoiceRow[] | null>(null)
+  const jobs = useRef(new Map<number, { ids: string[]; keepFile: boolean; timer: ReturnType<typeof setTimeout> }>())
+  const sendDiscard = useCallback(
+    async (ids: string[], keepFile: boolean, keepalive = false) => {
+      const res = await fetch('/api/documents/photo-invoices/discard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, ids, keepFile }),
+        keepalive,
+      })
+      return (await res.json().catch(() => ({}))) as { results?: { id: string; ok: boolean; fileKept?: boolean; error?: string }[]; error?: string }
+    },
+    [companyId],
+  )
+  // Zamknięcie karty / zmiana firmy w oknie „Cofnij”: usuwamy od razu (keepalive), żeby nic nie przepadło
+  useEffect(() => {
+    const map = jobs.current
+    const flush = () => {
+      for (const [key, j] of map) {
+        clearTimeout(j.timer)
+        void sendDiscard(j.ids, j.keepFile, true).catch(() => undefined)
+        map.delete(key)
+      }
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [sendDiscard])
+
+  const discard = (list: PhotoInvoiceRow[], keepFile: boolean) => {
+    const ids = list.map(r => r.id)
+    if (!ids.length) return
+    setDiscarding(null)
+    setHidden(h => new Set([...h, ...ids]))
+    setSelected(s => new Set([...s].filter(id => !ids.includes(id))))
+    const key = Date.now() + Math.random()
+    const unhide = () => setHidden(h => new Set([...h].filter(id => !ids.includes(id))))
+    const timer = setTimeout(async () => {
+      jobs.current.delete(key)
+      try {
+        const j = await sendDiscard(ids, keepFile)
+        const bad = (j.results ?? []).filter(r => !r.ok)
+        if (!j.results) toast.error(j.error ?? 'Не вдалося видалити чернетки')
+        else if (bad.length) toast.error(`Не видалено ${bad.length}: ${bad[0].error ?? 'помилка'}`)
+        else if (!keepFile && j.results.some(r => r.fileKept)) toast.info('Деякі файли залишилися в «Мої документи» – видалити їх може лише особа, яка їх додала, або власник.')
+      } catch {
+        toast.error('Не вдалося видалити чернетки')
+      } finally {
+        await load()
+        unhide()
+      }
+    }, UNDO_WINDOW_MS)
+    jobs.current.set(key, { ids, keepFile, timer })
+    const n = ids.length
+    toastWithUndo(
+      `${n === 1 ? 'Чернетку видалено' : `Чернетки видалено (${n})`}${keepFile ? ' – файл залишається в «Мої документи»' : ' разом із файлом'}`,
+      () => {
+        const j = jobs.current.get(key)
+        if (!j) throw new Error('чернетку вже видалено')
+        clearTimeout(j.timer)
+        jobs.current.delete(key)
+        unhide()
+      },
+    )
+  }
+
   const toDraft = async (r: PhotoInvoiceRow) => {
     if (r.invoice_id) return router.push(`/invoices/sales/${r.invoice_id}`)
     setBusy(r.id)
@@ -223,7 +300,7 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     router.push(sales ? `/invoices/sales/${r.invoice_id}` : `/ksef/${r.invoice_id}?from=invoices`)
   }
 
-  if (!rows.length && !showApproved) return <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
+  if (!visible.length && !showApproved && !hidden.size) return <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
   return (
     <>
       <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
@@ -232,12 +309,12 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
           <div className="max-w-3xl">
             <h3 className="flex items-center gap-2 font-semibold">
               <Camera className="h-4 w-4" />
-              {sales ? 'Ze zdjęć – faktury sprzedaży spoza KSeF' : 'Faktury i paragony ze zdjęć'}
+              {sales ? 'З фото – рахунки продажу, виставлені поза MiSK' : 'Faktury i paragony ze zdjęć'}
               <Badge variant="secondary">{pending.length}</Badge>
             </h3>
             <p className="text-sm text-muted-foreground">
               {sales
-                ? 'AI czyta każdą fakturę zaraz po dodaniu (WhatsApp, „Moje dokumenty”). Pewny odczyt jest od razu wystawiany z oryginalnym numerem (bez wysyłki do KSeF) i trafia do miesiąca sprzedaży. Gdy coś budzi wątpliwość, faktura czeka tu jako szkic – sprawdź ją i zatwierdź.'
+                ? 'AI читає кожен рахунок одразу після додавання (WhatsApp, «Мої документи»). Певно прочитаний рахунок одразу виставляється з оригінальним номером і потрапляє до місяця продажу. Коли щось викликає сумнів, рахунок чекає тут як чернетка – перевірте й затвердіть його.'
                 : 'AI czyta każdą fakturę i paragon zaraz po dodaniu: pozycje, płatność, kategorię i projekt. Pewny odczyt trafia od razu do kosztów i VAT miesiąca wystawienia. Gdy coś budzi wątpliwość (np. słabo czytelny paragon, brak NIP-u, niezgodne kwoty, możliwy dubel), dokument czeka tu jako szkic – sprawdź go i zatwierdź.'}{' '}
               Do miesiąca trafia dopiero po zatwierdzeniu.
             </p>
@@ -255,6 +332,12 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
             <Button size="sm" variant="ghost" onClick={() => setShowApproved(v => !v)}>
               {showApproved ? 'Ukryj zatwierdzone' : 'Pokaż zatwierdzone (30 dni)'}
             </Button>
+            {discardable.length > 0 && (
+              <Button size="sm" variant="outline" className="text-destructive" disabled={busy === 'bulk' || !chosenDiscard.length} onClick={() => setDiscarding(chosenDiscard)}>
+                <Trash2 className="mr-1 h-4 w-4" />
+                Видалити позначені{chosenDiscard.length ? ` (${chosenDiscard.length})` : ''}
+              </Button>
+            )}
             {reviewable.length > 0 && (
               <Button size="sm" disabled={busy === 'bulk' || !chosen.length} onClick={() => approve(chosen.map(r => r.id))}>
                 {busy === 'bulk' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-1 h-4 w-4" />}
@@ -268,11 +351,11 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
-                  {reviewable.length > 0 && (
+                  {selectable.length > 0 && (
                     <Checkbox
-                      aria-label="Zaznacz wszystkie do sprawdzenia"
-                      checked={chosen.length === reviewable.length}
-                      onCheckedChange={v => setSelected(v ? new Set(reviewable.map(r => r.id)) : new Set())}
+                      aria-label="Zaznacz wszystkie"
+                      checked={selectable.every(r => selected.has(r.id))}
+                      onCheckedChange={v => setSelected(v ? new Set(selectable.map(r => r.id)) : new Set())}
                     />
                   )}
                 </TableHead>
@@ -285,11 +368,11 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map(r => (
+              {visible.map(r => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    {r.status === 'to_review' && (!sales || canInvoice) && (
-                      <Checkbox aria-label="Zaznacz do zatwierdzenia" checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} />
+                    {(sales ? canInvoice && r.status !== 'approved' : r.status === 'to_review') && (
+                      <Checkbox aria-label="Zaznacz" checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} />
                     )}
                   </TableCell>
                   <TableCell>
@@ -386,11 +469,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                           Przygotuj szkic
                         </Button>
                       )}
+                      {sales && canInvoice && r.status !== 'approved' && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" disabled={busy === 'bulk' || busy === r.id} onClick={() => setDiscarding([r])}>
+                          <Trash2 className="mr-1 h-3.5 w-3.5" />
+                          Видалити
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
               ))}
-              {!rows.length && (
+              {!visible.length && (
                 <TableRow>
                   <TableCell colSpan={7} className="py-6 text-center text-sm text-muted-foreground">
                     Nic nie czeka na sprawdzenie.
@@ -400,6 +489,28 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
             </TableBody>
           </Table>
         </div>
+        <AlertDialog open={!!discarding} onOpenChange={o => !o && setDiscarding(null)}>
+          <AlertDialogContent className="sm:max-w-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{discarding && discarding.length > 1 ? `Видалити позначені чернетки (${discarding.length})?` : 'Видалити цю чернетку рахунку?'}</AlertDialogTitle>
+              <AlertDialogDescription className="break-words">
+                {discarding?.length === 1
+                  ? `${discarding[0].number ?? 'без номера'}${discarding[0].counterparty ? ` · ${discarding[0].counterparty}` : ''} · ${money(discarding[0].gross, discarding[0].currency)}. `
+                  : ''}
+                Рахунок не потрапить до продажів. Що зробити з фото / файлом? Ще 10 секунд можна натиснути «Відмінити».
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:flex-col-reverse sm:justify-start sm:gap-2">
+              <AlertDialogCancel className="w-full">Скасувати</AlertDialogCancel>
+              <Button variant="destructive" className="h-auto min-h-9 w-full whitespace-normal" onClick={() => discarding && discard(discarding, false)}>
+                Видалити чернетку і файл
+              </Button>
+              <Button className="h-auto min-h-9 w-full whitespace-normal" onClick={() => discarding && discard(discarding, true)}>
+                Видалити лише чернетку, файл залишити в «Мої документи»
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <AlertDialog open={!!removing} onOpenChange={o => !o && setRemoving(null)}>
           <AlertDialogContent className="sm:max-w-md">
             <AlertDialogHeader>
