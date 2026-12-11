@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountingScope, normalizePkd, ryczaltRateHint, scopeForPath, companyFormSummary } from '@/lib/tax-forms'
+import { accountingScope, autoAccountingScope, cleanScopeOn, normalizePkd, ryczaltRateHint, scopeForPath, companyFormSummary } from '@/lib/tax-forms'
 import { compareTaxForms } from '@/lib/tax-form-compare'
 
 describe('zakres księgowości wg formy firmy', () => {
@@ -68,5 +68,24 @@ describe('porównanie form opodatkowania', () => {
     const r = compareTaxForms({ ...base, social: 0, legalForm: 'spolka_zoo' })
     expect(r.options.map(o => o.key)).toEqual(['cit_9', 'cit_19', 'estonski_cit'])
     expect(r.options.find(o => o.key === 'cit_9')?.incomeTax).toBe(27_000)
+  })
+})
+
+describe('działy włączone ręcznie mimo formy firmy', () => {
+  const jdg = { legal_form: 'jdg', tax_form: 'liniowy', accounting_records: 'kpir', vat_payer: false }
+  it('bez ręcznych włączeń: dział niepasujący jest ukryty', () => {
+    expect(accountingScope(jdg).pelna).toBe(false)
+    expect(accountingScope(jdg, []).vat).toBe(false)
+  })
+  it('ręcznie włączony dział jest widoczny, reszta wg formy', () => {
+    const s = accountingScope(jdg, ['pelna', 'vat'])
+    expect(s.pelna && s.vat).toBe(true)
+    expect(s.cit).toBe(false)
+    expect(s.kpir).toBe(true)
+    expect(autoAccountingScope(jdg).pelna).toBe(false)
+  })
+  it('nieznane klucze są pomijane', () => {
+    expect(cleanScopeOn(['vat', 'x', 'vat', 3])).toEqual(['vat'])
+    expect(cleanScopeOn(null)).toEqual([])
   })
 })

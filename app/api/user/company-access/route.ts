@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView, effectiveModuleLevel, moduleLevelFor, PERSON_MODULES, type ModuleLevel } from '@/lib/team'
 import { MODULE_KEYS, type ModuleKey } from '@/lib/modules'
-import { getCompanyModules } from '@/lib/modules/server'
+import { getCompanyModules, getCompanyScopeOn } from '@/lib/modules/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,9 +15,10 @@ export async function GET(request: NextRequest) {
   // ownOnly: Pracownik też musi dostać swoje obszary (widzi tylko „Moje dokumenty”)
   const companyId = request.nextUrl.searchParams.get('companyId')
   // Wydajność: moduły firmy pobieramy równolegle ze sprawdzeniem dostępu (wynik użyty tylko przy dostępie)
-  const [g, companyModules] = await Promise.all([
+  const [g, companyModules, scopeOn] = await Promise.all([
     requireCompanyAccess(companyId, { ownOnly: true }),
     companyId ? getCompanyModules(companyId) : Promise.resolve(null),
+    companyId ? getCompanyScopeOn(companyId) : Promise.resolve([]),
   ])
   if (g.error) return g.error
   const { access } = g
@@ -62,6 +63,8 @@ export async function GET(request: NextRequest) {
       // Moduły wyłączone tylko tej osobie / tylko do podglądu / nadane osobno (Dostępy firmy → Moduły)
       personalModules: personal,
       myModules,
+      // Działy księgowości włączone ręcznie mimo formy firmy (Ustawienia programu → „Księgowość wg formy firmy”)
+      scopeOn,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

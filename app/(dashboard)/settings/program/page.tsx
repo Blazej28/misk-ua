@@ -13,6 +13,7 @@ import { BrandColorSettings } from '@/components/brand/brand-color-settings'
 import { WarehouseCategoriesSettings } from '@/components/warehouse/warehouse-categories-settings'
 import { InfoTip } from '@/components/personal/info-tip'
 import { FormScopeCard } from '@/components/company/form-scope-card'
+import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 
 /**
  * Ustawienia programu: ustawienia firmy zmieniane lokalnie przez jej administratora
@@ -22,13 +23,15 @@ export default function ProgramSettingsPage() {
   const { activeCompany } = useApp()
   const access = useCompanyAccess(activeCompany?.id)
   const isAdmin = !!access && (access.isSuperAdmin || isTeamAdminRole(access.role))
+  // Księgowa firmy widzi tylko sekcję działów wg formy firmy (może włączyć dział w menu)
+  const isCompanyAccountant = !!access && !isAdmin && isCompanyAccountantRole(access.role)
 
   // Link z kotwicą (#kategorie) z listy zakupów i faktury
   useEffect(() => {
-    if (!isAdmin || !window.location.hash) return
+    if (!(isAdmin || isCompanyAccountant) || !window.location.hash) return
     const el = document.getElementById(window.location.hash.slice(1))
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [isAdmin])
+  }, [isAdmin, isCompanyAccountant])
 
   return (
     <div className="flex-1 space-y-6 p-4 sm:p-6">
@@ -47,6 +50,16 @@ export default function ProgramSettingsPage() {
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
         </p>
+      ) : isCompanyAccountant ? (
+        <section id="forma-firmy" className="scroll-mt-20 space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Облік за формою фірми</h2>
+            <p className="text-sm text-muted-foreground">
+              ТОВ на загальній системі з повним бухобліком і ФОП на єдиному податку потребують різного. Меню показує лише розділи, що стосуються цієї фірми.
+            </p>
+          </div>
+          <FormScopeCard company={activeCompany} />
+        </section>
       ) : !isAdmin ? (
         <Card>
           <CardContent className="flex items-start gap-3 p-6">

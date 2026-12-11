@@ -304,7 +304,34 @@ export const SCOPE_SECTIONS: { key: ScopeKey; label: string; reason: string }[] 
   { key: 'vat', label: 'ПДВ: плитки ПДВ на панелі клієнта', reason: 'ПДВ – лише для платників ПДВ. Ця фірма не є платником ПДВ (змінити: «Мої клієнти» → редагування фірми → платник ПДВ).' },
 ]
 
+export const SCOPE_KEYS: ScopeKey[] = ['kpir', 'pelna', 'cit', 'pit', 'vat']
+
+/** Działy włączone ręcznie (companies.scope_sections_on): tylko znane klucze, bez powtórzeń. */
+export function cleanScopeOn(v: unknown): ScopeKey[] {
+  if (!Array.isArray(v)) return []
+  return SCOPE_KEYS.filter(k => v.includes(k))
+}
+
+/**
+ * Zakres księgowości firmy. `manualOn` – działy, które administrator włączył ręcznie w Ustawieniach programu
+ * („Pokaż w menu”), mimo że wg formy firmy nie są potrzebne (np. po zmianie formy, zanim zmieni się ją w danych firmy).
+ */
 export function accountingScope(c: {
+  legal_form?: string | null
+  tax_form?: string | null
+  accounting_records?: string | null
+  vat_payer?: boolean | null
+} | null | undefined, manualOn?: readonly string[] | null): AccountingScope {
+  const auto = autoAccountingScope(c)
+  const on = cleanScopeOn(manualOn)
+  if (on.length === 0) return auto
+  const scope = { ...auto }
+  for (const k of on) scope[k] = true
+  return scope
+}
+
+/** Zakres wyłącznie wg formy prawnej, opodatkowania, ewidencji i VAT (bez ręcznych włączeń). */
+export function autoAccountingScope(c: {
   legal_form?: string | null
   tax_form?: string | null
   accounting_records?: string | null
