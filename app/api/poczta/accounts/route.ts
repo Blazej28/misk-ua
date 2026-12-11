@@ -38,7 +38,7 @@ const port = (v: unknown, def: number) => {
 
 /**
  * POST /api/poczta/accounts — podłączenie skrzynki hasłem (IMAP/SMTP):
- * { email, password, is_private?, username?, display_name?, label?, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure }.
+ * { email, password, is_private?, company_id? (nowa skrzynka widoczna tylko w tej firmie), username?, display_name?, label?, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure }.
  * Najpierw próbne logowanie do IMAP i SMTP; hasło zapisujemy zaszyfrowane.
  */
 export async function POST(request: NextRequest) {
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       secret_sealed: sealMailSecret(password),
       access_sealed: null,
       token_expires_at: null,
-    })
+    }, typeof b.company_id === 'string' ? b.company_id : null)
     const account = await publicForAccess(g.user.id, await getMailAccess(g.user.id, id))
     return NextResponse.json({ ok: true, account }, noStore)
   } catch (e) {

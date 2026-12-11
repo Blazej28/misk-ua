@@ -67,7 +67,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
   const companyId = mc.companyId
   const docCompanyId = mc.docCompanyId
   const title = priv ? MT.privateTitle : MT.pageTitle
-  const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : ''}`
+  const msStart = (email: string) => `/api/poczta/microsoft/start?email=${encodeURIComponent(email)}${priv ? '&private=1' : companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`
   const [loading, setLoading] = useState(true)
   const [miskReload, setMiskReload] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -535,6 +535,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       microsoft={microsoft}
       defaultName={currentUser?.name ?? ''}
       isPrivate={priv}
+      companyId={priv ? null : companyId}
       onConnected={a => loadAccounts(a.id)}
     />
   )

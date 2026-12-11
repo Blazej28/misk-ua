@@ -7,7 +7,7 @@ import { MT } from '@/lib/mail/texts'
 
 export const dynamic = 'force-dynamic'
 
-/** GET /api/poczta/microsoft/start?email=&private=1 — przejście do logowania Microsoft (Outlook / Microsoft 365). */
+/** GET /api/poczta/microsoft/start?email=&private=1&companyId= — przejście do logowania Microsoft (Outlook / Microsoft 365). */
 export async function GET(request: NextRequest) {
   const g = await requireMailUser()
   if (g.error) return g.error
@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
   if (await isDemoRequest()) return back(MT.errDemo)
   if (!microsoftConfigured()) return back(MT.setupMicrosoftOff)
   const email = (request.nextUrl.searchParams.get('email') ?? '').trim().slice(0, 200) || null
-  const state = signOAuthState({ uid: g.user.id, priv })
+  const co = request.nextUrl.searchParams.get('companyId')
+  const state = signOAuthState({ uid: g.user.id, priv, co: !priv && co && /^[0-9a-f-]{36}$/i.test(co) ? co : null })
   return NextResponse.redirect(microsoftAuthorizeUrl(msRedirectUri(request.nextUrl.origin), state, email))
 }
