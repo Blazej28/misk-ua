@@ -21,6 +21,8 @@ export type MiskaAssistantAction =
   | { type: 'mail-draft'; to: string; subject: string; text: string; reply: boolean }
   /** Zapis albo wysyłka: okno czatu pokazuje przycisk, nic się nie dzieje bez kliknięcia (albo „tak” w rozmowie) */
   | MiskaConfirmAction
+  /** Przypomnienie zapisane przez MiSKę (w czacie karta z „Cofnij”) */
+  | { type: 'reminder'; id: string; text: string; when: string }
 
 /** Rodzaj maila z fakturą: faktura, przypomnienie o płatności, wezwanie do zapłaty. */
 export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'

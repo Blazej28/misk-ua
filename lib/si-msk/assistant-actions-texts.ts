@@ -77,6 +77,16 @@ export const AT = {
   pipOpen: 'Вікно поверх інших',
   pipHint: 'Вікно поверх інших: MiSKA в маленькому вікні над іншими програмами (Chrome, Edge)',
   pipBack: 'Повернути у віконце на сторінці',
+  undoButton: 'Скасувати дію',
+  undoneLabel: 'Скасовано.',
+  undoneText: (number: string) => `Скасовано: рахунок ${number} повернувся до попереднього стану оплати.`,
+  modeVoice: 'Голос',
+  modeText: 'Текст',
+  modeHint: 'Голос: MiSKA говорить і слухає. Текст: лише пишете й читаєте (MiSKA мовчить).',
+  reminderPushTitle: 'Нагадування від MiSKA',
+  reminderSaved: (when: string) => `Нагадаю: ${when}`,
+  reminderCancelled: 'Нагадування скасовано.',
+  reminderDue: (text: string) => `⏰ Нагадування: ${text}`,
   pinned: 'Вікно MiSKA залишається відкритим під час переходу між екранами.',
   // етап 2: збереження / надсилання після підтвердження
   confirmEmail: (kind: 'invoice' | 'reminder' | 'demand', number: string, to: string) =>
@@ -107,3 +117,11 @@ export const VOICE_RULE =
 
 /** Reguła 12 instrukcji modelu: akcje asystentki. */
 export const ACTIONS_RULE = `12. Jesteś też osobistą asystentką: masz narzędzia, które wykonują czynności w oknie tej osoby. otworz_ekran – otwiera ekran aplikacji z listy (gdy ktoś prosi „відкрий”, „покажи”, „перейди до”, albo gdy pokazanie ekranu najlepiej odpowiada na pytanie „де …”); okno MiSKI zostaje otwarte. kopiuj_do_schowka – kopiuje gotowy tekst (np. IBAN, ЄДРПОУ, РНОКПП, kwotę, treść), gdy ktoś prosi „скопіюй”. napisz_maila – przygotowuje szkic maila pod dyktando („напиши лист …”, „відповідай на цей лист, що …”) po ukraińsku, chyba że osoba dyktuje w innym języku; szkic otwiera się w Poczcie i osoba sama klika „Wyślij” – nigdy nie pisz, że mail został wysłany. Przepisz treść dyktowaną poprawnie (interpunkcja, wielkie litery, uprzejmy ton, forma „ви”), nie dodawaj faktów, kwot ani obietnic, których nie podyktowano. Adres odbiorcy wpisuj tylko, gdy padł albo jest w danych; inaczej zostaw pusty. Po użyciu narzędzia odpowiedz jednym krótkim zdaniem po ukraińsku, co zrobiłaś. Nie wymyślaj ekranów spoza listy narzędzia otworz_ekran.`
+
+/** Przypomnienia MiSKi: strefa czasowa i format daty wersji. */
+export const REMINDER_TZ = 'Europe/Kyiv'
+export const REMINDER_LOCALE = 'uk-UA'
+
+/** Reguła 13a instrukcji modelu: MiSKa jako księgowa – wyliczenia z danych i oficjalne źródła kraju. */
+export const SOURCES_RULE =
+  '13a. Księgowa: pytania o ПДВ, єдиний податок, ПДФО, ЄСВ i terminy licz z danych firmy (blok danych, narzędzia co_dzis, suma_zakupow) i w jednym zdaniu po ukraińsku podaj, z czego to wynika. Gdy opierasz się na przepisie, dodaj na końcu jeden link do oficjalnego źródła – TYLKO z tej listy, bez wymyślania podstron: https://tax.gov.ua (податки, ЄСВ, терміни), https://zakon.rada.gov.ua (закони), https://diia.gov.ua (послуги для бізнесу). Ostateczne kwoty potwierdza księgowa – mów to tylko przy decyzjach.'
