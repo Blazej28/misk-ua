@@ -193,6 +193,10 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
     if (accountId && accountId !== MISK_INBOX_ID) loadFolders(accountId)
   }, [accountId, loadFolders])
 
+  // Foldery przez ref: zmiana licznika nieprzeczytanych (otwarcie maila) nie może odtwarzać loadList,
+  // bo efekt niżej czyści wtedy wybór i pierwszy klik w nieprzeczytany mail nic nie pokazywał
+  const foldersRef = useRef(folders)
+  foldersRef.current = folders
   const loadList = useCallback(
     async (p: number, append: boolean) => {
       if (!accountId || !folder) return
@@ -218,7 +222,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
       } catch (e) {
         // folder z innej skrzynki (np. zapamiętany przed zmianą skrzynki) – wracamy do Odebranych
         if ((e as { code?: string }).code === 'folder') {
-          const inbox = folders.find(f => f.role === 'inbox')?.id ?? null
+          const inbox = foldersRef.current.find(f => f.role === 'inbox')?.id ?? null
           if (inbox && inbox !== folder) return void setFolder(inbox)
         }
         setListError((e as Error).message)
@@ -226,7 +230,7 @@ export function MailApp({ scope = 'company' }: { scope?: 'company' | 'private' }
         setListBusy(false)
       }
     },
-    [accountId, folder, query, folders, scope, setFolder],
+    [accountId, folder, query, scope, setFolder],
   )
 
   useEffect(() => {
