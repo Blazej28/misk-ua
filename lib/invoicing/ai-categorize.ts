@@ -150,16 +150,9 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
       .filter(r => nameById.has(String(r.category_id)))
       .map(r => ({ sellerNip: (r.seller_nip as string | null) ?? null, sellerName: (r.seller_name as string | null) ?? null, categoryId: String(r.category_id) })),
   )
-  // Wspólne reguły MiSK (miska_learned_patterns): dostawca → nazwa kategorii, gdy ≥3 firmy księgują go tak samo.
-  // Bez danych firm; działa, gdy ta firma ma kategorię o tej samej nazwie i nie ma własnej reguły.
-  const { data: patterns } = await supabase.from('miska_learned_patterns').select('pattern_key, value').eq('kind', 'category').limit(20000)
-  const idByLower = new Map(categories.map(c => [c.name.trim().toLowerCase(), c.id]))
-  const shared = new Map<string, string>()
-  for (const p of patterns ?? []) {
-    const id = idByLower.get(String(p.value))
-    if (id) shared.set(String(p.pattern_key), id)
-  }
-  if (!useAi && !rules.size && !shared.size) return out
+  // Wspólne wzorce MiSK (miska_learned_patterns) są na razie tylko zbierane do analizy i jako przyszłe podpowiedzi –
+  // nie wpisują kategorii same. Kategorię automatycznie nadaje tylko własna reguła firmy albo AI (decyzja 12.12.2026).
+  if (!useAi && !rules.size) return out
   const examples: { seller: string; category: string }[] = []
   const seenSellers = new Set<string>()
   for (const r of manual ?? []) {
@@ -201,14 +194,13 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
     const now = new Date().toISOString()
     const forAi: typeof rows = []
     for (const r of rows) {
-      const own = ruleFor(rules, r.seller_nip as string | null, r.seller_name as string | null)
-      const ruled = own ?? ruleFor(shared, r.seller_nip as string | null, null)
+      const ruled = ruleFor(rules, r.seller_nip as string | null, r.seller_name as string | null)
       if (!ruled) {
         if (useAi) forAi.push(r)
         else out.checked++
         continue
       }
-      const ok = await setCategory(supabase, String(r.id), ruled, own ? 'rule' : 'global', now)
+      const ok = await setCategory(supabase, String(r.id), ruled, 'rule', now)
       if (ok) {
         out.assigned++
         out.ruled++
@@ -277,7 +269,7 @@ async function setCategory(
 /** Firmy z przypisywaniem przez AI oraz firmy z nowymi fakturami bez kategorii (reguły dostawców) – cron nocny. */
 export async function categorizeAllCompanies(deadline: number): Promise<Record<string, CategorizeResult>> {
   const supabase = createServiceRoleClient()
-  // Najpierw odśwież wspólne reguły MiSK z decyzji wszystkich firm (bez danych firm)
+  // Odśwież wspólne wzorce MiSK (tylko do analizy) z decyzji istniejących firm – usunięta firma znika z nich przy następnym odświeżeniu
   await supabase.rpc('miska_refresh_learned_patterns', { p_min_companies: 3 }).then(({ error }) => error && console.warn('[ai-categorize] wspólne reguły:', error.message))
   const [{ data: aiCompanies }, { data: fresh }] = await Promise.all([
     supabase.from('companies').select('id').eq('ai_categorize', true),
