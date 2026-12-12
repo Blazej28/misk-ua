@@ -27,6 +27,7 @@ export const NA = {
   thinking: 'MiSKA перевіряє документ…',
   unsure: 'Не впевнена, що це за документ. Виберіть, що з ним зробити:',
   proposeHead: 'MiSKA пропонує',
+  learnedHint: 'Так ви зазвичай робите з такими документами',
   otherHead: 'Інші дії',
   allHead: 'Що хочете зробити?',
   alreadyDone: 'Уже зроблено',

@@ -20,6 +20,7 @@ import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-
 import { DocThumb } from '@/components/documents/doc-thumb'
 import { availableActions, rankActions, type DocAction, type DocKind } from '@/lib/documents/next-actions-core'
 import { NA, NA_LOCALE, NA_SRV } from '@/lib/documents/next-actions-texts'
+import { applyLearned } from '@/lib/documents/doc-decisions'
 
 interface Target {
   id: string
@@ -36,6 +37,8 @@ export interface NextActionsInfo {
   confident: boolean
   done: { purchase: string | null; sales: string | null; policy: Target | null; project: Target | null }
   suggest: { policy?: Target; worker?: Target; project?: Target }
+  /** Tak ta firma robiła z podobnymi dokumentami (2 zgodne decyzje) */
+  learned?: DocAction | null
 }
 
 interface Can {
@@ -157,7 +160,7 @@ export function DocumentNextActions({
   const many = list.length > 1
   const manyChosen = chosen.length > 1
   const actions = useMemo(() => {
-    if (!docs || !can) return { top: [] as DocAction[], rest: [] as DocAction[] }
+    if (!docs || !can) return { top: [] as DocAction[], rest: [] as DocAction[], learned: null as DocAction | null }
     const base = chosen.length ? chosen : list
     const avail = availableActions({
       canInvoice: can.invoices,
@@ -171,7 +174,8 @@ export function DocumentNextActions({
       allReadable: base.length > 1 ? base.some(isReadable) : base.every(isReadable),
       many: base.length > 1,
     })
-    return rankActions(base, avail)
+    // MiSKa pamięta, co ta firma robi z takimi dokumentami – ta akcja na pierwszym miejscu
+    return applyLearned(rankActions(base, avail), base.map(d => d.learned ?? null))
   }, [docs, can, mail, chosen, list])
 
   // polecenie z czatu MiSKi: od razu właściwa akcja
@@ -183,6 +187,8 @@ export function DocumentNextActions({
   /** Zrobione: znaczek przy akcji i przy każdym pliku; przy kilku plikach odznaczamy zrobione, żeby od razu wybrać kolejne. */
   const mark = (a: DocAction, note: string, ids?: string[]) => {
     setDone(d => ({ ...d, [a]: note }))
+    // MiSKa zapamiętuje wybór (w tle, błąd niczego nie blokuje)
+    if (ids?.length) void fetch('/api/documents/next-actions/learn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companyId, ids, action: a, texts: mail?.texts ?? [] }) }).catch(() => {})
     if (!ids?.length) return
     const label = note ? `${NA.doneAction[a]}: ${note}` : NA.doneAction[a]
     setDocDone(m => {
@@ -305,6 +311,7 @@ export function DocumentNextActions({
           </span>
           {target && <span className="mt-0.5 block truncate text-[12px] font-medium text-primary">→ {target}</span>}
           {big && <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{a === 'protocol' && !mail ? NA.actionHint.protocolMove : NA.actionHint[a]}</span>}
+          {big && actions.learned === a && <span className="mt-0.5 block text-[12px] font-medium text-emerald-700">★ {NA.learnedHint}</span>}
           {isDone && done[a] && <span className="mt-0.5 block text-[12px] text-emerald-700">✓ {done[a]}</span>}
         </span>
       </button>
