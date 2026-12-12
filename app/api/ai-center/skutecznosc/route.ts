@@ -4,6 +4,7 @@ import { jsonError, requireAccountantPanel } from '@/lib/auth/company-access'
 import { HIDDEN_TOPICS } from '@/lib/si-msk/accountant-core'
 import { bucketFor, isCategory, qualityStats, type QualityRow } from '@/lib/si-msk/answer-quality-core'
 import { AQ_ERRORS } from '@/lib/si-msk/answer-quality-texts'
+import { learningStats, type LearningEvent, type LearningStats } from '@/lib/invoicing/supplier-rules'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,6 +82,28 @@ export async function GET(request: NextRequest) {
   const ids = isSuper ? [...new Set(rows.map(r => r.company_id).filter(Boolean) as string[])].slice(0, 500) : (g.scope ?? [])
   const { data: comp } = ids.length ? await supabase.from('companies').select('id, name').in('id', ids) : { data: [] }
 
+  // Uczenie z decyzji (kategorie kosztów): propozycje MiSKi (AI / reguła dostawcy) i poprawki ludzi w okresie
+  let learning: LearningStats | null = null
+  {
+    const events: LearningEvent[] = []
+    for (let from = 0; from < 50_000; from += PAGE) {
+      let q = supabase
+        .from('miska_learning_events')
+        .select('source, outcome')
+        .gte('created_at', since)
+        .order('id', { ascending: true })
+        .range(from, from + PAGE - 1)
+      if (companies) q = q.in('company_id', companies)
+      const { data, error } = await q
+      if (error) break // przed migracją tabeli nie ma – bez sekcji uczenia
+      events.push(...((data ?? []) as LearningEvent[]))
+      if ((data ?? []).length < PAGE) {
+        learning = learningStats(events)
+        break
+      }
+    }
+  }
+
   let knowledgeProposals = 0
   if (isSuper) {
     const k = await supabase.from('miska_knowledge').select('id', { count: 'exact', head: true }).eq('status', 'proposed')
@@ -95,6 +118,7 @@ export async function GET(request: NextRequest) {
       history,
       companies: (comp ?? []).sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''))),
       knowledgeProposals,
+      learning,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )
