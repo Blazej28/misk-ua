@@ -113,3 +113,25 @@ export function ruleForBuyer<T extends { contractor_key: string; rule: unknown }
   }
   return null
 }
+
+/** Najdłuższy możliwy termin (w dniach od wystawienia) przy tej regule – sprawdza każdy dzień roku. */
+export function maxDaysForRule(rule: PaymentRule): number {
+  if (rule.kind === 'days') return rule.days ?? 0
+  let max = 0
+  const start = Date.parse('2027-01-01T12:00:00Z')
+  for (let i = 0; i < 366; i++) {
+    const issue = new Date(start + i * 86_400_000).toISOString().slice(0, 10)
+    const due = dueDateByRule(issue, rule)
+    max = Math.max(max, Math.round((Date.parse(due + 'T12:00:00Z') - Date.parse(issue + 'T12:00:00Z')) / 86_400_000))
+  }
+  return max
+}
+
+/** Gotowe warunki płatności używane w umowach (P15…P90); po wyborze pola można jeszcze zmienić. */
+export const PAYMENT_PRESETS: { code: string; rule: PaymentRule }[] = [
+  { code: 'P15', rule: { kind: 'days', days: 14 } },
+  { code: 'P30', rule: { kind: 'cutoff', cutoff_day: 31, pay_day: 18, months_before: 1, months_after: 1 } },
+  { code: 'P45', rule: { kind: 'cutoff', cutoff_day: 31, pay_day: 3, months_before: 2, months_after: 2 } },
+  { code: 'P60', rule: { kind: 'cutoff', cutoff_day: 31, pay_day: 18, months_before: 2, months_after: 2 } },
+  { code: 'P90', rule: { kind: 'cutoff', cutoff_day: 31, pay_day: 18, months_before: 3, months_after: 3 } },
+]

@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { cleanPaymentRule, dueDateByRule, type PaymentRule } from '@/lib/invoicing/payment-terms'
+import { PAYMENT_PRESETS, cleanPaymentRule, dueDateByRule, maxDaysForRule, type PaymentRule } from '@/lib/invoicing/payment-terms'
 import { PT_T } from '@/lib/invoicing/payment-terms-texts'
 
 type Kind = 'default' | 'days' | 'cutoff'
@@ -88,6 +88,7 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
     return [...new Set(days)].map(d => ({ issued: ym + d, due: dueDateByRule(ym + d, rule) }))
   }, [rule])
 
+  const maxDays = useMemo(() => (rule ? maxDaysForRule(rule) : 0), [rule])
   if (saved === undefined || contractorKey.startsWith('phone:')) return null
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }))
 
@@ -151,6 +152,16 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
                 <option value="cutoff">{PT_T.kindCutoff}</option>
               </select>
             </div>
+            <div className="space-y-1.5">
+              <Label>{PT_T.presets}</Label>
+              <div className="flex flex-wrap gap-2">
+                {PAYMENT_PRESETS.map(p => (
+                  <Button key={p.code} type="button" size="sm" variant="outline" title={PT_T.describe(p.rule)} onClick={() => setF(prev => ({ ...toForm(p.rule, prev.note), note: prev.note || p.code }))}>
+                    {p.code}
+                  </Button>
+                ))}
+              </div>
+            </div>
             {f.kind === 'days' && (
               <div className="max-w-xs space-y-1.5">
                 <Label>{PT_T.days}</Label>
@@ -192,6 +203,8 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
                 {rule && (
                   <div className="rounded-md border bg-muted/40 p-3">
                     <p className="font-medium">{PT_T.describe(rule)}</p>
+                    {rule.kind === 'cutoff' && <p className="text-muted-foreground">{PT_T.longest(maxDays)}</p>}
+                    {maxDays > 60 && PT_T.over60 && <p className="mt-1 text-amber-700 dark:text-amber-400">⚠️ {PT_T.over60(maxDays)}</p>}
                     {examples.map(x => (
                       <p key={x.issued} className="text-muted-foreground">
                         {PT_T.example}: {PT_T.issued} {PT_T.date(x.issued)} → {PT_T.due} {PT_T.date(x.due)}

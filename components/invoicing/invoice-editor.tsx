@@ -40,6 +40,8 @@ import { ForeignTradePanel, type ForeignTradeValues } from './foreign-trade-pane
 import { FT_RATE_SOURCE, FT_UI } from '@/lib/invoicing/foreign-trade-country'
 import { dueDateByRule, ruleForBuyer } from '@/lib/invoicing/payment-terms'
 import { PT_T } from '@/lib/invoicing/payment-terms-texts'
+
+const daysFrom = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86_400_000)
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 interface Settings {
@@ -1134,6 +1136,9 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               <Label>Termin płatności</Label>
               <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
               {buyerTermDesc && <p className="text-xs text-muted-foreground">{PT_T.editorHint(buyerTermDesc)}</p>}
+              {buyerTermDesc && PT_T.editorOver60 && f.issue_date && f.due_date && daysFrom(f.issue_date, f.due_date) > 60 && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">{PT_T.editorOver60(daysFrom(f.issue_date, f.due_date))}</p>
+              )}
             </div>
             {!isCorrection && kind !== 'PRO' && !existing?.number && seriesList.length > 1 && (
               <div className="min-w-0 space-y-1.5">
