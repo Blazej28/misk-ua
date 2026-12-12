@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { PROFIT_T, REPORT_T } from '@/lib/construction/texts'
 import { ExternalLink, Pencil, Plus } from 'lucide-react'
 import type { CompanyDetail } from '@/lib/investor/server'
 import { grantProgress } from '@/lib/investor/core'
@@ -127,21 +128,33 @@ export function CompanyView({ d, loading, onEdit, onChanged }: { d: CompanyDetai
                 <p className="pt-3 text-sm text-white/50">{INV_T.projectsEmpty}</p>
               ) : (
                 d.projects.map(p => (
-                  <div key={p.id} className="grid h-14 grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] items-center gap-3 border-b border-white/5 text-sm tabular-nums">
+                  <div key={p.id} className="grid h-16 grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] items-center gap-3 border-b border-white/5 text-sm tabular-nums">
                     <div className="min-w-0">
-                      <div className="truncate text-white/90" title={p.name}>
+                      <Link href={`/zestawienie-projektu/${p.id}`} target="_blank" className="block truncate text-white/90 hover:text-cyan-200 hover:underline" title={`${p.name} · ${REPORT_T.button}`}>
                         {p.name}
-                      </div>
+                      </Link>
                       <div className="mt-1 w-full max-w-[220px]">
                         <Bar value={p.budgetUsed} over={(p.budgetUsed ?? 0) > 100} />
                       </div>
+                      {p.alerts.length > 0 && (
+                        <div className={`mt-0.5 truncate text-[11px] ${p.alerts.some(a => a.level === 'danger') ? 'text-rose-300' : 'text-amber-300'}`} title={p.alerts.map(a => a.text).join('\n')}>
+                          ⚠ {p.alerts[0].text}
+                        </div>
+                      )}
                     </div>
                     <span className="text-right text-white/80">{money(p.revenue)}</span>
                     <span className="text-right text-white/80">{money(p.costs)}</span>
                     <span className="text-right text-white/60" title={p.budgetUsed == null ? '' : `${pct(p.budgetUsed)} ${INV_T.budgetUsed}`}>
                       {money(p.planned)}
                     </span>
-                    <span className={`text-right font-semibold ${p.roi == null ? 'text-white/40' : p.roi < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>{pct(p.roi)}</span>
+                    <span className={`text-right font-semibold ${p.roi == null ? 'text-white/40' : p.roi < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+                      {pct(p.roi)}
+                      {p.roiForecast != null && (
+                        <span className={`block text-[11px] font-normal ${p.roiForecast < 0 ? 'text-rose-300/80' : 'text-white/50'}`} title={PROFIT_T.roi}>
+                          {PROFIT_T.colForecast.toLowerCase()} {pct(p.roiForecast)}
+                        </span>
+                      )}
+                    </span>
                   </div>
                 ))
               )}

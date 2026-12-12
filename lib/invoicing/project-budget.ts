@@ -1,11 +1,13 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { listCategories } from './categories'
 import { listScopes } from './scopes'
-import { projectExpenses, projectInvoices, type Project } from './projects'
+import { costTotals, projectCosts, projectExpenses, projectInvoices, projectTotals, type Project } from './projects'
 import { hasDocKind } from './offer-store'
 import { computeBudget, sortLines, type BudgetLine, type CostEntry } from './project-budget-core'
 import { BUDGET_T } from './project-budget-texts'
 import { journalCostTotals } from '@/lib/site-workers/service'
+import { cashflowSeries, monthsBetween, profitability, projectAlerts, projectCash, type AlertItem, type ProjectMoney } from '@/lib/construction/core'
+import { loadAssignments, saveAlertState } from '@/lib/construction/budget-store'
 
 /** Wszystkie kolumny – działa też przed migracją 253 (terminy i zaawansowanie wtedy puste). */
 export const BUDGET_COLUMNS = '*'
@@ -122,8 +124,11 @@ async function budgetSources(project: Project) {
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
 }
 
-/** Pełny budżet projektu do karty projektu. */
-export async function loadBudget(project: Project & { budget_revenue?: number | null; budget_offer_id?: string | null }, opts: { withJournal: boolean }) {
+/** Pełny budżet projektu do karty projektu (z ostrzeżeniami, gotówką, opłacalnością i cashflow). */
+export async function loadBudget(
+  project: Project & { budget_revenue?: number | null; budget_offer_id?: string | null },
+  opts: { withJournal: boolean; light?: boolean },
+) {
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('project_budget_lines').select('*').eq('project_id', project.id)
   if (error) {
@@ -131,20 +136,55 @@ export async function loadBudget(project: Project & { budget_revenue?: number | 
     throw new Error(error.message)
   }
   const lines = ((data ?? []) as Record<string, unknown>[]).map(toLine)
-  const [{ entries, laborEstimate, hasJournal }, invoices, categories, scopes, offers, copySources] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10)
+  const [{ entries, laborEstimate, hasJournal }, invoices, costs, assign, categories, scopes, offers, copySources] = await Promise.all([
     costEntries(project.id, opts.withJournal),
     projectInvoices([project.id]),
-    listCategories(project.company_id).catch(() => []),
-    listScopes(project.company_id).catch(() => []),
-    offersFor(project).catch(() => []),
-    budgetSources(project).catch(() => []),
+    projectCosts([project.id]).catch(() => []),
+    loadAssignments(project.id),
+    opts.light ? Promise.resolve([]) : listCategories(project.company_id).catch(() => []),
+    opts.light ? Promise.resolve([]) : listScopes(project.company_id).catch(() => []),
+    opts.light ? Promise.resolve([]) : offersFor(project).catch(() => []),
+    opts.light ? Promise.resolve([]) : budgetSources(project).catch(() => []),
   ])
-  const budget = computeBudget(lines, entries, laborEstimate)
+  const budget = computeBudget(lines, entries, laborEstimate, today, assign.map)
   const revenueActual = Math.round(invoices.reduce((s, i) => s + (i.net ?? i.gross ?? 0), 0) * 100) / 100
+  const revenuePlan = project.budget_revenue == null ? null : Number(project.budget_revenue)
+  const pt = projectTotals(invoices)
+  const ct = costTotals(costs)
+  const otherPaid = entries.filter(e => e.kind !== 'invoice').reduce((s, e) => s + e.net, 0)
+  const money: ProjectMoney = {
+    plannedCost: budget.plannedCost,
+    actualCost: budget.actualCost,
+    forecastCost: budget.forecastCost,
+    revenuePlan,
+    revenueActual,
+    received: pt.paid,
+    receivable: pt.remaining,
+    costsPaid: Math.round((ct.gross - ct.unpaid + otherPaid) * 100) / 100,
+    costsUnpaid: ct.unpaid,
+  }
+  const alerts: AlertItem[] = lines.length || revenuePlan != null ? projectAlerts(money, budget.rows, project, today) : []
+  const months = monthsBetween(project.start_date, project.end_date)
+  const profit = {
+    plan: profitability(revenuePlan, budget.plannedCost, 0, months),
+    forecast: profitability(revenuePlan == null ? null : Math.max(revenuePlan, revenueActual), budget.forecastCost, 0, months),
+    months,
+  }
+  const allCosts = [...budget.rows.flatMap(r => r.entries), ...budget.unassigned.entries]
+  const cashflow = cashflowSeries(
+    budget.rows,
+    allCosts,
+    invoices.map(i => ({ net: Number(i.net ?? i.gross ?? 0), date: i.issue_date ?? null })),
+    revenuePlan,
+    project,
+    today,
+  )
+  await saveAlertState(project, alerts, { ...money, roi: profit.forecast.roi, margin: profit.forecast.margin }).catch(() => undefined)
   return {
     needsMigration: false as const,
     ...budget,
-    revenuePlan: project.budget_revenue == null ? null : Number(project.budget_revenue),
+    revenuePlan,
     revenueActual,
     laborEstimate,
     hasJournal,
@@ -155,5 +195,14 @@ export async function loadBudget(project: Project & { budget_revenue?: number | 
     project: { name: project.name, start_date: project.start_date, end_date: project.end_date, site_address: project.site_address ?? null },
     /** Przed migracją 253 nie ma terminów etapów */
     hasSchedule: lines.length === 0 ? true : 'progress_pct' in ((data ?? [])[0] as object),
+    /** Przed migracją pakietu budowlanego nie da się przypinać kosztów do pozycji */
+    hasAssignments: assign.available,
+    money,
+    cash: projectCash(money),
+    alerts,
+    profit,
+    cashflow,
   }
 }
+
+export type LoadedBudget = Exclude<Awaited<ReturnType<typeof loadBudget>>, { needsMigration: true }>

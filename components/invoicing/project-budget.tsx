@@ -17,6 +17,9 @@ import { money } from './invoice-payments-panel'
 import { BUDGET_SOURCES, type BudgetRow, type BudgetSource, type CostEntry } from '@/lib/invoicing/project-budget-core'
 import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 import { BudgetCalendar, BudgetGantt, TimingBadge } from './project-budget-schedule'
+import { ProjectAlerts, ProjectProfit } from '@/components/construction/project-profit'
+import type { AlertItem, CashflowPoint, ProjectMoney } from '@/lib/construction/core'
+import { ASSIGN_T, REPORT_T } from '@/lib/construction/texts'
 
 // Wykresy (biblioteka recharts, ~100 KB) ładują się dopiero po wybraniu widoku „Wykresy”
 const BudgetCharts = dynamic(() => import('./project-budget-charts').then(m => ({ default: m.BudgetCharts })), {
@@ -55,6 +58,12 @@ interface BudgetData {
   copySources?: { id: string; name: string; status: string; lines: number; planned: number }[]
   project?: { name: string; start_date: string | null; end_date: string | null; site_address: string | null }
   hasSchedule?: boolean
+  hasAssignments?: boolean
+  alerts?: AlertItem[]
+  money?: ProjectMoney
+  cash?: { now: number; costsToCome: number; revenueToCome: number; end: number }
+  profit?: React.ComponentProps<typeof ProjectProfit>['profit']
+  cashflow?: CashflowPoint[]
 }
 type View = 'table' | 'gantt' | 'calendar' | 'charts'
 
@@ -171,6 +180,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
       return n
     })
 
+  // Przypinanie kosztu do konkretnej pozycji (kosztorys pozycja po pozycji); bez migracji – lista pusta
+  const assignable = data.hasAssignments ? rows.map(r => ({ id: r.id, name: r.name })) : []
+  const assign = (costKey: string, lineId: string | null) =>
+    void run(() => api(`/api/projects/${projectId}/budget/assign`, { method: 'PUT', body: JSON.stringify({ cost_key: costKey, line_id: lineId }) }), lineId ? ASSIGN_T.done : ASSIGN_T.undone)
+
   const save = async (force = false) => {
     if (!form) return
     if (!form.v.name.trim()) return toast.error(BUDGET_T.nameRequired)
@@ -203,6 +217,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           <p className="max-w-3xl text-xs text-muted-foreground">{BUDGET_T.intro}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/zestawienie-projektu/${projectId}`} target="_blank">
+              <FileText className="mr-2 h-4 w-4" /> {REPORT_T.short}
+            </Link>
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -290,6 +309,8 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           </p>
         </div>
       </div>
+
+      {(rows.length > 0 || revenuePlan !== null) && <ProjectAlerts alerts={data.alerts ?? []} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-md border p-0.5 text-sm">
@@ -444,7 +465,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                       </Button>
                     </td>
                   </tr>
-                  {open.has(r.id) && <EntryRows entries={r.entries} />}
+                  {open.has(r.id) && <EntryRows entries={r.entries} lines={assignable} current={r.id} onAssign={assign} />}
                 </Fragment>
               ))}
               {un.total !== 0 && (
@@ -457,7 +478,10 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                         </button>
                         <div>
                           <div className="font-medium text-amber-700 dark:text-amber-400">{BUDGET_T.unassigned}</div>
-                          <div className="max-w-md text-xs text-muted-foreground">{BUDGET_T.unassignedHint}</div>
+                          <div className="max-w-md text-xs text-muted-foreground">
+                            {BUDGET_T.unassignedHint}
+                            {data.hasAssignments ? ` ${ASSIGN_T.hint}` : ''}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -469,7 +493,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">{money(un.total)}</td>
                     <td colSpan={2} />
                   </tr>
-                  {open.has('__un') && <EntryRows entries={un.entries} />}
+                  {open.has('__un') && <EntryRows entries={un.entries} lines={assignable} current={null} onAssign={assign} />}
                 </>
               )}
               <tr className="border-t bg-muted/30 font-semibold">
@@ -488,6 +512,10 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
             </tbody>
           </table>
         </div>
+      )}
+
+      {(rows.length > 0 || revenuePlan !== null) && data.profit && (
+        <ProjectProfit profit={data.profit} cashflow={data.cashflow ?? []} cash={data.cash ?? null} />
       )}
 
       <Dialog open={!!form} onOpenChange={o => !o && setForm(null)}>
@@ -758,7 +786,17 @@ function Bar({ pct, over }: { pct: number | null; over: boolean }) {
   )
 }
 
-function EntryRows({ entries }: { entries: CostEntry[] }) {
+function EntryRows({
+  entries,
+  lines,
+  current,
+  onAssign,
+}: {
+  entries: CostEntry[]
+  lines: { id: string; name: string }[]
+  current: string | null
+  onAssign: (costKey: string, lineId: string | null) => void
+}) {
   return (
     <>
       {entries.map(e => (
@@ -772,9 +810,30 @@ function EntryRows({ entries }: { entries: CostEntry[] }) {
               e.label
             )}
             {e.date && <span className="ml-2 text-muted-foreground">{e.date}</span>}
+            {e.assigned && (
+              <Badge variant="outline" className="ml-2 px-1.5 py-0 text-[10px]">
+                {ASSIGN_T.assigned}
+              </Badge>
+            )}
           </td>
           <td className="whitespace-nowrap px-3 py-1 text-right tabular-nums">{money(e.net)}</td>
-          <td colSpan={4} />
+          <td colSpan={4} className="px-3 py-1">
+            {lines.length > 0 && e.key !== 'journal' && (
+              <select
+                className="h-7 max-w-[220px] rounded border bg-background px-1 text-xs"
+                value={e.assigned ? (current ?? '') : ''}
+                onChange={ev => onAssign(e.key, ev.target.value || null)}
+                aria-label={ASSIGN_T.assignTo}
+              >
+                <option value="">{e.assigned ? ASSIGN_T.unassign : ASSIGN_T.assignTo}</option>
+                {lines.map(l => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </td>
         </tr>
       ))}
     </>
