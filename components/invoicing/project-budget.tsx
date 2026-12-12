@@ -3,6 +3,7 @@
 import { createEditGuard, handleEditConflict, serverNowIso } from '@/lib/edit-conflict'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { ChevronDown, ChevronRight, Copy, Download, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,12 @@ import { money } from './invoice-payments-panel'
 import { BUDGET_SOURCES, type BudgetRow, type BudgetSource, type CostEntry } from '@/lib/invoicing/project-budget-core'
 import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 import { BudgetCalendar, BudgetGantt, TimingBadge } from './project-budget-schedule'
-import { BudgetCharts } from './project-budget-charts'
+
+// Wykresy (biblioteka recharts, ~100 KB) ładują się dopiero po wybraniu widoku „Wykresy”
+const BudgetCharts = dynamic(() => import('./project-budget-charts').then(m => ({ default: m.BudgetCharts })), {
+  ssr: false,
+  loading: () => <div className="h-64 animate-pulse rounded-lg border bg-muted/30" />,
+})
 
 interface Named {
   id: string
