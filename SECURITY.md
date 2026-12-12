@@ -41,6 +41,8 @@ InPost, Microsoft Graph / IMAP / SMTP (moduł Poczta), Vercel AI Gateway (modele
 - 2FA (od 12.12.2026, dobrowolne): TOTP RFC 6238 (`lib/auth/totp.ts`, `lib/auth/two-factor.ts`, `/api/auth/two-factor`), sekret zaszyfrowany
   (`users.totp_secret_enc`), kod jednorazowy (`totp_last_step`), 10 kodów zapasowych jako skróty SHA-256; zły kod liczy się do limitu logowań.
   Superadmin może wyłączyć 2FA osobie, która zgubiła telefon (/nimda → użytkownik → „Wyłącz 2FA”, kończy jej sesje). Brak kluczy sprzętowych (WebAuthn).
+- Konta demonstracyjne: tylko wiersze `users.is_demo = true` z fikcyjnymi danymi; wspólne hasło demo działa wyłącznie przy
+  `NEXT_PUBLIC_DEMO_MODE=true` i nigdy dla zwykłych kont ani superadmina. Dane przykładowe w kodzie (`lib/mock-data.ts`) są fikcyjne.
 
 ## 3. Autoryzacja i izolacja firm
 
@@ -159,3 +161,4 @@ Zasada: każdy PR, który zmienia bezpieczeństwo, dopisuje tu wiersz i poprawia
 | 12.12.2026 | Funkcje bazy bez stałego `search_path`, funkcje SECURITY DEFINER wykonywalne przez `anon` | N | migracja z `search_path` i odebranym EXECUTE | #217 |
 | 12.12.2026 | Klucze szyfrowania danych wyprowadzane z `SESSION_SECRET` / klucza Supabase – zmiana tych sekretów zgubiłaby dane | Ś | osobny `MISK_DATA_KEY`, odczyt starych kluczy, przeszyfrowanie w `/nimda/klucze-szyfrowania` | #218 |
 | 12.12.2026 | Logowanie tylko hasłem (brak drugiego składnika) | W | dobrowolne 2FA (TOTP + kody zapasowe) | #219 |
+| 12.12.2026 | Dane osób i klientów w repozytorium: jednorazowe skrypty napraw z numerami rachunków i operacjami, prawdziwe e-maile i telefony w danych demo, trasa `seed-demo` z jawnym hasłem demo; skan sekretów w bieżących plikach i całej historii git – bez prawdziwych kluczy | Ś | skrypty i stare dokumenty usunięte z repo (archiwum poza repo), dane demo fikcyjne, trasa usunięta, konto demo nie może być superadminem, `.env.example` tylko z nazwami zmiennych | #PR |

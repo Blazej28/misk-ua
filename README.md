@@ -1,61 +1,73 @@
-# v0-twoja-super-ksiegowa
+# MiSK Україна
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [v0](https://v0.app).
+**MiSK – Twój portfel biznesowy.** Moja Interaktywna Super Księgowa: dokumenty, faktury, bank, kadry i podatki firmy
+w jednym miejscu, z asystentką AI (MiSKA) w aplikacji i na WhatsAppie. Jedna platforma dla właściciela firmy, jego zespołu
+i biura rachunkowego.
 
-## Built with v0
+Wersja krajowa: **UA** · https://ua.misk.work · interfejs: ukraiński. Pozostałe wersje: [misk-pl](https://github.com/Blazej28/misk-pl) (Polska), [misk-sk](https://github.com/Blazej28/misk-sk) (Słowacja).
 
-This repository is linked to a [v0](https://v0.app) project. You can continue developing by visiting the link below -- start new chats to make changes, and v0 will push commits directly to this repo. Every merge to `main` will automatically deploy.
+## Najważniejsze moduły
 
-[Continue working on v0 →](https://v0.app/chat/projects/prj_kCdvPw0lbnEPNRc58UZjWc7AQYoX)
+- **Zakupy i sprzedaż** – faktury z maila, WhatsAppa, zdjęć i plików; rozpoznawanie przez AI, kontrola dubli i numeracji, wystawianie faktur (także walutowych).
+- **Bank** – import wyciągów z plików (Open Banking EB nie obejmuje Ukrainy), wyciągi PDF/MT940, automatyczne dopasowanie płatności, kontrola salda z bankiem.
+- **Księgowość i podatki** – ЄДРПОУ/РНОКПП, ПДВ, ЄСВ, kursy НБУ.
+- **Kadry** – pracownicy, umowy i aneksy, dokumentacja BHP i badania, listy obecności, godziny z budów.
+- **Współpraca z biurem rachunkowym** – panel biura, sprawy klient ↔ księgowa, udostępnianie firm, historia dostępów.
+- **MiSKA** – asystentka AI odpowiadająca na pytania o firmę i wykonująca polecenia (wiedza o aplikacji w `lib/si-msk/app-guide.ts`).
 
-## Domena
+## Technologia
 
-Aplikacja działa pod adresem **https://mojasuperksiegowa.pl** (DNS w GoDaddy: rekordy A `@` → 216.150.1.1 i 216.150.16.1, CNAME `www` → Vercel).
-Stara domena `twojasuperksiegowa.pl` zostaje w projekcie Vercel i przekierowuje 301 na nową (poza `/api/*`, żeby webhooki działały pod oboma adresami).
-Przekierowanie włącza zmienna `OLD_DOMAIN_REDIRECT=1`, a adres w linkach i e-mailach bierze się z `NEXT_PUBLIC_APP_URL`.
+| Warstwa | Rozwiązanie |
+|---|---|
+| Aplikacja | Next.js 16 (App Router, React 19, TypeScript), Tailwind CSS, Radix UI |
+| Hosting | Vercel (funkcje serverless, cron), pliki w prywatnym Vercel Blob |
+| Baza | Supabase (Postgres, Frankfurt), dostęp wyłącznie z serwera; RLS na każdej tabeli |
+| AI | Vercel AI Gateway (modele wybierane zmiennymi `*_MODEL`) |
+| Testy | Vitest (testy jednostkowe w `tests/`) |
 
-## Getting Started
+## Struktura repozytorium
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+```
+app/            strony i trasy API (app/api/*) – każda trasa sprawdza sesję i uprawnienia w firmie
+components/     komponenty interfejsu
+lib/            logika domenowa (bank, faktury, podatki, kadry, AI, bezpieczeństwo: lib/auth, lib/security)
+scripts/        migracje bazy (scripts/NNN-nazwa.sql + plik -ROLLBACK), uruchamiane automatycznie po scaleniu
+tests/          testy Vitest
+proxy.ts        weryfikacja podpisanej sesji przed każdym żądaniem
+SECURITY.md     model bezpieczeństwa, sekrety (tylko nazwy), historia naprawionych zagrożeń
+.env.example    lista zmiennych środowiskowych (bez wartości)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Uruchomienie lokalne
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-## Environment Variables
-
-### KSeF Integration (Token Encryption)
-
-The KSeF integration requires a secure encryption key for storing authentication tokens:
-
-**`KSEF_ENCRYPTION_KEY`** (Required for production)
-- 32-byte encryption key for AES-256-GCM
-- Format: Hexadecimal string (64 characters) or raw UTF-8 string (32 bytes)
-- Generated automatically on setup
-- Used to encrypt/decrypt KSeF API tokens before storage
-- Example: `7f5768fb5c1283465dbc17559c2d8f055654bb841959949dc63c415bfa6749fe`
-
-**How to generate a new key:**
 ```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+pnpm install
+cp .env.example .env.local   # uzupełnij wartości dla własnej, testowej bazy Supabase
+pnpm dev                     # http://localhost:3000
 ```
 
-If this variable is missing, the application will fail when attempting to save KSeF tokens with a clear error message pointing to this configuration.
+Kontrole przed scaleniem:
 
-## Learn More
+```bash
+pnpm typecheck
+pnpm test
+pnpm audit --prod
+```
 
-To learn more, take a look at the following resources:
+## Zasady pracy
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-- [v0 Documentation](https://v0.app/docs) - learn about v0 and how to use it.
+- Każda zmiana: osobna gałąź → Pull Request → build podglądowy Vercel → scalenie do `main` (wdrożenie produkcyjne).
+- Migracje bazy: idempotentne pliki `scripts/NNN-nazwa.sql` z parą `-ROLLBACK`; po scaleniu uruchamia je workflow
+  `.github/workflows/migracje-bazy.yml` i zapisuje w tabeli `misk_applied_migrations`.
+- Zmiana widoczna dla użytkownika aktualizuje w tym samym PR wiedzę MiSKI (`lib/si-msk/app-guide.ts`)
+  i listę nowości (`lib/marketing/features.ts`).
+- Sekrety nigdy nie trafiają do repozytorium – są tylko w Vercel (typ Sensitive) i w sekretach GitHub Actions.
 
-<a href="https://v0.app/chat/api/kiro/clone/Blazej28/v0-twoja-super-ksiegowa" alt="Open in Kiro"><img src="https://pdgvvgmkdvyeydso.public.blob.vercel-storage.com/open%20in%20kiro.svg?sanitize=true" /></a>
+## Bezpieczeństwo
+
+Opis architektury bezpieczeństwa, gdzie są sekrety i historia naprawionych zagrożeń: [SECURITY.md](SECURITY.md).
+Zgłoszenia podatności: kontakt@mojasuperksiegowa.pl.
+
+---
+
+© MiSK. Kod zamknięty – wszelkie prawa zastrzeżone.

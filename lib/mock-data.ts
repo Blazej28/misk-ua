@@ -18,22 +18,22 @@ import type {
 
 // ==================== USERS ====================
 export const mockUsers: User[] = [
-  // Błażej Dąbrowski - Super Admin systemu
+  // Administrator systemu (dane fikcyjne)
   {
     id: 'super-admin-1',
-    email: 'bd4@oop.pl',
-    name: 'Błażej Dąbrowski',
+    email: 'admin@demo.misk.work',
+    name: 'Piotr Zieliński',
     role: 'super_admin',
-    phone: '+48731282923',
+    phone: '+48600000001',
     avatar_url: '',
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
-  // Anna Werpachowska - główna księgowa (domyślny użytkownik)
+  // Główna księgowa (dane fikcyjne) (domyślny użytkownik)
   {
     id: 'accountant-anna-1',
-    email: 'anna.werpachowska@gmail.com',
-    name: 'Anna Werpachowska',
+    email: 'ksiegowa@demo.misk.work',
+    name: 'Anna Wiśniewska',
     role: 'accountant',
     phone: '+48 600 100 200',
     avatar_url: '',
@@ -103,9 +103,9 @@ export const mockUsers: User[] = [
   {
     id: 'user-7',
     email: 'blazej.dabrowski@firma.pl',
-    name: 'Błażej Dąbrowski',
+    name: 'Piotr Zieliński',
     role: 'client',
-    phone: '+48731282923',
+    phone: '+48600000001',
     avatar_url: '',
     created_at: '2024-07-01T00:00:00Z',
     updated_at: '2024-07-01T00:00:00Z',
@@ -201,7 +201,7 @@ export const mockCompanyUsers = (<unknown>[
   // Ewa Dąbrowska - właściciel RAMA
   { id: 'cu-11', user_id: 'user-6', company_id: 'company-4', role: 'company_owner', created_at: '2024-06-01T00:00:00Z' },
   
-  // Błażej Dąbrowski - admin w 3 firmach (Fachowcy, The Goldfish, TASK)
+  // Piotr Zieliński - admin w 3 firmach (Fachowcy, The Goldfish, TASK)
   { id: 'cu-12', user_id: 'user-7', company_id: 'company-1', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
   { id: 'cu-13', user_id: 'user-7', company_id: 'company-2', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
   { id: 'cu-14', user_id: 'user-7', company_id: 'company-3', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },

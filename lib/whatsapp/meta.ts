@@ -39,7 +39,7 @@ export function toMetaRecipient(to: string): string {
   return to.replace(/^whatsapp:/, '').replace(/\D/g, '')
 }
 
-/** Numer od Meta („48731282923”) → format zapisu w bazie („whatsapp:+48731282923”). */
+/** Numer od Meta („48600100200”) → format zapisu w bazie („whatsapp:+48600100200”). */
 export function fromMetaWaId(waId: string): string {
   return `whatsapp:+${waId.replace(/\D/g, '')}`
 }
