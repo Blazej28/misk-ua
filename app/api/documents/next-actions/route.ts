@@ -5,6 +5,7 @@ import { getCompanyModules } from '@/lib/modules/server'
 import { detectKind, insurerIn, numberIn, personIn, plain, projectIn, type DocKind } from '@/lib/documents/next-actions-core'
 
 import { NA_SRV } from '@/lib/documents/next-actions-texts'
+import { decisionKeys, learnedFor, type DocDecision } from '@/lib/documents/doc-decisions'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,13 +49,16 @@ export async function POST(request: NextRequest) {
   const canPolicies = can('fleet') && on('insurance')
   const canHr = can('hr') && on('hr')
 
-  const [pol, wrk, prj] = await Promise.all([
+  const [pol, wrk, prj, dec] = await Promise.all([
     canPolicies
       ? supabase.from('insurance_policies').select('id, policy_number, insurer_name, insured_object, end_date, status').eq('company_id', companyId!).neq('status', 'cancelled').order('end_date', { ascending: false }).limit(300)
       : Promise.resolve({ data: [] }),
     canHr ? supabase.from('attendance_workers').select('id, first_name, last_name, active, archived_at').eq('company_id', companyId!).limit(1000) : Promise.resolve({ data: [] }),
     supabase.from('projects').select('id, name, contract_number, status').eq('company_id', companyId!).limit(500),
+    // wcześniejsze wybory tej firmy w „Co z tym zrobić?” (MiSKa się uczy); bez migracji = pusto
+    supabase.from('miska_document_decisions').select('keys, action, target_id, created_at').eq('company_id', companyId!).order('created_at', { ascending: false }).limit(2000),
   ])
+  const decisions = (dec.error ? [] : (dec.data ?? [])) as DocDecision[]
   const policies = (pol.data ?? []) as { id: string; policy_number: string; insurer_name: string | null; insured_object: string | null; end_date: string }[]
   const workers = (wrk.data ?? []) as { id: string; first_name: string; last_name: string; active?: boolean; archived_at?: string | null }[]
   const projects = ((prj.data ?? []) as { id: string; name: string; contract_number: string | null; status: string | null }[]).filter(p => p.status !== 'archived')
@@ -88,6 +92,16 @@ export async function POST(request: NextRequest) {
       const p = projects.find(x => projectIn(`${name} ${mailText}`, x.name, x.contract_number))
       if (p) suggest.project = { id: p.id, label: p.name }
     }
+    // Tak ta firma robiła z podobnymi dokumentami (2 zgodne decyzje): akcja na początek, a cel, gdy nic lepszego nie znaleźliśmy
+    const learned = decisions.length ? learnedFor(decisionKeys({ kind, confident, texts, counterparty: s(d.counterparty) }), decisions) : null
+    if (learned?.targetId && learned.action === 'project' && !suggest.project && !s(d.project_id)) {
+      const p = projects.find(x => x.id === learned.targetId)
+      if (p) suggest.project = { id: p.id, label: p.name }
+    }
+    if (learned?.targetId && learned.action === 'policy' && !suggest.policy && learned.targetId !== s(d.insurance_policy_id)) {
+      const p = policies.find(x => x.id === learned.targetId)
+      if (p) suggest.policy = { id: p.id, label: policyLabel(p) }
+    }
     const policy = s(d.insurance_policy_id) ? policies.find(p => p.id === d.insurance_policy_id) : undefined
     return {
       id: String(d.id),
@@ -104,6 +118,7 @@ export async function POST(request: NextRequest) {
         project: s(d.project_id) ? { id: s(d.project_id), label: projects.find(p => p.id === d.project_id)?.name ?? '' } : null,
       },
       suggest,
+      learned: learned?.action ?? null,
     }
   })
   // kolejność jak w zapytaniu (kolejność załączników w mailu)
