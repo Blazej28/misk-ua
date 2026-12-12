@@ -30,4 +30,5 @@ node_modules/
 
 # Old documentation
 /*.md
+!/SECURITY.md
 !README.md
