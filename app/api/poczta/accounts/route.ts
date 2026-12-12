@@ -3,7 +3,6 @@ import { isDemoRequest } from '@/lib/demo/guard'
 import { getMailAccess, listMailAccounts, publicForAccess, upsertMailAccount } from '@/lib/mail/accounts'
 import { mailErrorResponse, noStore, requireMailUser } from '@/lib/mail/api'
 import { microsoftConfigured } from '@/lib/mail/graph'
-import { verifyImapConfig } from '@/lib/mail/imap'
 import { MAIL_PRESETS } from '@/lib/mail/presets'
 import { sealMailSecret } from '@/lib/mail/secret'
 import { MT } from '@/lib/mail/texts'
@@ -61,6 +60,8 @@ export async function POST(request: NextRequest) {
       imap: { host: imapHost, port: port(b.imap_port, 993), secure: b.imap_secure !== false },
       smtp: { host: smtpHost, port: port(b.smtp_port, 465), secure: b.smtp_secure !== false },
     }
+    // Biblioteki IMAP/SMTP (ciężkie) wczytujemy dopiero przy podłączaniu skrzynki, lista skrzynek startuje szybciej
+    const { verifyImapConfig } = await import('@/lib/mail/imap')
     await verifyImapConfig(cfg)
     const id = await upsertMailAccount(g.user.id, {
       provider: 'imap',
