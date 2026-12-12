@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { TwoFactorCard } from '@/components/auth/two-factor-card'
 
 /** Zmiana własnego hasła (np. tymczasowego, nadanego przez administratora). */
 export default function ChangePasswordPage() {
@@ -105,6 +106,7 @@ export default function ChangePasswordPage() {
           </form>
         </CardContent>
       </Card>
+      <TwoFactorCard />
       <Card className="max-w-md">
         <CardHeader>
           <CardTitle className="text-base">Inne urządzenia</CardTitle>

@@ -6,7 +6,7 @@ import {
   Building2, Users, Shield, FileWarning, AlertTriangle, 
   FileText, Calculator, Bot, Brain, Activity, Settings,
   ChevronRight, RefreshCw, Check, X, Loader2, Plus, UserPlus,
-  Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, UserMinus,
+  Search, Filter, ArrowUpDown, MoreHorizontal, Trash2, Edit, ShieldOff, UserMinus,
   Pause, Play, Bell, Key, AlertCircle, Archive,
   Receipt, MousePointerClick, MessageSquareHeart, MessagesSquare, Sparkles,
   UserCheck,
@@ -843,6 +843,36 @@ export default function NimdaPage() {
     })
   }
   
+  const handleDisable2fa = (userId: string, userName?: string) => {
+    setConfirmation({
+      open: true,
+      title: 'Wyłącz weryfikację dwuetapową',
+      description: `Wyłączyć 2FA dla ${userName || 'tej osoby'}?`,
+      helperText: 'Tylko gdy osoba zgubiła telefon i kody zapasowe, a jej tożsamość jest potwierdzona. Wszystkie jej sesje zostaną zakończone; 2FA włączy ponownie w Ustawienia → Zmiana hasła.',
+      confirmLabel: 'Wyłącz 2FA',
+      cancelLabel: 'Anuluj',
+      variant: 'danger',
+      loading: false,
+      onConfirm: async () => {
+        setConfirmation(prev => ({ ...prev, loading: true }))
+        try {
+          const res = await fetch('/api/nimda', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disable-2fa', userId }) })
+          const data = await res.json()
+          if (data.success) {
+            toast.success('Weryfikacja dwuetapowa wyłączona')
+            setConfirmation(initialConfirmationState)
+          } else {
+            toast.error(data.error || 'Nie udało się wyłączyć 2FA')
+            setConfirmation(prev => ({ ...prev, loading: false }))
+          }
+        } catch {
+          toast.error('Nie udało się wyłączyć 2FA')
+          setConfirmation(prev => ({ ...prev, loading: false }))
+        }
+      },
+    })
+  }
+
   const executeDeleteUser = async (userId: string) => {
     setConfirmation(prev => ({ ...prev, loading: true }))
     
@@ -1536,6 +1566,13 @@ export default function NimdaPage() {
                           <DropdownMenuItem className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer">
                             <Edit className="h-4 w-4 mr-2" />
                             Edytuj
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                            onClick={() => handleDisable2fa(user.id, user.name)}
+                          >
+                            <ShieldOff className="h-4 w-4 mr-2" />
+                            Wyłącz 2FA
                           </DropdownMenuItem>
                           <DropdownMenuSeparator className="bg-zinc-700" />
                           <DropdownMenuItem 

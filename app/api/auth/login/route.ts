@@ -9,6 +9,8 @@ import { PREVIEW_COOKIE } from '@/lib/auth/preview-as'
 import { recordLogin } from '@/lib/auth/login-history'
 import { isWeakPassword } from '@/lib/auth/weak-password'
 import { AUTH_T } from '@/lib/auth/auth-texts'
+import { checkSecondFactor, type TwoFactorUser } from '@/lib/auth/two-factor'
+import { TFA_T } from '@/lib/auth/two-factor-texts'
 import { clearLoginFailures, loginBlocked, loginClientIp, recordLoginFailure } from '@/lib/auth/login-throttle'
 import {
   SESSION_COOKIE,
@@ -20,7 +22,8 @@ import {
 
 /**
  * POST /api/auth/login
- * Body: { email, password, remember: 'session' | '1d' | '30d' }
+ * Body: { email, password, remember: 'session' | '1d' | '30d', code? }
+ * Konto z weryfikacją dwuetapową (2FA): bez kodu → 401 code 'totp_required', zły kod → 'totp_invalid' (liczy się jak zła próba).
  *
  * Sprawdza hasło po stronie serwera (bcrypt) i ustawia podpisane ciasteczko sesji.
  * Hash hasła nigdy nie trafia do przeglądarki.
@@ -50,7 +53,7 @@ function registerFailure(key: string) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { email?: string; password?: string; remember?: RememberOption }
+  let body: { email?: string; password?: string; remember?: RememberOption; code?: string }
   try {
     body = await request.json()
   } catch {
@@ -121,6 +124,19 @@ export async function POST(request: NextRequest) {
   // Osoba ustawia nowe hasło kodem z e-maila („Nie pamiętasz hasła?”).
   if (dbUser.is_demo !== true && isWeakPassword(password)) {
     return NextResponse.json({ error: AUTH_T.weakLogin, code: 'weak_password' }, { status: 403 })
+  }
+
+  // Weryfikacja dwuetapowa: kod z aplikacji albo kod zapasowy (lib/auth/two-factor.ts)
+  const second = await checkSecondFactor(dbUser as unknown as TwoFactorUser, typeof body.code === 'string' ? body.code : null)
+  if (second !== 'ok') {
+    if (second === 'invalid') {
+      registerFailure(key)
+      await recordLoginFailure(email, ip)
+    }
+    return NextResponse.json(
+      { error: second === 'required' ? TFA_T.loginRequired : TFA_T.loginInvalid, code: second === 'required' ? 'totp_required' : 'totp_invalid' },
+      { status: 401 },
+    )
   }
 
   // Konto bez firmy też może się zalogować: trafi na stronę „Dołącz do firmy”,

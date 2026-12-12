@@ -8,6 +8,7 @@ import { PasswordResetForm } from '@/components/auth/password-reset-form'
 import { useAuth, DEMO_MODE, type RememberOption } from '@/lib/auth'
 import { landingPath } from '@/lib/auth/landing'
 import { safeNextPath } from '@/lib/auth/safe-next'
+import { TFA_T } from '@/lib/auth/two-factor-texts'
 import { readViewMode } from '@/lib/view-mode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -103,6 +104,9 @@ function LoginInner() {
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const [error, setError] = useState('')
+  // Weryfikacja dwuetapowa: po poprawnym haśle serwer prosi o kod z aplikacji
+  const [needCode, setNeedCode] = useState(false)
+  const [totp, setTotp] = useState('')
   // Logowanie z linku zaproszenia: „Załóż konto” nie może zgubić zaproszenia (inaczej prowadzi do rejestracji firmy z NIP-em)
   const nextRaw = params.get('next')
   const registerHref =
@@ -136,13 +140,20 @@ function LoginInner() {
   const doLogin = async (mail: string, pass: string) => {
     setError('')
     setIsLoading(true)
-    const result = await login(mail, pass, remember)
+    const result = await login(mail, pass, remember, needCode ? totp : undefined)
     if (result.success) {
       try {
         window.localStorage.setItem('last_login_email', mail.trim().toLowerCase())
       } catch {
         /* ignore */
       }
+    } else if (result.code === 'totp_required') {
+      setNeedCode(true)
+      setTotp('')
+    } else if (result.code === 'totp_invalid') {
+      setNeedCode(true)
+      setTotp('')
+      setError(result.error || TFA_T.loginInvalid)
     } else if (result.code === 'weak_password') {
       // Zbyt proste hasło (np. dawne 12345678): od razu formularz nowego hasła z kodem z e-maila
       setResetNotice(result.error || null)
@@ -352,7 +363,7 @@ function LoginInner() {
                       inputMode="email"
                       placeholder="nazwa@firma.pl"
                       value={email}
-                      onChange={e => setEmail(e.target.value)}
+                      onChange={e => { setEmail(e.target.value); setNeedCode(false) }}
                       required
                       autoComplete="username"
                       className="h-11 pl-9"
@@ -400,6 +411,26 @@ function LoginInner() {
                   {capsLock && <p className="text-xs text-amber-600">Włączony Caps Lock.</p>}
                 </div>
 
+                {needCode && (
+                  <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                    <Label htmlFor="totp" className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-primary" /> {TFA_T.codeLabel}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">{TFA_T.loginRequired}</p>
+                    <Input
+                      id="totp"
+                      inputMode="text"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      placeholder={TFA_T.codePlaceholder}
+                      value={totp}
+                      onChange={e => setTotp(e.target.value)}
+                      className="h-11 text-center font-mono text-lg tracking-widest"
+                    />
+                    <p className="text-xs text-muted-foreground">{TFA_T.codeHint}</p>
+                  </div>
+                )}
+
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">Zapamiętaj mnie</legend>
                   <div className="grid grid-cols-3 gap-2">
@@ -433,7 +464,7 @@ function LoginInner() {
                 <Button
                   type="submit"
                   className="h-12 w-full rounded-xl border-0 bg-[linear-gradient(135deg,oklch(0.62_0.13_180),oklch(0.48_0.15_250))] text-base font-semibold text-white shadow-lg shadow-cyan-600/25 transition hover:brightness-110 hover:shadow-cyan-600/40 disabled:opacity-90"
-                  disabled={isLoading || !email || !password}
+                  disabled={isLoading || !email || !password || (needCode && !totp.trim())}
                 >
                   {isLoading ? (
                     <span className="flex items-center gap-2">
