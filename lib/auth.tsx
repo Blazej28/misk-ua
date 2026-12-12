@@ -75,6 +75,7 @@ function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_com
     has_personal: u.has_personal,
     is_demo: u.is_demo,
     protocol_writer: u.protocol_writer,
+    investor: u.investor,
     preview_by: u.preview_by ?? null,
     id: u.id,
     email: u.email ?? '',
@@ -245,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         prev.client_companies === fresh.client_companies &&
         prev.has_companies === fresh.has_companies &&
         prev.protocol_writer === fresh.protocol_writer &&
+        prev.investor === fresh.investor &&
         prev.role === fresh.role
           ? prev
           : fresh,

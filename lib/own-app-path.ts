@@ -5,5 +5,5 @@ import { readViewMode } from '@/lib/view-mode'
 export function ownAppPath(u: LandingUser | null | undefined): string {
   if (!u) return '/join'
   if (u.role !== 'super_admin' && u.has_companies === false) return u.has_personal ? '/prywatne' : '/join'
-  return landingPath({ ...u, protocol_writer: false, is_demo: false }, readViewMode())
+  return landingPath({ ...u, protocol_writer: false, investor: false, is_demo: false }, readViewMode())
 }

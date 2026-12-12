@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds, hasClientCompanies } from '@/lib/auth/company-access'
 import { touchDemoUser } from '@/lib/demo/server'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
+import { isInvestor } from '@/lib/investor/access'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,7 +16,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ user: null }, { status: 401 })
   const db = createServiceRoleClient()
   // Wydajność: wszystkie sprawdzenia naraz (wcześniej 6 zapytań po kolei, każde przez ocean do bazy)
-  const [{ data: access }, accountantIn, { data: personal }, , protocolWriter, clientCompanies] = await Promise.all([
+  const [{ data: access }, accountantIn, { data: personal }, , protocolWriter, clientCompanies, investor] = await Promise.all([
     db
       .from('company_users')
       .select('id, companies!inner(deleted_at)')
@@ -31,9 +32,11 @@ export async function GET() {
     // Protokolant (sporządza protokoły dla innej firmy, bez dostępu do jej danych)
     isProtocolWriter(user.id, user.email).catch(() => false),
     hasClientCompanies(user.id),
+    // Udziałowiec z dostępem do Panelu inwestora
+    isInvestor(user.id, user.email).catch(() => false),
   ])
   return NextResponse.json({
-    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, accountant_company_ids: accountantIn, client_companies: clientCompanies, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, preview_by: user.previewBy ?? null },
+    user: { ...user, has_companies: !!access && access.length > 0, company_accountant: accountantIn.length > 0, accountant_company_ids: accountantIn, client_companies: clientCompanies, has_personal: !!personal, is_demo: session.demo === true, protocol_writer: protocolWriter, investor, preview_by: user.previewBy ?? null },
     expiresAt: session.exp,
   })
 }

@@ -53,6 +53,7 @@ import { AtSign, BookCopy, ClipboardPen, CalendarClock, FileCheck2, Scale, FileB
   CircleDot,
   ShieldCheck,
   Gift,
+  Orbit,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -274,12 +275,14 @@ export function useNavModel() {
 
   // Menu klienta: kilka stałych pozycji na górze, reszta w rozwijanych grupach
   // area: obszar, do którego trzeba mieć dostęp (brak = widzi każdy członek firmy)
-  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean; also?: string[] }
+  type ClientNavItem = { title: string; icon: LucideIcon; href: string; area?: ViewArea; badge?: number | null; siMsk?: boolean; investor?: boolean; also?: string[] }
   type ClientNavGroup = { id: string; title: string; icon: LucideIcon; items: ClientNavItem[] }
 
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
+    // Panel inwestora (osobny pełny ekran /inwestor): Właściciel, Administrator i udziałowcy z dostępem
+    { title: 'Panel inwestora', icon: Orbit, href: '/inwestor', investor: true },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
@@ -389,6 +392,8 @@ export function useNavModel() {
       ? false
       : item.siMsk
       ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
+      : item.investor
+      ? !!authUser?.investor || (!!companyAccess && (companyAccess.isSuperAdmin || companyAccess.role === 'company_owner' || companyAccess.role === 'company_admin'))
       : !item.area || (companyAccess?.view[item.area] ?? false),
   )
 
@@ -397,7 +402,7 @@ export function useNavModel() {
   // Kolejność menu bocznego klienta: praca na górze, komunikacja na dole.
   // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
   const clientSidebarOrder = [
-    '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
+    '/client', 'group:invoices', 'group:documents', '/client/reports', '/inwestor', 'group:hr', 'group:company',
     '/messages', '/poczta', '/whatsapp', '/si-msk', '/program-polecajacy',
   ]
   type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }
