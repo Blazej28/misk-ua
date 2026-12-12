@@ -112,7 +112,7 @@ export default function ConversationPage() {
         toast.error('Nie udało się pobrać konwersacji')
       }
     } catch (error) {
-      console.error('[v0] Error fetching conversation:', error)
+      console.error('Error fetching conversation:', error)
       toast.error('Błąd połączenia')
     } finally {
       setLoading(false)

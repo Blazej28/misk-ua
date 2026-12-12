@@ -45,7 +45,7 @@ export async function getUnpaidTaxObligations(
       .eq('user_id', userId)
     
     if (cuError) {
-      console.error('[v0] Error fetching user companies:', cuError)
+      console.error('Error fetching user companies:', cuError)
       return {
         success: false,
         error: 'Nie udało się pobrać firm użytkownika',
@@ -93,7 +93,7 @@ export async function getUnpaidTaxObligations(
       .in('id', companyIds)
     
     if (cError) {
-      console.error('[v0] Error fetching companies:', cError)
+      console.error('Error fetching companies:', cError)
     }
     
     const companyNames = new Map(companies?.map(c => [c.id, c.name]) || [])
@@ -130,7 +130,7 @@ export async function getUnpaidTaxObligations(
     const { data: obligations, error: obError } = await query.order('due_date', { ascending: true })
     
     if (obError) {
-      console.error('[v0] Error fetching tax obligations:', obError)
+      console.error('Error fetching tax obligations:', obError)
       return {
         success: false,
         error: 'Nie udało się pobrać zobowiązań podatkowych',
@@ -189,7 +189,7 @@ export async function getUnpaidTaxObligations(
     }
     
   } catch (error) {
-    console.error('[v0] Exception in getUnpaidTaxObligations:', error)
+    console.error('Exception in getUnpaidTaxObligations:', error)
     return {
       success: false,
       error: 'Wewnętrzny błąd serwera',

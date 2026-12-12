@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query
 
     if (error) {
-      console.error('[v0] Error fetching conversations:', error)
+      console.error('Error fetching conversations:', error)
       return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     }
     const conversations = data ?? []
@@ -133,7 +133,7 @@ export async function GET(request: NextRequest) {
       total: conversations.length
     })
   } catch (error) {
-    console.error('[v0] Error in conversations API:', error)
+    console.error('Error in conversations API:', error)
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
   }
 }
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, conversation })
   } catch (error) {
-    console.error('[v0] Error creating conversation:', error)
+    console.error('Error creating conversation:', error)
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
   }
 }

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ error: 'Type parameter required' }, { status: 400 })
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     if (error) throw error
     return NextResponse.json(result?.[0], { status: 201 })
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }

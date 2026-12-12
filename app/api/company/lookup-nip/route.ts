@@ -89,7 +89,7 @@ function parseDaneSzukajResponse(xmlText: string): CompanyData | null {
       status: 'active',
     }
   } catch (error) {
-    console.error('[v0] Error parsing SOAP response:', error)
+    console.error('Error parsing SOAP response:', error)
     return null
   }
 }
@@ -98,7 +98,7 @@ function parseDaneSzukajResponse(xmlText: string): CompanyData | null {
 async function loginToBir(): Promise<string | null> {
   const apiKey = process.env.GUS_BIR_API_KEY
   if (!apiKey) {
-    console.error('[v0] GUS_BIR_API_KEY not configured')
+    console.error('GUS_BIR_API_KEY not configured')
     return null
   }
 
@@ -110,14 +110,13 @@ async function loginToBir(): Promise<string | null> {
     const sid = extractSid(response)
     
     if (!sid) {
-      console.error('[v0] GUS login failed - invalid response')
+      console.error('GUS login failed - invalid response')
       return null
     }
 
-    console.log('[v0] GUS login successful')
     return sid
   } catch (error) {
-    console.error('[v0] GUS login error:', error)
+    console.error('GUS login error:', error)
     return null
   }
 }
@@ -134,7 +133,7 @@ async function searchCompanyInBir(nip: string, sid: string): Promise<CompanyData
     
     return parseDaneSzukajResponse(response)
   } catch (error) {
-    console.error('[v0] GUS search error:', error)
+    console.error('GUS search error:', error)
     return null
   }
 }
@@ -146,9 +145,8 @@ async function logoutFromBir(sid: string): Promise<void> {
     const envelope = soapEnvelope('Wyloguj', body, sid)
     
     await soapCall(envelope, `${BIR_NS}/Wyloguj`)
-    console.log('[v0] GUS logout successful')
   } catch (error) {
-    console.error('[v0] GUS logout error:', error)
+    console.error('GUS logout error:', error)
     // Nie blokujemy jeśli wylogowanie się nie uda
   }
 }
@@ -200,7 +198,7 @@ async function fetchFromWhiteListVat(nip: string): Promise<CompanyData | null> {
       status: subject.statusVat === 'A' ? 'active' : 'inactive',
     }
   } catch (error) {
-    console.error('[v0] White list VAT fetch error:', error)
+    console.error('White list VAT fetch error:', error)
     return null
   }
 }
@@ -223,29 +221,23 @@ export async function GET(request: NextRequest) {
 
   try {
     // Źródło 1: Oficjalne API GUS REGON/BIR1.1 SOAP
-    console.log('[v0] Checking GUS REGON/BIR1.1 for NIP:', cleanNip)
     
     sid = await loginToBir()
     if (sid) {
       const companyData = await searchCompanyInBir(cleanNip, sid)
       
       if (companyData) {
-        console.log('[v0] Found in GUS REGON:', companyData.name)
         await logoutFromBir(sid)
         return NextResponse.json(companyData)
       }
       
       await logoutFromBir(sid)
-    } else {
-      console.log('[v0] GUS login failed - trying fallback')
     }
 
     // Fallback: Biała Lista VAT
-    console.log('[v0] Checking White List VAT for NIP:', cleanNip)
     const wlData = await fetchFromWhiteListVat(cleanNip)
     
     if (wlData) {
-      console.log('[v0] Found in White List VAT:', wlData.name)
       return NextResponse.json(wlData)
     }
 
@@ -260,7 +252,7 @@ export async function GET(request: NextRequest) {
       { status: 404 }
     )
   } catch (error) {
-    console.error('[v0] Error fetching company data:', error)
+    console.error('Error fetching company data:', error)
     
     // Zawsze wyloguj się jeśli mamy SID
     if (sid) {

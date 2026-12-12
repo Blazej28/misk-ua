@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     const { data: whatsappDocs, error: whatsappError } = await query
 
     if (whatsappError) {
-      console.error('[v0] Error fetching whatsapp documents:', whatsappError)
+      console.error('Error fetching whatsapp documents:', whatsappError)
       return NextResponse.json(
         { success: false, error: 'Błąd pobierania dokumentów' },
         { status: 500 }
@@ -113,7 +113,6 @@ export async function GET(request: NextRequest) {
       }
     })
 
-    console.log('[v0] Fetched', documents.length, 'documents for company:', companyId || companyName)
 
     return NextResponse.json({
       success: true,
@@ -121,7 +120,7 @@ export async function GET(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Documents API error:', error)
+    console.error('Documents API error:', error)
     return NextResponse.json(
       { success: false, error: 'Wewnętrzny błąd serwera' },
       { status: 500 }

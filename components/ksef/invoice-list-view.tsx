@@ -269,7 +269,7 @@ export function InvoiceListView({
         totalPurchases: 0,
       })
     } catch (error) {
-      console.error('[v0] Fetch invoices error:', error)
+      console.error('Fetch invoices error:', error)
       // Przerwane żądanie (zmiana strony, wygaszony ekran telefonu) to nie błąd
       if (!silent && (error as Error)?.name !== 'AbortError' && seq === fetchSeq.current) toast.error('Błąd pobierania faktur')
     } finally {
@@ -690,7 +690,7 @@ export function InvoiceListView({
       await fetchInvoices(pagination.page)
       toast.success('Faktura usunięta')
     } catch (error) {
-      console.error('[v0] Delete error:', error)
+      console.error('Delete error:', error)
       toast.error('Błąd usuwania faktury')
     }
   }
@@ -715,7 +715,7 @@ export function InvoiceListView({
       setSelectedInvoice(updated)
       await fetchInvoices(pagination.page)
     } catch (error) {
-      console.error('[v0] Update error:', error)
+      console.error('Update error:', error)
       throw error
     }
   }
@@ -755,7 +755,7 @@ export function InvoiceListView({
 
       toast.success('Faktury wyeksportowane')
     } catch (error) {
-      console.error('[v0] Export error:', error)
+      console.error('Export error:', error)
       toast.error('Błąd eksportu faktur')
     }
   }

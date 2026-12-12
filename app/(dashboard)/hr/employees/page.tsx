@@ -58,7 +58,7 @@ export default function EmployeesPage() {
         }
         if (workRes.ok) setContractors((await workRes.json()).workers ?? [])
       } catch (error) {
-        console.error('[v0] Error fetching employees:', error)
+        console.error('Error fetching employees:', error)
       } finally {
         setLoading(false)
       }

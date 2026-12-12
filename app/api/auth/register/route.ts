@@ -253,10 +253,8 @@ export async function POST(request: NextRequest) {
 
     // If company info provided, create company
     let companyId = null
-    console.log('[v0] Checking company creation:', { companyName, nip, condition: !!(companyName || nip) })
     if (createsCompany) {
       const generatedCompanyId = uniqueId('company')
-      console.log('[v0] Creating company with name:', companyName || `Firma ${name}`, 'id:', generatedCompanyId)
       const { data: newCompany, error: companyError } = await supabase
         .from('companies')
         .insert({
@@ -276,9 +274,8 @@ export async function POST(request: NextRequest) {
         .select()
         .single()
 
-      console.log('[v0] Company creation result:', { newCompany, companyError })
       if (companyError) {
-        console.error('[v0] Company creation error:', companyError)
+        console.error('Company creation error:', companyError)
       }
       if (!companyError && newCompany) {
         companyId = newCompany.id
@@ -300,9 +297,7 @@ export async function POST(request: NextRequest) {
           })
         
         if (cuError) {
-          console.error('[v0] Error linking user to company:', cuError)
-        } else {
-          console.log('[v0] Linked user', userId, 'to company', companyId, 'with role', userRole)
+          console.error('Error linking user to company:', cuError)
         }
 
         // If referral code was used, also add accountant to this company
@@ -318,9 +313,7 @@ export async function POST(request: NextRequest) {
             })
           
           if (accError) {
-            console.error('[v0] Error adding accountant to company:', accError)
-          } else {
-            console.log(`[v0] Added accountant ${accountantId} to company ${companyId}`)
+            console.error('Error adding accountant to company:', accError)
           }
         }
       }
@@ -349,7 +342,6 @@ export async function POST(request: NextRequest) {
       // Increment uses count on referral code
       await supabase.rpc('increment_referral_uses', { code_id: referralCodeData.id })
 
-      console.log(`[v0] New user ${email} registered with referral code ${referralCode}, assigned to accountant ${accountantId}`)
     }
 
     // Rejestracja z linku zaproszenia (adres sprawdzony wyżej): od razu dołączamy do firmy z nadanymi

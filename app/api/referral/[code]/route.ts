@@ -56,7 +56,7 @@ export async function GET(
       accountant: referralCode.accountant,
     })
   } catch (error) {
-    console.error('[v0] Error validating referral code:', error)
+    console.error('Error validating referral code:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }

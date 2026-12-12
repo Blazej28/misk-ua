@@ -39,7 +39,7 @@ export function KsefStatusCard({ companyId, onStatus }: { companyId?: string; on
       setIntegration(data?.integration ?? null)
       onStatus?.(data?.integration?.connection_status ?? null)
     } catch (error) {
-      console.error('[v0] Error fetching KSeF status:', error)
+      console.error('Error fetching KSeF status:', error)
       setIntegration(null)
     } finally {
       setLoading(false)

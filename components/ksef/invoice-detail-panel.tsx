@@ -51,7 +51,7 @@ export function InvoiceDetailPanel({
       await onUpdate(invoice.id, { notes })
       toast.success('Notatka zapisana')
     } catch (error) {
-      console.error('[v0] Save notes error:', error)
+      console.error('Save notes error:', error)
       toast.error('Błąd zapisu notatki')
     } finally {
       setSaving(false)
@@ -66,7 +66,7 @@ export function InvoiceDetailPanel({
       await onUpdate(invoice.id, { status: newStatus as any })
       toast.success('Status zaktualizowany')
     } catch (error) {
-      console.error('[v0] Update status error:', error)
+      console.error('Update status error:', error)
       toast.error('Błąd aktualizacji statusu')
       setStatus(invoice.status)
     } finally {

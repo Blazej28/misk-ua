@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     const { data: suggestions, error } = await query
 
     if (error) {
-      console.error('[v0] Error fetching AI suggestions stats:', error)
+      console.error('Error fetching AI suggestions stats:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
         { status: 500 }
@@ -98,18 +98,13 @@ export async function GET(request: NextRequest) {
     // Sortuj po liczbie sugestii
     stats.modules_ranked.sort((a, b) => b.total - a.total)
 
-    console.log('[v0] AI suggestions stats calculated:', {
-      company_id: companyId,
-      total: stats.total,
-      approval_rate: stats.approval_rate,
-    })
 
     return NextResponse.json({
       success: true,
       data: stats,
     })
   } catch (error) {
-    console.error('[v0] Error in GET AI suggestions stats:', error)
+    console.error('Error in GET AI suggestions stats:', error)
     return NextResponse.json(
       { success: false, error: 'Server error' },
       { status: 500 }

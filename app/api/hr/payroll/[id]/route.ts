@@ -28,7 +28,7 @@ export async function GET(
 
     return NextResponse.json(data)
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }
@@ -74,7 +74,7 @@ export async function PUT(
 
     return NextResponse.json(data?.[0])
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }

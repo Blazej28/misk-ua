@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     if (error) throw error
     return NextResponse.json(data || [])
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     if (error) throw error
     return NextResponse.json(data?.[0], { status: 201 })
   } catch (error: any) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }

@@ -34,7 +34,6 @@ lib/            logika domenowa (bank, faktury, podatki, kadry, AI, bezpieczeńs
 scripts/        migracje bazy (scripts/NNN-nazwa.sql + plik -ROLLBACK), uruchamiane automatycznie po scaleniu
 tests/          testy Vitest
 proxy.ts        weryfikacja podpisanej sesji przed każdym żądaniem
-SECURITY.md     model bezpieczeństwa, sekrety (tylko nazwy), historia naprawionych zagrożeń
 .env.example    lista zmiennych środowiskowych (bez wartości)
 ```
 
@@ -63,10 +62,9 @@ pnpm audit --prod
   i listę nowości (`lib/marketing/features.ts`).
 - Sekrety nigdy nie trafiają do repozytorium – są tylko w Vercel (typ Sensitive) i w sekretach GitHub Actions.
 
-## Bezpieczeństwo
+## Kontakt
 
-Opis architektury bezpieczeństwa, gdzie są sekrety i historia naprawionych zagrożeń: [SECURITY.md](SECURITY.md).
-Zgłoszenia podatności: kontakt@mojasuperksiegowa.pl.
+Zgłoszenia (także podatności): kontakt@mojasuperksiegowa.pl.
 
 ---
 

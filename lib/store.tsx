@@ -256,7 +256,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         if (data.missingDocuments) setMissingDocuments(data.missingDocuments)
       }
     } catch (e) {
-      console.error('[v0] Failed to load data from localStorage:', e)
+      console.error('Failed to load data from localStorage:', e)
     }
   }, [])
 
@@ -675,7 +675,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const prepareInvoiceForKsef = useCallback((invoiceId: string) => {
     const invoice = invoices.find(i => i.id === invoiceId)
     if (!invoice || invoice.status !== 'issued') {
-      console.error('[v0] Cannot prepare invoice for KSeF: not issued')
+      console.error('Cannot prepare invoice for KSeF: not issued')
       return
     }
     
@@ -952,7 +952,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     try {
       const response = await fetch(`/api/company?userId=${userId}`)
       if (!response.ok) {
-        console.error('[v0] Failed to load companies from DB:', response.status)
+        console.error('Failed to load companies from DB:', response.status)
         return
       }
       
@@ -1008,10 +1008,9 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           ...dbCompanyUsers,
         ]))
 
-        console.log('[v0] Loaded', dbCompanies.length, 'companies from database for user', userId)
       }
     } catch (error) {
-      console.error('[v0] Error loading companies from DB:', error)
+      console.error('Error loading companies from DB:', error)
     }
   }, [])
 

@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false })
 
     if (error) {
-      console.error('[v0] Error fetching intent stats:', error)
+      console.error('Error fetching intent stats:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd pobierania statystyk' },
         { status: 500 }
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       }
     })
   } catch (error) {
-    console.error('[v0] Error in intent stats API:', error)
+    console.error('Error in intent stats API:', error)
     return NextResponse.json(
       { success: false, error: 'Wewnętrzny błąd serwera' },
       { status: 500 }

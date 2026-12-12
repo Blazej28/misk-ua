@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error creating integration request:', error)
+      console.error('Error creating integration request:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd podczas zapisywania zgłoszenia' },
         { status: 500 }
@@ -60,13 +60,6 @@ export async function POST(request: NextRequest) {
     }
 
     // Log dla admina
-    console.log('[v0] Integration request created:', {
-      id: request_data.id,
-      company_id,
-      system_name,
-      priority,
-      created_at: request_data.created_at,
-    })
 
     return NextResponse.json({
       success: true,
@@ -74,7 +67,7 @@ export async function POST(request: NextRequest) {
       message: 'Zgłoszenie zostało zapisane pomyślnie',
     })
   } catch (error) {
-    console.error('[v0] Error in integration requests API:', error)
+    console.error('Error in integration requests API:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }
@@ -121,7 +114,7 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await query
 
     if (error) {
-      console.error('[v0] Error fetching integration requests:', error)
+      console.error('Error fetching integration requests:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
         { status: 500 }
@@ -134,7 +127,7 @@ export async function GET(request: NextRequest) {
       total: count || 0,
     })
   } catch (error) {
-    console.error('[v0] Error in GET integration requests:', error)
+    console.error('Error in GET integration requests:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }
@@ -184,18 +177,13 @@ export async function PUT(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error updating integration request:', error)
+      console.error('Error updating integration request:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd podczas aktualizacji zgłoszenia' },
         { status: 500 }
       )
     }
 
-    console.log('[v0] Integration request updated:', {
-      id,
-      status,
-      updated_at: updated.updated_at,
-    })
 
     return NextResponse.json({
       success: true,
@@ -203,7 +191,7 @@ export async function PUT(request: NextRequest) {
       message: 'Zgłoszenie zostało zaktualizowane',
     })
   } catch (error) {
-    console.error('[v0] Error in PUT integration requests:', error)
+    console.error('Error in PUT integration requests:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }

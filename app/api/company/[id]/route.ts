@@ -59,7 +59,7 @@ export async function PUT(
       .single()
 
     if (fetchError || !existingCompany) {
-      console.error('[v0] Company not found:', companyId, fetchError)
+      console.error('Company not found:', companyId, fetchError)
       return NextResponse.json(
         { error: 'Firma nie znaleziona' },
         { status: 404 }
@@ -103,14 +103,13 @@ export async function PUT(
       .single()
 
     if (updateError) {
-      console.error('[v0] Error updating company:', updateError)
+      console.error('Error updating company:', updateError)
       return NextResponse.json(
         { error: 'Błąd podczas aktualizacji firmy: ' + updateError.message },
         { status: 500 }
       )
     }
 
-    console.log(`[v0] Updated company: ${updatedCompany.name} (${updatedCompany.nip})`)
     // Zmienione PKD: kategorie faktur kosztowych dopasowane do branży (tylko gdy firma ma jeszcze ogólny, nieużywany zestaw)
     if ('pkd_main' in updateData && updateData.pkd_main !== existingCompany.pkd_main) {
       after(() => ensureIndustryCategories(companyId).catch(() => undefined))
@@ -123,7 +122,7 @@ export async function PUT(
     })
 
   } catch (error) {
-    console.error('[v0] Error in update company API:', error)
+    console.error('Error in update company API:', error)
     return NextResponse.json(
       { error: 'Wystąpił nieoczekiwany błąd' },
       { status: 500 }
@@ -159,7 +158,7 @@ export async function GET(
       .single()
 
     if (error || !company) {
-      console.error('[v0] Company not found:', error)
+      console.error('Company not found:', error)
       return NextResponse.json(
         { error: 'Firma nie znaleziona' },
         { status: 404 }
@@ -169,7 +168,7 @@ export async function GET(
     return NextResponse.json({ success: true, company })
 
   } catch (error) {
-    console.error('[v0] Error in get company API:', error)
+    console.error('Error in get company API:', error)
     return NextResponse.json(
       { error: 'Wystąpił błąd' },
       { status: 500 }

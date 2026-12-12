@@ -74,14 +74,12 @@ function normalizeNip(nip: string): string {
 // Source 1: CEIDG API v3 (dane.biznes.gov.pl)
 async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: CompanyData | null; error?: string; pkdCodes?: PkdCode[] }> {
   if (!CEIDG_API_TOKEN) {
-    console.log('[v0] CEIDG_API_TOKEN not configured')
     return { data: null, error: 'ceidg_token_missing' }
   }
 
   try {
     // API v3 - produkcyjny endpoint
     const url = `https://dane.biznes.gov.pl/api/ceidg/v3/firmy?nip=${nip}`
-    console.log('[v0] CEIDG API v3 URL:', url)
     
     const response = await fetch(url, {
         headers: {
@@ -92,21 +90,17 @@ async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: Com
       }
     )
 
-    console.log('[v0] CEIDG API response status:', response.status)
 
     if (response.status === 401) {
-      console.log('[v0] CEIDG API: Unauthorized - invalid or expired token')
       return { data: null, error: 'ceidg_unauthorized' }
     }
 
     if (response.status === 404 || response.status === 204) {
-      console.log('[v0] CEIDG API: Company not found')
       return { data: null }
     }
 
     if (!response.ok) {
       const errorText = await response.text()
-      console.log('[v0] CEIDG API error:', response.status, errorText.substring(0, 300))
       return { data: null, error: 'ceidg_unavailable' }
     }
 
@@ -124,7 +118,6 @@ async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: Com
       
       // Brak adresu albo (przy ?pkd=1) brak PKD: jedno pobranie szczegółów z /firma/{id} daje oba
       if ((!hasAddress || (wantPkd && listPkd.length === 0)) && firma.link) {
-        console.log('[v0] CEIDG: fetching detailed data...')
         const detailedData = await fetchCeidgDetails(firma.link as string)
         if (detailedData) {
           return { ...parseCeidgResponse({ firmy: [detailedData] }, nip), pkdCodes: parseCeidgPkd(detailedData) }
@@ -137,10 +130,9 @@ async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: Com
 
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      console.log('[v0] CEIDG API timeout')
       return { data: null, error: 'ceidg_timeout' }
     }
-    console.error('[v0] CEIDG fetch error:', error)
+    console.error('CEIDG fetch error:', error)
     return { data: null, error: 'ceidg_unavailable' }
   }
 }
@@ -148,7 +140,6 @@ async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: Com
 // Fetch detailed company data from CEIDG /firma/{id} endpoint
 async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> | null> {
   try {
-    console.log('[v0] CEIDG fetching details from:', link)
     const response = await fetch(link, {
       headers: {
         'Accept': 'application/json',
@@ -158,23 +149,20 @@ async function fetchCeidgDetails(link: string): Promise<Record<string, unknown> 
     })
     
     if (!response.ok) {
-      console.log('[v0] CEIDG details fetch failed:', response.status)
       return null
     }
     
     const data = await response.json()
-    console.log('[v0] CEIDG detailed response keys:', Object.keys(data))
     
     // Szczegółowa odpowiedź ma strukturę { firma: [...], properties: [...] }
     // Wyciągnij pierwszy element z tablicy firma
     if (data?.firma && Array.isArray(data.firma) && data.firma.length > 0) {
-      console.log('[v0] CEIDG detailed firma[0] keys:', Object.keys(data.firma[0]))
       return data.firma[0]
     }
     
     return data
   } catch (error) {
-    console.error('[v0] CEIDG details fetch error:', error)
+    console.error('CEIDG details fetch error:', error)
     return null
   }
 }
@@ -199,11 +187,9 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
   const firma = firmy?.[0]
   
   if (!firma || typeof firma !== 'object') {
-    console.log('[v0] CEIDG: No firma in response')
     return { data: null }
   }
 
-  console.log('[v0] CEIDG firma object keys:', Object.keys(firma))
 
   // W API v3 nazwa firmy jest w polu "nazwa"
   const businessName = (
@@ -214,7 +200,6 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
   ) as string
 
   if (!businessName || typeof businessName !== 'string') {
-    console.log('[v0] CEIDG: No valid business name found, got:', typeof businessName)
     return { data: null }
   }
 
@@ -242,8 +227,6 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
   const wlasciciel = (firma.wlasciciel || {}) as Record<string, string>
   const regon = (firma.regon || wlasciciel.regon || '') as string
 
-  console.log('[v0] CEIDG adresObj:', JSON.stringify(adresObj))
-  console.log('[v0] CEIDG wlasciciel.regon:', wlasciciel.regon, 'final regon:', regon)
 
   const companyData: CompanyData = {
     name: businessName,
@@ -259,14 +242,12 @@ function parseCeidgResponse(data: Record<string, unknown>, nip: string): { data:
     pkd: ceidgMainPkd(firma),
   }
 
-  console.log('[v0] CEIDG final companyData:', JSON.stringify(companyData))
   return { data: companyData }
 }
 
 // Source 2: GUS REGON/BIR API (SOAP)
 async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; error?: string }> {
   if (!GUS_API_KEY) {
-    console.log('[v0] GUS_API_KEY not configured')
     return { data: null, error: 'gus_key_missing' }
   }
 
@@ -295,7 +276,6 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
     })
 
     if (!loginResponse.ok) {
-      console.log('[v0] GUS login failed:', loginResponse.status)
       return { data: null, error: 'gus_unavailable' }
     }
 
@@ -304,12 +284,10 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
                          loginXml.match(/<ZalogujResult>([^<]+)<\/ZalogujResult>/i)
     
     if (!sessionMatch || !sessionMatch[1]) {
-      console.log('[v0] GUS: Could not extract session ID')
       return { data: null, error: 'gus_login_failed' }
     }
 
     const sessionId = sessionMatch[1]
-    console.log('[v0] GUS session obtained')
 
     // Step 2: Search by NIP
     const searchEnvelope = `<?xml version="1.0" encoding="utf-8"?>
@@ -338,7 +316,6 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
     })
 
     if (!searchResponse.ok) {
-      console.log('[v0] GUS search failed:', searchResponse.status)
       return { data: null, error: 'gus_unavailable' }
     }
 
@@ -346,7 +323,6 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
     const companyData = parseGusResponse(searchXml, nip)
     
     if (companyData) {
-      console.log('[v0] GUS found:', companyData.name)
       return { data: companyData }
     }
 
@@ -354,10 +330,9 @@ async function fetchFromGus(nip: string): Promise<{ data: CompanyData | null; er
 
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      console.log('[v0] GUS API timeout')
       return { data: null, error: 'gus_timeout' }
     }
-    console.error('[v0] GUS fetch error:', error)
+    console.error('GUS fetch error:', error)
     return { data: null, error: 'gus_unavailable' }
   }
 }
@@ -429,7 +404,6 @@ async function fetchWhitelist(nip: string): Promise<{ subject: WhitelistSubject 
       signal: AbortSignal.timeout(6000),
     })
     if (!response.ok) {
-      console.log('[v0] VAT Whitelist API error:', response.status)
       return { subject: null, ok: false, error: 'vat_whitelist_unavailable' }
     }
     const data = await response.json()
@@ -764,7 +738,6 @@ export async function lookupCompanyByNip(nipParam: string | null, wantPkd = fals
   }
 
   // No data found in any source
-  console.log('[v0] Company not found in any source. Errors:', errors.join(', '))
   
   return { ok: false, status: 404, error: {
     error: 'Nie znaleziono firmy o podanym NIP w żadnym rejestrze',

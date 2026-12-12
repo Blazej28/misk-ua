@@ -49,7 +49,7 @@ export default function NewPayrollPage() {
         toast.error('Błąd podczas tworzenia listy')
       }
     } catch (error) {
-      console.error('[v0] Error:', error)
+      console.error('Error:', error)
       toast.error('Błąd podczas tworzenia listy')
     } finally {
       setLoading(false)

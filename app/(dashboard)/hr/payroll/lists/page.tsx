@@ -25,7 +25,7 @@ export default function PayrollListsPage() {
           setPayrolls(await res.json())
         }
       } catch (error) {
-        console.error('[v0] Error fetching payrolls:', error)
+        console.error('Error fetching payrolls:', error)
         toast.error('Błąd podczas ładowania list wynagrodzeń')
       } finally {
         setLoading(false)

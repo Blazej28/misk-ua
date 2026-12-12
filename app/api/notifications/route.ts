@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Get notifications error:', error)
+    console.error('Get notifications error:', error)
     return NextResponse.json(
       { error: 'Failed to get notifications' },
       { status: 500 }
@@ -158,7 +158,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ success: true, updated: notification_ids.length })
 
   } catch (error) {
-    console.error('[v0] Update notifications error:', error)
+    console.error('Update notifications error:', error)
     return NextResponse.json(
       { error: 'Failed to update notifications' },
       { status: 500 }

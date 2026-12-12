@@ -32,11 +32,10 @@ export async function POST(request: NextRequest) {
         .eq("id", messageId)
     }
 
-    console.log("[v0] Message marked as read:", messageSid)
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error("[v0] Mark as read error:", error)
+    console.error("Mark as read error:", error)
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     // Verify permissions before syncing
     const permCheck = await verifyKsefPermissions(companyId, 'receive')
     if (!permCheck.authorized) {
-      console.warn(`[v0] KSeF sync blocked: ${permCheck.reason} - ${permCheck.message}`)
+      console.warn(`KSeF sync blocked: ${permCheck.reason} - ${permCheck.message}`)
       return NextResponse.json(
         { 
           error: safeErrorText(permCheck?.message),

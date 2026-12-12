@@ -194,7 +194,7 @@ export default function NimdaPage() {
         }
       }
     } catch (error) {
-      console.error('[v0] Error refreshing companies:', error)
+      console.error('Error refreshing companies:', error)
     }
   }, [])
   
@@ -499,7 +499,6 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
-      console.log('[v0] handleAddRoleToUser response', data)
       
       if (data.success) {
         toast.success(`Rola "${COMPANY_USER_ROLE_LABELS[role as keyof typeof COMPANY_USER_ROLE_LABELS] || role}" została dodana`)
@@ -509,7 +508,7 @@ export default function NimdaPage() {
         toast.error(data.error || 'Błąd dodawania roli')
       }
     } catch (error) {
-      console.error('[v0] handleAddRoleToUser error', error)
+      console.error('handleAddRoleToUser error', error)
       toast.error('Błąd dodawania roli')
     } finally {
       setIsSaving(false)
@@ -565,7 +564,6 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
-      console.log('[v0] handleAddExistingUserToCompany response', data)
       
       if (data.success || data.added?.length > 0) {
         toast.success('Użytkownik został dodany do firmy')
@@ -578,7 +576,7 @@ export default function NimdaPage() {
         toast.error(data.errors?.join(', ') || data.error || 'Błąd dodawania użytkownika')
       }
     } catch (error) {
-      console.error('[v0] handleAddExistingUserToCompany error', error)
+      console.error('handleAddExistingUserToCompany error', error)
       toast.error('Błąd dodawania użytkownika')
     } finally {
       setIsSaving(false)
@@ -612,7 +610,6 @@ export default function NimdaPage() {
       })
       
       const data = await res.json()
-      console.log('[v0] create user response', data)
       
       if (!data.success) {
         toast.error(data.error || 'Błąd tworzenia użytkownika')
@@ -636,7 +633,6 @@ export default function NimdaPage() {
       })
       
       const data2 = await res2.json()
-      console.log('[v0] add user roles response', data2)
       
       if (data2.success || data2.added?.length > 0) {
         toast.success(data.created 
@@ -650,7 +646,7 @@ export default function NimdaPage() {
         toast.error(data2.errors?.join(', ') || data2.error || 'Błąd dodawania użytkownika do firmy')
       }
     } catch (error) {
-      console.error('[v0] handleCreateAndAddUserToCompany error', error)
+      console.error('handleCreateAndAddUserToCompany error', error)
       toast.error('Błąd dodawania użytkownika')
     } finally {
       setIsSaving(false)

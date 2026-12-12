@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (companyError) {
-      console.error('[v0] Error creating company:', companyError)
+      console.error('Error creating company:', companyError)
       return NextResponse.json({ 
         error: 'Błąd podczas tworzenia firmy: ' + companyError.message 
       }, { status: 500 })
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
       })
 
     if (assignError) {
-      console.error('[v0] Error assigning user to company:', assignError)
+      console.error('Error assigning user to company:', assignError)
       // Usuń firmę jeśli nie udało się przypisać użytkownika
       await supabase.from('companies').delete().eq('id', companyId)
       return NextResponse.json({ 
@@ -185,7 +185,6 @@ export async function POST(request: NextRequest) {
       console.error('[company] Could not create ksef_integrations record:', companyId, ksefError.message)
     }
 
-    console.log(`[v0] Created new company: ${body.name} (${cleanNip}) for user ${body.userId}`)
 
     return NextResponse.json({ 
       success: true, 
@@ -194,7 +193,7 @@ export async function POST(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Error in create company API:', error)
+    console.error('Error in create company API:', error)
     return NextResponse.json({ 
       error: 'Wystąpił nieoczekiwany błąd' 
     }, { status: 500 })
@@ -248,7 +247,7 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId)
 
     if (error) {
-      console.error('[v0] Error fetching user companies:', error)
+      console.error('Error fetching user companies:', error)
       return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
     }
 
@@ -280,7 +279,7 @@ export async function GET(request: NextRequest) {
         .order('name', { ascending: true })
         .limit(5000)
       if (allError) {
-        console.error('[v0] Error fetching all companies for superadmin:', allError)
+        console.error('Error fetching all companies for superadmin:', allError)
         return NextResponse.json({ error: 'Błąd podczas pobierania firm' }, { status: 500 })
       }
       const own = new Map(companies.map(c => [(c as unknown as { id: string }).id, c]))
@@ -295,7 +294,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, companies })
 
   } catch (error) {
-    console.error('[v0] Error:', error)
+    console.error('Error:', error)
     return NextResponse.json({ error: 'Wystąpił błąd' }, { status: 500 })
   }
 }

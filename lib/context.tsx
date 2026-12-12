@@ -208,7 +208,6 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     
     if (authUser) {
       // Real user from database
-      console.log('[v0] Context: Setting user from auth:', authUser.email, 'userType:', userType)
       setCurrentUser(authUser)
       // Tryb wybrany wcześniej przełącznikiem trybów (zapamiętany osobno dla tego konta), a bez wyboru:
       // księgowa → Panel księgowej, klient → Panel klienta. Księgowa bez własnej firmy zawsze w trybie księgowej

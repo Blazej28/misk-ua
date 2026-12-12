@@ -125,7 +125,6 @@ export default function KsefConfigWizardPage() {
           } else {
             // Connected but no permissions - show as "waiting for approval"
             setConfigStatus('waiting_approval')
-            console.log('[v0] KSeF: Connected but no permissions detected')
           }
         } else if (data.integration?.enabled) {
           setConfigStatus('approved')

@@ -71,7 +71,7 @@ export default function SalaryCalculatorPage() {
       const calculation = calculateSalary(request, settings)
       setResult(calculation)
     } catch (error) {
-      console.error('[v0] Error calculating salary:', error)
+      console.error('Error calculating salary:', error)
       toast.error('Błąd podczas obliczania wynagrodzenia')
     }
   }

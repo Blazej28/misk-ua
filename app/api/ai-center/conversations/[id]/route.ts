@@ -100,7 +100,7 @@ export async function GET(
       .order('created_at', { ascending: true })
 
     if (msgError) {
-      console.error('[v0] Error fetching messages:', msgError)
+      console.error('Error fetching messages:', msgError)
     }
     // Księgowa nie widzi pytań o obsługę programu, pogaduszek i treści nieprzyzwoitych (zostają dla superadmina)
     const messages = userRole === 'super_admin' ? rawMessages ?? [] : (rawMessages ?? []).filter(m => !isHiddenTopic(m.topic))
@@ -122,7 +122,7 @@ export async function GET(
       messages: messages || []
     })
   } catch (error) {
-    console.error('[v0] Error in conversation detail API:', error)
+    console.error('Error in conversation detail API:', error)
     return NextResponse.json({ 
       success: false, 
       error: 'Internal server error' 
@@ -192,7 +192,7 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, conversation })
   } catch (error) {
-    console.error('[v0] Error updating conversation:', error)
+    console.error('Error updating conversation:', error)
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
   }
 }

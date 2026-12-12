@@ -83,7 +83,7 @@ export async function POST(
     })
 
   } catch (error) {
-    console.error('[v0] Forward notification error:', error)
+    console.error('Forward notification error:', error)
     return NextResponse.json(
       { error: 'Failed to forward notification' },
       { status: 500 }

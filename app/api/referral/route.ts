@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     const { data: codes, error } = await query
 
     if (error) {
-      console.error('[v0] Error fetching referral codes:', error)
+      console.error('Error fetching referral codes:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to fetch referral codes' },
         { status: 500 }
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, codes })
   } catch (error) {
-    console.error('[v0] Error in GET /api/referral:', error)
+    console.error('Error in GET /api/referral:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error creating referral code:', error)
+      console.error('Error creating referral code:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to create referral code' },
         { status: 500 }
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, code: newCode })
   } catch (error) {
-    console.error('[v0] Error in POST /api/referral:', error)
+    console.error('Error in POST /api/referral:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -143,7 +143,7 @@ export async function PATCH(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error updating referral code:', error)
+      console.error('Error updating referral code:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to update referral code' },
         { status: 500 }
@@ -152,7 +152,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: true, code: updated })
   } catch (error) {
-    console.error('[v0] Error in PATCH /api/referral:', error)
+    console.error('Error in PATCH /api/referral:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }

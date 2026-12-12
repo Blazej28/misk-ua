@@ -77,7 +77,7 @@ export default function AIApprovalQueuePage() {
         setPendingResponses(data.responses || [])
       }
     } catch (error) {
-      console.error('[v0] Error fetching pending responses:', error)
+      console.error('Error fetching pending responses:', error)
       toast.error('Błąd pobierania odpowiedzi')
     } finally {
       setLoading(false)

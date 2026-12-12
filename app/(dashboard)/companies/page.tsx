@@ -230,13 +230,12 @@ export default function CompaniesPage() {
         const data = await response.json()
         
         if (data.success) {
-          console.log('[v0] Loaded companies from DB:', data.companies.length)
           setUserCompanies(data.companies)
         } else {
-          console.error('[v0] Error loading companies:', data.error)
+          console.error('Error loading companies:', data.error)
         }
       } catch (error) {
-        console.error('[v0] Error fetching companies:', error)
+        console.error('Error fetching companies:', error)
       } finally {
         setIsLoadingCompanies(false)
       }
@@ -517,7 +516,7 @@ export default function CompaniesPage() {
         setSaveError(data.error || 'Błąd podczas dodawania firmy')
       }
     } catch (error) {
-      console.error('[v0] Error adding company:', error)
+      console.error('Error adding company:', error)
       setSaveError('Wystąpił błąd podczas dodawania firmy')
     } finally {
       setIsSaving(false)
