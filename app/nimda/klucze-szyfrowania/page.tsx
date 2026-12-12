@@ -76,8 +76,8 @@ export default function DataKeysPage() {
           <KeyRound className="h-6 w-6" /> Klucze szyfrowania danych
         </h1>
         <p className="text-sm text-zinc-400">
-          Tokeny banku, KSeF, poczty i integracji są w bazie zaszyfrowane. Gdy w Vercelu jest ustawiony osobny klucz MISK_DATA_KEY, nowe zapisy idą nim,
-          a stare nadal się odczytują. „Przeszyfruj” zapisuje stare wartości nowym kluczem – dopiero potem można zmienić SESSION_SECRET albo klucz Supabase.
+          Tokeny banku, KSeF, poczty i integracji oraz numery PESEL są w bazie zaszyfrowane. Gdy w Vercelu jest ustawiony osobny klucz MISK_DATA_KEY, nowe zapisy idą nim,
+          a stare nadal się odczytują. „Przeszyfruj” szyfruje jeszcze jawne numery PESEL i zapisuje stare wartości nowym kluczem – dopiero potem można zmienić SESSION_SECRET albo klucz Supabase.
         </p>
       </div>
 
@@ -93,7 +93,7 @@ export default function DataKeysPage() {
             <Button size="sm" variant="outline" onClick={load} disabled={loading}>
               <RefreshCw className="mr-1 h-4 w-4" /> Sprawdź
             </Button>
-            <Button size="sm" onClick={run} disabled={busy || !configured || todo === 0}>
+            <Button size="sm" onClick={run} disabled={busy || todo === 0}>
               {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <KeyRound className="mr-1 h-4 w-4" />} Przeszyfruj
             </Button>
           </div>
