@@ -3,7 +3,7 @@
 -- Dane tylko tej firmy; usuwane razem z firmą i dokumentem.
 CREATE TABLE IF NOT EXISTS public.miska_document_decisions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  company_id text NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   document_id uuid REFERENCES public.documents(id) ON DELETE CASCADE,
   user_id uuid,
   keys text[] NOT NULL,
