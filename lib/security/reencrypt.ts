@@ -1,4 +1,6 @@
+import { createClient as createRawClient } from '@supabase/supabase-js'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { PII_COLUMNS, PII_PREFIX, openPii, piiIsCurrent, sealPii } from '@/lib/security/pii-at-rest'
 import { DATA_KEY_ENV, type Sealer } from '@/lib/security/data-key'
 import { mailSealer } from '@/lib/mail/secret'
 import { ksefCredentialSealer } from '@/lib/ksef/credentials'
@@ -98,6 +100,60 @@ export async function reencryptAll(apply: boolean): Promise<ColumnReport[]> {
       }
     }
     out.push(rep)
+  }
+  out.push(...(await reencryptPii(apply)))
+  return out
+}
+
+/** Klient bez warstwy PII (widzi wartości tak, jak leżą w bazie) – tylko do przeszyfrowania. */
+function rawClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
+  return createRawClient(url, key, { auth: { persistSession: false } })
+}
+
+/** PESEL i podobne (lib/security/pii-at-rest.ts): jawne → zaszyfrowane, starym kluczem → bieżącym. */
+async function reencryptPii(apply: boolean): Promise<ColumnReport[]> {
+  const db = rawClient()
+  const out: ColumnReport[] = []
+  const PK: Record<string, string> = { personal_accounts: 'user_id', zus_client_settings: 'company_id' }
+  for (const [table, cols] of Object.entries(PII_COLUMNS)) {
+    const pk = PK[table] ?? 'id'
+    for (const column of cols) {
+      const rep: ColumnReport = { table, column, total: 0, current: 0, old: 0, plain: 0, unreadable: 0, updated: 0 }
+      const { data, error } = await db.from(table).select(`${pk}, ${column}`).not(column, 'is', null).neq(column, '').limit(10000)
+      if (error) {
+        out.push({ ...rep, missing: true })
+        continue
+      }
+      for (const row of (data ?? []) as unknown as Record<string, string | null>[]) {
+        const v = row[column]
+        if (!v) continue
+        rep.total++
+        let plain: string
+        if (!v.startsWith(PII_PREFIX)) {
+          rep.plain++
+          plain = v
+        } else if (piiIsCurrent(v)) {
+          rep.current++
+          continue
+        } else {
+          const o = openPii(v)
+          if (o === v) {
+            rep.unreadable++
+            continue
+          }
+          rep.old++
+          plain = o
+        }
+        if (apply) {
+          const { error: upErr } = await db.from(table).update({ [column]: sealPii(plain) }).eq(pk, row[pk] as string)
+          if (!upErr) rep.updated++
+        }
+      }
+      out.push(rep)
+    }
   }
   return out
 }
