@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { getTemplate } from '@/lib/invoicing/industry-categories'
+import { buildSupplierRules, ruleFor } from '@/lib/invoicing/supplier-rules'
 
 /**
  * AI przypisuje kategorie kosztów do faktur zakupowych z KSeF (bez kategorii).
@@ -12,12 +13,20 @@ import { getTemplate } from '@/lib/invoicing/industry-categories'
  * AI patrzy na dostawcę i pozycje faktury (z XML), zna branżę firmy i kilkadziesiąt faktur, którym
  * kategorię nadał człowiek (żeby trzymać się jego wyborów). Gdy nie jest pewne, zostawia fakturę bez kategorii.
  * Przypisanie przez AI jest oznaczone (category_ai) i znika, gdy ktoś zmieni kategorię ręcznie.
+ *
+ * Uczenie z decyzji (reguły dostawców, lib/invoicing/supplier-rules.ts): gdy firma 2 razy z rzędu dała fakturom
+ * dostawcy tę samą kategorię, kolejne faktury od niego dostają ją od razu, bez AI (category_source 'rule').
+ * Reguły działają we WSZYSTKICH firmach z kategoriami – w firmach bez AI tylko dla faktur z ostatnich
+ * RULES_ONLY_DAYS dni (stare faktury zostają nietknięte). Każda propozycja i poprawka trafia do dziennika
+ * miska_learning_events (trigger w bazie) – z niego liczona jest trafność MiSKi.
  */
 
 const MODEL = process.env.CATEGORY_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
 const BATCH = 25
 /** Bez XML czekamy na jego pobranie (pozycje faktury dużo mówią); po tylu dniach oceniamy po samym dostawcy. */
 const XML_WAIT_DAYS = 3
+/** Firmy bez AI: reguły dostawców tylko dla faktur dodanych w tylu ostatnich dniach. */
+const RULES_ONLY_DAYS = 30
 
 export interface CategorizeInvoice {
   /** numer w zapytaniu (1…n) */
@@ -31,6 +40,8 @@ export interface CategorizeInvoice {
 export interface CategorizeResult {
   checked: number
   assigned: number
+  /** z tego nadane regułą dostawcy (bez AI) */
+  ruled: number
   errors: number
 }
 
@@ -103,14 +114,15 @@ export function parseAnswer(text: string, categories: string[]): Map<number, str
 
 /** Przypisuje kategorie fakturom zakupowym jednej firmy, aż do `deadline` (ms) albo `max` faktur. */
 export async function categorizeCompanyPurchases(companyId: string, opts: { deadline: number; max?: number }): Promise<CategorizeResult> {
-  const out: CategorizeResult = { checked: 0, assigned: 0, errors: 0 }
+  const out: CategorizeResult = { checked: 0, assigned: 0, ruled: 0, errors: 0 }
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase
     .from('companies')
     .select('name, ai_categorize, category_template')
     .eq('id', companyId)
     .maybeSingle()
-  if (!company?.ai_categorize) return out
+  if (!company) return out
+  const useAi = !!company.ai_categorize
 
   const { data: cats } = await supabase
     .from('invoice_categories')
@@ -125,13 +137,20 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
   // Wybory człowieka: ostatnie faktury z kategorią nadaną ręcznie (po jednej na dostawcę)
   const { data: manual } = await supabase
     .from('ksef_imported_invoices')
-    .select('seller_name, category_id')
+    .select('seller_name, seller_nip, category_id')
     .eq('company_id', companyId)
     .eq('subject_type', 'Subject2')
     .eq('category_ai', false)
     .not('category_id', 'is', null)
     .order('updated_at', { ascending: false })
-    .limit(200)
+    .limit(1000)
+  // Reguły dostawców: tylko na aktywne kategorie firmy
+  const rules = buildSupplierRules(
+    (manual ?? [])
+      .filter(r => nameById.has(String(r.category_id)))
+      .map(r => ({ sellerNip: (r.seller_nip as string | null) ?? null, sellerName: (r.seller_name as string | null) ?? null, categoryId: String(r.category_id) })),
+  )
+  if (!useAi && !rules.size) return out
   const examples: { seller: string; category: string }[] = []
   const seenSellers = new Set<string>()
   for (const r of manual ?? []) {
@@ -160,6 +179,7 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
       .order('issue_date', { ascending: false })
       .order('id')
       .limit(BATCH)
+    if (!useAi) q = q.gte('created_at', new Date(Date.now() - RULES_ONLY_DAYS * 86400000).toISOString())
     if (skip.size) q = q.not('id', 'in', `(${[...skip].join(',')})`)
     const { data: rows, error } = await q
     if (error || !rows?.length) {
@@ -168,7 +188,26 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
     }
     for (const r of rows) skip.add(String(r.id))
 
-    const invoices: CategorizeInvoice[] = rows.map((r, idx) => ({
+    // Najpierw reguły dostawców (bez AI)
+    const now = new Date().toISOString()
+    const forAi: typeof rows = []
+    for (const r of rows) {
+      const ruled = ruleFor(rules, r.seller_nip as string | null, r.seller_name as string | null)
+      if (!ruled) {
+        if (useAi) forAi.push(r)
+        else out.checked++
+        continue
+      }
+      const ok = await setCategory(supabase, String(r.id), ruled, 'rule', now)
+      if (ok) {
+        out.assigned++
+        out.ruled++
+      } else out.errors++
+      out.checked++
+    }
+    if (!forAi.length) continue
+
+    const invoices: CategorizeInvoice[] = forAi.map((r, idx) => ({
       i: idx + 1,
       seller: clean(String(r.seller_name ?? 'nieznany')).slice(0, 100),
       nip: r.seller_nip ? String(r.seller_nip) : null,
@@ -192,19 +231,13 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
       break
     }
 
-    const now = new Date().toISOString()
-    for (const [idx, r] of rows.entries()) {
+    for (const [idx, r] of forAi.entries()) {
       const name = answer.get(idx + 1)
       const hasXml = !!r.xml_content
       const waitedLongEnough = r.created_at ? new Date(String(r.created_at)).getTime() < waitCutoff : true
       if (name) {
-        const { error: upErr } = await supabase
-          .from('ksef_imported_invoices')
-          .update({ category_id: idByName.get(name), category_ai: true, category_ai_checked_at: now })
-          .eq('id', r.id)
-          .is('category_id', null)
-        if (upErr) out.errors++
-        else out.assigned++
+        if (await setCategory(supabase, String(r.id), idByName.get(name)!, 'ai', now)) out.assigned++
+        else out.errors++
       } else if (hasXml || waitedLongEnough) {
         // Oceniona i bez pewnej kategorii: nie pytamy ponownie
         await supabase.from('ksef_imported_invoices').update({ category_ai_checked_at: now }).eq('id', r.id)
@@ -215,15 +248,42 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
   return out
 }
 
-/** Wszystkie firmy z włączonym przypisywaniem przez AI (cron nocny). */
+/** Kategoria nadana automatycznie (AI albo regułą); bez kolumny category_source (przed migracją) – bez niej. */
+async function setCategory(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  id: string,
+  categoryId: string,
+  source: 'ai' | 'rule',
+  now: string,
+): Promise<boolean> {
+  const base = { category_id: categoryId, category_ai: true, category_ai_checked_at: now }
+  let { error } = await supabase.from('ksef_imported_invoices').update({ ...base, category_source: source }).eq('id', id).is('category_id', null)
+  if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+    ;({ error } = await supabase.from('ksef_imported_invoices').update(base).eq('id', id).is('category_id', null))
+  }
+  return !error
+}
+
+/** Firmy z przypisywaniem przez AI oraz firmy z nowymi fakturami bez kategorii (reguły dostawców) – cron nocny. */
 export async function categorizeAllCompanies(deadline: number): Promise<Record<string, CategorizeResult>> {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('companies').select('id').eq('ai_categorize', true)
+  const [{ data: aiCompanies }, { data: fresh }] = await Promise.all([
+    supabase.from('companies').select('id').eq('ai_categorize', true),
+    supabase
+      .from('ksef_imported_invoices')
+      .select('company_id')
+      .eq('subject_type', 'Subject2')
+      .is('category_id', null)
+      .gte('created_at', new Date(Date.now() - RULES_ONLY_DAYS * 86400000).toISOString())
+      .limit(5000),
+  ])
+  const ids = [...new Set([...(aiCompanies ?? []).map(c => String(c.id)), ...(fresh ?? []).map(r => String(r.company_id))])]
   const result: Record<string, CategorizeResult> = {}
-  for (const c of data ?? []) {
+  for (const id of ids) {
+    const c = { id }
     if (Date.now() > deadline) break
     try {
-      result[c.id as string] = await categorizeCompanyPurchases(c.id as string, { deadline })
+      result[c.id] = await categorizeCompanyPurchases(c.id, { deadline })
     } catch (e) {
       console.error('[ai-categorize] company failed', c.id, (e as Error).message)
     }

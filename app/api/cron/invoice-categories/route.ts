@@ -5,7 +5,8 @@ import { ensureInvoiceXml } from '@/lib/ksef/invoice-xml'
 
 /**
  * GET /api/cron/invoice-categories[?company_id=…] — AI przypisuje kategorie kosztów fakturom zakupowym z KSeF
- * (tylko firmy z zestawem kategorii dopasowanym do branży, companies.ai_categorize).
+ * (firmy z zestawem kategorii dopasowanym do branży, companies.ai_categorize), a w pozostałych firmach
+ * kategorie z reguł dostawców (decyzje tej firmy, bez AI) – lib/invoicing/supplier-rules.ts.
  * - z company_id: zaraz po „Pobierz” w aplikacji; najpierw dociąga treść (XML z pozycjami) nowych faktur tej firmy,
  * - bez: po nocnym pobieraniu XML (/api/cron/ksef-xml), wszystkie takie firmy.
  * Autoryzacja: Authorization: Bearer <CRON_SECRET>.
@@ -29,7 +30,12 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase.from('companies').select('ai_categorize').eq('id', companyId).maybeSingle()
-  if (!company?.ai_categorize) return NextResponse.json({ ok: true, skipped: 'Firma bez przypisywania przez AI' })
+  if (!company) return NextResponse.json({ ok: true, skipped: 'Brak firmy' })
+  if (!company.ai_categorize) {
+    // Bez AI: tylko reguły dostawców (nie trzeba dociągać XML)
+    const result = await categorizeCompanyPurchases(companyId, { deadline }).catch(e => ({ error: (e as Error).message }))
+    return NextResponse.json({ ok: true, xml: 0, result })
+  }
 
   // Pozycje faktur dużo mówią o kategorii: dociągamy XML najnowszych faktur bez kategorii (najwyżej ~2 min)
   let xml = 0

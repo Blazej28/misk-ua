@@ -6,7 +6,8 @@ import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ANSWER_CATEGORIES, type Bucket, type QualityStats } from '@/lib/si-msk/answer-quality-core'
-import { AQ_LOCALE, AQ_UI, CATEGORY_LABELS, REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from '@/lib/si-msk/answer-quality-texts'
+import type { LearningStats } from '@/lib/invoicing/supplier-rules'
+import { AQ_LOCALE, AQ_UI, LEARNING_UI, CATEGORY_LABELS, REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from '@/lib/si-msk/answer-quality-texts'
 
 interface HistoryRow {
   id: string
@@ -29,6 +30,7 @@ interface Data {
   history: HistoryRow[]
   companies: { id: string; name: string | null }[]
   knowledgeProposals: number
+  learning?: LearningStats | null
 }
 
 const pct = (v: number | null) => (v === null ? '—' : `${v.toLocaleString(AQ_LOCALE)}%`)
@@ -158,6 +160,19 @@ export default function MiskaEffectivenessPage() {
             </Card>
           )}
           <p className="text-xs text-zinc-500">{AQ_UI.knowledgeNote}</p>
+
+          {data!.learning && (
+            <Section title={LEARNING_UI.title}>
+              <p className="text-xs text-zinc-400">{LEARNING_UI.intro}</p>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                <Tile label={LEARNING_UI.accuracy} value={pct(data!.learning.pctAccurate)} hint={`${n(data!.learning.proposed - data!.learning.corrected)} / ${n(data!.learning.proposed)}`} />
+                <Tile label={LEARNING_UI.proposed} value={n(data!.learning.proposed)} hint={`${LEARNING_UI.byRule}: ${n(data!.learning.proposedByRule)}`} />
+                <Tile label={LEARNING_UI.confirmed} value={n(data!.learning.confirmed)} />
+                <Tile label={LEARNING_UI.corrected} value={n(data!.learning.corrected)} />
+                <Tile label={LEARNING_UI.manual} value={n(data!.learning.manual)} />
+              </div>
+            </Section>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title={AQ_UI.topErrors}>
