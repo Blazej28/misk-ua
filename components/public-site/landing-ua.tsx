@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useLanguage } from '@/components/language-provider'
@@ -19,10 +20,10 @@ const T = {
     big: 'Супер Бухгалтерка',
     nav: { all: 'Усі функції', features: 'Можливості', who: 'Для кого', contact: 'Контакти', login: 'Увійти', demo: 'Спробувати демо', register: 'Зареєструвати компанію' },
     label: 'Бухгалтерська програма онлайн · AI-асистентка · ФОП і ТОВ',
-    h1a: 'Менше ганятися',
-    h1b: 'за клієнтами',
+    h1a: 'MiSK – ваш',
+    h1b: 'бізнес-портфель',
     h1c: '.',
-    lead: 'MiSK поєднує бухгалтерське бюро та його клієнтів в одній програмі. Документи, рахунки, податки й терміни в одному місці, а MiSKA сама нагадує клієнтам, чого бракує. AI підказує, бухгалтер затверджує.',
+    lead: 'Ваша Інтерактивна Супер Бухгалтерка, але передусім ваш бізнес-портфель: скільки заробляє фірма, скільки грошей на рахунках і що треба сплатити. MiSK поєднує бухгалтерське бюро та його клієнтів в одній програмі. Документи, рахунки, податки й терміни в одному місці, а MiSKA сама нагадує клієнтам, чого бракує. AI підказує, бухгалтер затверджує.',
     start: 'Зареєструвати компанію →',
     card: 'Ваш місяць у MiSK',
     cardSub: 'клієнт + бухгалтер',
@@ -47,7 +48,9 @@ const T = {
       ['ФОП', 'Податки ФОП', 'Групи 1–3, єдиний податок і військовий збір, мінімальний ЄСВ, контроль річного ліміту доходу групи.'],
       ['Документи', 'Документи і фото', 'Фото чеків, рахунків і договорів, розпізнавання AI, список документів, яких бракує, протоколи передачі документів.'],
       ['Продажі', 'Рахунки та пропозиції', 'Рахунки, акти, комерційні пропозиції, прайс-лист, склад і проєкти. Податкові накладні (ЄРПН) готуються.'],
-      ['Зв’язок', 'Повідомлення і MiSKA', 'Повідомлення між клієнтом і бюро з файлами. Асистентка MiSKA відповідає на запитання про дані компанії.'],
+      ['Зв’язок', 'Повідомлення і MiSKA', 'Повідомлення між клієнтом і бюро з файлами. З MiSKA можна говорити голосом, у чаті й у WhatsApp: «хто мені винен?», «що сьогодні?», «перевір контрагента». Без вашого «так» нічого не надсилає, кожну зміну можна скасувати.'],
+      ['Фінанси', 'Гроші фірми', 'Баланс місяця (продажі мінус витрати), каса, позики, рахунки фірми як у банку, прогноз грошей на 30, 60 і 90 днів і нагадування боржникам. Оплати з виписки самі зараховуються до рахунків.'],
+      ['Пошта', 'Пошта і календар', 'Корпоративні скриньки e-mail у програмі. Біля вкладення MiSKA питає «Що з цим зробити?» і кладе документ у потрібне місце. Google Календар, печатки й підписи на PDF, візити й бронювання.'],
       ['Мови', 'Українська за замовчуванням', 'Інтерфейс українською, російською та англійською. Рахунки й документи для податкової завжди українською.'],
     ],
     whoTitle: 'Для кого',
@@ -65,17 +68,17 @@ const T = {
     links: 'Швидкі посилання',
     terms: 'Правила користування',
     privacy: 'Політика конфіденційності',
-    tagline: 'MiSK: документи, податки ФОП, рахунки й зв’язок із бухгалтером з AI-асистенткою.',
+    tagline: 'MiSK – ваш бізнес-портфель: документи, податки ФОП, рахунки й зв’язок із бухгалтером з AI-асистенткою.',
   },
   ru: {
     small: 'Моя Інтерактивна',
     big: 'Супер Бухгалтерка',
     nav: { all: 'Все функции', features: 'Возможности', who: 'Для кого', contact: 'Контакты', login: 'Войти', demo: 'Попробовать демо', register: 'Зарегистрировать компанию' },
     label: 'Бухгалтерская программа онлайн · AI-ассистентка · ФЛП и ООО',
-    h1a: 'Меньше гоняться',
-    h1b: 'за клиентами',
+    h1a: 'MiSK – ваш',
+    h1b: 'бизнес-портфель',
     h1c: '.',
-    lead: 'MiSK объединяет бухгалтерское бюро и его клиентов в одной программе. Документы, счета, налоги и сроки в одном месте, а MiSKA сама напоминает клиентам, чего не хватает. AI подсказывает, бухгалтер утверждает.',
+    lead: 'Ваша Интерактивная Супер Бухгалтерка, но прежде всего ваш бизнес-портфель: сколько зарабатывает компания, сколько денег на счетах и что нужно оплатить. MiSK объединяет бухгалтерское бюро и его клиентов в одной программе. Документы, счета, налоги и сроки в одном месте, а MiSKA сама напоминает клиентам, чего не хватает. AI подсказывает, бухгалтер утверждает.',
     start: 'Зарегистрировать компанию →',
     card: 'Ваш месяц в MiSK',
     cardSub: 'клиент + бухгалтер',
@@ -100,7 +103,9 @@ const T = {
       ['ФЛП', 'Налоги ФЛП', 'Группы 1–3, единый налог и военный сбор, минимальный ЕСВ, контроль годового лимита дохода группы.'],
       ['Документы', 'Документы и фото', 'Фото чеков, счетов и договоров, распознавание AI, список недостающих документов, протоколы передачи документов.'],
       ['Продажи', 'Счета и предложения', 'Счета, акты, коммерческие предложения, прайс-лист, склад и проекты. Налоговые накладные (ЕРНН) готовятся.'],
-      ['Связь', 'Сообщения и MiSKA', 'Сообщения между клиентом и бюро с файлами. Ассистентка MiSKA отвечает на вопросы о данных компании.'],
+      ['Связь', 'Сообщения и MiSKA', 'Сообщения между клиентом и бюро с файлами. С MiSKA можно говорить голосом, в чате и в WhatsApp: «кто мне должен?», «что сегодня?», «проверь контрагента». Без вашего «да» ничего не отправляет, любое изменение можно отменить.'],
+      ['Финансы', 'Деньги компании', 'Баланс месяца (продажи минус расходы), касса, займы, счета компании как в банке, прогноз денег на 30, 60 и 90 дней и напоминания должникам. Оплаты из выписки сами засчитываются к счетам.'],
+      ['Почта', 'Почта и календарь', 'Корпоративные ящики e-mail в программе. У вложения MiSKA спрашивает «Что с этим сделать?» и кладёт документ в нужное место. Google Календарь, печати и подписи на PDF, визиты и бронирование.'],
       ['Языки', 'Украинский по умолчанию', 'Интерфейс на украинском, русском и английском. Счета и документы для налоговой всегда на украинском.'],
     ],
     whoTitle: 'Для кого',
@@ -118,17 +123,17 @@ const T = {
     links: 'Быстрые ссылки',
     terms: 'Правила пользования',
     privacy: 'Политика конфиденциальности',
-    tagline: 'MiSK: документы, налоги ФЛП, счета и связь с бухгалтером с AI-ассистенткой.',
+    tagline: 'MiSK – ваш бизнес-портфель: документы, налоги ФЛП, счета и связь с бухгалтером с AI-ассистенткой.',
   },
   en: {
     small: 'My Interactive',
     big: 'Super Accountant',
     nav: { all: 'All features', features: 'Features', who: 'Who it’s for', contact: 'Contact', login: 'Log in', demo: 'Try the demo', register: 'Register your company' },
     label: 'Online accounting software · AI assistant · Ukrainian sole traders (FOP) and LLCs',
-    h1a: 'Less chasing',
-    h1b: 'your clients',
+    h1a: 'MiSK – your',
+    h1b: 'business portfolio',
     h1c: '.',
-    lead: 'MiSK connects an accounting office and its clients in one app. Documents, invoices, taxes and deadlines in one place, and MiSKA reminds clients what is missing for you. AI suggests, the accountant approves.',
+    lead: 'Your Interactive Super Accountant, but above all your business portfolio: how much the company earns, how much is in the accounts and what needs to be paid. MiSK connects an accounting office and its clients in one app. Documents, invoices, taxes and deadlines in one place, and MiSKA reminds clients what is missing for you. AI suggests, the accountant approves.',
     start: 'Register your company →',
     card: 'Your month in MiSK',
     cardSub: 'client + accountant',
@@ -153,7 +158,9 @@ const T = {
       ['FOP', 'FOP taxes', 'Groups 1–3, single tax and military levy, minimum SSC, annual group income limit.'],
       ['Documents', 'Documents and photos', 'Photos of receipts, invoices and contracts, AI recognition, list of missing documents, document handover protocols.'],
       ['Sales', 'Invoices and offers', 'Invoices, acts, offers, price list, warehouse and projects. Tax invoices (ЄРПН) are coming.'],
-      ['Contact', 'Messages and MiSKA', 'Messages with files between client and office. The MiSKA assistant answers questions about company data.'],
+      ['Contact', 'Messages and MiSKA', 'Messages with files between client and office. Talk to MiSKA by voice, in chat or on WhatsApp: “who owes me?”, “what is due today?”, “check this contractor”. Nothing is sent without your “yes”, and every change can be undone.'],
+      ['Finance', 'Company money', 'Monthly balance (sales minus costs), cash desk, loans, company accounts like in a bank, a cash forecast for 30, 60 and 90 days and reminders to debtors. Payments from statements settle invoices on their own.'],
+      ['Mail', 'Mail and calendar', 'Company e-mail inboxes inside the app. Next to an attachment MiSKA asks “What should I do with this?” and files the document in the right place. Google Calendar, stamps and signatures on PDFs, visits and bookings.'],
       ['Languages', 'Ukrainian by default', 'Interface in Ukrainian, Russian and English. Invoices and tax documents are always in Ukrainian.'],
     ],
     whoTitle: 'Who it’s for',
@@ -171,7 +178,7 @@ const T = {
     links: 'Quick links',
     terms: 'Terms of use',
     privacy: 'Privacy policy',
-    tagline: 'MiSK: documents, FOP taxes, invoices and contact with your accountant, with an AI assistant.',
+    tagline: 'MiSK – your business portfolio: documents, FOP taxes, invoices and contact with your accountant, with an AI assistant.',
   },
 } as const
 
@@ -181,7 +188,8 @@ const LANGS: { code: Lang; short: string }[] = [
   { code: 'en', short: 'EN' },
 ]
 
-export function LandingUa() {
+/** `news` – sekcja „Новини” ze strony (HomeNews z lib/marketing/features.ts), wstawiana po funkcjach. */
+export function LandingUa({ news }: { news?: ReactNode } = {}) {
   const { lang: uiLang, setLang } = useLanguage()
   const lang: Lang = uiLang === 'ru' || uiLang === 'en' ? uiLang : 'uk'
   const t = T[lang]
@@ -279,6 +287,8 @@ export function LandingUa() {
             </div>
           </div>
         </section>
+
+        {news}
 
         <section className={`${s.section} ${s.band}`} id="dla-kogo" aria-labelledby="who-heading">
           <div className={s.wrap}>
