@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { CATEGORY_COLUMNS, cleanCategory, toCategory } from '@/lib/invoicing/categories'
 import { clampMonths, isSpreadMode } from '@/lib/reports/cost-spread'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,7 +83,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       .from('invoice_categories')
       .update({ archived_at: cat.archived_at ?? new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq('id', id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
     return NextResponse.json({ ok: true, archived: true })
   }
 
@@ -95,7 +96,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       supabase.from('invoice_line_allocations').update({ category_id: replaceWith }).eq('category_id', id).eq('company_id', cat.company_id),
     ])
     const err = a.error ?? b.error
-    if (err) return NextResponse.json({ error: err.message }, { status: 400 })
+    if (err) return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 400 })
   }
 
   const used = await usage(id)
@@ -106,6 +107,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     )
   }
   const { error } = await supabase.from('invoice_categories').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ ok: true })
 }

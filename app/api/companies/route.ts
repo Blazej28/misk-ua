@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf, strongestMembership } from '@/lib/auth/company-access'
 import { findCompanyByNip, reportNipAttempt, requestMeta } from '@/lib/join-request'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // GET /api/companies - pobierz firmy użytkownika
 export async function GET(request: NextRequest) {
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
     if (cuError) {
       console.error('[v0] Error fetching company_users:', cuError)
       return NextResponse.json(
-        { success: false, error: cuError.message },
+        { success: false, error: safeErrorText(cuError?.message) },
         { status: 500 }
       )
     }
@@ -201,7 +202,7 @@ export async function POST(request: NextRequest) {
     if (companyError) {
       console.error('[v0] Error creating company:', companyError)
       return NextResponse.json(
-        { success: false, error: companyError.message },
+        { success: false, error: safeErrorText(companyError?.message) },
         { status: 500 }
       )
     }

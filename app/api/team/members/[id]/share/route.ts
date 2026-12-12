@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 import { logAccessEvent, personOf } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/team/members/[id]/share → właściciel (albo administrator) potwierdza dostęp, który księgowa
@@ -21,7 +22,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     .from('company_users')
     .update({ share_status: 'confirmed', share_decided_at: new Date().toISOString() })
     .eq('id', id)
-  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  if (upErr) return NextResponse.json({ success: false, error: safeErrorText(upErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: m.company_id as string,
     action: 'share_confirmed',

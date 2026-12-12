@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/company-access'
 import { userMemberships } from '@/lib/office/time-server'
 import { resolveOfficeCompany } from '@/lib/office/office-company-core'
 import { autoTrackedCompanies, warsawDate } from '@/lib/office/time-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,6 @@ export async function POST(request: NextRequest) {
   if (!(await tracked(u.user.id, u.user.role, companyId, typeof body.office === 'string' ? body.office : null))) return NextResponse.json({ track: false }, { headers: NO_STORE })
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.rpc('office_time_auto_add', { p_user: u.user.id, p_company: companyId, p_date: warsawDate(), p_seconds: seconds })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: NO_STORE })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500, headers: NO_STORE })
   return NextResponse.json({ track: true, seconds: Number(data ?? 0) }, { headers: NO_STORE })
 }

@@ -14,6 +14,7 @@ import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/li
 import { sendPushToUser } from '@/lib/push/send'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 import { logAccessEvent } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/team/requests/[id]
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     created_by: access.user.id,
     expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
   })
-  if (invErr) return NextResponse.json({ success: false, error: invErr.message }, { status: 500 })
+  if (invErr) return NextResponse.json({ success: false, error: safeErrorText(invErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: req.company_id,
     action: 'invited',

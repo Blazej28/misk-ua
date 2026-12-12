@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export async function GET(request: NextRequest) {
   const __g = await requireCompanyAccess(new URL(request.url).searchParams.get('companyId'), { permission: 'hr', module: 'hr' })
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Type parameter required' }, { status: 400 })
   } catch (error: any) {
     console.error('[v0] Error:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }
 
@@ -76,6 +77,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result?.[0], { status: 201 })
   } catch (error: any) {
     console.error('[v0] Error:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
 }

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient, mapKsefInvoiceToDocument, type KsefConfig } from '@/lib/ksef/ksef-client'
 import { verifyKsefPermissions } from '@/lib/ksef/verify-permissions'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // POST /api/ksef/sync
 // Body: { companyId: string, force: boolean }
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
       console.warn(`[v0] KSeF sync blocked: ${permCheck.reason} - ${permCheck.message}`)
       return NextResponse.json(
         { 
-          error: permCheck.message,
+          error: safeErrorText(permCheck?.message),
           code: permCheck.reason
         },
         { status: 403 }

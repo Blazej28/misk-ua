@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { formatRegistration } from '@/lib/vehicles/core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Dokumenty auta:
@@ -87,20 +88,20 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       })
       .select('id, file_name, file_url')
       .single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ document: doc })
   }
 
   const b = (await request.json().catch(() => ({}))) as { document_id?: string; ksef_invoice_id?: string }
   if (b.document_id) {
     const { data, error } = await supabase.from('documents').update({ vehicle_id: id }).eq('id', b.document_id).eq('company_id', companyId).select('id')
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     if (!data?.length) return NextResponse.json({ error: 'Nie znaleziono dokumentu' }, { status: 404 })
     return NextResponse.json({ ok: true })
   }
   if (b.ksef_invoice_id) {
     const { data, error } = await supabase.from('ksef_imported_invoices').update({ vehicle_id: id }).eq('id', b.ksef_invoice_id).eq('company_id', companyId).select('id')
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     if (!data?.length) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
     return NextResponse.json({ ok: true })
   }

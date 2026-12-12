@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { historyCsv, purchaseEvents, salesEvents } from '@/lib/audit/history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,8 +29,8 @@ export async function GET(request: NextRequest) {
     supabase.from('sales_invoices').select('*').eq('company_id', companyId!).gte('issue_date', from).lte('issue_date', to).limit(20000),
     supabase.from('companies').select('name, nip').eq('id', companyId!).maybeSingle(),
   ])
-  if (ksef.error) return NextResponse.json({ error: ksef.error.message }, { status: 500 })
-  if (sales.error) return NextResponse.json({ error: sales.error.message }, { status: 500 })
+  if (ksef.error) return NextResponse.json({ error: safeErrorText(ksef.error?.message) }, { status: 500 })
+  if (sales.error) return NextResponse.json({ error: safeErrorText(sales.error?.message) }, { status: 500 })
 
   const rowsK = (ksef.data ?? []) as Record<string, unknown>[]
   const rowsS = (sales.data ?? []) as Record<string, unknown>[]

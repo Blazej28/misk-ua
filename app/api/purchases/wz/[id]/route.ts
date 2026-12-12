@@ -7,6 +7,7 @@ import { canTouchNote, loadNote, notFound, projectChoices, WZ_ACCESS } from '@/l
 import { noteFields, saveNoteLines, type LineInput } from '@/lib/purchases/wz-save'
 import { fileRouteUrl } from '@/lib/storage/private-blob'
 import { WZ_T } from '@/lib/purchases/wz-texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,7 +67,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   }
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('received_delivery_notes').update(update).eq('id', note.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   if (Array.isArray(body.lines)) {
     const saved = await saveNoteLines(note.id, note.company_id, body.lines as LineInput[])
     if ('error' in saved) return NextResponse.json({ error: saved.error }, { status: 400 })
@@ -81,6 +82,6 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
   if (r.error) return r.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('received_delivery_notes').delete().eq('id', r.note.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ ok: true })
 }

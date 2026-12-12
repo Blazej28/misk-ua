@@ -29,6 +29,8 @@ InPost, Microsoft Graph / IMAP / SMTP (moduł Poczta), Vercel AI Gateway (modele
 ## 2. Uwierzytelnianie i sesje
 
 - Własny mechanizm (bez Supabase Auth). Hasła: bcrypt (koszt 10–12). Proste hasła odrzucane (`lib/auth/weak-password.ts`).
+- Hasła z wycieków (od 12.12.2026): przy rejestracji, zmianie i resecie hasło jest sprawdzane w bazie Have I Been Pwned metodą k-anonimowości
+  (wysyłane jest tylko 5 pierwszych znaków skrótu SHA-1, odpowiedź z losowym wypełnieniem); hasło z wycieku jest odrzucane. Gdy serwis nie odpowie w 2 s, sprawdzenie jest pomijane.
 - Sesja: ciasteczko `sk_session` = `base64url(payload).HMAC-SHA256`, `HttpOnly`, `Secure`, `SameSite=Lax`.
   Payload: `uid`, `exp`, `iat`, `sid`. Weryfikacja stałoczasowa (`lib/auth/session-token.ts`).
 - Czas życia: „nie zapamiętuj” = ciasteczko sesyjne, maks. 12 h; „1 dzień”; „30 dni”.
@@ -52,6 +54,11 @@ InPost, Microsoft Graph / IMAP / SMTP (moduł Poczta), Vercel AI Gateway (modele
 - Test `tests/route-guards.test.ts` przechodzi przez wszystkie trasy `app/api/**/route.ts` i wymaga wywołania strażnika
   (lub wpisu na liście publicznych z uzasadnieniem). `tests/idor-routes.test.ts` sprawdza wybrane trasy pod IDOR.
 - Trasy publiczne mają własne zabezpieczenie: losowy token w adresie (18–24 bajty), podpis dostawcy albo sekret.
+- CSRF (od 12.12.2026, `lib/security/same-origin.ts` w `proxy.ts`): każde żądanie `/api/*` zmieniające dane (POST/PUT/PATCH/DELETE)
+  z innej witryny jest odrzucane (403) – sprawdzane `Sec-Fetch-Site` i zgodność `Origin` z adresem aplikacji. Wyjątek: webhooki dostawców
+  (podpisane, bez ciasteczek). Dodatkowo ciasteczko sesji ma `SameSite=Lax`.
+- Błędy bazy (od 12.12.2026, `lib/security/safe-error.ts`): odpowiedzi API nie zawierają surowych komunikatów PostgreSQL/PostgREST
+  (nazw tabel, kolumn, ograniczeń) – użytkownik dostaje zwykłe zdanie, oryginał trafia tylko do logów serwera.
 
 ## 4. Webhooki i zadania okresowe
 
@@ -62,7 +69,7 @@ InPost, Microsoft Graph / IMAP / SMTP (moduł Poczta), Vercel AI Gateway (modele
 | `/api/client-comm/twilio` | `X-Twilio-Signature` tokenem konta właściciela numeru |
 | `/api/payu/notify/[token]`, `/api/couriers/webhook/inpost/[key]` | losowy token w adresie; dane i tak pobierane z API dostawcy |
 | `/api/enable-banking/callback` | jednorazowy `state` (1 h) przypięty do zalogowanej osoby |
-| `/api/cron/*` | `Authorization: Bearer CRON_SECRET`; bez ustawionego sekretu trasa odmawia |
+| `/api/cron/*` | `Authorization: Bearer CRON_SECRET`, porównanie stałoczasowe (`lib/security/cron-auth.ts`); bez ustawionego sekretu trasa odmawia |
 
 ## 5. Sekrety – gdzie są i skąd się je czyta
 
@@ -96,7 +103,8 @@ Odczyt próbuje wszystkich tych sekretów (oraz `MISK_DATA_KEY_OLD`), więc doda
 - `/api/files`: dostęp wg firmy dokumentu, ścieżki walidowane, Pracownik widzi tylko swoje pliki.
   W przeglądarce otwierają się tylko obrazy i PDF; inne typy jako załącznik z `Content-Security-Policy: sandbox`.
 - Nagłówki: HSTS, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`,
-  `Permissions-Policy`, CSP `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`.
+  `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, CSP `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
+  bez nagłówka `X-Powered-By`.
 - Maile w module Poczta wyświetlane w ramce bez skryptów. `dangerouslySetInnerHTML` tylko dla treści generowanych przez aplikację z escapowaniem.
 - Do modeli AI PESEL jest maskowany (`lib/security/pii.ts`).
 - PESEL w bazie jest zaszyfrowany (od 12.12.2026, `lib/security/pii-at-rest.ts`): warstwa w kliencie bazy szyfruje zapisy i filtry,
@@ -114,7 +122,9 @@ Pozostałe trasy wymagają sesji. Na poziomie platformy działa domyślny firewa
 |---|---|
 | Użytkownik jednej firmy czyta dane innej (IDOR) | strażnik w każdej trasie + test wszystkich tras |
 | Kradzież ciasteczka sesji | HttpOnly/Secure, unieważnianie sesji, krótka sesja bez „zapamiętaj” |
-| Zgadywanie haseł | limit w bazie, blokada prostych haseł, bcrypt |
+| Zgadywanie haseł | limit w bazie, blokada prostych haseł i haseł z wycieków, bcrypt, dobrowolne 2FA |
+| Fałszywe żądanie z obcej strony (CSRF) | odrzucanie żądań cross-site w `proxy.ts`, `SameSite=Lax` |
+| Rozpoznanie bazy z komunikatów błędów | komunikaty bazy zamieniane na zwykłe zdania |
 | Fałszywe webhooki | podpisy HMAC/Svix/Twilio, losowe tokeny, dane pobierane od dostawcy |
 | XSS przez przesłany plik | inline tylko obraz/PDF, sandbox dla reszty |
 | Wyciek bazy (kopia, dostęp do Supabase) | tokeny i hasła integracji zaszyfrowane; dane księgowe i osobowe jawne w bazie (szyfrowanie dysku po stronie Supabase) |
@@ -132,7 +142,7 @@ Pozostałe trasy wymagają sesji. Na poziomie platformy działa domyślny firewa
 5. Baza PL jest w regionie USA (`us-east-1`), SK/UA w UE. Przeniesienie PL do UE to osobna decyzja (patrz raport).
 6. Zmienne z kluczem `service_role` są dostępne także dla wdrożeń podglądowych (chronionych logowaniem Vercel) i środowiska development.
 7. W bazie PL są tabele-kopie z napraw (`backup_*`, `_kopia_*`, `fix20x_*`) – niedostępne z internetu, do usunięcia po weryfikacji.
-8. Wyszukiwanie tekstowe buduje filtry PostgREST `.or(...)` z tekstu użytkownika; filtr firmy jest zawsze osobnym warunkiem AND, więc nie da się wyjść poza swoją firmę, ale część pól nie jest escapowana.
+8. Wyszukiwanie tekstowe buduje filtry PostgREST `.or(...)` z tekstu użytkownika; od 12.12.2026 znaki specjalne filtra (`, ( ) " \\ * %`) są usuwane we wszystkich takich miejscach, a filtr firmy i tak jest osobnym warunkiem AND.
 
 ## 11. Jak uruchomić kontrole
 
@@ -167,3 +177,8 @@ Zasada: każdy PR, który zmienia bezpieczeństwo, dopisuje tu wiersz i poprawia
 | 12.12.2026 | Logowanie tylko hasłem (brak drugiego składnika) | W | dobrowolne 2FA (TOTP + kody zapasowe) | #219 |
 | 12.12.2026 | PESEL pracowników i właścicieli jawnie w bazie (wyciek kopii bazy = wyciek PESEL) | Ś | szyfrowanie kolumn PESEL w warstwie klienta bazy + przeszyfrowanie istniejących | #220 |
 | 12.12.2026 | Dane osób i klientów w repozytorium: jednorazowe skrypty napraw z numerami rachunków i operacjami, prawdziwe e-maile i telefony w danych demo, trasa `seed-demo` z jawnym hasłem demo; skan sekretów w bieżących plikach i całej historii git – bez prawdziwych kluczy | Ś | skrypty i stare dokumenty usunięte z repo (archiwum poza repo), dane demo fikcyjne, trasa usunięta, konto demo nie może być superadminem, `.env.example` tylko z nazwami zmiennych | #221 |
+| 12.12.2026 | Brak ochrony przed CSRF poza `SameSite=Lax` (obca strona mogła próbować wysłać żądanie zmieniające dane w imieniu zalogowanej osoby) | Ś | odrzucanie żądań cross-site w `proxy.ts` (`Sec-Fetch-Site`, `Origin`) | #PR |
+| 12.12.2026 | Odpowiedzi API z surowym komunikatem bazy (nazwy tabel, kolumn, ograniczeń) | N | `safeErrorText` – zwykłe zdanie dla użytkownika, oryginał w logach | #PR |
+| 12.12.2026 | Sekret cronów porównywany zwykłym `!==` (teoretyczny atak czasowy) | N | porównanie stałoczasowe skrótów | #PR |
+| 12.12.2026 | Można było ustawić hasło znane z wycieków innych serwisów | Ś | sprawdzenie w Have I Been Pwned (k-anonimowość) przy rejestracji, zmianie i resecie | #PR |
+| 12.12.2026 | Część wyszukiwań (kadry, panel administratora) wstawiała tekst bez usuwania znaków filtra PostgREST | N | usuwanie znaków specjalnych | #PR |

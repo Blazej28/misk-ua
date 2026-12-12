@@ -3,6 +3,7 @@ import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { normalizeCustomerPhone } from '@/lib/client-comm/core'
 import { senderFree } from '@/lib/client-comm/channels'
 import { db } from '@/lib/client-comm/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,7 @@ export async function GET() {
     .or('mode.eq.misk,status.eq.pending')
     .order('requested_at', { ascending: false })
     .limit(500)
-  if (error) return NextResponse.json({ error: error.message, rows: [] }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message), rows: [] }, { status: 500 })
   const ids = [...new Set((data ?? []).map(r => r.company_id as string))]
   const { data: cos } = ids.length ? await d.from('companies').select('id, name').in('id', ids) : { data: [] }
   const names = new Map((cos ?? []).map(c => [String(c.id), String(c.name)]))

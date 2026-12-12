@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanTripInput } from '@/lib/vehicles/mileage'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 type Ctx = { params: Promise<{ tripId: string }> }
 
@@ -19,7 +20,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     .eq('id', tripId)
     .select('*')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ trip: data })
 }
 
@@ -29,6 +30,6 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const g = await requireRowCompanyAccess('vehicle_trips', tripId, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('vehicle_trips').delete().eq('id', tripId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

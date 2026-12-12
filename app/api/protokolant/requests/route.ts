@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireWriter } from '@/lib/invoicing/site-protocols-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +26,6 @@ export async function POST(request: NextRequest) {
     .insert({ company_id: companyId, writer_id: w.writer.id, project_name: projectName, note: str(body.note, 1000) })
     .select('id')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ id: data.id })
 }

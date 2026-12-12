@@ -6,6 +6,7 @@ import { dueDateFor } from '@/lib/office/core'
 import { inScope, officeCompanies } from '@/lib/office/server'
 import { pendingRegistrations } from '@/lib/zus/registration-data'
 import { isPelStatus, parseAmount, zusDueDay, zusMonthState } from '@/lib/zus/status'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     supabase.from('zus_balances').select('id, company_id, as_of, arrears, overpayment, source, file_name, note, created_at').in('company_id', inIds).order('as_of', { ascending: false }).order('created_at', { ascending: false }).limit(5000),
   ])
   const err = [obl, months, settings, balances].find(r => r.error)?.error
-  if (err) return NextResponse.json({ error: err.message }, { status: 500 })
+  if (err) return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 500 })
   const today = new Date().toISOString().slice(0, 10)
 
   // zgłoszenia ZUA / ZWUA do wysłania w okresie
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
     const { error } = body.value
       ? await supabase.from('zus_months').upsert({ company_id: companyId, month, declared_at: new Date().toISOString(), declared_by: u.user.id }, { onConflict: 'company_id,month' })
       : await supabase.from('zus_months').update({ declared_at: null, declared_by: null }).eq('company_id', companyId).eq('month', month)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 
@@ -110,7 +111,7 @@ export async function POST(request: NextRequest) {
       },
       { onConflict: 'company_id' },
     )
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 
@@ -134,13 +135,13 @@ export async function POST(request: NextRequest) {
       })
       .select('id')
       .single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true, id: data.id })
   }
 
   if (body.action === 'balance_delete') {
     const { error } = await supabase.from('zus_balances').delete().eq('id', String(body.id ?? '')).eq('company_id', companyId)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

@@ -4,6 +4,7 @@ import { requireSuperAdmin } from '@/lib/company-lifecycle'
 import { sendPushToUser } from '@/lib/push/send'
 import { AT } from '@/lib/si-msk/assistant-actions-texts'
 import { SUGGESTION_STATUSES, type SuggestionStatus } from '@/lib/si-msk/suggestions'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,7 +60,7 @@ export async function PATCH(request: NextRequest) {
   if (b.admin_note !== undefined) patch.admin_note = (b.admin_note ?? '').trim().slice(0, 2000) || null
   const db = createServiceRoleClient()
   const { data, error } = await db.from('miska_suggestions').update(patch).eq('id', b.id).select('id, user_id, company_id, text, status, solution, notified_at').single()
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
   let notified = false
   if (data.status === 'done' && data.solution && !data.notified_at && data.user_id) {
     const text = AT.suggestionDone(String(data.text), String(data.solution))

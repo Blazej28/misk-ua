@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRealSessionUser, getSession } from '@/lib/session'
-import { isWeakPassword } from '@/lib/auth/weak-password'
+import { isBreachedPassword, isWeakPassword } from '@/lib/auth/weak-password'
 import { AUTH_T } from '@/lib/auth/auth-texts'
 import { revokeOtherSessions, setRenewedSessionCookie } from '@/lib/auth/revoke-sessions'
 
@@ -44,6 +44,9 @@ export async function POST(request: NextRequest) {
   }
   if (isWeakPassword(newPassword)) {
     return NextResponse.json({ error: AUTH_T.weakNew }, { status: 400 })
+  }
+  if (await isBreachedPassword(newPassword)) {
+    return NextResponse.json({ error: AUTH_T.breachedNew }, { status: 400 })
   }
   if (newPassword === currentPassword) {
     return NextResponse.json({ error: 'Nowe hasło musi się różnić od obecnego' }, { status: 400 })

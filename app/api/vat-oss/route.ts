@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildViuDo, ossRateDate, quarterBounds, viuDoDeadline, type OssInvoiceRow } from '@/lib/invoicing/oss'
 import { getEcbRateOnOrAfter } from '@/lib/invoicing/ecb'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
     .lte('issue_date', shift(b.to, 92))
     .order('issue_date')
     .limit(5000)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
 
   // Okres: data sprzedaży (dostawy / wykonania usługi); zaliczka i korekta — data wystawienia
   const rows = ((data ?? []) as OssInvoiceRow[]).filter(r => {

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companyBasics, requireWriter } from '@/lib/invoicing/site-protocols-server'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
 import { cleanItem, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 120
 
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     .order('protocol_date', { ascending: false })
     .order('number_seq', { ascending: false })
     .limit(30)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ templates: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

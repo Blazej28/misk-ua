@@ -4,6 +4,7 @@ import { checkPdf, parsePdfStatement, PdfUserError, PDF_MAX_BYTES } from '@/lib/
 import { accountKey, fileHash, findExisting, previousUpload } from '@/lib/bank/dedupe'
 import { checkDates, dateWarnings, periodFromFileName } from '@/lib/bank/dates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     ]
     return NextResponse.json({ ...preview, transactions, warnings, duplicates: dup, file_hash: hash, file_name: file.name.slice(0, 200) })
   } catch (e) {
-    if (e instanceof PdfUserError) return NextResponse.json({ error: e.message }, { status: 422 })
+    if (e instanceof PdfUserError) return NextResponse.json({ error: safeErrorText(e?.message) }, { status: 422 })
     console.error('[bank pdf-preview]', (e as Error).message)
     return NextResponse.json({ error: 'Nie udało się odczytać PDF. Spróbuj ponownie albo wgraj wyciąg w MT940/CSV.' }, { status: 502 })
   }

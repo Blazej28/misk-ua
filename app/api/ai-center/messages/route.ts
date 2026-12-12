@@ -3,6 +3,7 @@ import { metaFromNumber, metaSendText } from '@/lib/whatsapp/meta'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireStaff, requireUser } from '@/lib/auth/company-access'
 import { isHiddenTopic } from '@/lib/si-msk/accountant-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 
 // Helper: Check if user can access conversation's company
@@ -232,7 +233,7 @@ export async function GET(request: NextRequest) {
     const messages = userRole === 'super_admin' ? rawMessages : (rawMessages ?? []).filter(m => !isHiddenTopic(m.topic))
 
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({

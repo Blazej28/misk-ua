@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanEventInput } from '@/lib/vehicles/input'
 import { applyServiceEvent, documentFields } from '@/lib/vehicles/apply'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 type Ctx = { params: Promise<{ eventId: string }> }
 
@@ -29,7 +30,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     }
   }
   const { data, error } = await supabase.from('vehicle_events').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', eventId).select('*').single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (data.vehicle_id && data.status === 'done') await applyServiceEvent(data.vehicle_id, data, null)
   // Paragon / faktura idą za autem
   if (fields.vehicle_id) {
@@ -45,6 +46,6 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const g = await requireRowCompanyAccess('vehicle_events', eventId, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('vehicle_events').delete().eq('id', eventId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

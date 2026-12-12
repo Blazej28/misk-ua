@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 
 /**
  * Hasła zbyt proste, by chroniły konto z danymi firmy (najczęstsze hasła z wycieków i stare hasło domyślne 12345678).
@@ -21,4 +21,33 @@ export function isWeakPassword(password: string): boolean {
 /** Losowe hasło startowe (konto zakładane przez obsługę): osoba ustawia własne przez „Nie pamiętasz hasła?”. */
 export function randomTemporaryPassword(): string {
   return randomBytes(12).toString('base64url')
+}
+
+/**
+ * Czy hasło jest w bazie haseł z wycieków (Have I Been Pwned, metoda k-anonimowości):
+ * wysyłamy tylko 5 pierwszych znaków skrótu SHA-1, nigdy hasła ani pełnego skrótu, a odpowiedź
+ * jest wypełniana losowymi wpisami (Add-Padding), więc serwis nie wie, jakie hasło sprawdzamy.
+ * Gdy serwis nie odpowie w 2 s, nie blokujemy (pozostałe zabezpieczenia działają dalej).
+ */
+export async function isBreachedPassword(password: string): Promise<boolean> {
+  if (process.env.MISK_PWNED_CHECK === '0' || !password) return false
+  const sha1 = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase()
+  const prefix = sha1.slice(0, 5)
+  const suffix = sha1.slice(5)
+  try {
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
+      headers: { 'Add-Padding': 'true', 'User-Agent': 'MiSK-password-check' },
+      signal: AbortSignal.timeout(2000),
+      cache: 'no-store',
+    })
+    if (!res.ok) return false
+    const body = await res.text()
+    for (const line of body.split('\n')) {
+      const [hash, count] = line.trim().split(':')
+      if (hash === suffix && Number(count) > 0) return true
+    }
+    return false
+  } catch {
+    return false
+  }
 }

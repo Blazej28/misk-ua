@@ -5,6 +5,8 @@ import { runDueDateBackfill } from '@/lib/invoicing/purchase-due'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { startCronJob } from '@/lib/cron/self-call'
 import { pendingToday, shouldContinue } from '@/lib/ksef/cron-queue'
+import { cronAuthorized } from '@/lib/security/cron-auth'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * GET /api/cron/ksef-sync?hop=N — automatyczne pobieranie faktur z KSeF dla WSZYSTKICH firm.
@@ -32,8 +34,8 @@ const DUE_DATES_UNTIL_MS = 270_000
 const MAX_HOPS = 30
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  const secret = process.env.CRON_SECRET as string // sprawdzony w cronAuthorized
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     console.error('[ksef-sync] błąd odczytu firm:', error.message)
-    return NextResponse.json({ error: error.message, hint: 'Czy uruchomiono scripts/006-etap1-ksef-pobieranie.sql?' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message), hint: 'Czy uruchomiono scripts/006-etap1-ksef-pobieranie.sql?' }, { status: 500 })
   }
 
   const pending = pendingToday(integrations ?? [], new Date(started))

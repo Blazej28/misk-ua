@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 import { requireCompanyAccess, requireStaff } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 
 interface MissingDocument {
@@ -281,7 +282,7 @@ export async function GET(request: NextRequest) {
       .eq('can_receive_missing_notifications', true)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     const recipients = (companyUsers || []).map((cu: any) => ({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // GET /api/companies/{id}/team-members
 // Pobiera listę członków zespołu firmy
@@ -43,7 +44,7 @@ export async function GET(
 
     if (error) {
       return NextResponse.json(
-        { error: error.message },
+        { error: safeErrorText(error?.message) },
         { status: 500 }
       )
     }

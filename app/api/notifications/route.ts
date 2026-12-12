@@ -4,6 +4,7 @@ import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/compan
 import { canView, type ViewArea } from '@/lib/team'
 import { getsProtocolNotice, SITE_PROTOCOL_NOTIFICATION } from '@/lib/invoicing/site-protocol-notify-core'
 import { getCompanyModules } from '@/lib/modules/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Obszar, którego dotyczy powiadomienie danego typu; nieznane typy traktujemy jak księgowe
 const NOTIFICATION_AREA: Record<string, ViewArea> = {
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest) {
     ])
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
     // Tylko powiadomienia z obszarów, do których osoba ma dostęp (np. rola Kadry nie dostaje księgowych)
     const protocolsOn = companyModules.site_protocols
@@ -151,7 +152,7 @@ export async function PATCH(request: NextRequest) {
       .in('id', notification_ids)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, updated: notification_ids.length })

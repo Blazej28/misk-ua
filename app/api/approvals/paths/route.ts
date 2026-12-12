@@ -5,6 +5,7 @@ import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { roleLabel } from '@/lib/team'
 import { parsePathBody } from '@/lib/approvals/parse'
 import { loadPaths } from '@/lib/approvals/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,6 +50,6 @@ export async function POST(request: NextRequest) {
     .insert({ company_id: companyId, ...p, created_by: g.user.id })
     .select('id')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ id: data.id })
 }

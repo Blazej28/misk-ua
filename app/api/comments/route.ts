@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isCommentTag, isCommentTarget, type CommentVisibility } from '@/lib/comments/core'
 import { COMMENT_COLUMNS, COMMENT_COLUMNS_OLD, commentAccessForRow, commentLink, notifyComment } from '@/lib/comments/server'
 import { BANK_TX_TAG_VALUES, bankTxTagLabel } from '@/lib/comments/tags'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   }
   let { data, error } = await read(COMMENT_COLUMNS)
   if (error) ({ data, error } = await read(COMMENT_COLUMNS_OLD))
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const me = g.access.user.id
   return NextResponse.json({
     comments: ((data ?? []) as unknown as { author_id: string | null }[]).map(c => ({ tag: null, ...c, mine: c.author_id === me })),

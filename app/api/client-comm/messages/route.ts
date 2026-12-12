@@ -5,6 +5,7 @@ import { commGuard } from '@/lib/client-comm/guard'
 import { sendCustomerMessage } from '@/lib/client-comm/send'
 import { db } from '@/lib/client-comm/server'
 import { CC_T } from '@/lib/client-comm/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   else if (scope === 'manual') q = q.eq('status', 'manual_ready')
   else if (scope === 'unassigned') q = q.is('contractor_key', null).eq('direction', 'in')
   const { data, error } = await q
-  if (error) return NextResponse.json({ error: error.message, messages: [] }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message), messages: [] }, { status: 500 })
   return NextResponse.json({ messages: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

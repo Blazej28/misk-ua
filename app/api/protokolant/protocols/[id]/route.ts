@@ -3,6 +3,7 @@ import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { companyBasics, contractorRepresentative, invoiceStatusFor, ownWriterApproves, requireOwnProtocol, SIGNED_BUCKET, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, writerCanEdit, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,7 +62,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .eq('id', id)
     .in('status', ['draft', 'submitted', 'rejected'])
     .select('id, status')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Protokół jest już zatwierdzony, nie można go zmienić' }, { status: 409 })
   if (body.submit === true && !approve)
     after(() =>
@@ -90,7 +91,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ error: 'Firma zatwierdziła już ten protokół – usunąć go może tylko firma' }, { status: 409 })
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('site_protocols').delete().eq('id', id).neq('status', 'approved').is('invoice_id', null)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   // Plik usuwamy tylko z katalogu protokołów (skan podpięty z faktury zostaje przy fakturze)
   if (a.protocol.signed_file?.path.startsWith(`${a.protocol.company_id}/site-protocols/`)) await supabase.storage.from(SIGNED_BUCKET).remove([a.protocol.signed_file.path]).catch(() => undefined)
   return NextResponse.json({ ok: true })

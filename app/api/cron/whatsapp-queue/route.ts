@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { retryQueuedTemplates } from '@/lib/whatsapp/send'
 import { metaConfigured } from '@/lib/whatsapp/meta'
 import { remindOverdueCases } from '@/lib/messages/cases'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/whatsapp-queue — co godzinę (vercel.json): gdy ktoś ma wiadomości WhatsApp w kolejce,
@@ -13,8 +14,7 @@ export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const cases = await remindOverdueCases().catch(e => ({ error: (e as Error).message }))

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireCompanyAccess, type CompanyAccess } from '@/lib/auth/company-access'
 import { isTeamAdminRole, type Permission, type ViewArea } from '@/lib/team'
 import type { ModuleKey } from '@/lib/modules'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Wspólne sprawdzenie dla tras /api/invoicing/*: zalogowany użytkownik z dostępem do firmy.
@@ -67,13 +68,8 @@ async function isMember(companyId: string | null | undefined): Promise<boolean> 
 export function dbError(message: string) {
   // „Ktoś zmienił to w międzyczasie” (wyzwalacz historii, migracja 289): przeglądarka pokaże wybór
   if (message.includes('MISK_CONFLICT|')) return NextResponse.json({ error: message, conflict: true }, { status: 409 })
-  const missing = /relation .* does not exist|Could not find the table|schema cache/i.test(message)
   return NextResponse.json(
-    {
-      error: missing
-        ? 'Brak tabel fakturowania w bazie. Uruchom w Supabase skrypt scripts/008-etap2-wystawianie-faktur.sql.'
-        : message,
-    },
+    { error: safeErrorText(message) },
     { status: 500 },
   )
 }

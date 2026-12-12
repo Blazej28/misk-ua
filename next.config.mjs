@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // bez nagłówka „X-Powered-By: Next.js” (nie podpowiadamy, na czym działa serwer)
+  poweredByHeader: false,
   // Build sprawdza typy TypeScript: błąd typów zatrzymuje wdrożenie (na produkcji zostaje poprzednia wersja)
   typescript: {
     ignoreBuildErrors: false,
@@ -24,6 +26,8 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self), payment=()' },
+          // okno aplikacji odcięte od okien innych stron (okna logowania banku/Microsoft otwierane przez nas działają dalej)
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
         ],
       },
       {

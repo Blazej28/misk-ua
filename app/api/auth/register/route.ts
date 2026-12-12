@@ -3,7 +3,7 @@ import { phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsap
 import { AUTH_T } from '@/lib/auth/auth-texts'
 import { emailCodesAvailable, markEmailCodeUsed, requestEmailCode, verifyEmailCode } from '@/lib/auth/email-code'
 import { loginClientIp } from '@/lib/auth/login-throttle'
-import { isWeakPassword } from '@/lib/auth/weak-password'
+import { isBreachedPassword, isWeakPassword } from '@/lib/auth/weak-password'
 import { REF_COOKIE, registerReferral } from '@/lib/referral-program/server'
 import { removeDemoAccount } from '@/lib/demo/server'
 import { NextRequest, NextResponse, after } from 'next/server'
@@ -57,6 +57,9 @@ export async function POST(request: NextRequest) {
 
     if (isWeakPassword(String(password))) {
       return NextResponse.json({ error: AUTH_T.weakNew }, { status: 400 })
+    }
+    if (await isBreachedPassword(String(password))) {
+      return NextResponse.json({ error: AUTH_T.breachedNew }, { status: 400 })
     }
 
     if (isOffice && (!String(companyName ?? '').trim() || !String(nip ?? '').replace(/\D/g, ''))) {

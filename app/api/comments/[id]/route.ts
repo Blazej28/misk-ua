@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +15,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!c) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
   if (c.author_id !== g.access.user.id && !g.access.isSuperAdmin) return NextResponse.json({ error: 'Usunąć można tylko własny komentarz' }, { status: 403 })
   const { error } = await sb.from('record_comments').update({ deleted_at: new Date().toISOString() }).eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

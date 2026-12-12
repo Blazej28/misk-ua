@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +15,6 @@ export async function GET() {
     .eq('action', 'nip_attempt')
     .order('created_at', { ascending: false })
     .limit(300)
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ success: true, attempts: data ?? [] })
 }

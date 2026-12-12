@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runTenderSync } from '@/lib/tenders/sync'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/tenders?hop=N — codzienne pobieranie przetargów publicznych (Vercel Cron, ok. 6:00 czasu polskiego):
@@ -15,8 +16,8 @@ export const dynamic = 'force-dynamic'
 const MAX_HOPS = 15
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  const secret = process.env.CRON_SECRET as string // sprawdzony w cronAuthorized
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const hop = Math.max(0, Math.floor(Number(request.nextUrl.searchParams.get('hop')) || 0))

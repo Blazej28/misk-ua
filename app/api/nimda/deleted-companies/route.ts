@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { logCompanyEvent, requireSuperAdmin } from '@/lib/company-lifecycle'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Panel superadmina: podmioty usunięte przez właścicieli.
@@ -21,7 +22,7 @@ export async function GET() {
     .select('id, name, nip, city, deleted_at, deleted_by, deleted_reason, retain_until')
     .not('deleted_at', 'is', null)
     .order('deleted_at', { ascending: false })
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
 
   const ids = (companies ?? []).map(c => c.id)
   const userIds = [...new Set((companies ?? []).map(c => c.deleted_by).filter(Boolean))] as string[]
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
       await logCompanyEvent({ company, action: 'restored', actor: admin })
       return NextResponse.json({ success: true })
     }
@@ -131,7 +132,7 @@ export async function POST(request: NextRequest) {
         .from('companies')
         .update({ retain_until: d.toISOString(), updated_at: new Date().toISOString() })
         .eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
       await logCompanyEvent({
         company,
         action: 'retention_set',
@@ -160,7 +161,7 @@ export async function POST(request: NextRequest) {
       })
       // Powiązane tabele mają ON DELETE CASCADE
       const { error } = await supabase.from('companies').delete().eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
       return NextResponse.json({ success: true })
     }
 

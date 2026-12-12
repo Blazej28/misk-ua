@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanEventInput } from '@/lib/vehicles/input'
 import { applyServiceEvent, documentFields } from '@/lib/vehicles/apply'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /** POST /api/vehicles/[id]/events — ręczny wpis: tankowanie, olej, przegląd, serwis, opony, inny koszt. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .insert({ ...fields, status: 'done', vehicle_id: id, company_id: g.companyId, source: 'manual', created_by: g.access.user.id })
     .select('*')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   await applyServiceEvent(id, data, typeof b.next_inspection_date === 'string' ? b.next_inspection_date : null)
   return NextResponse.json({ event: data })
 }

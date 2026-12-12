@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
 import { syncConversations } from '@/lib/ai-center/sync'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Helper: Get user's accessible company IDs
 async function getUserAccessibleCompanyIds(supabase: ReturnType<typeof createServiceRoleClient>, userId: string, userRole: string): Promise<string[]> {
@@ -101,7 +102,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('[v0] Error fetching conversations:', error)
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     }
     const conversations = data ?? []
 
@@ -179,7 +180,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, conversation })

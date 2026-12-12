@@ -5,6 +5,7 @@ import { ExclusiveCanonicalization } from 'xml-crypto'
 import { DOMParser } from '@xmldom/xmldom'
 import { getCertPem, getCertKey, getCertPassword } from '@/lib/ksef-env'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 60
 
@@ -171,7 +172,7 @@ export async function GET(
           utf8Snippets: certDer.toString('utf8').replace(/[^ -~]/g, '.').match(/.{4,}/g)?.filter((s: string) => s.length > 6).slice(0, 20) ?? null,
         }
       } catch (fallbackErr: any) {
-        certInfo = { error: certDecodeErr.message, fallbackError: fallbackErr.message }
+        certInfo = { error: safeErrorText(certDecodeErr?.message), fallbackError: fallbackErr.message }
       }
     }
 
@@ -208,7 +209,7 @@ export async function GET(
           pollResults.push({ code: finalCode, description: st?.status?.description, timestamp: new Date().toISOString() })
           if (finalCode !== 100) break
         } catch (pollErr: any) {
-          pollResults.push({ error: pollErr.message, status: pollErr.response?.status })
+          pollResults.push({ error: safeErrorText(pollErr?.message), status: pollErr.response?.status })
           break
         }
       }
@@ -296,27 +297,27 @@ export async function GET(
               name: 'received_grants',
               ok: false,
               httpStatus: grantsErr.response?.status,
-              error: grantsErr.message,
+              error: safeErrorText(grantsErr?.message),
               raw: grantsErr.response?.data,
             })
           }
 
 
         } catch (redeemErr: any) {
-          steps.push({ step: 4, name: 'redeem_tokens', ok: false, error: redeemErr.message, status: redeemErr.response?.status })
+          steps.push({ step: 4, name: 'redeem_tokens', ok: false, error: safeErrorText(redeemErr?.message), status: redeemErr.response?.status })
         }
       }
 
     } catch (xadesErr: any) {
       steps.push({
         step: 2, name: 'xades_submit', ok: false,
-        error: xadesErr.message,
+        error: safeErrorText(xadesErr?.message),
         httpStatus: xadesErr.response?.status,
         ksefCode: xadesErr.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionCode,
       })
     }
   } catch (challengeErr: any) {
-    steps.push({ step: 1, name: 'challenge', ok: false, error: challengeErr.message })
+    steps.push({ step: 1, name: 'challenge', ok: false, error: safeErrorText(challengeErr?.message) })
   }
 
   return NextResponse.json({ nip, steps }, { status: 200 })

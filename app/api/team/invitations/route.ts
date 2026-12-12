@@ -4,6 +4,7 @@ import { addSelfAsAccountant, appUrl, exactILike, forbidden, getTeamAccess, INVI
 import { grantError } from '@/lib/team-guard'
 import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
 import { logAccessEvent } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest) {
     })
     .select('id')
     .single()
-  if (insErr) return NextResponse.json({ success: false, error: insErr.message }, { status: 500 })
+  if (insErr) return NextResponse.json({ success: false, error: safeErrorText(insErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: access.company.id,
     action: 'invited',

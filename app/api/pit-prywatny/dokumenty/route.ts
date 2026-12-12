@@ -6,6 +6,7 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { readPersonalDoc } from '@/lib/personal/ai'
 import { resolvePersonalOwner } from '@/lib/personal/access'
 import { DOC_KINDS, EXTRACT_VERSION, kindFromFileName, normalizeForm, type DocKind } from '@/lib/personal/docs'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 120
 export const dynamic = 'force-dynamic'
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
   if (error && row.kind === 'ZESTAWIENIE' && /check|violates/i.test(error.message)) {
     ;({ data, error } = await supabase.from('personal_tax_documents').insert({ ...row, kind: 'INNE' }).select('*').single())
   }
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({
     ok: true,
     document: data,
@@ -92,7 +93,7 @@ export async function DELETE(request: NextRequest) {
   if (!doc) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
   if (doc.file_path) await del(doc.file_path).catch(() => undefined)
   const { error } = await supabase.from('personal_tax_documents').delete().eq('id', id).eq('user_id', u.user.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
@@ -148,6 +149,6 @@ export async function PATCH(request: NextRequest) {
   }
   if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
   const { data, error } = await supabase.from('personal_tax_documents').update(patch).eq('id', doc.id).eq('user_id', who.ownerId).select('*').single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true, document: data })
 }

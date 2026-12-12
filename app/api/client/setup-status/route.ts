@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { computeSetupSteps, type SetupFacts } from '@/lib/client/setup-steps'
 import { inboxAddress } from '@/lib/email/inbound-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle(),
     supabase.from('company_bank_accounts').select('id, status').eq('company_id', companyId!),
   ])
-  if (company.error) return NextResponse.json({ error: company.error.message }, { status: 500 })
+  if (company.error) return NextResponse.json({ error: safeErrorText(company.error?.message) }, { status: 500 })
   const c = (company.data ?? {}) as Record<string, unknown>
 
   const facts: SetupFacts = {

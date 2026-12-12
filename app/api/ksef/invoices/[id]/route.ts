@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import type { Permission } from '@/lib/team'
 import { KsefImportedInvoice } from '@/lib/types'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * /api/ksef/invoices/[id] – szczegóły, notatki/status i usuwanie faktury z KSeF.
@@ -63,7 +64,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       .eq('id', id)
       .select()
       .single()
-    if (updateError) return NextResponse.json({ error: updateError.message }, { status: 400 })
+    if (updateError) return NextResponse.json({ error: safeErrorText(updateError?.message) }, { status: 400 })
 
     return NextResponse.json(updatedInvoice as KsefImportedInvoice)
   } catch (error) {
@@ -93,7 +94,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     }
 
     const { error } = await supabase.from('ksef_imported_invoices').delete().eq('id', id).eq('company_id', g.companyId!)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
 
     return NextResponse.json({ success: true })
   } catch (error) {
