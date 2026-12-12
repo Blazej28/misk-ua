@@ -75,7 +75,7 @@ export type Invalid = { ref: string; reason: string }
 
 export function sanitizeList<T>(
   list: unknown[],
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T, unknown>,
   refOf: (raw: unknown, i: number) => string,
 ): { ok: T[]; invalid: Invalid[] } {
   const ok: T[] = []

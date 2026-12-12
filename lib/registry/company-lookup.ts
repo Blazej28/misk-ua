@@ -111,7 +111,7 @@ async function fetchFromCeidg(nip: string, wantPkd = false): Promise<{ data: Com
     }
 
     const data = await response.json()
-    console.log('[v0] CEIDG v3 response:', JSON.stringify(data, null, 2).substring(0, 1000))
+    // (bez logowania pełnej odpowiedzi CEIDG – zawiera dane osobowe przedsiębiorcy)
     
     // Sprawdź czy mamy adres w podstawowej odpowiedzi
     const firmy = (data?.firmy || []) as Record<string, unknown>[]

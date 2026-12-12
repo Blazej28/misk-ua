@@ -5,6 +5,7 @@ import { testKsefConnection } from '@/lib/ksef/test-connection'
 import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { normalizeSubjects } from '@/lib/ksef/subjects'
 import { KSEF_START_DATE } from '@/lib/ksef/metadata'
+import { sealKsefToken } from '@/lib/ksef/token-at-rest'
 
 // Allow up to 60 seconds for KSeF authentication (Vercel Pro limit)
 // Hobby plan limited to 10 seconds, so full auth would timeout
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
     // Only update token if provided (allows partial updates)
     if (token) {
       try {
-        integrationData.access_token = token
+        integrationData.access_token = sealKsefToken(token)
       } catch (tokenError) {
         console.error('[KSeF POST] Token error:', tokenError)
         return NextResponse.json(

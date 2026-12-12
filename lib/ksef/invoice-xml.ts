@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
+import { openKsefTokens, sealKsefTokens } from '@/lib/ksef/token-at-rest'
 
 export interface XmlInvoiceRef {
   id: string
@@ -26,7 +27,7 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
     throw new Error('Faktura wystawiona w MiSK – sprzedawca ją anulował albo nie da się odtworzyć pliku')
   }
   const supabase = createServiceRoleClient()
-  const [{ data: company }, { data: integration }] = await Promise.all([
+  const [{ data: company }, { data: storedIntegration }] = await Promise.all([
     supabase.from('companies').select('nip').eq('id', invoice.company_id).maybeSingle(),
     supabase
       .from('ksef_integrations')
@@ -34,6 +35,7 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
       .eq('company_id', invoice.company_id)
       .maybeSingle(),
   ])
+  const integration = openKsefTokens(storedIntegration)
   if (!company?.nip) throw new Error('Firma bez NIP')
   try {
     const client = createKsefClient({
@@ -52,7 +54,7 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
       client.setTokens(t.accessToken, t.refreshToken, t.validUntil)
       await supabase
         .from('ksef_integrations')
-        .update({ access_token: t.accessToken, refresh_token: t.refreshToken, token_valid_until: t.validUntil })
+        .update(sealKsefTokens({ access_token: t.accessToken, refresh_token: t.refreshToken, token_valid_until: t.validUntil }))
         .eq('company_id', invoice.company_id)
     }
     const xml = await client.downloadInvoiceXml(company.nip, invoice.ksef_number)

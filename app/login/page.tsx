@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { PasswordResetForm } from '@/components/auth/password-reset-form'
 import { useAuth, DEMO_MODE, type RememberOption } from '@/lib/auth'
 import { landingPath } from '@/lib/auth/landing'
+import { safeNextPath } from '@/lib/auth/safe-next'
 import { readViewMode } from '@/lib/view-mode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -123,7 +124,7 @@ function LoginInner() {
   useEffect(() => {
     if (isAuthenticated && currentUser) {
       const raw = params.get('next')
-      let next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null
+      let next = safeNextPath(raw)
       // Panel protokolanta tylko dla protokolantów: inne konto (np. po wylogowaniu protokolanta na tym samym urządzeniu)
       // idzie do swojego programu, a nie na pustą stronę protokołów. Link z zaproszeniem działa zawsze.
       if (next?.startsWith('/protokolant') && !next.startsWith('/protokolant/zaproszenie/') && !next.startsWith('/protokolant/zaproszenie-firmy/') && !currentUser.protocol_writer) next = null
