@@ -72,3 +72,52 @@ DROP TRIGGER IF EXISTS ksef_imported_invoices_miska_learning ON public.ksef_impo
 CREATE TRIGGER ksef_imported_invoices_miska_learning
   BEFORE INSERT OR UPDATE OF category_id, category_ai, category_source ON public.ksef_imported_invoices
   FOR EACH ROW EXECUTE FUNCTION public.miska_learning_category();
+
+-- Wspólne reguły MiSK (bez danych firm): dostawca (tylko NIP – firmy, nie nazwy osób) → nazwa kategorii,
+-- gdy co najmniej 3 różne firmy niezależnie księgują go tak samo (i to większość firm z regułą dla niego).
+-- Brak company_id: zostają po usunięciu firmy i pomagają nowym firmom od pierwszego dnia.
+CREATE TABLE IF NOT EXISTS public.miska_learned_patterns (
+  kind text NOT NULL,
+  pattern_key text NOT NULL,
+  value text NOT NULL,
+  companies integer NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, pattern_key)
+);
+ALTER TABLE public.miska_learned_patterns ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.miska_refresh_learned_patterns(p_min_companies integer DEFAULT 3) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  WITH d AS (
+    SELECT k.company_id,
+           'nip:' || regexp_replace(k.seller_nip, '\D', '', 'g') AS skey,
+           lower(trim(c.name)) AS cat,
+           row_number() OVER (PARTITION BY k.company_id, regexp_replace(k.seller_nip, '\D', '', 'g') ORDER BY k.updated_at DESC) AS rn
+    FROM public.ksef_imported_invoices k
+    JOIN public.invoice_categories c ON c.id = k.category_id
+    WHERE k.subject_type = 'Subject2' AND NOT k.category_ai AND k.category_id IS NOT NULL
+      AND length(regexp_replace(coalesce(k.seller_nip, ''), '\D', '', 'g')) >= 8
+  ), r AS (
+    -- reguła firmy: 2 ostatnie decyzje zgodne
+    SELECT company_id, skey, min(cat) AS cat FROM d WHERE rn <= 2 GROUP BY company_id, skey
+    HAVING count(*) = 2 AND count(DISTINCT cat) = 1
+  ), agg AS (
+    SELECT skey, cat, count(*) AS n, sum(count(*)) OVER (PARTITION BY skey) AS total,
+           row_number() OVER (PARTITION BY skey ORDER BY count(*) DESC, cat) AS pos
+    FROM r GROUP BY skey, cat
+  ), best AS (
+    SELECT skey, cat, n FROM agg WHERE pos = 1 AND n >= p_min_companies AND n * 3 >= total * 2
+  ), del AS (
+    DELETE FROM public.miska_learned_patterns p WHERE p.kind = 'category' AND NOT EXISTS (SELECT 1 FROM best b WHERE b.skey = p.pattern_key)
+  )
+  INSERT INTO public.miska_learned_patterns (kind, pattern_key, value, companies, updated_at)
+  SELECT 'category', skey, cat, n, now() FROM best
+  ON CONFLICT (kind, pattern_key) DO UPDATE SET value = EXCLUDED.value, companies = EXCLUDED.companies, updated_at = now();
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.miska_refresh_learned_patterns(integer) FROM PUBLIC, anon, authenticated;

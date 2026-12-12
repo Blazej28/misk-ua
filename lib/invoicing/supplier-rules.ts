@@ -2,7 +2,9 @@
  * Reguły dostawców: MiSKa uczy się z decyzji firmy.
  * Gdy człowiek co najmniej RULE_MIN_AGREEING razy z rzędu (ostatnie decyzje) dał fakturom jednego dostawcy
  * tę samą kategorię, następna faktura od niego dostaje ją od razu – bez pytania AI (szybciej i taniej).
- * Reguły działają tylko w tej jednej firmie. Ręczna zmiana zawsze wygrywa (i staje się nową decyzją).
+ * Reguły firmy działają tylko w tej jednej firmie. Ręczna zmiana zawsze wygrywa (i staje się nową decyzją).
+ * Wspólne reguły MiSK (tabela miska_learned_patterns, funkcja miska_refresh_learned_patterns): tylko NIP dostawcy →
+ * nazwa kategorii, gdy ≥3 firmy niezależnie księgują go tak samo; bez company_id, zostają po usunięciu firmy.
  */
 
 export const RULE_MIN_AGREEING = 2
@@ -66,7 +68,7 @@ export function learningStats(events: LearningEvent[]): LearningStats {
   for (const e of events) {
     if (e.outcome === 'proposed') {
       s.proposed++
-      if (e.source === 'rule') s.proposedByRule++
+      if (e.source === 'rule' || e.source === 'global') s.proposedByRule++
     } else if (e.outcome === 'confirmed') s.confirmed++
     else if (e.outcome === 'corrected') s.corrected++
     else if (e.outcome === 'manual') s.manual++
