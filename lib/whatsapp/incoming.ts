@@ -422,15 +422,21 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       background = async () => {
         // Tekst o zdjęciu przyszedł przed samym zdjęciem: gdy plik dojdzie, odpowiada ścieżka zdjęć, nie MiSKA
         if (mentionsAttachment(q)) {
-          await new Promise(res => setTimeout(res, ATTACHMENT_WAIT_MS))
-          const { count } = await supabase
-            .from('whatsapp_messages')
-            .select('id', { count: 'exact', head: true })
-            .eq('from_number', from)
-            .eq('direction', 'incoming')
-            .gt('num_media', 0)
-            .gte('created_at', sentAt)
-          if (count) return null
+          // Termin liczony od przyjścia wiadomości (przy głosówce część czasu zjadła już transkrypcja), sprawdzane co sekundę
+          const deadline = startTime + ATTACHMENT_WAIT_MS
+          for (;;) {
+            const left = deadline - Date.now()
+            if (left > 0) await new Promise(res => setTimeout(res, Math.min(1000, left)))
+            const { count } = await supabase
+              .from('whatsapp_messages')
+              .select('id', { count: 'exact', head: true })
+              .eq('from_number', from)
+              .eq('direction', 'incoming')
+              .gt('num_media', 0)
+              .gte('created_at', sentAt)
+            if (count) return null
+            if (Date.now() >= deadline) break
+          }
         }
         const r = await askSiMsk({ companyId: m.id, userId: u.id, role: m.role, permissions: m.permissions, question: q, channel: 'whatsapp', history, phone: phoneNumber, companies: u.companies.map(c => ({ name: c.name, role: roleLabel(c.role) })) })
         if (!r.ok) siMeta.failed = r.error

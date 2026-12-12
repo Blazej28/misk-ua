@@ -37,7 +37,7 @@ import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssi
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
 import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
-import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
+import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, PROMPT_CACHE, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -296,10 +296,16 @@ export async function POST(request: NextRequest) {
     route: 'miska' as const,
   }
   // etap 5b: co jakiś czas (raz na 14 dni, w dłuższej rozmowie) MiSKa sama pyta o potrzeby
-  const askFeedback = assistant && !access.isSuperAdmin && (await shouldAskFeedback(supabase, access.user.id, hist.messages.length).catch(() => false))
+  // Niezależne odczyty naraz (pytanie o potrzeby, pamięć osoby, wiedza administracji)
+  const [askFeedbackRaw, memory, knowledgeText] = await Promise.all([
+    assistant && !access.isSuperAdmin ? shouldAskFeedback(supabase, access.user.id, hist.messages.length).catch(() => false) : Promise.resolve(false),
+    assistant && !access.isSuperAdmin ? getMemory(supabase, access.user.id).catch(() => ({ items: [], askFirst: false })) : Promise.resolve(null),
+    loadKnowledge(supabase, companyId!),
+  ])
+  const askFeedback = assistant && !access.isSuperAdmin && askFeedbackRaw
   if (askFeedback) void markFeedbackAsked(supabase, access.user.id).catch(() => {})
   // etap 10: pamięć preferencji osoby i „pytaj przed każdą zmianą”
-  const userMemoryRule = assistant && !access.isSuperAdmin ? memoryRule(await getMemory(supabase, access.user.id).catch(() => ({ items: [], askFirst: false }))) : ''
+  const userMemoryRule = memory ? memoryRule(memory) : ''
   const system = buildSystemPrompt({
     companyName: data.companyName,
     role: access.role,
@@ -310,7 +316,7 @@ export async function POST(request: NextRequest) {
     docSearchTool: sections.includes('costs'),
     invoiceTool,
     modules,
-    knowledge: [await loadKnowledge(supabase, companyId!), userMemoryRule].filter(Boolean).join('\n'),
+    knowledge: [knowledgeText, userMemoryRule].filter(Boolean).join('\n'),
     today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     assistant,
     voice,
@@ -323,6 +329,7 @@ export async function POST(request: NextRequest) {
       system,
       messages: hist.messages,
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
+      providerOptions: PROMPT_CACHE,
       ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(55_000),
     })

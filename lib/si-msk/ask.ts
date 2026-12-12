@@ -11,7 +11,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildCompanyData } from '@/lib/si-msk/context'
 import { loadKnowledge } from '@/lib/si-msk/knowledge'
 import { whatsappLinks } from '@/lib/si-msk/rich-text'
-import { APP_URL, ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
+import { APP_URL, ACCOUNTANT_HINT, escapeData, buildSystemPrompt, canUseSiMsk, reviewAnswer, siSectionsFor, PROMPT_CACHE, SI_LIMITS, SI_MODEL } from '@/lib/si-msk/scope'
 import type { Permission } from '@/lib/team'
 import { notifyAdminsOfQuestion } from '@/lib/si-msk/escalation'
 import { shouldEscalate, withAdminHint } from '@/lib/si-msk/escalation-core'
@@ -73,19 +73,23 @@ export async function askSiMsk(opts: {
   }
 
   const role = opts.isSuperAdmin ? 'super_admin' : opts.role
-  const { data: row } = await supabase
-    .from('ai_assistant_usage')
-    .insert({ company_id: opts.companyId, user_id: opts.userId, role, model: SI_MODEL, channel: opts.channel === 'whatsapp' ? 'whatsapp' : 'app' })
-    .select('id')
-    .single()
-  if (!row) return { ok: false, error: 'MiSKA nie jest włączona w bazie' }
-
   const sections = siSectionsFor(opts.role, opts.permissions, opts.isSuperAdmin)
-  const { data: me } = await supabase.from('users').select('name').eq('id', opts.userId).maybeSingle()
-  const userName = (me?.name as string | null | undefined)?.trim() || null
-  const data = await buildCompanyData(supabase, opts.companyId, opts.userId, sections)
   // Szkic faktury tylko, gdy TA wiadomość prosi o fakturę – inaczej „Halo” po wcześniejszej prośbie tworzyło drugi szkic z historii
   const invoiceTool = (!!opts.isSuperAdmin || opts.permissions.includes('invoices')) && isInvoiceRequest(normalizeText(question))
+  // Niezależne odczyty naraz (wcześniej po kolei – kilkaset ms na każdą wiadomość)
+  const [{ data: row }, { data: me }, data, knowledge, nip] = await Promise.all([
+    supabase
+      .from('ai_assistant_usage')
+      .insert({ company_id: opts.companyId, user_id: opts.userId, role, model: SI_MODEL, channel: opts.channel === 'whatsapp' ? 'whatsapp' : 'app' })
+      .select('id')
+      .single(),
+    supabase.from('users').select('name').eq('id', opts.userId).maybeSingle(),
+    buildCompanyData(supabase, opts.companyId, opts.userId, sections),
+    loadKnowledge(supabase, opts.companyId),
+    invoiceTool ? companyNip(supabase, opts.companyId) : Promise.resolve(null),
+  ])
+  if (!row) return { ok: false, error: 'MiSKA nie jest włączona w bazie' }
+  const userName = (me?.name as string | null | undefined)?.trim() || null
   const modules = siModulesFor(opts.role, opts.permissions, opts.isSuperAdmin)
   const draftState = newDraftState()
   const tools = {
@@ -102,7 +106,7 @@ export async function askSiMsk(opts: {
           utworz_szkic_faktury: invoiceDraftTool({
             companyId: opts.companyId,
             companyName: data.companyName,
-            companyNip: await companyNip(supabase, opts.companyId),
+            companyNip: nip,
             userId: opts.userId,
             phone: opts.channel === 'whatsapp' ? opts.phone ?? null : null,
             state: draftState,
@@ -124,12 +128,12 @@ export async function askSiMsk(opts: {
       userName,
       addressForm: addressForm(userName),
       modules,
-      knowledge: await loadKnowledge(supabase, opts.companyId),
+      knowledge,
       today: new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', year: 'numeric', month: 'long', day: 'numeric' }),
     }) +
     (opts.channel === 'whatsapp' ? WHATSAPP_ACTIONS_NOTE + WHATSAPP_MARKERS_NOTE : '') +
     (opts.channel === 'whatsapp'
-      ? '\n\nOdpowiadasz w WhatsApp: krótko (najwyżej kilka zdań lub krótka lista), bez tabel i bez formatowania Markdown poza *pogrubieniem*. Linki do ekranów podawaj jako pełny adres (np. ' + APP_URL + '/integrations/ksef), bez nawiasów [ ]( ).'
+      ? '\n\nOdpowiadasz w WhatsApp: krótko jak zapracowana księgowa – najwyżej 2–3 krótkie zdania (ok. 40 słów) albo 3 punkty, sama odpowiedź, bez tłumaczenia, czego szukałaś i dlaczego, najwyżej jeden link, bez tabel i bez formatowania Markdown poza *pogrubieniem*. Linki do ekranów podawaj jako pełny adres (np. ' + APP_URL + '/integrations/ksef), bez nawiasów [ ]( ).'
       : '') +
     (opts.companies && opts.companies.length > 1
       ? `\n\nTa osoba ma dostęp do ${opts.companies.length} firm: ${opts.companies.map(c => `${escapeData(c.name)} (${escapeData(c.role)})`).join('; ')}. Ta rozmowa i wszystkie dane powyżej dotyczą tylko firmy „${escapeData(data.companyName)}”. Gdy pyta o inną firmę albo o wszystkie naraz, wymień jej firmy i napisz, że wystarczy podać nazwę firmy w pytaniu (np. „polisy w ${escapeData(opts.companies.find(c => c.name !== data.companyName)?.name.split(' ')[0] ?? 'Firma')}”) – odpowiesz wtedy z danych tamtej firmy, w zakresie jej uprawnień w tamtej firmie.${sections.includes('costs') ? ' Wyjątek: pytania o konkretny dokument, paragon, fakturę zakupu albo przeniesienie między firmami sprawdzasz od razu we wszystkich jej firmach narzędziem szukaj_dokumentow – nie każ wtedy podawać nazwy firmy.' : ''}`
@@ -144,6 +148,7 @@ export async function askSiMsk(opts: {
       system,
       messages: conversationMessages(opts.history ?? [], question),
       maxOutputTokens: SI_LIMITS.maxOutputTokens,
+      providerOptions: PROMPT_CACHE,
       ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: AbortSignal.timeout(50_000),
     })

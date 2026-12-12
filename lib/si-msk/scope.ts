@@ -47,6 +47,17 @@ export function siSectionsFor(role: string | null, permissions: readonly Permiss
 }
 
 // ==================== LIMITY ====================
+/**
+ * Długość odpowiedzi MiSKi – na samym końcu instrukcji, bo tam model trzyma się jej najmocniej
+ * (wcześniej średnio ~1000 znaków na odpowiedź, a reguła „3 zdania” była na początku długiego promptu).
+ */
+export const LENGTH_RULE =
+  'DŁUGOŚĆ ODPOWIEDZI (najważniejsza zasada): odpowiadaj jak zapracowana księgowa – od razu konkret (kwota, termin, gdzie kliknąć), najwyżej 3 krótkie zdania albo 3 punkty. Nie opisuj, gdzie szukałaś ani czego nie znalazłaś, nie tłumacz przyczyn, nie powtarzaj pytania, nie wymieniaj wszystkich ekranów – podaj jeden najlepszy link. ' +
+  'Wyjątek: gdy osoba prosi o treść przepisu (artykuł ustawy, rozporządzenia, „przeczytaj mi ustawę”), przytocz go w całości i dokładnie, z nazwą aktu i numerem artykułu; gdy nie znasz dokładnego brzmienia, powiedz to i podaj link do oficjalnego źródła. Dłużej także, gdy wprost prosi o szczegóły, pełną listę albo instrukcję krok po kroku.'
+
+/** Cache promptu w AI Gateway (Anthropic): kolejne kroki narzędzi i pytania w ciągu 5 min nie przesyłają ~100 tys. tokenów od nowa. */
+export const PROMPT_CACHE: { gateway: { caching: 'auto' } } = { gateway: { caching: 'auto' } }
+
 export const SI_LIMITS = {
   perUserPerDay: Number(process.env.SI_MSK_USER_DAILY_LIMIT) || 40,
   perCompanyPerDay: Number(process.env.SI_MSK_COMPANY_DAILY_LIMIT) || 300,
@@ -233,5 +244,7 @@ ${input.knowledge}
   }
 <dane_firmy>
 ${input.dataBlock}
-</dane_firmy>`
+</dane_firmy>
+
+${LENGTH_RULE}`
 }
