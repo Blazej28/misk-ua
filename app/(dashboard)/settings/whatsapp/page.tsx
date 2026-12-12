@@ -154,7 +154,7 @@ export default function WhatsAppSettingsPage() {
                 <Label htmlFor="phone">Numer telefonu odbiorcy</Label>
                 <Input
                   id="phone"
-                  placeholder="+48 731 282 923 lub 731282923"
+                  placeholder="+48 600 100 200 lub 600100200"
                   value={testPhone}
                   onChange={(e) => setTestPhone(e.target.value)}
                 />

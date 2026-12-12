@@ -46,20 +46,20 @@ describe('Meta WhatsApp – parsowanie', () => {
             value: {
               messaging_product: 'whatsapp',
               metadata: { display_phone_number: '15551713451', phone_number_id: '1435419876328012' },
-              contacts: [{ profile: { name: 'Jan' }, wa_id: '48731282923' }],
+              contacts: [{ profile: { name: 'Jan' }, wa_id: '48600100200' }],
               messages: [
-                { from: '48731282923', id: 'wamid.A', timestamp: '1', type: 'text', text: { body: 'ile VAT?' } },
+                { from: '48600100200', id: 'wamid.A', timestamp: '1', type: 'text', text: { body: 'ile VAT?' } },
                 {
-                  from: '48731282923',
+                  from: '48600100200',
                   id: 'wamid.B',
                   timestamp: '2',
                   type: 'document',
                   document: { id: '999', mime_type: 'application/pdf', filename: 'fv.pdf', caption: 'faktura' },
                 },
-                { from: '48731282923', id: 'wamid.C', timestamp: '3', type: 'image', image: { id: '1000', mime_type: 'image/jpeg' } },
+                { from: '48600100200', id: 'wamid.C', timestamp: '3', type: 'image', image: { id: '1000', mime_type: 'image/jpeg' } },
               ],
               statuses: [
-                { id: 'wamid.OUT', status: 'delivered', recipient_id: '48731282923' },
+                { id: 'wamid.OUT', status: 'delivered', recipient_id: '48600100200' },
                 { id: 'wamid.T', status: 'sent', recipient_id: '48600100200', pricing: { billable: true, pricing_model: 'PMP', category: 'utility', type: 'regular' } },
               ],
             },
@@ -76,7 +76,7 @@ describe('Meta WhatsApp – parsowanie', () => {
     expect(messages[1].media).toEqual([{ id: '999', mimeType: 'application/pdf', fileName: 'fv.pdf' }])
     expect(messages[2].media[0]).toMatchObject({ id: '1000', mimeType: 'image/jpeg', fileName: null })
     expect(statuses).toEqual([
-      { id: 'wamid.OUT', status: 'delivered', recipient: '48731282923', errors: null, pricing: null },
+      { id: 'wamid.OUT', status: 'delivered', recipient: '48600100200', errors: null, pricing: null },
       { id: 'wamid.T', status: 'sent', recipient: '48600100200', errors: null, pricing: { billable: true, category: 'utility', type: 'regular' } },
     ])
   })
@@ -89,8 +89,8 @@ describe('Meta WhatsApp – parsowanie', () => {
 
 describe('Meta WhatsApp – numery i adresy', () => {
   it('przelicza formaty numerów', () => {
-    expect(fromMetaWaId('48731282923')).toBe('whatsapp:+48731282923')
-    expect(toMetaRecipient('whatsapp:+48 731 282 923')).toBe('48731282923')
+    expect(fromMetaWaId('48600100200')).toBe('whatsapp:+48600100200')
+    expect(toMetaRecipient('whatsapp:+48 600 100 200')).toBe('48600100200')
   })
   it('token wysyła tylko do hostów Meta', () => {
     expect(isAllowedMetaMediaUrl('https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1')).toBe(true)

@@ -206,8 +206,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Konta demonstracyjne (tylko w trybie demo)
       if (DEMO_MODE) {
         const mockUser = mockUsers.find(u => u.email.toLowerCase() === cleanEmail)
-        if (mockUser && password === DEMO_PASSWORD) {
-          if (mockUser.role !== 'super_admin' && getUserCompanies(mockUser.id).length === 0) {
+        if (mockUser && mockUser.role !== 'super_admin' && password === DEMO_PASSWORD) {
+          if (getUserCompanies(mockUser.id).length === 0) {
             return { success: false, error: 'Użytkownik nie ma dostępu do żadnej firmy' }
           }
           clearStored()

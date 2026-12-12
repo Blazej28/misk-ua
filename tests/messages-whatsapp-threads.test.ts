@@ -8,7 +8,7 @@ const row = (over: Partial<WaRow>): WaRow => ({
   id: Math.random().toString(36).slice(2),
   direction: 'incoming',
   body: '',
-  user_phone: '+48731282923',
+  user_phone: '+48600100200',
   user_name: 'Błażej',
   media_content_type: null,
   media_url: null,
@@ -21,10 +21,10 @@ const row = (over: Partial<WaRow>): WaRow => ({
 
 describe('identyfikator rozmowy WhatsApp', () => {
   it('numer ↔ id', () => {
-    expect(waThreadId('+48731282923')).toBe('wa_48731282923')
-    expect(isWaThreadId('wa_48731282923')).toBe(true)
+    expect(waThreadId('+48600100200')).toBe('wa_48600100200')
+    expect(isWaThreadId('wa_48600100200')).toBe(true)
     expect(isWaThreadId('wa_abc')).toBe(false)
-    expect(phoneFromWaThreadId('wa_48731282923')).toBe('+48731282923')
+    expect(phoneFromWaThreadId('wa_48600100200')).toBe('+48600100200')
   })
 })
 
@@ -34,7 +34,7 @@ describe('groupWhatsAppThreads', () => {
     row({ body: 'Pytanie', created_at: '2026-11-27T15:01:00Z' }),
     row({ user_phone: '+48536005421', user_name: 'Maritsa', body: 'Hej', created_at: '2026-11-27T14:00:00Z' }),
   ]
-  const mine = new Set(['+48731282923', '48731282923'])
+  const mine = new Set(['+48600100200', '48600100200'])
 
   it('zwykły użytkownik widzi tylko swoją rozmowę', () => {
     const t = groupWhatsAppThreads(rows, mine, false)
