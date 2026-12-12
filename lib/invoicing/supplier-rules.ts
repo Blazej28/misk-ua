@@ -3,8 +3,9 @@
  * Gdy człowiek co najmniej RULE_MIN_AGREEING razy z rzędu (ostatnie decyzje) dał fakturom jednego dostawcy
  * tę samą kategorię, następna faktura od niego dostaje ją od razu – bez pytania AI (szybciej i taniej).
  * Reguły firmy działają tylko w tej jednej firmie. Ręczna zmiana zawsze wygrywa (i staje się nową decyzją).
- * Wspólne reguły MiSK (tabela miska_learned_patterns, funkcja miska_refresh_learned_patterns): tylko NIP dostawcy →
- * nazwa kategorii, gdy ≥3 firmy niezależnie księgują go tak samo; bez company_id, zostają po usunięciu firmy.
+ * Wspólne wzorce MiSK (tabela miska_learned_patterns, funkcja miska_refresh_learned_patterns): tylko NIP dostawcy →
+ * nazwa kategorii, gdy ≥3 firmy księgują go tak samo. Na razie tylko zbierane (analiza, przyszłe podpowiedzi), NIE wpisują
+ * kategorii same; liczone co noc wyłącznie z istniejących firm, więc usunięta firma z nich znika. Własne reguły zawsze wygrywają.
  */
 
 export const RULE_MIN_AGREEING = 2
