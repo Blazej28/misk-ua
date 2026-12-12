@@ -16,10 +16,10 @@
  *   jest jego autorem) albo certyfikat księgowej, gdy wysyła ona sama. Bez wysyłki cudzym tokenem.
  * - certyfikat platformy z env jest wyłączony od 3.12.2026 (lib/ksef/ksef-client.ts → platformCertEnabled).
  *
- * Sekrety są tylko zaszyfrowane (AES-256-GCM). Klucz: KSEF_CREDENTIALS_KEY (zalecany), inaczej
- * KSEF_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY.
+ * Sekrety są tylko zaszyfrowane (AES-256-GCM). Klucz: MISK_DATA_KEY (zalecany), inaczej KSEF_CREDENTIALS_KEY /
+ * KSEF_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY; odczyt próbuje wszystkich (lib/security/data-key.ts).
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
+import { makeSealer } from '@/lib/security/data-key'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export type CredentialKind = 'company_token' | 'accountant_cert' | 'user_token'
@@ -36,27 +36,21 @@ export interface StoredCredential {
   secret: StoredSecret
 }
 
-function key(): Buffer {
-  const secret =
-    process.env.KSEF_CREDENTIALS_KEY || process.env.KSEF_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!secret) throw new Error('Brak sekretu serwera do szyfrowania poświadczeń KSeF')
-  return createHash('sha256').update(`ksef-credentials:${secret}`).digest()
-}
+export const ksefCredentialSealer = makeSealer({
+  label: 'ksef-credentials',
+  legacy: ['KSEF_CREDENTIALS_KEY', 'KSEF_ENCRYPTION_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'],
+  prefix: 'v1.',
+  missing: 'Brak sekretu serwera do szyfrowania poświadczeń KSeF',
+})
 
 export function sealSecret(secret: StoredSecret): string {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', key(), iv)
-  const enc = Buffer.concat([c.update(JSON.stringify(secret), 'utf8'), c.final()])
-  return `v1.${Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url')}`
+  return ksefCredentialSealer.seal(JSON.stringify(secret))
 }
 
 export function openSecret(sealed: string): StoredSecret | null {
   try {
     if (!sealed.startsWith('v1.')) return null
-    const raw = Buffer.from(sealed.slice(3), 'base64url')
-    const d = createDecipheriv('aes-256-gcm', key(), raw.subarray(0, 12))
-    d.setAuthTag(raw.subarray(12, 28))
-    return JSON.parse(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8')) as StoredSecret
+    return JSON.parse(ksefCredentialSealer.open(sealed)) as StoredSecret
   } catch {
     return null
   }

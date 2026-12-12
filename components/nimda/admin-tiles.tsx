@@ -7,6 +7,7 @@ import {
   BarChart3,
   Brain,
   Gift,
+  KeyRound,
   MessageSquareHeart,
   MessagesSquare,
   MousePointerClick,
@@ -56,6 +57,7 @@ export const ADMIN_SECTIONS: { title: string; tiles: Tile[] }[] = [
       { href: '/nimda/komunikacja-klientow', title: 'Komunikacja z klientami', desc: 'Numery od MiSK, cennik SMS/WhatsApp, salda i pakiety', icon: MessagesSquare, tone: 'emerald' },
       { href: '/nimda/prowizja-biur', title: 'Prowizja od biur', desc: '11% od faktur biur dla klientów', icon: Percent, tone: 'emerald' },
       { href: '/nimda/program-polecajacy', title: 'Program polecający', desc: 'Prowizje 5% / 3,5% / 1,5%, linki i salda', icon: Gift, tone: 'emerald' },
+      { href: '/nimda/klucze-szyfrowania', title: 'Klucze szyfrowania', desc: 'Tokeny KSeF, poczty i integracji: nowy klucz i przeszyfrowanie', icon: KeyRound, tone: 'emerald' },
     ],
   },
   {

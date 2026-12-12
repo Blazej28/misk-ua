@@ -1,10 +1,19 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
+import { createHash, createHmac, timingSafeEqual } from 'crypto'
+import { makeSealer } from '@/lib/security/data-key'
 
 /**
  * Szyfrowanie tokenów i kluczy sprzedaży internetowej (Allegro, PayPal…) – AES-256-GCM.
- * Klucz z sekretu serwera: SHOP_ENCRYPTION_KEY (opcjonalny), inaczej SESSION_SECRET albo SUPABASE_SERVICE_ROLE_KEY
- * z osobną domeną klucza, więc nie trzeba dodawać zmiennej.
+ * Klucz: MISK_DATA_KEY (zalecany), inaczej SHOP_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY,
+ * z osobną domeną klucza; odczyt próbuje wszystkich (lib/security/data-key.ts).
  */
+export const shopSealer = makeSealer({
+  label: 'shop-token',
+  legacy: ['SHOP_ENCRYPTION_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'],
+  prefix: 'v1.',
+  missing: 'Немає секрету сервера для шифрування ключів',
+})
+
+/** Klucz podpisu state OAuth (krótko żyjący) – jak dotąd z sekretu sesji. */
 function key(): Buffer {
   const secret = process.env.SHOP_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!secret) throw new Error('Немає секрету сервера для шифрування ключів')
@@ -12,18 +21,12 @@ function key(): Buffer {
 }
 
 export function seal(plain: string): string {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', key(), iv)
-  const enc = Buffer.concat([c.update(plain, 'utf8'), c.final()])
-  return `v1.${Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url')}`
+  return shopSealer.seal(plain)
 }
 
 export function unseal(sealed: string): string {
   if (!sealed.startsWith('v1.')) throw new Error('Невідомий формат зашифрованого ключа')
-  const raw = Buffer.from(sealed.slice(3), 'base64url')
-  const d = createDecipheriv('aes-256-gcm', key(), raw.subarray(0, 12))
-  d.setAuthTag(raw.subarray(12, 28))
-  return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8')
+  return shopSealer.open(sealed)
 }
 
 /** Podpis parametru state w OAuth (firma + użytkownik + czas), żeby nikt nie podpiął swojego konta do cudzej firmy. */

@@ -1,8 +1,10 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, createHmac, timingSafeEqual } from 'crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto'
+import { makeSealer } from '@/lib/security/data-key'
 
 /**
  * Szyfrowanie haseł i tokenów skrzynek pocztowych (AES-256-GCM).
- * Klucz: MAIL_ENCRYPTION_KEY (opcjonalny), inaczej SESSION_SECRET albo SUPABASE_SERVICE_ROLE_KEY – z osobną domeną klucza.
+ * Klucz: MISK_DATA_KEY (zalecany), inaczej MAIL_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY – z osobną
+ * domeną klucza; odczyt próbuje wszystkich (lib/security/data-key.ts). Podpis state OAuth zostaje na sekrecie sesji.
  * Hasła i tokeny nigdy nie wracają do przeglądarki.
  */
 function secret(): string {
@@ -10,22 +12,21 @@ function secret(): string {
   if (!s) throw new Error('Brak sekretu serwera do szyfrowania haseł poczty')
   return s
 }
-const key = () => createHash('sha256').update(`mail-account-secret:${secret()}`).digest()
+export const mailSealer = makeSealer({
+  label: 'mail-account-secret',
+  legacy: ['MAIL_ENCRYPTION_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'],
+  prefix: 'v1.',
+  missing: 'Brak sekretu serwera do szyfrowania haseł poczty',
+})
 
 export function sealMailSecret(plain: string): string {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', key(), iv)
-  const enc = Buffer.concat([c.update(plain, 'utf8'), c.final()])
-  return `v1.${Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64url')}`
+  return mailSealer.seal(plain)
 }
 
 export function unsealMailSecret(sealed: string | null | undefined): string | null {
   if (!sealed || !sealed.startsWith('v1.')) return null
   try {
-    const raw = Buffer.from(sealed.slice(3), 'base64url')
-    const d = createDecipheriv('aes-256-gcm', key(), raw.subarray(0, 12))
-    d.setAuthTag(raw.subarray(12, 28))
-    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8')
+    return mailSealer.open(sealed)
   } catch {
     return null
   }
