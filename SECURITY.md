@@ -177,8 +177,8 @@ Zasada: każdy PR, który zmienia bezpieczeństwo, dopisuje tu wiersz i poprawia
 | 12.12.2026 | Logowanie tylko hasłem (brak drugiego składnika) | W | dobrowolne 2FA (TOTP + kody zapasowe) | #219 |
 | 12.12.2026 | PESEL pracowników i właścicieli jawnie w bazie (wyciek kopii bazy = wyciek PESEL) | Ś | szyfrowanie kolumn PESEL w warstwie klienta bazy + przeszyfrowanie istniejących | #220 |
 | 12.12.2026 | Dane osób i klientów w repozytorium: jednorazowe skrypty napraw z numerami rachunków i operacjami, prawdziwe e-maile i telefony w danych demo, trasa `seed-demo` z jawnym hasłem demo; skan sekretów w bieżących plikach i całej historii git – bez prawdziwych kluczy | Ś | skrypty i stare dokumenty usunięte z repo (archiwum poza repo), dane demo fikcyjne, trasa usunięta, konto demo nie może być superadminem, `.env.example` tylko z nazwami zmiennych | #221 |
-| 12.12.2026 | Brak ochrony przed CSRF poza `SameSite=Lax` (obca strona mogła próbować wysłać żądanie zmieniające dane w imieniu zalogowanej osoby) | Ś | odrzucanie żądań cross-site w `proxy.ts` (`Sec-Fetch-Site`, `Origin`) | #PR |
-| 12.12.2026 | Odpowiedzi API z surowym komunikatem bazy (nazwy tabel, kolumn, ograniczeń) | N | `safeErrorText` – zwykłe zdanie dla użytkownika, oryginał w logach | #PR |
-| 12.12.2026 | Sekret cronów porównywany zwykłym `!==` (teoretyczny atak czasowy) | N | porównanie stałoczasowe skrótów | #PR |
-| 12.12.2026 | Można było ustawić hasło znane z wycieków innych serwisów | Ś | sprawdzenie w Have I Been Pwned (k-anonimowość) przy rejestracji, zmianie i resecie | #PR |
-| 12.12.2026 | Część wyszukiwań (kadry, panel administratora) wstawiała tekst bez usuwania znaków filtra PostgREST | N | usuwanie znaków specjalnych | #PR |
+| 12.12.2026 | Brak ochrony przed CSRF poza `SameSite=Lax` (obca strona mogła próbować wysłać żądanie zmieniające dane w imieniu zalogowanej osoby) | Ś | odrzucanie żądań cross-site w `proxy.ts` (`Sec-Fetch-Site`, `Origin`) | #225 |
+| 12.12.2026 | Odpowiedzi API z surowym komunikatem bazy (nazwy tabel, kolumn, ograniczeń) | N | `safeErrorText` – zwykłe zdanie dla użytkownika, oryginał w logach | #225 |
+| 12.12.2026 | Sekret cronów porównywany zwykłym `!==` (teoretyczny atak czasowy) | N | porównanie stałoczasowe skrótów | #225 |
+| 12.12.2026 | Można było ustawić hasło znane z wycieków innych serwisów | Ś | sprawdzenie w Have I Been Pwned (k-anonimowość) przy rejestracji, zmianie i resecie | #225 |
+| 12.12.2026 | Część wyszukiwań (kadry, panel administratora) wstawiała tekst bez usuwania znaków filtra PostgREST | N | usuwanie znaków specjalnych | #225 |
