@@ -39,9 +39,29 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { from, to } = monthRange(month)
 
-  await ensureKsefExchangeRatesQuietly(companyId)
-  // Bez migracji 169 (kolumna sale_date) faktury z KSeF liczymy wg daty wystawienia
-  const ksefSale = await ksefHasSaleDate(supabase)
+  // Zapytania niezależne od siebie idą naraz (wcześniej po kolei); kursy walut uzupełniamy przed odczytem faktur
+  const [, ksefSale, coRes, dueRes, cashReports] = await Promise.all([
+    ensureKsefExchangeRatesQuietly(companyId),
+    // Bez migracji 169 (kolumna sale_date) faktury z KSeF liczymy wg daty wystawienia
+    ksefHasSaleDate(supabase),
+    access.invoices && access.documents
+      ? supabase.from('companies').select('tax_form, ryczalt_rate, vat_payer').eq('id', companyId!).maybeSingle()
+      : Promise.resolve({ data: null }),
+    // „Do zapłaty”: wszystkie wysłane przez księgową, jeszcze nie zapłacone w całości (z każdego okresu)
+    access.finance
+      ? supabase
+          .from('tax_obligations')
+          .select('id, month, tax_type, amount, paid_amount, due_date, status, account_number, notes, client_paid_at')
+          .eq('company_id', companyId!)
+          .not('sent_at', 'is', null)
+          .neq('status', 'paid')
+          .gt('amount', 0)
+          .order('due_date', { ascending: true })
+          .limit(50)
+      : Promise.resolve(null),
+    // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
+    access.invoices ? loadCashReports(companyId!, { fromMonth: month, toMonth: month }).then(r => r.reports).catch(() => []) : Promise.resolve([]),
+  ])
   const [checklistRes, taxesRes, salesRes, purchasesRes, ksefSalesRes] = await Promise.all([
     supabase
       .from('monthly_checklists')
@@ -89,31 +109,22 @@ export async function GET(request: NextRequest) {
       .limit(500),
   ])
 
-  // „Do zapłaty”: wszystkie wysłane przez księgową, jeszcze nie zapłacone w całości (z każdego okresu)
   let due: unknown[] = []
-  if (access.finance) {
-    const { data: dueRows } = await supabase
-      .from('tax_obligations')
-      .select('id, month, tax_type, amount, paid_amount, due_date, status, account_number, notes, client_paid_at')
-      .eq('company_id', companyId!)
-      .not('sent_at', 'is', null)
-      .neq('status', 'paid')
-      .gt('amount', 0)
-      .order('due_date', { ascending: true })
-      .limit(50)
+  if (dueRes) {
+    const { data: dueRows } = dueRes
     due = (dueRows ?? []).filter(r => Number(r.amount) - Number(r.paid_amount || 0) > 0.005)
   }
 
-  let items: { id: string; name: string; category: string; status: string }[] = []
   const checklist = checklistRes.data ?? null
-  if (checklist) {
-    const { data } = await supabase
-      .from('checklist_items')
-      .select('id, name, category, status')
-      .eq('checklist_id', checklist.id)
-      .order('category', { ascending: true })
-    items = data ?? []
-  }
+  // Pozycje checklisty pobieramy równolegle z resztą (wynik czekamy na końcu)
+  const itemsP: PromiseLike<{ id: string; name: string; category: string; status: string }[]> = checklist
+    ? supabase
+        .from('checklist_items')
+        .select('id, name, category, status')
+        .eq('checklist_id', checklist.id)
+        .order('category', { ascending: true })
+        .then(({ data }) => data ?? [])
+    : Promise.resolve([])
 
   const own = salesRes.data ?? []
   const ownKsef = new Set(own.map(r => r.ksef_number).filter(Boolean))
@@ -132,8 +143,6 @@ export async function GET(request: NextRequest) {
     .filter(r => inIssuePeriod(r, from, to))
     .sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)))
   const purchases = purchasesRes.data ?? []
-  // Sprzedaż z kasy fiskalnej (raporty za ten miesiąc) liczy się do sprzedaży miesiąca
-  const cashReports = access.invoices ? (await loadCashReports(companyId!, { fromMonth: month, toMonth: month }).catch(() => ({ reports: [] }))).reports : []
   const cash = sumCashReports(cashReports)
   const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + (Number(b) || 0), 0) * 100) / 100
 
@@ -149,7 +158,7 @@ export async function GET(request: NextRequest) {
   // Podatek dochodowy (szacunek za miesiąc) wg formy opodatkowania z karty firmy: CIT 9% / 19%, PIT liniowy / skala, ryczałt
   let incomeTax: null | { label: string; rate: number; base: string; note: string | null; revenue: number; costs: number; income: number; tax: number; vatPayer: boolean } = null
   if (access.invoices && access.documents) {
-    const { data: co } = await supabase.from('companies').select('tax_form, ryczalt_rate, vat_payer').eq('id', companyId!).maybeSingle()
+    const co = coRes.data as { tax_form?: string | null; ryczalt_rate?: number | null; vat_payer?: boolean | null } | null
     const rule = incomeTaxRule(co?.tax_form, co?.ryczalt_rate)
     const vatPayer = co?.vat_payer !== false
     const revenue = sum([...issuedSales.map(s => s.net_pln), cash.net])
@@ -158,6 +167,7 @@ export async function GET(request: NextRequest) {
     const income = Math.round((revenue - costs) * 100) / 100
     incomeTax = { label: rule.label, rate: rule.rate, base: rule.base, note: rule.note, revenue, costs, income, tax: estimateIncomeTax(rule, revenue, income), vatPayer }
   }
+  const items = await itemsP
   return NextResponse.json({
     month,
     access,

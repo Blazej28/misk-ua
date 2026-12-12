@@ -121,30 +121,36 @@ export async function setMailHidden(userId: string, accountId: string, companyId
  * companyId: firmowa Poczta w tej firmie – bez skrzynek, które osoba w niej ukryła.
  */
 export async function listMailAccounts(userId: string, scope: 'company' | 'private' = 'company', companyId?: string | null): Promise<MailAccountPublic[]> {
-  const { data: own, error } = await db().from('mail_accounts').select('*').eq('user_id', userId).eq('is_private', scope === 'private').order('created_at')
+  // Niezależne zapytania naraz (wcześniej 7 po kolei)
+  const [{ data: own, error }, memRes, hidden] = await Promise.all([
+    db().from('mail_accounts').select('*').eq('user_id', userId).eq('is_private', scope === 'private').order('created_at'),
+    scope === 'company' ? db().from('mail_account_members').select('account_id, display_name, signature').eq('user_id', userId) : Promise.resolve(null),
+    scope === 'company' ? hiddenByAccount(userId) : Promise.resolve(new Map<string, string[]>()),
+  ])
   if (error) dbError(error)
   const ownRows = (own ?? []) as MailAccountRow[]
   let shared: { row: MailAccountRow; member: { display_name: string | null; signature: string | null } }[] = []
-  if (scope === 'company') {
-    const { data: mem, error: e2 } = await db().from('mail_account_members').select('account_id, display_name, signature').eq('user_id', userId)
+  if (memRes) {
+    const { data: mem, error: e2 } = memRes
     if (e2) dbError(e2)
     const ids = (mem ?? []).map(m => m.account_id as string)
     if (ids.length) {
-      const { data: rows, error: e3 } = await db().from('mail_accounts').select('*').in('id', ids).eq('is_private', false)
+      const [{ data: rows, error: e3 }, inCompanies] = await Promise.all([
+        db().from('mail_accounts').select('*').in('id', ids).eq('is_private', false),
+        memberCompanies(userId),
+      ])
       if (e3) dbError(e3)
-      const inCompanies = await memberCompanies(userId)
       shared = ((rows ?? []) as MailAccountRow[]).filter(r => r.company_id && inCompanies.has(String(r.company_id))).map(row => ({ row, member: (mem ?? []).find(m => m.account_id === row.id) as { display_name: string | null; signature: string | null } }))
     }
   }
   const allIds = [...ownRows.map(r => r.id), ...shared.map(s => s.row.id)]
   const counts = new Map<string, number>()
-  if (allIds.length) {
-    const { data: m } = await db().from('mail_account_members').select('account_id').in('account_id', allIds)
-    for (const r of m ?? []) counts.set(r.account_id as string, (counts.get(r.account_id as string) ?? 0) + 1)
-  }
-  const names = await userNames([userId, ...shared.map(s => s.row.user_id)])
+  const [memberRows, names] = await Promise.all([
+    allIds.length ? db().from('mail_account_members').select('account_id').in('account_id', allIds).then(r => r.data) : Promise.resolve(null),
+    userNames([userId, ...shared.map(s => s.row.user_id)]),
+  ])
+  for (const r of memberRows ?? []) counts.set(r.account_id as string, (counts.get(r.account_id as string) ?? 0) + 1)
   const me = names.get(userId)?.name ?? null
-  const hidden = scope === 'company' ? await hiddenByAccount(userId) : new Map<string, string[]>()
   const visible = (a: MailAccountPublic) => !companyId || !(a.hidden_in ?? []).includes(companyId)
   const withHidden = (a: MailAccountPublic) => ({ ...a, hidden_in: hidden.get(a.id) ?? [] })
   return [
