@@ -19,6 +19,17 @@ describe('PESEL zaszyfrowany w bazie', () => {
     expect(sealPii(null)).toBe(null)
   })
 
+  it('filtr po zmianie klucza trafia w stare i nowe wartości', () => {
+    const old = sealPii('90010112345') as string
+    process.env.MISK_DATA_KEY = 'n'.repeat(40)
+    const cur = sealPii('90010112345') as string
+    const eq = sealPiiFilters(new URL('https://x.supabase.co/rest/v1/employees?pesel=eq.90010112345'), 'employees').searchParams.get('pesel')!
+    expect(eq).toBe(`in.("${cur}","${old}")`)
+    const neq = sealPiiFilters(new URL('https://x.supabase.co/rest/v1/employees?pesel=neq.90010112345'), 'employees').searchParams.get('pesel')!
+    expect(neq).toBe(`not.in.("${cur}","${old}")`)
+    expect(eq).not.toContain('90010112345')
+  })
+
   it('stare wartości czytelne po dodaniu MISK_DATA_KEY', () => {
     const old = sealPii('90010112345') as string
     process.env.MISK_DATA_KEY = 'n'.repeat(40)

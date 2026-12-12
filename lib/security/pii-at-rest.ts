@@ -91,7 +91,18 @@ export function openPiiDeep(v: unknown): unknown {
   return v
 }
 
-/** Filtry PostgREST na kolumnach PII: eq./neq./in.(…) dostają wartość zaszyfrowaną. */
+/** Wszystkie postaci zaszyfrowane wartości (bieżący klucz i starsze), żeby filtr trafiał też w wiersze sprzed zmiany klucza. */
+function sealedVariants(plain: string): string[] {
+  if (plain.startsWith(PII_PREFIX)) return [plain]
+  const out: string[] = []
+  for (const key of readKeys(LABEL, LEGACY)) {
+    const v = sealWith(key, plain)
+    if (!out.includes(v)) out.push(v)
+  }
+  return out.length ? out : [String(sealPii(plain))]
+}
+
+/** Filtry PostgREST na kolumnach PII: eq./neq./in.(…) dostają wartość zaszyfrowaną (każdym kluczem odczytu). */
 export function sealPiiFilters(url: URL, table: string): URL {
   const cols = PII_COLUMNS[table]
   if (!cols) return url
@@ -103,8 +114,12 @@ export function sealPiiFilters(url: URL, table: string): URL {
     for (const v of vals) {
       const m = /^(not\.)?(eq|neq)\.([\s\S]*)$/.exec(v)
       const inM = /^(not\.)?in\.\(([\s\S]*)\)$/.exec(v)
-      if (m) out.searchParams.append(c, `${m[1] ?? ''}${m[2]}.${sealPii(m[3])}`)
-      else if (inM)
+      if (m) {
+        const vs = sealedVariants(m[3])
+        const neg = (m[1] ? 1 : 0) + (m[2] === 'neq' ? 1 : 0)
+        if (vs.length === 1) out.searchParams.append(c, `${m[1] ?? ''}${m[2]}.${vs[0]}`)
+        else out.searchParams.append(c, `${neg % 2 ? 'not.' : ''}in.(${vs.map(x => `"${x}"`).join(',')})`)
+      } else if (inM)
         out.searchParams.append(
           c,
           `${inM[1] ?? ''}in.(${inM[2]
@@ -112,7 +127,7 @@ export function sealPiiFilters(url: URL, table: string): URL {
             .map(x => {
               const q = x.startsWith('"') && x.endsWith('"')
               const plain = q ? x.slice(1, -1) : x
-              return plain ? `"${sealPii(plain)}"` : x
+              return plain ? sealedVariants(plain).map(v => `"${v}"`).join(',') : x
             })
             .join(',')})`,
         )
