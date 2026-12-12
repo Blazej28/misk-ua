@@ -16,13 +16,12 @@ export async function GET() {
   }
 }
 
-/** POST – przeszyfrowanie starych wartości bieżącym kluczem (MISK_DATA_KEY). Tylko superadmin. */
+/** POST – szyfruje jawne PESEL-e i przeszyfrowuje stare wartości bieżącym kluczem (MISK_DATA_KEY, a bez niego dotychczasowym). Tylko superadmin. */
 export async function POST() {
   const g = await requireSuperAdminUser()
   if (g.error) return g.error
-  if (!dataKeyConfigured()) return jsonError(400, 'Najpierw ustaw zmienną MISK_DATA_KEY w Vercelu i wdroż aplikację ponownie.')
   try {
-    return NextResponse.json({ configured: true, columns: await reencryptAll(true) }, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.json({ configured: dataKeyConfigured(), columns: await reencryptAll(true) }, { headers: { 'Cache-Control': 'no-store' } })
   } catch {
     return jsonError(500, 'Nie udało się przeszyfrować danych')
   }

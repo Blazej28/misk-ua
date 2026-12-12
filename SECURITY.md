@@ -99,6 +99,9 @@ Odczyt próbuje wszystkich tych sekretów (oraz `MISK_DATA_KEY_OLD`), więc doda
   `Permissions-Policy`, CSP `object-src 'none'; base-uri 'self'; frame-ancestors 'self'`.
 - Maile w module Poczta wyświetlane w ramce bez skryptów. `dangerouslySetInnerHTML` tylko dla treści generowanych przez aplikację z escapowaniem.
 - Do modeli AI PESEL jest maskowany (`lib/security/pii.ts`).
+- PESEL w bazie jest zaszyfrowany (od 12.12.2026, `lib/security/pii-at-rest.ts`): warstwa w kliencie bazy szyfruje zapisy i filtry,
+  odszyfrowuje odczyty (AES-256-GCM, deterministycznie – wyszukiwanie po PESEL działa). Kolumny: `attendance_workers.pesel`,
+  `employees.pesel`, `personal_accounts.pesel`, `zus_client_settings.owner_pesel`. Jawne wartości sprzed zmiany szyfruje „Przeszyfruj” w `/nimda/klucze-szyfrowania`.
 
 ## 8. Limity zapytań
 
@@ -124,7 +127,8 @@ Pozostałe trasy wymagają sesji. Na poziomie platformy działa domyślny firewa
 2. CSP bez `script-src` (Next.js wymaga nonce i dynamicznego renderowania – osobny projekt).
 3. Dopóki stare wartości nie zostaną przeszyfrowane kluczem `MISK_DATA_KEY` (/nimda/klucze-szyfrowania), część danych jest zaszyfrowana kluczem
    wyprowadzonym z `SESSION_SECRET` / klucza Supabase – zmiana tych sekretów przed przeszyfrowaniem odcięłaby dostęp do tych danych.
-4. PESEL, IBAN, dane z wyciągów i faktur są w bazie jawnie (chronione dostępem tylko przez serwer, nie szyfrowaniem kolumn).
+4. IBAN, dane z wyciągów i faktur są w bazie jawnie (chronione dostępem tylko przez serwer, nie szyfrowaniem kolumn). PESEL jest szyfrowany (sekcja 7);
+   szyfrowanie deterministyczne pokazuje tylko, czy dwa wiersze mają ten sam PESEL, nie jego wartość.
 5. Baza PL jest w regionie USA (`us-east-1`), SK/UA w UE. Przeniesienie PL do UE to osobna decyzja (patrz raport).
 6. Zmienne z kluczem `service_role` są dostępne także dla wdrożeń podglądowych (chronionych logowaniem Vercel) i środowiska development.
 7. W bazie PL są tabele-kopie z napraw (`backup_*`, `_kopia_*`, `fix20x_*`) – niedostępne z internetu, do usunięcia po weryfikacji.
@@ -162,3 +166,4 @@ Zasada: każdy PR, który zmienia bezpieczeństwo, dopisuje tu wiersz i poprawia
 | 12.12.2026 | Klucze szyfrowania danych wyprowadzane z `SESSION_SECRET` / klucza Supabase – zmiana tych sekretów zgubiłaby dane | Ś | osobny `MISK_DATA_KEY`, odczyt starych kluczy, przeszyfrowanie w `/nimda/klucze-szyfrowania` | #218 |
 | 12.12.2026 | Logowanie tylko hasłem (brak drugiego składnika) | W | dobrowolne 2FA (TOTP + kody zapasowe) | #219 |
 | 12.12.2026 | Dane osób i klientów w repozytorium: jednorazowe skrypty napraw z numerami rachunków i operacjami, prawdziwe e-maile i telefony w danych demo, trasa `seed-demo` z jawnym hasłem demo; skan sekretów w bieżących plikach i całej historii git – bez prawdziwych kluczy | Ś | skrypty i stare dokumenty usunięte z repo (archiwum poza repo), dane demo fikcyjne, trasa usunięta, konto demo nie może być superadminem, `.env.example` tylko z nazwami zmiennych | #221 |
+| 12.12.2026 | PESEL pracowników i właścicieli jawnie w bazie (wyciek kopii bazy = wyciek PESEL) | Ś | szyfrowanie kolumn PESEL w warstwie klienta bazy + przeszyfrowanie istniejących | #220 |
