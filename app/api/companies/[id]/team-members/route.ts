@@ -69,7 +69,7 @@ export async function GET(
     })
 
   } catch (error) {
-    console.error('[v0] Get team members error:', error)
+    console.error('Get team members error:', error)
     return NextResponse.json(
       { error: 'Failed to get team members' },
       { status: 500 }

@@ -46,19 +46,13 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error creating AI suggestion:', error)
+      console.error('Error creating AI suggestion:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to create suggestion' },
         { status: 500 }
       )
     }
 
-    console.log('[v0] AI suggestion created:', {
-      id: data.id,
-      type: suggestion_type,
-      module,
-      company_id,
-    })
 
     return NextResponse.json({
       success: true,
@@ -66,7 +60,7 @@ export async function POST(request: NextRequest) {
       message: 'Sugestia AI zapisana',
     })
   } catch (error) {
-    console.error('[v0] Error in AI suggestions POST:', error)
+    console.error('Error in AI suggestions POST:', error)
     return NextResponse.json(
       { success: false, error: 'Server error' },
       { status: 500 }
@@ -106,7 +100,7 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await query
 
     if (error) {
-      console.error('[v0] Error fetching AI suggestions:', error)
+      console.error('Error fetching AI suggestions:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
         { status: 500 }
@@ -119,7 +113,7 @@ export async function GET(request: NextRequest) {
       total: count || 0,
     })
   } catch (error) {
-    console.error('[v0] Error in GET AI suggestions:', error)
+    console.error('Error in GET AI suggestions:', error)
     return NextResponse.json(
       { success: false, error: 'Server error' },
       { status: 500 }

@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(response)
   } catch (error) {
-    console.error('[v0] KSeF import error:', error)
+    console.error('KSeF import error:', error)
     return NextResponse.json(
       { error: 'Failed to import invoices from KSeF' },
       { status: 500 }

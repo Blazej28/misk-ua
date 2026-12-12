@@ -77,7 +77,7 @@ export async function POST() {
       .select()
 
     if (error) {
-      console.error('[v0] Error seeding tax obligations:', error)
+      console.error('Error seeding tax obligations:', error)
       return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
@@ -87,7 +87,7 @@ export async function POST() {
       count: data?.length || obligations.length
     })
   } catch (error) {
-    console.error('[v0] Seed error:', error)
+    console.error('Seed error:', error)
     return NextResponse.json({ error: 'Błąd seedowania' }, { status: 500 })
   }
 }

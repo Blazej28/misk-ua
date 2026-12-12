@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
       warnings: validationChecks.filter((c: any) => c.severity === 'warning').length,
     })
   } catch (error: any) {
-    console.error('[v0] Validation error:', error)
+    console.error('Validation error:', error)
     return NextResponse.json(
       { error: safeErrorText(error?.message) || 'Validation failed' },
       { status: 500 }

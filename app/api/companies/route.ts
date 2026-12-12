@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId)
 
     if (cuError) {
-      console.error('[v0] Error fetching company_users:', cuError)
+      console.error('Error fetching company_users:', cuError)
       return NextResponse.json(
         { success: false, error: safeErrorText(cuError?.message) },
         { status: 500 }
@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, companies })
   } catch (error) {
-    console.error('[v0] Error in GET /api/companies:', error)
+    console.error('Error in GET /api/companies:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }
@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (companyError) {
-      console.error('[v0] Error creating company:', companyError)
+      console.error('Error creating company:', companyError)
       return NextResponse.json(
         { success: false, error: safeErrorText(companyError?.message) },
         { status: 500 }
@@ -219,9 +219,7 @@ export async function POST(request: NextRequest) {
       })
 
     if (ownerError) {
-      console.error('[v0] Error adding user to company:', ownerError)
-    } else {
-      console.log('[v0] Added user', userId, 'to company', companyId, 'with role', role || 'owner')
+      console.error('Error adding user to company:', ownerError)
     }
 
     // Dodaj księgową jeśli podano
@@ -237,13 +235,10 @@ export async function POST(request: NextRequest) {
         })
 
       if (accError) {
-        console.error('[v0] Error adding accountant to company:', accError)
-      } else {
-        console.log('[v0] Added accountant', accountantId, 'to company', companyId)
+        console.error('Error adding accountant to company:', accError)
       }
     }
 
-    console.log('[v0] Company created:', companyId, name)
 
     return NextResponse.json({
       success: true,
@@ -256,7 +251,7 @@ export async function POST(request: NextRequest) {
       message: 'Firma została dodana i jest dostępna w systemie',
     })
   } catch (error) {
-    console.error('[v0] Error in POST /api/companies:', error)
+    console.error('Error in POST /api/companies:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },
       { status: 500 }

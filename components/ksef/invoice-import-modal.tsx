@@ -295,7 +295,7 @@ export function InvoiceImportModal({
       setMetadata(data as KsefInvoiceMetadataResponse)
       toast.success(`Znaleziono ${data.invoices.length} faktur`)
     } catch (error) {
-      console.error('[v0] Fetch metadata error:', error)
+      console.error('Fetch metadata error:', error)
       toast.error((error as any).message || 'Błąd pobierania faktur z KSeF')
     } finally {
       setFetching(false)
@@ -343,7 +343,7 @@ export function InvoiceImportModal({
       setSelectedInvoices(new Set())
       setMetadata(null)
     } catch (error) {
-      console.error('[v0] Import error:', error)
+      console.error('Import error:', error)
       toast.error('Błąd importu faktur')
     } finally {
       setLoading(false)

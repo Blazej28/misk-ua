@@ -27,13 +27,13 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query.order('is_primary', { ascending: false })
 
     if (error) {
-      console.error('[v0] Error fetching company phones:', error)
+      console.error('Error fetching company phones:', error)
       return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ phones: data })
   } catch (error) {
-    console.error('[v0] Error in company-phones GET:', error)
+    console.error('Error in company-phones GET:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
@@ -82,13 +82,13 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error adding company phone:', error)
+      console.error('Error adding company phone:', error)
       return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ phone: data })
   } catch (error) {
-    console.error('[v0] Error in company-phones POST:', error)
+    console.error('Error in company-phones POST:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
@@ -134,7 +134,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('[v0] Error in company-phones DELETE:', error)
+    console.error('Error in company-phones DELETE:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

@@ -22,7 +22,7 @@ export async function verifyKsefPermissions(
       .maybeSingle()
 
     if (error) {
-      console.error('[v0] KSeF permission check error:', error)
+      console.error('KSeF permission check error:', error)
       return {
         authorized: false,
         reason: 'database_error',
@@ -74,7 +74,7 @@ export async function verifyKsefPermissions(
       lastVerified: integration.last_verified_at
     }
   } catch (error) {
-    console.error('[v0] KSeF permission check exception:', error)
+    console.error('KSeF permission check exception:', error)
     return {
       authorized: false,
       reason: 'exception',

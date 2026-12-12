@@ -88,8 +88,7 @@ export async function POST(request: NextRequest) {
       can_send_invoices,
     } = body
     
-    console.log('[v0] KSeF POST - Received request for company_id:', company_id)
-    console.log('[v0] KSeF POST - Has token:', !!token)
+    console.log('KSeF POST - Has token:', !!token)
     
     if (!company_id) {
       return NextResponse.json(
@@ -112,9 +111,8 @@ export async function POST(request: NextRequest) {
       .eq('company_id', company_id)
       .single()
     
-    console.log('[v0] KSeF POST - Existing integration:', existing ? 'YES (will UPDATE)' : 'NO (will INSERT)')
     if (existingError && existingError.code !== 'PGRST116') {
-      console.error('[v0] KSeF POST - Error checking existing:', existingError)
+      console.error('KSeF POST - Error checking existing:', existingError)
     }
     
     const integrationData: Record<string, unknown> = {
@@ -135,10 +133,6 @@ export async function POST(request: NextRequest) {
       integrationData.can_send_invoices = can_send_invoices
     }
     
-    console.log('[v0] KSeF POST - Integration data to save:', {
-      ...integrationData,
-      token_provided: !!token,
-    })
     
     // Only update token if provided (allows partial updates)
     if (token) {
@@ -156,7 +150,6 @@ export async function POST(request: NextRequest) {
     let result
     if (existing) {
       // Update existing
-      console.log('[v0] KSeF POST - Updating existing integration...')
       try {
         const { data, error } = await supabase
           .from('ksef_integrations')
@@ -166,7 +159,7 @@ export async function POST(request: NextRequest) {
           .single()
         
         if (error) {
-          console.error('[v0] KSeF POST - Update error:', {
+          console.error('KSeF POST - Update error:', {
             message: error.message,
             code: error.code,
             details: error.details,
@@ -178,10 +171,9 @@ export async function POST(request: NextRequest) {
             code: error.code,
           }, { status: 500 })
         }
-        console.log('[v0] KSeF POST - Update successful, result id:', data?.id)
         result = data
       } catch (dbException: any) {
-        console.error('[v0] KSeF POST - Update exception:', dbException.message)
+        console.error('KSeF POST - Update exception:', dbException.message)
         return NextResponse.json({
           success: false,
           message: `Wyjątek bazy danych: ${safeErrorText(dbException.message)}`,
@@ -189,7 +181,6 @@ export async function POST(request: NextRequest) {
       }
     } else {
       // Insert new
-      console.log('[v0] KSeF POST - Inserting new integration...')
       try {
         const { data, error } = await supabase
           .from('ksef_integrations')
@@ -198,7 +189,7 @@ export async function POST(request: NextRequest) {
           .single()
         
         if (error) {
-          console.error('[v0] KSeF POST - Insert error:', {
+          console.error('KSeF POST - Insert error:', {
             message: error.message,
             code: error.code,
             details: error.details,
@@ -210,10 +201,9 @@ export async function POST(request: NextRequest) {
             code: error.code,
           }, { status: 500 })
         }
-        console.log('[v0] KSeF POST - Insert successful, result id:', data?.id)
         result = data
       } catch (dbException: any) {
-        console.error('[v0] KSeF POST - Insert exception:', dbException.message)
+        console.error('KSeF POST - Insert exception:', dbException.message)
         return NextResponse.json({
           success: false,
           message: `Wyjątek bazy danych: ${safeErrorText(dbException.message)}`,
@@ -221,7 +211,6 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    console.log('[v0] KSeF POST - Returning success response')
     return NextResponse.json({ 
       success: true, 
       integration: result,
@@ -230,7 +219,7 @@ export async function POST(request: NextRequest) {
     })
     
   } catch (error) {
-    console.error('[v0] KSeF POST - Unexpected error:', error)
+    console.error('KSeF POST - Unexpected error:', error)
     
     // Obsłuż typowy błąd Supabase z nieprawidłowym UUID
     let errorMessage = 'Nieznany błąd'

@@ -461,10 +461,10 @@ export default function ClientDocumentsPage() {
         if (data.success) {
           setDocuments(data.documents)
         } else {
-          console.error('[v0] Failed to fetch documents:', data.error)
+          console.error('Failed to fetch documents:', data.error)
         }
       } catch (error) {
-        console.error('[v0] Error fetching documents:', error)
+        console.error('Error fetching documents:', error)
       } finally {
         setLoading(false)
       }
@@ -1078,7 +1078,7 @@ export default function ClientDocumentsPage() {
       resetUpload()
       await loadRecords()
     } catch (error) {
-      console.error('[v0] Upload error:', error)
+      console.error('Upload error:', error)
       toast.error(error instanceof Error ? error.message : 'Nie udało się przesłać dokumentu')
     } finally {
       setUploading(false)

@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(data || [])
   } catch (error: any) {
-    console.error('[v0] Error fetching payrolls:', error)
+    console.error('Error fetching payrolls:', error)
     return NextResponse.json(
       { error: safeErrorText(error?.message) || 'Failed to fetch payrolls' },
       { status: 500 }
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data?.[0], { status: 201 })
   } catch (error: any) {
-    console.error('[v0] Error creating payroll:', error)
+    console.error('Error creating payroll:', error)
     return NextResponse.json(
       { error: safeErrorText(error?.message) || 'Failed to create payroll' },
       { status: 500 }

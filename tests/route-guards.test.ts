@@ -13,7 +13,6 @@ const PUBLIC_BY_DESIGN = new Set([
   'auth/logout',
   'auth/register',
   'auth/check-nip', // formularz rejestracji: tylko tak/nie, bez nazwy firmy; próby trafiają do dziennika
-  'auth/verify-password', // wyłączony (410)
   'auth/password-reset', // „Nie pamiętasz hasła?”: kod na e-mail konta, limity na adres i IP, 5 prób na kod
   'company-by-nip', // dane z rejestru do formularza rejestracji
   'company/lookup-nip', // dane z rejestru

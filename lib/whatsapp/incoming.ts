@@ -261,7 +261,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       console.warn('[whatsapp/incoming] pominięto powtórzoną wiadomość', messageSid)
       return { reply: '', background: null, company: null, userName: user?.name ?? null, action: null, topic: () => null }
     }
-    console.error('[v0] Error saving message:', dbError)
+    console.error('Error saving message:', dbError)
   }
   
   // ==================== AI PATTERN PIPELINE ====================
@@ -372,7 +372,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       intentResult = result.intentResult
       logRoute = result.intentResult && result.intentResult.intentKey === applyHardRules(normalizeText(body)) ? 'regula' : 'wzorzec'
     } catch (responseError) {
-      console.error('[v0] Error generating response:', responseError)
+      console.error('Error generating response:', responseError)
       responseMessage = 'Przepraszam, wystapil blad podczas przetwarzania. Sprobuj ponownie lub napisz "pomoc".'
      }
     }
@@ -530,7 +530,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     answerSource: intentResult?.confidence && intentResult.confidence >= 70 ? 'ai_auto' : 'ai_auto',
     status: intentResult?.requiresAccountantApproval ? 'pending_accountant_approval' : 'auto_sent',
     responseTimeMs,
-  }).catch(err => console.error('[v0] Failed to record AI interaction:', err))
+  }).catch(err => console.error('Failed to record AI interaction:', err))
   
   // Wynik twardej akcji oznaczamy w historii, żeby MiSKA AI wiedziała, że to zrobił system (a nie odwoływała tego)
   const systemAction = routedIntent && routedIntent !== 'unknown_number' ? routedIntent : null
@@ -550,7 +550,7 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       ...(systemAction ? { raw_payload: { source: 'action', action: systemAction } } : {}),
     })
     .then(({ error }) => {
-      if (error) console.error('[v0] Error saving outgoing message:', error)
+      if (error) console.error('Error saving outgoing message:', error)
     })
   
 
@@ -618,17 +618,13 @@ async function createAIResponse(
   const userName = user?.name?.split(' ')[0] || ''
   const greeting = userName ? `${userName}, ` : ''
   
-  console.log('[v0] === AI RESPONSE PIPELINE ===')
-  console.log('[v0] Normalized message:', normalizedMessage.substring(0, 80))
   
   // Get AI settings (confidence threshold)
   const aiSettings = await getAISettings(supabase)
-  console.log('[v0] AI settings:', aiSettings)
   
   // 1. HARD RULES FIRST - Tax keywords always take precedence
   const hardRuleIntent = applyHardRules(normalizedMessage)
   if (hardRuleIntent) {
-    console.log('[v0] Hard rule matched:', hardRuleIntent)
     const patterns = await getAIPatterns()
     const pattern = patterns.find(p => p.intent_key === hardRuleIntent)
     
@@ -661,7 +657,6 @@ async function createAIResponse(
   
   // 4. Match intent using AI patterns from database
   const intentResult = await matchIntentFromPatterns(body)
-  console.log('[v0] Pattern match result:', intentResult.intentKey, 'confidence:', intentResult.confidence)
   
   // 5. Handle based on intent and confidence
   const response = await handleIntent(
@@ -691,11 +686,9 @@ async function handleIntent(
 ): Promise<string> {
   const { intentKey, confidence, pattern, requiresAccountantApproval } = intentResult
   
-  console.log('[v0] Handling intent:', intentKey, 'confidence:', confidence, 'threshold:', confidenceThreshold)
   
   // Check if confidence is below threshold or requires accountant approval
   if (requiresAccountantApproval || confidence < confidenceThreshold) {
-    console.log('[v0] Routing to accountant (low confidence or requires approval)')
     
     // For tax-related intents, still try to provide data but mark for review
     if (isTaxRelatedIntent(intentKey)) {
@@ -767,7 +760,6 @@ async function handleTaxIntent(
   pattern?: AIIntentPattern | null,
   allCompanies = false,
 ): Promise<string> {
-  console.log('[v0] Processing tax intent:', intentKey)
   
   if (!user || user.companies.length === 0) {
     return 'Nie znalazlem Twoich firm w systemie. Skontaktuj sie z ksiegowa.'
@@ -787,7 +779,6 @@ async function handleTaxIntent(
   // Get tax type from intent
   const taxType = getTaxTypeFromIntent(intentKey) as TaxType | null
   
-  console.log('[v0] Tax type:', taxType, 'Company:', targetCompany?.name)
   
   // Get unpaid tax obligations
   const result = await getUnpaidTaxObligations(
@@ -798,7 +789,7 @@ async function handleTaxIntent(
   )
   
   if (!result.success) {
-    console.error('[v0] Tax query failed:', result.error)
+    console.error('Tax query failed:', result.error)
     return userName 
       ? `${userName}, przepraszam - wystapil blad podczas sprawdzania zobowiazan. Sprobuj ponownie za chwile.`
       : 'Przepraszam, wystapil blad podczas sprawdzania zobowiazan. Sprobuj ponownie za chwile.'
@@ -1230,7 +1221,7 @@ async function updatePreviousDocumentWithCompany(
         .in('id', messages.map(m => m.id))
     }
   } catch (err) {
-    console.error('[v0] Error updating documents:', err)
+    console.error('Error updating documents:', err)
   }
 }
 
@@ -1290,7 +1281,7 @@ async function handleInsuranceQuery(
 
     return `Twoje polisy ubezpieczeniowe:\n\n${lines.join('\n\n')}`
   } catch (error) {
-    console.error('[v0] Insurance query error:', error)
+    console.error('Insurance query error:', error)
     return 'Przepraszam, nie moglem pobrać informacji o polisach. Sprobuj ponownie za chwile.'
   }
 }
@@ -1372,7 +1363,7 @@ async function handleMonthlyPaymentsQuery(
 
     return parts.join('\n')
   } catch (error) {
-    console.error('[v0] Monthly payments query error:', error)
+    console.error('Monthly payments query error:', error)
     return 'Przepraszam, nie moglem pobrać informacji o płatnościach. Sprobuj ponownie za chwile.'
   }
 }

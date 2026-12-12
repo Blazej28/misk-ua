@@ -20,7 +20,7 @@ export default function DeadlinesPage() {
         const res = await fetch(`/api/hr/alerts?companyId=${activeCompany.id}`)
         if (res.ok) setAlerts(await res.json())
       } catch (error) {
-        console.error('[v0] Error:', error)
+        console.error('Error:', error)
       } finally {
         setLoading(false)
       }

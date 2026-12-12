@@ -37,7 +37,7 @@ export default function HRDashboard() {
         if (workRes.ok) setContractors((await workRes.json()).workers ?? [])
         if (alertRes.ok) setAlerts(await alertRes.json())
       } catch (error) {
-        console.error('[v0] Error fetching HR data:', error)
+        console.error('Error fetching HR data:', error)
       } finally {
         setLoading(false)
       }

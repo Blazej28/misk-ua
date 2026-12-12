@@ -124,7 +124,7 @@ export default function AICenterPage() {
         setPendingApprovalCount(pendingData.count || 0)
       }
     } catch (error) {
-      console.error('[v0] Error fetching conversations:', error)
+      console.error('Error fetching conversations:', error)
     } finally {
       setLoading(false)
     }

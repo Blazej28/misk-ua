@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
       },
     })
   } catch (error) {
-    console.error('[v0] CSV export error:', error)
+    console.error('CSV export error:', error)
     return NextResponse.json(
       { error: 'Failed to export invoices to CSV' },
       { status: 500 }

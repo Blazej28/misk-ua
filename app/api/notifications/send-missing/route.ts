@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
       .eq('can_receive_missing_notifications', true)
 
     if (usersError) {
-      console.error('[v0] Error fetching company users:', usersError)
+      console.error('Error fetching company users:', usersError)
       return NextResponse.json(
         { error: 'Failed to fetch recipients' },
         { status: 500 }
@@ -156,7 +156,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (historyError) {
-      console.error('[v0] Error saving notification history:', historyError)
+      console.error('Error saving notification history:', historyError)
     }
 
     // 6. Wyślij powiadomienia WhatsApp
@@ -181,10 +181,9 @@ export async function POST(request: NextRequest) {
           if (!message.ok) throw new Error(message.error)
 
           results.whatsapp.sent++
-          console.log(`[v0] WhatsApp sent to ${recipient.user_name}: ${message.sid}`)
 
         } catch (error) {
-          console.error(`[v0] WhatsApp error for ${recipient.user_name}:`, error)
+          console.error(`WhatsApp error for ${recipient.user_name}:`, error)
           results.whatsapp.failed++
           results.whatsapp.messages.push(`Błąd wysyłki do ${recipient.user_name}`)
         }
@@ -213,10 +212,9 @@ export async function POST(request: NextRequest) {
           })
 
           results.panel.sent++
-          console.log(`[v0] Panel notification created for ${recipient.user_name}`)
 
         } catch (error) {
-          console.error(`[v0] Panel notification error for ${recipient.user_name}:`, error)
+          console.error(`Panel notification error for ${recipient.user_name}:`, error)
           results.panel.failed++
         }
       }
@@ -232,7 +230,7 @@ export async function POST(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Send missing notification error:', error)
+    console.error('Send missing notification error:', error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to send notification' },
       { status: 500 }
@@ -302,7 +300,7 @@ export async function GET(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Get recipients error:', error)
+    console.error('Get recipients error:', error)
     return NextResponse.json(
       { error: 'Failed to get recipients' },
       { status: 500 }

@@ -55,18 +55,13 @@ export async function PATCH(
       .single()
 
     if (updateError) {
-      console.error('[v0] Error updating AI suggestion:', updateError)
+      console.error('Error updating AI suggestion:', updateError)
       return NextResponse.json(
         { success: false, error: 'Failed to update suggestion' },
         { status: 500 }
       )
     }
 
-    console.log('[v0] AI suggestion reviewed:', {
-      id: suggestionId,
-      status,
-      reviewed_by: user_id,
-    })
 
     return NextResponse.json({
       success: true,
@@ -74,7 +69,7 @@ export async function PATCH(
       message: `Sugestia oznaczona jako ${status}`,
     })
   } catch (error) {
-    console.error('[v0] Error in PATCH AI suggestion:', error)
+    console.error('Error in PATCH AI suggestion:', error)
     return NextResponse.json(
       { success: false, error: 'Server error' },
       { status: 500 }

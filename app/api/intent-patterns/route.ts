@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query
 
     if (error) {
-      console.error('[v0] Error fetching intent patterns:', error)
+      console.error('Error fetching intent patterns:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd pobierania wzorców' },
         { status: 500 }
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Error in GET /api/intent-patterns:', error)
+    console.error('Error in GET /api/intent-patterns:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }
@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error creating intent pattern:', error)
+      console.error('Error creating intent pattern:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd tworzenia wzorca' },
         { status: 500 }
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Error in POST /api/intent-patterns:', error)
+    console.error('Error in POST /api/intent-patterns:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }
@@ -187,7 +187,7 @@ export async function PUT(request: NextRequest) {
       .single()
 
     if (error) {
-      console.error('[v0] Error updating intent pattern:', error)
+      console.error('Error updating intent pattern:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd aktualizacji wzorca' },
         { status: 500 }
@@ -201,7 +201,7 @@ export async function PUT(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Error in PUT /api/intent-patterns:', error)
+    console.error('Error in PUT /api/intent-patterns:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }
@@ -231,7 +231,7 @@ export async function DELETE(request: NextRequest) {
       .eq('id', id)
 
     if (error) {
-      console.error('[v0] Error deleting intent pattern:', error)
+      console.error('Error deleting intent pattern:', error)
       return NextResponse.json(
         { success: false, error: 'Błąd usuwania wzorca' },
         { status: 500 }
@@ -244,7 +244,7 @@ export async function DELETE(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[v0] Error in DELETE /api/intent-patterns:', error)
+    console.error('Error in DELETE /api/intent-patterns:', error)
     return NextResponse.json(
       { success: false, error: 'Błąd serwera' },
       { status: 500 }

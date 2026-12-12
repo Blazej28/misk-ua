@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (dbError) {
-      console.error('[v0] Error saving message to DB:', dbError)
+      console.error('Error saving message to DB:', dbError)
       // Wiadomość została wysłana, więc zwracamy sukces mimo błędu DB
     }
 
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
       message_sid: waMessage.sid
     })
   } catch (error) {
-    console.error('[v0] Error sending message:', error)
+    console.error('Error sending message:', error)
     return NextResponse.json({ 
       success: false, 
       error: 'Internal server error' 
@@ -241,7 +241,7 @@ export async function GET(request: NextRequest) {
       messages: messages || []
     })
   } catch (error) {
-    console.error('[v0] Error fetching messages:', error)
+    console.error('Error fetching messages:', error)
     return NextResponse.json({ 
       success: false, 
       error: 'Internal server error' 

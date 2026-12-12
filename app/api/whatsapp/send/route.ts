@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, messageSid: r.id, status: 'sent' })
     
   } catch (error) {
-    console.error('[v0] WhatsApp send error:', error)
+    console.error('WhatsApp send error:', error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to send message' },
       { status: 500 }
