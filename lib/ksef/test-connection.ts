@@ -1,6 +1,7 @@
 import { KSEF_ENTITY_TARGET } from '@/lib/ksef/grant-target'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
+import { sealKsefTokens } from '@/lib/ksef/token-at-rest'
 
 /**
  * Sprawdzenie połączenia z KSeF (pełne logowanie: token firmy, certyfikat księgowej, a certyfikat platformy
@@ -78,8 +79,9 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
 
     const { data: saved, error: saveError } = await supabase
       .from('ksef_integrations')
-      .upsert(saveData, { onConflict: 'company_id' })
-      .select()
+      .upsert(sealKsefTokens(saveData), { onConflict: 'company_id' })
+      // Do przeglądarki bez tokenów KSeF
+      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at, sync_subject_types, sync_start_date')
       .single()
 
     if (saveError) {

@@ -6,6 +6,7 @@ import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { KsefRateLimitError } from '@/lib/ksef/metadata'
 import { NO_PERMISSION_MESSAGE } from '@/lib/ksef/sync-company'
 import type { KsefInvoiceMetadataRequest, KsefInvoiceMetadataResponse } from '@/lib/types'
+import { openKsefTokens, sealKsefTokens } from '@/lib/ksef/token-at-rest'
 
 export const maxDuration = 60
 
@@ -61,11 +62,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Get saved tokens
-    const { data: integration } = await serviceSupabase
+    const { data: storedIntegration } = await serviceSupabase
       .from('ksef_integrations')
       .select('access_token, refresh_token, token_valid_until, connection_status')
       .eq('company_id', companyId)
       .maybeSingle()
+    const integration = openKsefTokens(storedIntegration)
 
     if (!integration) {
       return NextResponse.json({
@@ -108,11 +110,13 @@ export async function POST(request: NextRequest) {
         // Save fresh tokens
         await serviceSupabase
           .from('ksef_integrations')
-          .update({
-            access_token: tokens.accessToken,
-            refresh_token: tokens.refreshToken,
-            token_valid_until: tokens.validUntil,
-          })
+          .update(
+            sealKsefTokens({
+              access_token: tokens.accessToken,
+              refresh_token: tokens.refreshToken,
+              token_valid_until: tokens.validUntil,
+            }),
+          )
           .eq('company_id', companyId)
       } catch (authErr: any) {
         const noPerm = authErr?.noPermissions || authErr?.statusCode === 415
@@ -139,13 +143,15 @@ export async function POST(request: NextRequest) {
     // Save updated tokens back to DB
     await serviceSupabase
       .from('ksef_integrations')
-      .update({
-        access_token: client.getStoredAccessToken() ?? integration.access_token,
-        refresh_token: client.getStoredRefreshToken() ?? integration.refresh_token,
-        last_sync_at: new Date().toISOString(),
-        connection_status: 'connected',
-        last_error: null,
-      })
+      .update(
+        sealKsefTokens({
+          access_token: client.getStoredAccessToken() ?? integration.access_token,
+          refresh_token: client.getStoredRefreshToken() ?? integration.refresh_token,
+          last_sync_at: new Date().toISOString(),
+          connection_status: 'connected',
+          last_error: null,
+        }),
+      )
       .eq('company_id', companyId)
 
     const partialErrors = results

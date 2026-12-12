@@ -2,7 +2,7 @@
  * Które trasy /api/* są dostępne bez zalogowania.
  *
  * Wszystko spoza tej listy wymaga ważnego ciasteczka sesji (sprawdza proxy.ts).
- * Trasy z listy mają własne zabezpieczenie: sekret (cron, set-password),
+ * Trasy z listy mają własne zabezpieczenie: sekret (cron),
  * podpis Meta (webhook WhatsApp), losowy token w adresie (faktura publiczna, zaproszenie,
  * link KSeF) albo służą do logowania i rejestracji.
  */
@@ -14,7 +14,6 @@ const PUBLIC_API: Rule[] = [
   { methods: ['POST'], pattern: /^\/api\/auth\/logout$/, why: 'wylogowanie' },
   { methods: ['POST'], pattern: /^\/api\/auth\/register$/, why: 'rejestracja' },
   { methods: ['GET'], pattern: /^\/api\/auth\/session$/, why: 'sprawdzenie sesji (sama zwraca 401)' },
-  { methods: ['POST'], pattern: /^\/api\/auth\/set-password$/, why: 'nagłówek x-admin-secret' },
   { methods: ['POST'], pattern: /^\/api\/auth\/password-reset$/, why: '„Nie pamiętasz hasła?”: kod na e-mail konta (limity na adres i IP, 5 prób na kod)' },
   { methods: ['GET'], pattern: /^\/api\/company-by-nip$/, why: 'formularz rejestracji (dane z GUS/VAT)' },
   { methods: ['GET'], pattern: /^\/api\/referral\/[^/]+$/, why: 'kod polecający w rejestracji' },

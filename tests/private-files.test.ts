@@ -7,6 +7,7 @@ let memberships: { user_id: string; company_id: string; role: string }[] = []
 let waRows: { company_id: string | null; user_phone?: string }[] = []
 let me: { id: string; role: string; email: string; name: string } | null = null
 
+vi.mock('next/server', async importOriginal => ({ ...(await importOriginal<typeof import('next/server')>()), after: () => {} }))
 vi.mock('@vercel/blob', () => ({
   put: async (path: string, _b: unknown, opts: Record<string, unknown>) => {
     putCalls.push({ path, opts })

@@ -7,13 +7,14 @@ import path from 'path'
  * (proxy.ts sprawdza tylko, czy ktoś jest zalogowany – nie, do której firmy ma dostęp).
  * Wyjątki to trasy z własnym zabezpieczeniem albo celowo publiczne.
  */
-const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireHrAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireAccountantPanel|requireUser|getSessionUser|getRealSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidMetaSignature|NODE_ENV === 'production'|requireOwnProtocol|requireWriter|requireCompanyProtocol|verifySvixSignature|commentAccessForRow|commentAccessForCompany|commGuard|isValidTwilioSignature/
+const GUARD = /guardCompany|requireThreadMember|getTeamAccess|requireSuperAdmin|requireCompanyAccess|requireHrAccess|requireRowCompanyAccess|requireSelf|requireStaff|requireAccountantPanel|requireUser|getSessionUser|getRealSessionUser|getRequestUser|CRON_SECRET|ADMIN_API_SECRET|isValidMetaSignature|NODE_ENV === 'production'|requireOwnProtocol|requireWriter|requireCompanyProtocol|verifySvixSignature|commentAccessForRow|commentAccessForCompany|commGuard|isValidTwilioSignature|requireMailUser|requireMiskInbox|stampAccess|requireMailAccount|loadSource/
 
 const PUBLIC_BY_DESIGN = new Set([
   'auth/logout',
   'auth/register',
   'auth/check-nip', // formularz rejestracji: tylko tak/nie, bez nazwy firmy; próby trafiają do dziennika
   'auth/verify-password', // wyłączony (410)
+  'auth/password-reset', // „Nie pamiętasz hasła?”: kod na e-mail konta, limity na adres i IP, 5 prób na kod
   'company-by-nip', // dane z rejestru do formularza rejestracji
   'company/lookup-nip', // dane z rejestru
   'ksef/auth/link/[sessionId]', // losowy token sesji z linku (ksef_auth_sessions, 24 h)

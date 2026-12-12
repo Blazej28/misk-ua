@@ -17,6 +17,7 @@ vi.mock('@/lib/auth/session-token', () => ({
   SESSION_COOKIE: 'sk_session',
   signSession: () => '',
   verifySession: () => (uid ? { uid, exp: Date.now() + 1000 } : null),
+  sessionNotRevoked: () => true,
 }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceRoleClient: () => ({

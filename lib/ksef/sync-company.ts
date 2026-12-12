@@ -5,6 +5,7 @@ import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { fetchAllInvoiceMetadata, splitRange, KsefRateLimitError, KSEF_START_DATE } from '@/lib/ksef/metadata'
 import type { InvoicingMode } from '@/lib/ksef/inbox-types'
 import { isOtherRole, normalizeSubjects, KSEF_OTHER_ROLES, KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
+import { openKsefTokens, sealKsefTokens } from '@/lib/ksef/token-at-rest'
 
 /**
  * Pobieranie faktur z KSeF dla jednej firmy (etap 1).
@@ -35,7 +36,8 @@ function subjectsFor(mode: InvoicingMode | null | undefined): Array<'Subject1' |
   return mode === 'in_app' ? ['Subject2'] : ['Subject1', 'Subject2']
 }
 
-export async function getToken(supabase: Supa, companyId: string, nip: string, integration: Record<string, string | null>) {
+export async function getToken(supabase: Supa, companyId: string, nip: string, stored: Record<string, string | null>) {
+  const integration = openKsefTokens(stored)
   const client = createKsefClient({
     companyId,
     nip,
@@ -67,11 +69,13 @@ export async function getToken(supabase: Supa, companyId: string, nip: string, i
     }
     await supabase
       .from('ksef_integrations')
-      .update({
-        access_token: client.getStoredAccessToken(),
-        refresh_token: client.getStoredRefreshToken(),
-        token_valid_until: new Date(Date.now() + 14 * 60 * 1000).toISOString(),
-      })
+      .update(
+        sealKsefTokens({
+          access_token: client.getStoredAccessToken(),
+          refresh_token: client.getStoredRefreshToken(),
+          token_valid_until: new Date(Date.now() + 14 * 60 * 1000).toISOString(),
+        }),
+      )
       .eq('company_id', companyId)
   }
   return client.getStoredAccessToken()!

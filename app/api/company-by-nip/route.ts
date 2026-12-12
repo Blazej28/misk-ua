@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ipRateLimited } from '@/lib/security/ip-rate-limit'
+import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { lookupCompanyByNip, type ErrorResponse } from '@/lib/registry/company-lookup'
+
+const LIMIT_TEXT = 'Za dużo zapytań. Spróbuj ponownie za godzinę albo wpisz dane ręcznie.'
 
 /** GET /api/company-by-nip?nip=…[&pkd=1] – dane firmy z CEIDG, GUS i Białej listy (logika w lib/registry/company-lookup). */
 export async function GET(request: NextRequest) {
+  // Bez logowania (formularz rejestracji): najwyżej 30 zapytań z jednego adresu IP na godzinę. Zalogowani (wystawianie faktur) bez limitu.
+  const loggedIn = !!verifySession(request.cookies.get(SESSION_COOKIE)?.value)
+  if (!loggedIn && await ipRateLimited('company-by-nip', request.headers, 30, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: LIMIT_TEXT, code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '3600' } })
+  }
   const sp = request.nextUrl.searchParams
   const r = await lookupCompanyByNip(sp.get('nip'), sp.get('pkd') === '1')
   return r.ok ? NextResponse.json(r.data) : NextResponse.json(r.error, { status: r.status })
@@ -25,7 +34,7 @@ export async function POST(request: NextRequest) {
     const url = new URL(request.url)
     url.searchParams.set('nip', nipParam)
     
-    return GET(new NextRequest(url))
+    return GET(new NextRequest(url, { headers: request.headers }))
   } catch {
     return NextResponse.json<ErrorResponse>({
       error: 'Nieprawidłowe dane wejściowe',

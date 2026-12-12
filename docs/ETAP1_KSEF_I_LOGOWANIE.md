@@ -11,7 +11,7 @@ fakturowo.pl służyło tylko jako inspiracja (układ, przebieg, co oferuje logo
 - Serwer wydaje podpisane ciasteczko HttpOnly `sk_session` (HMAC-SHA256). `GET /api/auth/session`, `POST /api/auth/logout`.
 - Limit 8 nieudanych prób na 10 minut (na instancję).
 - Hasło `12345678` i szybkie logowanie kontami testowymi działają tylko przy `NEXT_PUBLIC_DEMO_MODE=true`.
-- `POST /api/auth/set-password` wymaga nagłówka `x-admin-secret` = `ADMIN_API_SECRET` (wcześniej każdy mógł zmienić hasło dowolnego konta).
+- `POST /api/auth/set-password` usunięta 12.12.2026 (audyt): hasło zmienia sam użytkownik albo superadmin w /nimda (hasło tymczasowe).
 - Czcionka: aplikacja ładowała Inter, ale CSS wskazywał nieładowaną Geist (w efekcie czcionka szeryfowa). Teraz wszędzie Inter.
 
 ### Etap 1: pobieranie z KSeF dla każdego klienta
@@ -41,7 +41,7 @@ Uwierzytelnianie KSeF bez zmian: certyfikat XAdES z env, kontekst = NIP firmy. �
 |---|---|---|
 | `SESSION_SECRET` | tak (zalecane) | losowy ciąg min. 32 znaki, np. `openssl rand -hex 32`. Bez niej sekret jest wyprowadzany z `SUPABASE_SERVICE_ROLE_KEY`. Zmiana wylogowuje wszystkich. |
 | `CRON_SECRET` | tak, dla crona | losowy ciąg; Vercel sam dołącza go do wywołań crona. Bez niej cron zwraca 401. |
-| `ADMIN_API_SECRET` | opcjonalna | tylko do ręcznego `POST /api/auth/set-password` (nagłówek `x-admin-secret`). Bez niej trasa jest wyłączona. |
+| `ADMIN_API_SECRET` | nieużywana | trasa `set-password` usunięta 12.12.2026 – zmienną można skasować w Vercelu. |
 | `NEXT_PUBLIC_DEMO_MODE` | opcjonalna | `true` = konta testowe i hasło 12345678. Na produkcji zostaw puste. |
 
 ## Znane ograniczenia i kolejne kroki
