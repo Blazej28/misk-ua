@@ -37,6 +37,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
+import { useAuth } from '@/lib/auth'
 import { SetupProgress } from '@/components/client/setup-progress'
 import { MonthBalanceTile } from '@/components/client/month-balance-tile'
 import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
@@ -172,6 +173,7 @@ export default function ClientDashboard() {
   const router = useRouter()
   // Sekcje pulpitu tylko dla obszarów, do których osoba ma dostęp (np. rola Kadry nie widzi finansów)
   const access = useCompanyAccess(companyId)
+  const { currentUser } = useAuth()
   const view = access?.view ?? { accounting: false, invoices: false, documents: false, finance: false, hr: false, team: false }
   const canAccounting = view.accounting
   const hrOn = moduleOn(access, 'hr')
@@ -415,8 +417,8 @@ export default function ClientDashboard() {
                 )
               )}
               {loading && <Loader2 className="h-4 w-4 animate-spin text-white/60" />}
-              {/* Panel inwestora (portfel biznesowy) – wejście tylko dla Właściciela firmy */}
-              {(access?.role === 'company_owner' || access?.isSuperAdmin) && (
+              {/* Panel inwestora (portfel biznesowy) – jedyne wejście w programie: Właściciel firmy albo udziałowiec z dostępem (nie ma go w menu) */}
+              {(access?.role === 'company_owner' || access?.isSuperAdmin || currentUser?.investor) && (
                 <Link
                   href="/inwestor"
                   className="ml-auto inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#0ea5c6]/30 via-[#8b5cf6]/30 to-[#e0468a]/30 px-3.5 text-sm font-semibold text-white ring-1 ring-white/25 transition-colors hover:from-[#0ea5c6]/45 hover:via-[#8b5cf6]/45 hover:to-[#e0468a]/45"
