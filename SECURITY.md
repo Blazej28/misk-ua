@@ -163,4 +163,4 @@ Zasada: każdy PR, który zmienia bezpieczeństwo, dopisuje tu wiersz i poprawia
 | 12.12.2026 | Funkcje bazy bez stałego `search_path`, funkcje SECURITY DEFINER wykonywalne przez `anon` | N | migracja z `search_path` i odebranym EXECUTE | #217 |
 | 12.12.2026 | Klucze szyfrowania danych wyprowadzane z `SESSION_SECRET` / klucza Supabase – zmiana tych sekretów zgubiłaby dane | Ś | osobny `MISK_DATA_KEY`, odczyt starych kluczy, przeszyfrowanie w `/nimda/klucze-szyfrowania` | #218 |
 | 12.12.2026 | Logowanie tylko hasłem (brak drugiego składnika) | W | dobrowolne 2FA (TOTP + kody zapasowe) | #219 |
-| 12.12.2026 | PESEL pracowników i właścicieli jawnie w bazie (wyciek kopii bazy = wyciek PESEL) | Ś | szyfrowanie kolumn PESEL w warstwie klienta bazy + przeszyfrowanie istniejących | #PR |
+| 12.12.2026 | PESEL pracowników i właścicieli jawnie w bazie (wyciek kopii bazy = wyciek PESEL) | Ś | szyfrowanie kolumn PESEL w warstwie klienta bazy + przeszyfrowanie istniejących | #220 |
