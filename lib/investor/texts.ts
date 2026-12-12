@@ -174,7 +174,7 @@ export const GRANT_SOURCES: { name: string; hint: string; url: string }[] = [
 export const INV_E = {
   noAccess: 'Немає доступу до цієї компанії',
   preview: 'Перегляд «як» – без збереження',
-  managersOnly: 'Лише Власник або Адміністратор компанії',
+  managersOnly: 'Лише Власник компанії',
   unknownType: 'Невідомий вид',
   notFound: 'Не знайдено',
   name: 'Вкажіть ім’я та прізвище або назву',

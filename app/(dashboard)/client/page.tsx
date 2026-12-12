@@ -24,6 +24,7 @@ import {
   Loader2,
   ExternalLink,
   Users2,
+  Orbit,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -414,6 +415,17 @@ export default function ClientDashboard() {
                 )
               )}
               {loading && <Loader2 className="h-4 w-4 animate-spin text-white/60" />}
+              {/* Panel inwestora (portfel biznesowy) – wejście tylko dla Właściciela firmy */}
+              {(access?.role === 'company_owner' || access?.isSuperAdmin) && (
+                <Link
+                  href="/inwestor"
+                  className="ml-auto inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#0ea5c6]/30 via-[#8b5cf6]/30 to-[#e0468a]/30 px-3.5 text-sm font-semibold text-white ring-1 ring-white/25 transition-colors hover:from-[#0ea5c6]/45 hover:via-[#8b5cf6]/45 hover:to-[#e0468a]/45"
+                  title="MiSK – Twój portfel biznesowy: ile zarabiają Twoje spółki, wkłady, ROI, granty"
+                >
+                  <Orbit className="h-4 w-4" />
+                  Panel inwestora
+                </Link>
+              )}
               {/* Węższy ekran: kolumna z „Dodaj dokument” jest niżej, więc przycisk także tutaj */}
               <Link
                 href="/client/documents?upload=1"

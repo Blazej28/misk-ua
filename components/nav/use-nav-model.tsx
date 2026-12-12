@@ -393,7 +393,7 @@ export function useNavModel() {
       : item.siMsk
       ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
       : item.investor
-      ? !!authUser?.investor || (!!companyAccess && (companyAccess.isSuperAdmin || companyAccess.role === 'company_owner' || companyAccess.role === 'company_admin'))
+      ? !!authUser?.investor || (!!companyAccess && (companyAccess.isSuperAdmin || companyAccess.role === 'company_owner'))
       : !item.area || (companyAccess?.view[item.area] ?? false),
   )
 
