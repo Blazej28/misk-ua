@@ -33,7 +33,7 @@ interface AuthContextType {
   isLoading: boolean
   currentUser: User | null
   userType: 'accountant' | 'client' | null
-  login: (email: string, password: string, remember?: RememberOption) => Promise<{ success: boolean; error?: string; code?: string }>
+  login: (email: string, password: string, remember?: RememberOption, code?: string) => Promise<{ success: boolean; error?: string; code?: string }>
   logout: () => void
   clearSession: () => void
   /** Ponownie czyta sesję z serwera (np. po „Zostań księgową tej firmy”), żeby przełącznik trybów od razu się zmienił. */
@@ -172,7 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userType = currentUser ? defaultViewMode(currentUser, null) : null
 
   const login = useCallback(
-    async (email: string, password: string, remember: RememberOption = 'session') => {
+    async (email: string, password: string, remember: RememberOption = 'session', code?: string) => {
       const cleanEmail = email.trim().toLowerCase()
       let serverError: { error?: string; code?: string } | null = null
 
@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password, remember }),
+          body: JSON.stringify({ email: cleanEmail, password, remember, ...(code ? { code } : {}) }),
         })
         const data = await res.json().catch(() => ({}))
         if (res.ok && data.user) {
@@ -196,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Serwer niedostępny (np. wstrzymany hosting, błąd 5xx, odpowiedź nie-JSON): nie udajemy złego hasła
         serverError = { error: data.error ?? (res.status === 401 || res.status === 400 ? undefined : `Сервер тимчасово недоступний. Спробуйте за кілька хвилин. (${res.status})`), code: data.code }
-        if (res.status === 429 || data.code === 'no_company' || data.code === 'weak_password') {
+        if (res.status === 429 || data.code === 'no_company' || data.code === 'weak_password' || data.code === 'totp_required' || data.code === 'totp_invalid') {
           return { success: false, ...serverError }
         }
       } catch {

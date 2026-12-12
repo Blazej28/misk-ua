@@ -195,6 +195,21 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(result)
       }
       
+      case 'disable-2fa': {
+        // Osoba zgubiła telefon i kody zapasowe: superadmin wyłącza jej 2FA (i wylogowuje jej sesje), osoba włącza je ponownie
+        const { userId } = body
+        if (typeof userId !== 'string' || !userId) return NextResponse.json({ success: false, error: 'Brak użytkownika' })
+        const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
+        const { data: target } = await supabase.from('users').select('*').eq('id', userId).maybeSingle()
+        if (!target) return NextResponse.json({ success: false, error: 'Nie ma takiego użytkownika' })
+        if (!(target as { totp_enabled_at?: string | null }).totp_enabled_at) return NextResponse.json({ success: false, error: 'Ta osoba nie ma włączonej weryfikacji dwuetapowej' })
+        const { error } = await supabase
+          .from('users')
+          .update({ totp_secret_enc: null, totp_pending_enc: null, totp_enabled_at: null, totp_last_step: null, totp_recovery_hashes: null, sessions_valid_after: new Date().toISOString() })
+          .eq('id', userId)
+        return NextResponse.json(error ? { success: false, error: 'Nie udało się wyłączyć 2FA' } : { success: true })
+      }
+
       case 'delete-user': {
         const { userId } = body
         if (userId === admin.id) {

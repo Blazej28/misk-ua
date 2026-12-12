@@ -5,6 +5,7 @@ import { ksefCredentialSealer } from '@/lib/ksef/credentials'
 import { ksefTokenSealer } from '@/lib/ksef/token-at-rest'
 import { shopSealer } from '@/lib/ecommerce/secret'
 import { clientCommSealer } from '@/lib/client-comm/secret'
+import { totpSealer } from '@/lib/auth/totp'
 
 /**
  * Przeszyfrowanie danych w bazie bieżącym kluczem (MISK_DATA_KEY) – /nimda/klucze-szyfrowania.
@@ -36,6 +37,8 @@ export const REENCRYPT_TARGETS: Target[] = [
   T('shop_connections', 'refresh_token_enc', shopSealer),
   T('shop_connections', 'client_secret_enc', shopSealer),
   T('customer_comm_channels', 'secret_sealed', clientCommSealer),
+  T('users', 'totp_secret_enc', totpSealer),
+  T('users', 'totp_pending_enc', totpSealer),
 ]
 
 export interface ColumnReport {
