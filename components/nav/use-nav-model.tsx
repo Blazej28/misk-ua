@@ -281,8 +281,6 @@ export function useNavModel() {
   const clientTopItems: ClientNavItem[] = [
     { title: 'Panel klienta', icon: LayoutDashboard, href: '/client', area: 'accounting' },
     { title: 'Zestawienia', icon: BarChart3, href: '/client/reports', area: 'reports' },
-    // Panel inwestora (osobny pełny ekran /inwestor): Właściciel, Administrator i udziałowcy z dostępem
-    { title: 'Panel inwestora', icon: Orbit, href: '/inwestor', investor: true },
     // Wiadomości z plikami (np. do podpisu): dla każdej roli w firmie
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
@@ -393,7 +391,7 @@ export function useNavModel() {
       : item.siMsk
       ? !!companyAccess && canUseSiMsk(companyAccess.role, companyAccess.isSuperAdmin)
       : item.investor
-      ? !!authUser?.investor || (!!companyAccess && (companyAccess.isSuperAdmin || companyAccess.role === 'company_owner' || companyAccess.role === 'company_admin'))
+      ? !!authUser?.investor || (!!companyAccess && (companyAccess.isSuperAdmin || companyAccess.role === 'company_owner'))
       : !item.area || (companyAccess?.view[item.area] ?? false),
   )
 
@@ -402,7 +400,7 @@ export function useNavModel() {
   // Kolejność menu bocznego klienta: praca na górze, komunikacja na dole.
   // Pojedyncze pozycje (href) i grupy (group:id) przeplatają się; czego nie ma na liście, trafia na koniec.
   const clientSidebarOrder = [
-    '/client', 'group:invoices', 'group:documents', '/client/reports', '/inwestor', 'group:hr', 'group:company',
+    '/client', 'group:invoices', 'group:documents', '/client/reports', 'group:hr', 'group:company',
     '/messages', '/poczta', '/whatsapp', '/si-msk', '/program-polecajacy',
   ]
   type ClientSidebarEntry = { kind: 'item'; key: string; item: ClientNavItem } | { kind: 'group'; key: string; group: ClientNavGroup }

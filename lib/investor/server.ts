@@ -45,7 +45,8 @@ export interface ScopeCompany {
   sharePct: number | null
 }
 
-const MANAGER_ROLES = new Set(['company_owner', 'company_admin'])
+// Panel inwestora prowadzi tylko Właściciel firmy (decyzja 12.12.2026); udziałowcy widzą go przez swoje udziały
+const MANAGER_ROLES = new Set(['company_owner'])
 const MAX_COMPANIES = 24
 
 const num = (v: unknown) => {
