@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runPersonOverlapScan } from '@/lib/hr/person-overlap/server'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/te-same-osoby — raz dziennie (uruchamia /api/cron/daily, po porannym pobraniu z KSeF):
@@ -11,8 +12,7 @@ export const maxDuration = 120
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   try {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { runEventCron } from '@/lib/client-comm/notify'
 import { deliverRecentInvoices } from '@/lib/invoicing/misk-delivery'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/client-notify — co godzinę (vercel.json): powiadomienia klientów firm o wystawionej fakturze
@@ -10,8 +11,7 @@ export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const r = await runEventCron(Date.now() + 35_000).catch(e => ({ error: (e as Error).message }))

@@ -5,7 +5,7 @@ import { AUTH_T } from '@/lib/auth/auth-texts'
 import { emailCodesAvailable, requestEmailCode, verifyEmailCode } from '@/lib/auth/email-code'
 import { loginClientIp } from '@/lib/auth/login-throttle'
 import { revokeOtherSessions } from '@/lib/auth/revoke-sessions'
-import { isWeakPassword } from '@/lib/auth/weak-password'
+import { isBreachedPassword, isWeakPassword } from '@/lib/auth/weak-password'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
   if (newPassword.length < 8) return NextResponse.json({ error: AUTH_T.passwordShort }, { status: 400, headers: NO_STORE })
   if (newPassword.length > 72) return NextResponse.json({ error: AUTH_T.passwordLong }, { status: 400, headers: NO_STORE })
   if (isWeakPassword(newPassword)) return NextResponse.json({ error: AUTH_T.weakNew }, { status: 400, headers: NO_STORE })
+  if (await isBreachedPassword(newPassword)) return NextResponse.json({ error: AUTH_T.breachedNew }, { status: 400, headers: NO_STORE })
 
   const v = await verifyEmailCode('reset', email, b.code, true)
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400, headers: NO_STORE })

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // POST /api/integrations/requests - Utwórz nowe zgłoszenie integracji
 export async function POST(request: NextRequest) {
@@ -122,7 +123,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('[v0] Error fetching integration requests:', error)
       return NextResponse.json(
-        { success: false, error: error.message },
+        { success: false, error: safeErrorText(error?.message) },
         { status: 500 }
       )
     }

@@ -6,6 +6,7 @@ import { requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
 import { normalizeSubjects } from '@/lib/ksef/subjects'
 import { KSEF_START_DATE } from '@/lib/ksef/metadata'
 import { sealKsefToken } from '@/lib/ksef/token-at-rest'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Allow up to 60 seconds for KSeF authentication (Vercel Pro limit)
 // Hobby plan limited to 10 seconds, so full auth would timeout
@@ -173,10 +174,8 @@ export async function POST(request: NextRequest) {
           })
           return NextResponse.json({
             success: false,
-            message: `Błąd aktualizacji: ${error.message}`,
+            message: `Błąd aktualizacji: ${safeErrorText(error.message)}`,
             code: error.code,
-            details: error.details,
-            hint: error.hint,
           }, { status: 500 })
         }
         console.log('[v0] KSeF POST - Update successful, result id:', data?.id)
@@ -185,7 +184,7 @@ export async function POST(request: NextRequest) {
         console.error('[v0] KSeF POST - Update exception:', dbException.message)
         return NextResponse.json({
           success: false,
-          message: `Wyjątek bazy danych: ${dbException.message}`,
+          message: `Wyjątek bazy danych: ${safeErrorText(dbException.message)}`,
         }, { status: 500 })
       }
     } else {
@@ -207,10 +206,8 @@ export async function POST(request: NextRequest) {
           })
           return NextResponse.json({
             success: false,
-            message: `Błąd insertu: ${error.message}`,
+            message: `Błąd insertu: ${safeErrorText(error.message)}`,
             code: error.code,
-            details: error.details,
-            hint: error.hint,
           }, { status: 500 })
         }
         console.log('[v0] KSeF POST - Insert successful, result id:', data?.id)
@@ -219,7 +216,7 @@ export async function POST(request: NextRequest) {
         console.error('[v0] KSeF POST - Insert exception:', dbException.message)
         return NextResponse.json({
           success: false,
-          message: `Wyjątek bazy danych: ${dbException.message}`,
+          message: `Wyjątek bazy danych: ${safeErrorText(dbException.message)}`,
         }, { status: 500 })
       }
     }
@@ -320,7 +317,7 @@ export async function PUT(request: NextRequest) {
         .from('ksef_integrations')
         .update({ sync_subject_types: subjects, sync_start_date: start, updated_at: new Date().toISOString() })
         .eq('company_id', company_id)
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
       return NextResponse.json({ success: true, sync_subject_types: subjects, sync_start_date: start })
     }
 
@@ -370,10 +367,8 @@ export async function DELETE(request: NextRequest) {
         })
         return NextResponse.json({
           success: false,
-          message: `Błąd usunięcia: ${error.message}`,
+          message: `Błąd usunięcia: ${safeErrorText(error.message)}`,
           code: error.code,
-          details: error.details,
-          hint: error.hint,
         }, { status: 500 })
       }
       
@@ -383,7 +378,7 @@ export async function DELETE(request: NextRequest) {
       console.error('[KSeF] DELETE DB exception:', dbException.message)
       return NextResponse.json({
         success: false,
-        message: `Wyjątek bazy danych: ${dbException.message}`,
+        message: `Wyjątek bazy danych: ${safeErrorText(dbException.message)}`,
       }, { status: 500 })
     }
     

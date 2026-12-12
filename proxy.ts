@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { isPublicApi } from '@/lib/auth/api-access'
+import { crossSiteBlocked } from '@/lib/security/same-origin'
 import { demoBlockedApi } from '@/lib/demo/api-block'
 import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/kinds'
 
@@ -19,6 +20,13 @@ export function proxy(request: NextRequest) {
       if (!session) return NextResponse.rewrite(new URL('/welcome', request.url))
     }
     return NextResponse.next()
+  }
+  // CSRF: żądanie zmieniające dane wysłane z innej witryny – odrzucone (lib/security/same-origin.ts)
+  if (crossSiteBlocked(request.method, pathname, request.headers)) {
+    return NextResponse.json(
+      { success: false, error: 'Запит з іншого сайту заблоковано' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    )
   }
   if (request.method === 'OPTIONS' || isPublicApi(request.method, pathname)) {
     return NextResponse.next()

@@ -11,6 +11,7 @@ import { monthLabelLower, monthRange } from '@/lib/months'
 import { notifyOffice } from '@/lib/office/server'
 import { inIssuePeriod, inSalePeriod, saleDay, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -231,7 +232,7 @@ export async function POST(request: NextRequest) {
     .eq('month', month)
     .select('id, month, month_status, client_confirmed_complete, client_confirmed_at')
     .maybeSingle()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc' }, { status: 404 })
   // Biuro dostaje powiadomienie (opiekun księgowy klienta albo wszystkie księgowe firmy)
   const { data: company } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()

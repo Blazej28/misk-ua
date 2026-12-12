@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { logAccessEvent } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /** DELETE /api/team/invitations/[id] → anuluje zaproszenie. */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     .from('company_invitations')
     .update({ status: 'revoked', decided_by: access.user.id, decided_at: new Date().toISOString() })
     .eq('id', id)
-  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  if (upErr) return NextResponse.json({ success: false, error: safeErrorText(upErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: inv.company_id,
     action: 'invite_revoked',

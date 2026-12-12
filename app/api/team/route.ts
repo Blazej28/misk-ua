@@ -4,6 +4,7 @@ import { appUrl, getTeamAccess } from '@/lib/team-server'
 import { effectivePermissions, moduleLevels } from '@/lib/team'
 import { getCompanyModules } from '@/lib/modules/server'
 import { missingShareColumns } from '@/lib/accountant-share'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
       .eq('company_id', access.company.id)
       .order('created_at', { ascending: true }))
   }
-  if (e1) return NextResponse.json({ success: false, error: e1.message }, { status: 500 })
+  if (e1) return NextResponse.json({ success: false, error: safeErrorText(e1?.message) }, { status: 500 })
 
   type Row = {
     id: string

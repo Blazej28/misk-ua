@@ -5,6 +5,7 @@ import { grantError } from '@/lib/team-guard'
 import { accessToSave, isAssignableRole, isTeamRole, type Permission } from '@/lib/team'
 import { removeSharedByAccountant } from '@/lib/accountant-share'
 import { logAccessEvent, personOf } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 async function loadMember(id: string) {
   const supabase = createServiceRoleClient()
@@ -72,7 +73,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from('company_users')
     .update({ role, permissions: role === 'company_owner' ? null : permissions })
     .eq('id', id)
-  if (upErr) return NextResponse.json({ success: false, error: upErr.message }, { status: 500 })
+  if (upErr) return NextResponse.json({ success: false, error: safeErrorText(upErr?.message) }, { status: 500 })
   const newPerms = role === 'company_owner' ? null : permissions
   const before = [...((member.permissions as string[] | null) ?? [])].sort()
   const after = [...(newPerms ?? [])].sort()
@@ -118,7 +119,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
   const supabase = createServiceRoleClient()
   const { error: delErr } = await supabase.from('company_users').delete().eq('id', id)
-  if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  if (delErr) return NextResponse.json({ success: false, error: safeErrorText(delErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: member.company_id,
     action: 'removed',

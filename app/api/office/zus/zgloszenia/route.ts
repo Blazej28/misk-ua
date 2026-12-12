@@ -6,6 +6,7 @@ import { birthDateFromPesel } from '@/lib/hr/pesel'
 import { buildKedu } from '@/lib/zus/kedu'
 import { buildZua, buildZwua, buildZza, isNfzCode, registrationFileName, validateRegistration, type Payer } from '@/lib/zus/registration'
 import { collectRegistrations } from '@/lib/zus/registration-data'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -129,6 +130,6 @@ export async function POST(request: NextRequest) {
   const { error } = await supabase
     .from('zus_client_settings')
     .upsert({ company_id: companyId, nfz_code: code, updated_by: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'company_id' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

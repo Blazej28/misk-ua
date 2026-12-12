@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { APPROVAL_TABLE } from '@/lib/approvals/server'
 import { parsePathBody } from '@/lib/approvals/parse'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from('approval_paths')
     .update({ ...rest, category_id: path.kind === 'sale' ? null : rest.category_id, updated_at: new Date().toISOString() })
     .eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
@@ -50,6 +51,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     )
   }
   const { error } = await sb.from('approval_paths').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

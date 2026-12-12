@@ -7,6 +7,7 @@ import { KsefRateLimitError } from '@/lib/ksef/metadata'
 import { NO_PERMISSION_MESSAGE } from '@/lib/ksef/sync-company'
 import type { KsefInvoiceMetadataRequest, KsefInvoiceMetadataResponse } from '@/lib/types'
 import { openKsefTokens, sealKsefTokens } from '@/lib/ksef/token-at-rest'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 60
 
@@ -212,12 +213,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: NO_PERMISSION_MESSAGE, noPermission: true }, { status: 403 })
     }
     if (err instanceof KsefRateLimitError) {
-      return NextResponse.json({ error: err.message, retryAfter: err.retryAfter }, { status: 429 })
+      return NextResponse.json({ error: safeErrorText(err?.message), retryAfter: err.retryAfter }, { status: 429 })
     }
     const detail = err.response?.data?.exception?.exceptionDetailList?.[0]
     if (detail) {
       return NextResponse.json({ error: detail.exceptionDescription }, { status: 502 })
     }
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 500 })
   }
 }

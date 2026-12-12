@@ -6,6 +6,7 @@ import { consumption, inspectionState, lastOdometer, oilStatus, type Vehicle, ty
 import { vehicleCosts } from '@/lib/vehicles/costs'
 import { loadLeases } from '@/lib/leases/server'
 import { todayInPoland } from '@/lib/insurance/reminders'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { data, error } = await supabase.from('vehicles').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
   if (error) {
     if (error.code === '23505') return NextResponse.json({ error: 'Auto o tym numerze jest już w kartotece' }, { status: 400 })
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
   return NextResponse.json({ vehicle: data })
 }

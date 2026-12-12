@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { customFolderKey } from '@/lib/contracts/folders'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,6 +54,6 @@ export async function DELETE(request: NextRequest) {
   if (g.error) return g.error
   await supabase.from('documents').update({ folder_key: null }).eq('company_id', f.company_id).eq('folder_key', customFolderKey(id))
   const { error } = await supabase.from('company_doc_folders').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

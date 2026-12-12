@@ -4,6 +4,7 @@ import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { sameSupplier, wzKey } from '@/lib/purchases/wz-core'
 import { applyWzToInvoice, invoiceWzNumbers } from '@/lib/purchases/wz-server'
 import { WZ_T } from '@/lib/purchases/wz-texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
     if (note.invoice_id && note.invoice_id !== invoice.id) return NextResponse.json({ error: WZ_T.errWzOtherInvoice }, { status: 409 })
     const now = new Date().toISOString()
     const { error } = await supabase.from('received_delivery_notes').update({ invoice_id: invoice.id, matched_at: now, updated_at: now }).eq('id', note.id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
     return NextResponse.json({ ok: true })
   }
   if (body.action === 'apply') {
@@ -96,6 +97,6 @@ export async function DELETE(request: NextRequest, ctx: Ctx) {
     .update({ invoice_id: null, matched_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', noteId)
     .eq('invoice_id', r.invoice.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ ok: true })
 }

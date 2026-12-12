@@ -5,6 +5,7 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument } from '@/lib/documents/analyze'
 import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/insurance-policies/file  (multipart: company_id, kind = policy | payment, file albo staged* – plik ponad 4 MB wysłany wcześniej do magazynu)
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
   try {
     file = await formFile(fd, companyId)
   } catch (e) {
-    if (e instanceof StagedFileError) return NextResponse.json({ error: e.message }, { status: 400 })
+    if (e instanceof StagedFileError) return NextResponse.json({ error: safeErrorText(e?.message) }, { status: 400 })
     throw e
   }
   if (!file) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })

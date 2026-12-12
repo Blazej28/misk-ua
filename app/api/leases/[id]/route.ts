@@ -4,6 +4,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanLeaseInput } from '@/lib/leases/input'
 import { keepOwnRefs } from '@/lib/leases/refs'
 import { linkLeaseInvoices } from '@/lib/leases/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -20,7 +21,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   // Nowy termin końca → przypomnienie może przyjść ponownie
   if ('end_date' in fields || 'start_date' in fields || 'installments_count' in fields) fields.end_reminder_sent_at = null
   const { data, error } = await supabase.from('leases').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const linked = await linkLeaseInvoices(String(g.companyId)).catch(() => ({ checked: 0, linked: 0 }))
   return NextResponse.json({ lease: data, linked: linked.linked })
 }
@@ -31,6 +32,6 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const g = await requireRowCompanyAccess('leases', id, { permission: 'fleet' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('leases').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

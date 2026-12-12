@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { categorizeAllCompanies, categorizeCompanyPurchases } from '@/lib/invoicing/ai-categorize'
 import { ensureInvoiceXml } from '@/lib/ksef/invoice-xml'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/invoice-categories[?company_id=…] — AI przypisuje kategorie kosztów fakturom zakupowym z KSeF
@@ -14,8 +15,7 @@ export const maxDuration = 300
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const started = Date.now()

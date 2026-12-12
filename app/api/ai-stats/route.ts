@@ -14,6 +14,7 @@ import {
   type IntentHit,
   type MiskaRow,
 } from '@/lib/si-msk/analytics'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -213,7 +214,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error updating setting:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true })
@@ -250,7 +251,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error recording interaction:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         // Update phrase stats
@@ -284,7 +285,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error updating interaction:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true })
@@ -302,7 +303,7 @@ export async function POST(request: NextRequest) {
         
         if (fetchError) {
           console.error('[ai-stats] Error fetching pattern:', fetchError)
-          return NextResponse.json({ success: false, error: fetchError.message })
+          return NextResponse.json({ success: false, error: safeErrorText(fetchError?.message) })
         }
         
         // Update pattern with new phrase/keywords
@@ -327,7 +328,7 @@ export async function POST(request: NextRequest) {
         
         if (updateError) {
           console.error('[ai-stats] Error updating pattern:', updateError)
-          return NextResponse.json({ success: false, error: updateError.message })
+          return NextResponse.json({ success: false, error: safeErrorText(updateError?.message) })
         }
         
         return NextResponse.json({ success: true })
@@ -353,7 +354,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error creating pattern:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true, pattern: data })
@@ -369,7 +370,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error updating pattern:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true })
@@ -385,7 +386,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[ai-stats] Error deleting pattern:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true })

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf } from '@/lib/auth/company-access'
 import { sanitizeShortcuts } from '@/lib/nav-shortcuts-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Skróty do ulubionych kart w górnym pasku (4 miejsca „+”), zapisane przy użytkowniku
 export async function GET(request: NextRequest) {
@@ -19,6 +20,6 @@ export async function POST(request: NextRequest) {
   if (s.error) return s.error
   const shortcuts = sanitizeShortcuts(body?.shortcuts)
   const { error } = await createServiceRoleClient().from('users').update({ nav_shortcuts: shortcuts }).eq('id', body.userId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ shortcuts })
 }

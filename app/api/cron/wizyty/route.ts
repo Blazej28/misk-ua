@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, runReminders } from '@/lib/bookings/server'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/wizyty — co godzinę: przypomnienia przed wizytą (wg ustawień firmy, bez dubli)
@@ -10,8 +11,7 @@ export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const deadline = Date.now() + 50_000

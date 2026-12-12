@@ -4,6 +4,7 @@ import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { ensureInvoiceXml } from '@/lib/ksef/invoice-xml'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { linesFromFa, type LineAllocation } from '@/lib/invoicing/line-allocations-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -79,14 +80,14 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
       scope_id: invoice.scope_id ?? null,
     }))
     const { error } = await supabase.from('invoice_line_allocations').upsert(rows, { onConflict: 'invoice_id,line_no', ignoreDuplicates: true })
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
     lines = await storedLines(supabase, invoice.id)
   }
   const { error } = await supabase
     .from('ksef_imported_invoices')
     .update({ cost_split: true, project_id: null, updated_at: new Date().toISOString() })
     .eq('id', invoice.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ cost_split: true, lines })
 }
 
@@ -133,7 +134,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     .eq('line_no', lineNo)
     .select(LINE_COLUMNS)
     .maybeSingle()
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   if (!data) return NextResponse.json({ error: 'Nie znaleziono pozycji' }, { status: 404 })
   return NextResponse.json({ line: data })
 }
@@ -144,11 +145,11 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
   if (r.error) return r.error
   const { supabase, invoice } = r
   const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', invoice.id)
-  if (del.error) return NextResponse.json({ error: del.error.message }, { status: 400 })
+  if (del.error) return NextResponse.json({ error: safeErrorText(del.error?.message) }, { status: 400 })
   const { error } = await supabase
     .from('ksef_imported_invoices')
     .update({ cost_split: false, updated_at: new Date().toISOString() })
     .eq('id', invoice.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ cost_split: false })
 }

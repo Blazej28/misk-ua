@@ -4,6 +4,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { monthLabelLower } from '@/lib/months'
 import { OBLIGATION_LABEL } from '@/lib/office/core'
 import { notifyOffice } from '@/lib/office/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     .in('id', ids)
     .not('sent_at', 'is', null)
     .select('id, month, tax_type, amount, paid_amount')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Nie znaleziono pozycji' }, { status: 404 })
   if (!undo) {
     const { data: company } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()

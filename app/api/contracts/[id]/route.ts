@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { COMPANY_CONTRACTS_BUCKET, cleanContractInput, toOwnRow } from '@/lib/contracts/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (request.nextUrl.searchParams.get('download')) {
     if (!c.storage_path) return NextResponse.json({ error: 'Ta umowa nie ma pliku' }, { status: 404 })
     const { data, error } = await createServiceRoleClient().storage.from(COMPANY_CONTRACTS_BUCKET).createSignedUrl(c.storage_path, 300)
-    if (error || !data) return NextResponse.json({ error: error?.message ?? 'Brak pliku' }, { status: 500 })
+    if (error || !data) return NextResponse.json({ error: safeErrorText(error?.message) ?? 'Brak pliku' }, { status: 500 })
     return NextResponse.json({ url: data.signedUrl })
   }
   return NextResponse.json({ contract: toOwnRow(c) })
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     .eq('id', id)
     .select('*, projects(name)')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   // Poprzedni plik usuwamy z magazynu dopiero po udanym zapisie
   if (c.storage_path && c.storage_path !== data.storage_path) {
     await supabase.storage.from(COMPANY_CONTRACTS_BUCKET).remove([c.storage_path]).catch(() => null)
@@ -77,7 +78,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('company_contracts').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (c.storage_path) await supabase.storage.from(COMPANY_CONTRACTS_BUCKET).remove([c.storage_path]).catch(() => null)
   return NextResponse.json({ ok: true })
 }

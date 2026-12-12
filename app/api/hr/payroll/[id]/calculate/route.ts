@@ -6,6 +6,7 @@ import { calculatePayroll, type PayrollAbsenceInput, type PayrollContractType, t
 import { birthFromPesel } from '@/lib/hr/sickness'
 import { fpReliefActive } from '@/lib/zus/person-fields'
 import { loadPayrollParams } from '@/lib/hr/payroll-params-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,7 +43,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     .select('id, employee_id, contract_type, salary_gross, salary_type, hours_per_week, start_date, end_date, termination_date, is_active')
     .eq('company_id', companyId)
     .lte('start_date', to)
-  if (cErr) return NextResponse.json({ error: cErr.message }, { status: 500 })
+  if (cErr) return NextResponse.json({ error: safeErrorText(cErr?.message) }, { status: 500 })
   const active = (contracts ?? []).filter(c => {
     const end = (c.termination_date as string | null) ?? (c.end_date as string | null)
     return TYPES.includes(c.contract_type as PayrollContractType) && (!end || end >= from) && num(c.salary_gross) > 0
@@ -167,7 +168,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     // baza bez kolumny details (migracja 150 nieuruchomiona) – zapis bez szczegółów
     ins = await supabase.from('payroll_entries').insert(rows.map(({ details: _d, ...x }) => x)).select('id')
   }
-  if (ins.error) return NextResponse.json({ error: ins.error.message }, { status: 500 })
+  if (ins.error) return NextResponse.json({ error: safeErrorText(ins.error?.message) }, { status: 500 })
 
   const sum = (k: string) => r2(rows.reduce((a, x) => a + num(x[k]), 0))
   const benefits = r2(rows.reduce((a, x) => a + num((x.details as { benefits?: number } | undefined)?.benefits), 0))

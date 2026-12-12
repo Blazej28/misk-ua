@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { retryMissingPkd } from '@/lib/registry/pkd-retry'
 import { activeRun, createRun, remainingCount, runHop } from '@/lib/ksef/xml-runs'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/ksef-xml?run=ID&hop=N — pobiera z KSeF treść (XML z pozycjami) faktur zakupowych i sprzedażowych, których jeszcze nie ma.
@@ -14,8 +15,7 @@ export const maxDuration = 300
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const params = request.nextUrl.searchParams

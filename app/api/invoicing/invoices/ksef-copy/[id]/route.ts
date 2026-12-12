@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { ensureInvoiceXml } from '@/lib/ksef/invoice-xml'
 import { ksefXmlToCopy, KsefCopyError } from '@/lib/invoicing/ksef-copy'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -33,7 +34,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const copy = ksefXmlToCopy(xml, { dueDate: inv.due_date })
     return NextResponse.json({ copy: { ...copy, project_id: inv.project_id ?? null } })
   } catch (e) {
-    if (e instanceof KsefCopyError) return NextResponse.json({ error: e.message }, { status: 400 })
+    if (e instanceof KsefCopyError) return NextResponse.json({ error: safeErrorText(e?.message) }, { status: 400 })
     return NextResponse.json({ error: 'Nie udało się odczytać faktury z KSeF' }, { status: 500 })
   }
 }

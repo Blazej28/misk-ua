@@ -3,6 +3,7 @@ import { KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/ksef/invoices/export
@@ -92,7 +93,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       return NextResponse.json(
-        { error: error.message },
+        { error: safeErrorText(error?.message) },
         { status: 400 }
       )
     }

@@ -8,6 +8,7 @@ import type {
   ChecklistCategory 
 } from '@/lib/types'
 import { requireCompanyAccess, requireRowCompanyAccess, requireStaff, requireSuperAdminUser, requireUser, companyIdsForUser } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 
 // Kontrola dostępu dla akcji JDG (audyt bezpieczeństwa)
@@ -83,7 +84,7 @@ export async function GET(request: Request) {
           .maybeSingle()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, profile: data })
@@ -104,7 +105,7 @@ export async function GET(request: Request) {
           .maybeSingle()
         
         if (error && error.code !== 'PGRST116') {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         // Jeśli nie ma checklisty, utwórz nową
@@ -120,7 +121,7 @@ export async function GET(request: Request) {
             .single()
           
           if (createError) {
-            return NextResponse.json({ success: false, error: createError.message }, { status: 500 })
+            return NextResponse.json({ success: false, error: safeErrorText(createError?.message) }, { status: 500 })
           }
           
           checklist = newChecklist
@@ -138,7 +139,7 @@ export async function GET(request: Request) {
           .order('name', { ascending: true })
         
         if (itemsError) {
-          return NextResponse.json({ success: false, error: itemsError.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(itemsError?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ 
@@ -158,7 +159,7 @@ export async function GET(request: Request) {
           .order('display_name', { ascending: true })
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, patterns: data || [] })
@@ -173,7 +174,7 @@ export async function GET(request: Request) {
           .order('display_name', { ascending: true })
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, patterns: data || [] })
@@ -196,7 +197,7 @@ export async function GET(request: Request) {
         const { data, error } = await __q
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, checklists: data || [] })
@@ -256,7 +257,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, profile: data })
@@ -287,7 +288,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, checklist: data })
@@ -316,7 +317,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, checklist: data })
@@ -346,7 +347,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, item: data })
@@ -374,7 +375,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, item: data })
@@ -394,7 +395,7 @@ export async function POST(request: Request) {
           .eq('id', itemId)
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true })
@@ -428,7 +429,7 @@ export async function POST(request: Request) {
           .single()
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, pattern: data })
@@ -448,7 +449,7 @@ export async function POST(request: Request) {
           .eq('id', patternId)
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true })
@@ -481,7 +482,7 @@ export async function POST(request: Request) {
           .order('name', { ascending: true })
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
         }
         
         return NextResponse.json({ success: true, items: items || [] })

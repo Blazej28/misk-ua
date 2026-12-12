@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { cleanCategory } from '@/lib/invoicing/categories'
 import { STORE_COLUMNS, toStore } from '@/lib/invoicing/stores'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -64,7 +65,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       .from('invoice_stores')
       .update({ archived_at: s.archived_at ?? new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq('id', id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
     return NextResponse.json({ ok: true, archived: true })
   }
 
@@ -73,7 +74,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const target = await load(replaceWith)
     if (!target || target.company_id !== s.company_id) return NextResponse.json({ error: 'Nie znaleziono sklepu docelowego' }, { status: 400 })
     const { error } = await supabase.from('ksef_imported_invoices').update({ store_id: replaceWith }).eq('store_id', id).eq('company_id', s.company_id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   }
 
   const used = await usage(id)
@@ -81,6 +82,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     return NextResponse.json({ error: 'Sklep jest przypisany do faktur. Zamień go na inny albo zarchiwizuj.', in_use: used }, { status: 409 })
   }
   const { error } = await supabase.from('invoice_stores').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   return NextResponse.json({ ok: true })
 }

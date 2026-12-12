@@ -10,6 +10,7 @@ import { parseOffset, purchaseAfterOffset, purchaseRemaining } from '@/lib/invoi
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
 import { companyVatVehicles } from '@/lib/vehicles/vat-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 const REVIEW = ['new', 'accepted', 'to_clarify', 'rejected', 'hidden']
 const PAYMENT = ['unpaid', 'partial', 'paid', 'transfer_ordered']
@@ -270,7 +271,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // Jeden projekt dla całej faktury kończy podział na pozycje („KILKA”)
     if (invoice.cost_split) {
       const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', id)
-      if (del.error) return NextResponse.json({ error: del.error.message }, { status: 400 })
+      if (del.error) return NextResponse.json({ error: safeErrorText(del.error?.message) }, { status: 400 })
       update.cost_split = false
     }
   }
@@ -322,7 +323,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 
   const saved = await supabase.from('ksef_imported_invoices').update(update).eq('id', id).select('*').single()
-  if (saved.error) return NextResponse.json({ error: saved.error.message }, { status: 400 })
+  if (saved.error) return NextResponse.json({ error: safeErrorText(saved.error?.message) }, { status: 400 })
   let data = saved.data
   // Opis zatwierdzony wyborem projektu = szkic ze zdjęcia sprawdzony (bez drugiego „Zatwierdź” w karcie zdjęć)
   if (update.description_status === 'described' && data?.photo_review_status === 'pending') {

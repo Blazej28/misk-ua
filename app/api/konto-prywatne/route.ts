@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { isMissingTable } from '@/lib/db-missing'
 import { PERSONAL_INTRO_NOTICE, introDue } from '@/lib/personal/notice'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     const { error } = await supabase
       .from('user_notices')
       .upsert({ user_id: userId, notice: PERSONAL_INTRO_NOTICE, choice: clean(body.choice), seen_at: new Date().toISOString() }, { onConflict: 'user_id,notice' })
-    if (error && !isMissingTable(error)) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error && !isMissingTable(error)) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { KSEF_OTHER_ROLES } from '@/lib/ksef/subjects'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,6 +55,6 @@ export async function POST(request: NextRequest) {
   // „Przenieś do zakupów”: od teraz zwykła faktura zakupowa (opis, kategoria, KPiR, VAT); rola w KSeF zostaje w ksef_role
   const patch = action === 'purchase' ? { subject_type: 'Subject2', review_status: 'new' } : { review_status: 'hidden' }
   const { error } = await supabase.from('ksef_imported_invoices').update(patch).eq('id', row.id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ success: true })
 }

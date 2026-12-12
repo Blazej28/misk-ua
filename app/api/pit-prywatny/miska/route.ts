@@ -8,6 +8,7 @@ import { sanitizeHistory, SI_MODEL } from '@/lib/si-msk/scope'
 import { buildPersonalBlock, collectSources, OFFICIAL_TAX_DOMAINS, personalSystemPrompt } from '@/lib/personal/advisor'
 import { effectivePlan, isPlan, normalizeQuestion, PERSONAL_DAILY_LIMIT, PERSONAL_MAX_QUESTION, periodStart, PLAN_INFO, questionLimit } from '@/lib/personal/plans'
 import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
       updated_by: u.user.id,
       updated_at: new Date().toISOString(),
     })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

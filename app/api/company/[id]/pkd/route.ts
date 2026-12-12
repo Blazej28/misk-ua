@@ -5,6 +5,7 @@ import { isAccountantFor } from '@/lib/tax/access'
 import { refreshCompanyPkd, type PkdCode } from '@/lib/registry/pkd'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { lastPkdCheck, runPkdCheck } from '@/lib/pkd-check'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 90
@@ -22,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .maybeSingle()
   if (error) {
     if (/pkd_codes|column/i.test(error.message)) return NextResponse.json({ ready: false, codes: [], lastCheck: null })
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
   return NextResponse.json(
     {

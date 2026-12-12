@@ -4,6 +4,7 @@ import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { prepareCashReport, rowToCashReport } from '@/lib/cash-register/core'
 import type { CompanyAccess } from '@/lib/auth/company-access'
 import { cashInputFromBody, canWriteCash, cashScope } from '../shared'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /** Raport może zmienić osoba z prawem zapisu; Kasjer bez dostępu do faktur tylko raport, który sam dodał. */
 async function canTouch(access: CompanyAccess, id: string): Promise<boolean> {
@@ -34,7 +35,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     .eq('id', id)
     .select('*')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ report: rowToCashReport(data as Record<string, unknown>) })
 }
 
@@ -45,6 +46,6 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
   if (g.error) return g.error
   if (!(await canTouch(g.access, id))) return NextResponse.json({ error: 'Nie masz uprawnień do usuwania sprzedaży' }, { status: 403 })
   const { error } = await createServiceRoleClient().from('cash_register_reports').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

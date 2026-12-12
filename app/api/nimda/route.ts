@@ -22,6 +22,7 @@ import { isTeamRole, TEAM_ROLES } from '@/lib/team'
 import { logAccessEvent, personOf } from '@/lib/access-history'
 import { requireSuperAdmin, softDeleteCompany } from '@/lib/company-lifecycle'
 import { isLegalForm, legalFormFromGus } from '@/lib/tax-forms'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 function onlyOneSuperAdmin() {
   return NextResponse.json(
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
       }
       
       case 'search-users': {
-        const query = searchParams.get('query')
+        const query = (searchParams.get('query') ?? '').replace(/[%_,()"\\*]/g, ' ').trim().slice(0, 80)
         if (!query || query.length < 2) {
           return NextResponse.json({ success: true, users: [] })
         }
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
           .limit(10)
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         return NextResponse.json({ success: true, users: users || [] })
       }
@@ -297,7 +298,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[nimda-api] remove-user-role error', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         console.log('[nimda-api] remove-user-role success')
@@ -382,7 +383,7 @@ export async function POST(request: NextRequest) {
       }
       
       case 'search-users': {
-        const { query } = body
+        const query = String(body.query ?? '').replace(/[%_,()"\\*]/g, ' ').trim().slice(0, 80)
         const supabase = (await import('@/lib/supabase/server')).createServiceRoleClient()
         
         const { data: users, error } = await supabase
@@ -392,7 +393,7 @@ export async function POST(request: NextRequest) {
           .limit(10)
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         return NextResponse.json({ success: true, users: users || [] })
       }
@@ -408,7 +409,7 @@ export async function POST(request: NextRequest) {
           .eq('user_id', userId)
         
         if (error) {
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         return NextResponse.json({ 
           success: true, 
@@ -636,7 +637,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[nimda-api] update-setting error:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         
         return NextResponse.json({ success: true })
@@ -694,7 +695,7 @@ export async function POST(request: NextRequest) {
         
         if (error) {
           console.error('[nimda-api] assign-accountant-to-companies-without-one error:', error)
-          return NextResponse.json({ success: false, error: error.message })
+          return NextResponse.json({ success: false, error: safeErrorText(error?.message) })
         }
         for (const c of companiesWithoutAccountant) await logNimda('granted', c.id, accountantId, 'accountant')
         

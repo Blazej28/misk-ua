@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // GET - AI suggestions statistics
 export async function GET(request: NextRequest) {
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('[v0] Error fetching AI suggestions stats:', error)
       return NextResponse.json(
-        { success: false, error: error.message },
+        { success: false, error: safeErrorText(error?.message) },
         { status: 500 }
       )
     }

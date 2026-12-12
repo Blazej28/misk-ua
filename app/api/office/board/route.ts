@@ -15,6 +15,7 @@ import {
   type CellState,
 } from '@/lib/office/core'
 import { inScope, officeCompanies, officeStaff } from '@/lib/office/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -108,14 +109,14 @@ export async function POST(request: NextRequest) {
     const period = markPeriod(kind, month)
     if (body.status === null || body.status === undefined || body.status === '') {
       const { error } = await supabase.from('office_status_marks').delete().eq('company_id', companyId).eq('period', period).eq('kind', kind)
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
       return NextResponse.json({ ok: true })
     }
     if (!(MARK_STATES as readonly string[]).includes(body.status)) return NextResponse.json({ error: 'Nieznany status' }, { status: 400 })
     const { error } = await supabase
       .from('office_status_marks')
       .upsert({ company_id: companyId, period, kind, status: body.status, updated_by: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'company_id,period,kind' })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 
@@ -127,13 +128,13 @@ export async function POST(request: NextRequest) {
     const { count } = await supabase.from('office_saved_views').select('id', { count: 'exact', head: true }).eq('user_id', u.user.id)
     if ((count ?? 0) >= 30) return NextResponse.json({ error: 'Najwyżej 30 widoków' }, { status: 400 })
     const { data, error } = await supabase.from('office_saved_views').insert({ user_id: u.user.id, name, config }).select('id, name, config').single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ view: data })
   }
 
   if (body.action === 'view_delete') {
     const { error } = await supabase.from('office_saved_views').delete().eq('id', String(body.id ?? '')).eq('user_id', u.user.id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { attachLeaseDocument, LEASE_DOC_LABEL, type LeaseDocType } from '@/lib/leases/documents'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 90
 
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     })
     .select('id')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const r = await attachLeaseDocument({ companyId, userId: g.access.user.id, documentId: doc.id, docType: kind, file: { bytes, mime: f.type }, leaseId: id })
   return NextResponse.json({ document_id: doc.id, message: r.message })
 }

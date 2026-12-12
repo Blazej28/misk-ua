@@ -35,6 +35,7 @@ import {
   type DraSelfInput,
   type TitleCode,
 } from '@/lib/zus/kedu'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -326,7 +327,7 @@ export async function POST(request: NextRequest) {
     const { error } = await sb
       .from('zus_client_settings')
       .upsert({ company_id: companyId, pays_benefits: body.value === true, updated_by: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'company_id' })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
   const pesel = String(body.owner_pesel ?? '').replace(/\D/g, '')
@@ -339,6 +340,6 @@ export async function POST(request: NextRequest) {
   const { error } = await supabase
     .from('zus_client_settings')
     .upsert({ company_id: companyId, owner_pesel: pesel || null, title_code: code, accident_rate: rateRaw === null ? null : Math.round(rateRaw * 100) / 100, updated_by: u.user.id, updated_at: new Date().toISOString() }, { onConflict: 'company_id' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

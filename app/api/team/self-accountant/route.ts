@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { addSelfAsAccountant, forbidden, getTeamAccess } from '@/lib/team-server'
 import { isTeamAdminRole } from '@/lib/team'
 import { logAccessEvent } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/team/self-accountant { companyId } → „Zostań księgową tej firmy”.
@@ -34,7 +35,7 @@ export async function DELETE(request: NextRequest) {
     .eq('company_id', access.company.id)
     .eq('user_id', access.user.id)
     .eq('role', 'accountant')
-  if (delErr) return NextResponse.json({ success: false, error: delErr.message }, { status: 500 })
+  if (delErr) return NextResponse.json({ success: false, error: safeErrorText(delErr?.message) }, { status: 500 })
   await logAccessEvent({
     companyId: access.company.id,
     action: 'removed',

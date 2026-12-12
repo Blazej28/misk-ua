@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     query = query.eq('company_id', companyId!)
 
     if (search) {
-      const searchTerm = `%${search}%`
+      const searchTerm = `%${search.replace(/[%_,()"\\*]/g, " ").trim().slice(0, 80)}%`
       query = query.or(`first_name.ilike.${searchTerm},last_name.ilike.${searchTerm},email.ilike.${searchTerm}`)
     }
 

@@ -5,6 +5,7 @@ import { cleanVehicleInput } from '@/lib/vehicles/input'
 import { consumption, inspectionState, lastOdometer, oilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { vehicleCosts } from '@/lib/vehicles/costs'
 import { todayInPoland } from '@/lib/insurance/reminders'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /** GET /api/vehicles?company_id=… — auta firmy z przebiegiem, spalaniem, kosztami w tym roku, olejem i przeglądem. */
 export async function GET(request: NextRequest) {
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
   let q = supabase.from('vehicles').select('*').eq('company_id', companyId!).order('registration')
   if (!withArchived) q = q.is('archived_at', null)
   const { data: vs, error } = await q
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const vehicles = (vs ?? []) as Vehicle[]
   const ids = vehicles.map(v => v.id)
   const year = todayInPoland().slice(0, 4)
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
     .single()
   if (error) {
     if (error.code === '23505') return NextResponse.json({ error: 'To auto jest już w kartotece' }, { status: 400 })
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   }
   return NextResponse.json({ vehicle: data })
 }

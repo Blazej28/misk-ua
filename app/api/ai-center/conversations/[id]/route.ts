@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { syncConversations } from '@/lib/ai-center/sync'
 import { isHiddenTopic } from '@/lib/si-msk/accountant-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Helper: Check if user can access this conversation's company
 async function canUserAccessConversation(
@@ -186,7 +187,7 @@ export async function PATCH(
       .single()
 
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, conversation })

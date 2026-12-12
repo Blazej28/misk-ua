@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { cleanRouteInput } from '@/lib/vehicles/mileage'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /** POST /api/vehicles/routes — stała trasa firmy do szybkiego wpisu w kilometrówce. */
 export async function POST(request: NextRequest) {
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
   const { fields, error: invalid } = cleanRouteInput(b)
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
   const { data, error } = await createServiceRoleClient().from('vehicle_routes').insert({ ...fields, company_id: companyId }).select('*').single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ route: data })
 }
 
@@ -22,6 +23,6 @@ export async function DELETE(request: NextRequest) {
   const g = await requireRowCompanyAccess('vehicle_routes', id, { permission: 'documents', module: 'vehicles' })
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('vehicle_routes').delete().eq('id', id!)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

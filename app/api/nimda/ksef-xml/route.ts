@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS, XML_SUBJECTS } from '@/lib/ksef/xml-backfill'
 import { activeRun, closeStaleRuns, createRun, requestStop, runHop } from '@/lib/ksef/xml-runs'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Panel superadmina: treść (XML z pozycjami) faktur zakupowych z KSeF.
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest) {
       .not('xml_error', 'is', null)
     if (body?.company_id) q = q.eq('company_id', String(body.company_id))
     const { error } = await q
-    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
     if (!(await activeRun())) await start('retry')
     return NextResponse.json({ success: true, message: 'Ponawiam pobieranie faktur z błędami', ...(await status()) })
   }

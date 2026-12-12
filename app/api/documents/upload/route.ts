@@ -26,6 +26,7 @@ import { saveCashReports } from '@/lib/cash-register/server'
 import { canWriteCash, cashScope } from '@/app/api/invoicing/cash-reports/shared'
 import { mergeBreakdown, totalsOf } from '@/lib/cash-register/core'
 import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // Odczyt dokumentu przez AI (czy dotyczy firmy, ZUS / urząd) trwa zwykle kilka–kilkanaście sekund
 export const maxDuration = 120
@@ -68,7 +69,7 @@ export async function POST(request: NextRequest) {
     try {
       rawFile = await formFile(formData, (formData.get('companyId') as string | null) ?? null)
     } catch (e) {
-      if (e instanceof StagedFileError) return NextResponse.json({ success: false, error: e.message }, { status: 400 })
+      if (e instanceof StagedFileError) return NextResponse.json({ success: false, error: safeErrorText(e?.message) }, { status: 400 })
       throw e
     }
     // Safari przy przeciąganiu z dysku potrafi podać pusty typ pliku: wtedy typ z rozszerzenia nazwy

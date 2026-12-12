@@ -4,6 +4,7 @@ import { commGuard } from '@/lib/client-comm/guard'
 import { db, getChannels, getTemplates, publicChannel } from '@/lib/client-comm/server'
 import { CLIENT_WA_TEMPLATES } from '@/lib/client-comm/wa-templates'
 import { monthStart } from '@/lib/client-comm/core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -71,6 +72,6 @@ export async function PUT(request: NextRequest) {
     updated_at: new Date().toISOString(),
   }
   const { error } = await db().from('customer_comm_settings').upsert(row, { onConflict: 'company_id' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

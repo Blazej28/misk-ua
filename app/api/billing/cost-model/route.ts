@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { billingCompany } from '@/lib/billing/seller'
 import { cleanCostModel, DEFAULT_COST_MODEL, type Volumes } from '@/lib/billing/cost-model'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -114,6 +115,6 @@ export async function PUT(request: NextRequest) {
   const { error } = existing
     ? await supabase.from('system_settings').update({ value, updated_at: new Date().toISOString() }).eq('key', SETTING)
     : await supabase.from('system_settings').insert({ key: SETTING, value, description: 'Założenia kalkulatora cennika zużycia' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ model })
 }

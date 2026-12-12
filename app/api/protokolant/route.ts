@@ -3,6 +3,7 @@ import { autoMoveProtocolDocuments } from '@/lib/documents/protocol-move'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { companyBasics, contractorRepresentative, ensureExplicitOwnWriters, invoiceStatusFor, pendingWriterInvites, writerClientNip, writerMemberships, writerProjects } from '@/lib/invoicing/site-protocols-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -74,7 +75,7 @@ export async function GET() {
     .filter(r => (seen.has(r.id as string) ? false : (seen.add(r.id as string), true)))
     .sort((a, b) => String(b.protocol_date).localeCompare(String(a.protocol_date)) || Number(b.number_seq ?? 0) - Number(a.number_seq ?? 0))
     .map(({ client_nip: _n, number_seq: _s, ...r }) => r)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const invoices = await invoiceStatusFor((data ?? []).map(r => r.invoice_id as string | null).filter((x): x is string => !!x))
   const names = new Map(memberships.map(m => [m.company_id, m.company_name]))
   return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // POST /api/tax-obligations/seed - dodaj przykładowe zobowiązania podatkowe
 export async function POST() {
@@ -77,7 +78,7 @@ export async function POST() {
 
     if (error) {
       console.error('[v0] Error seeding tax obligations:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ 

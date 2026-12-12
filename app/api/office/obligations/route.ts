@@ -7,6 +7,7 @@ import { paymentState } from '@/lib/tax/match'
 import { zusDueDay } from '@/lib/zus/status'
 import { OBLIGATION_TYPES, OBLIGATION_TYPE_SET, suggestedTemplates, type Template } from '@/lib/office/core'
 import { inScope, officeCompanies, officeStaff } from '@/lib/office/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
     supabase.from('employees').select('company_id').in('company_id', inIds).limit(10000),
     officeStaff(ids),
   ])
-  if (tpl.error) return NextResponse.json({ error: tpl.error.message }, { status: 500 })
+  if (tpl.error) return NextResponse.json({ error: safeErrorText(tpl.error?.message) }, { status: 500 })
   const hasEmp = new Set((emp.data ?? []).map(r => r.company_id as string))
   const rows = companies.map(c => {
     const saved = (tpl.data ?? []).filter(t => t.company_id === c.id)
@@ -154,10 +155,10 @@ export async function POST(request: NextRequest) {
     let del = supabase.from('tax_obligation_templates').delete().eq('company_id', companyId)
     if (types.length) del = del.not('tax_type', 'in', `(${types.join(',')})`)
     const { error: delErr } = await del
-    if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
+    if (delErr) return NextResponse.json({ error: safeErrorText(delErr?.message) }, { status: 500 })
     if (rows.length) {
       const { error } = await supabase.from('tax_obligation_templates').upsert(rows, { onConflict: 'company_id,tax_type' })
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
     return NextResponse.json({ ok: true, saved: rows.length })
   }
@@ -184,7 +185,7 @@ export async function POST(request: NextRequest) {
       ids.map(company_id => ({ company_id, ...patch })),
       { onConflict: 'company_id' },
     )
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     return NextResponse.json({ ok: true, updated: ids.length })
   }
 

@@ -6,6 +6,7 @@ import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import { defaultBookingDate } from '@/lib/ksef/booking-month'
 import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
 import { companyVatVehicles } from '@/lib/vehicles/vat-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/ksef/inbox/book-bulk — zaksięgowanie kilku faktur zakupowych naraz jako koszt
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       .eq('booking_type', 'none')
       .in('id', ids),
   ])
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   const rule = (company as { purchase_month_rule?: string | null } | null)?.purchase_month_rule
   const now = new Date().toISOString()
   let booked = 0

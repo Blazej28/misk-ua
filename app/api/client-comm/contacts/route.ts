@@ -3,6 +3,7 @@ import { CHANNELS, isContractorKey, normalizeCustomerPhone, normalizeEmail } fro
 import { commGuard } from '@/lib/client-comm/guard'
 import { db, getContact } from '@/lib/client-comm/server'
 import { CC_T } from '@/lib/client-comm/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,7 +53,7 @@ export async function PUT(request: NextRequest) {
   }
   const d = db()
   const { error } = await d.from('customer_contacts').upsert(row, { onConflict: 'company_id,contractor_key' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   // Wiadomości od tego numeru, które przyszły zanim był w kartotece – przypinamy do klienta
   if (phone) await d.from('customer_messages').update({ contractor_key: b.key }).eq('company_id', g.companyId).eq('direction', 'in').eq('from_address', phone).is('contractor_key', null)
   return NextResponse.json({ ok: true, contact: await getContact(g.companyId, b.key) })

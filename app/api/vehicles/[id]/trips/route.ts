@@ -14,6 +14,7 @@ import {
   type MileageVehicle,
   type Trip,
 } from '@/lib/vehicles/mileage'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     supabase.from('companies').select('name, nip, address, street, postal_code, city').eq('id', String(g.companyId)).maybeSingle(),
   ])
   if (v.error || !v.data) return NextResponse.json({ error: 'Nie znaleziono auta' }, { status: 404 })
-  if (trips.error) return NextResponse.json({ error: trips.error.message }, { status: 500 })
+  if (trips.error) return NextResponse.json({ error: safeErrorText(trips.error?.message) }, { status: 500 })
   const vehicle = v.data as MileageVehicle & { initial_odometer: number; driver_name: string | null }
   const savedStart = (mm.data?.odometer_start as number | null | undefined) ?? null
   const savedEnd = (mm.data?.odometer_end as number | null | undefined) ?? null
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     })
     .select('*')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   if (b.save_route === true) {
     await supabase.from('vehicle_routes').insert({
       company_id: g.companyId,
@@ -131,6 +132,6 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     .upsert({ vehicle_id: id, company_id: g.companyId, month, odometer_start: start, odometer_end: end, updated_at: new Date().toISOString() }, { onConflict: 'vehicle_id,month' })
     .select('*')
     .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ mileage: data })
 }

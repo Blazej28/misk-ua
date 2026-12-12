@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .eq('company_id', id)
       .maybeSingle(),
   ])
-  if (error) return NextResponse.json({ error: error.message, hint: 'Uruchom scripts/006-etap1-ksef-pobieranie.sql' }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message), hint: 'Uruchom scripts/006-etap1-ksef-pobieranie.sql' }, { status: 500 })
   return NextResponse.json({
     invoicing_mode: company?.invoicing_mode ?? 'external',
     invoicing_mode_changed_at: company?.invoicing_mode_changed_at ?? null,
@@ -54,13 +55,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .from('companies')
       .update({ invoicing_mode: body.invoicing_mode, invoicing_mode_changed_at: new Date().toISOString() })
       .eq('id', id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   }
 
   if (body.purchase_month_rule !== undefined) {
     if (!['issue', 'receipt'].includes(body.purchase_month_rule)) return NextResponse.json({ error: 'Zła reguła miesiąca' }, { status: 400 })
     const { error } = await supabase.from('companies').update({ purchase_month_rule: body.purchase_month_rule }).eq('id', id)
-    if (error) return NextResponse.json({ error: error.message, hint: 'Uruchom scripts/108-miesiac-ksiegowy-zakupow.sql' }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message), hint: 'Uruchom scripts/108-miesiac-ksiegowy-zakupow.sql' }, { status: 400 })
   }
 
   const integ: Record<string, unknown> = {}
@@ -72,7 +73,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if (Object.keys(integ).length) {
     const { error } = await supabase.from('ksef_integrations').update(integ).eq('company_id', id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   }
 
   return NextResponse.json({ success: true })

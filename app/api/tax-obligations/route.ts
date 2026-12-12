@@ -4,6 +4,7 @@ import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/compan
 import { isAccountantFor } from '@/lib/tax/access'
 import { saveObligations } from '@/lib/tax/save'
 import { paymentState } from '@/lib/tax/match'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   if (month && MONTH_RE.test(month)) q = q.eq('month', month)
   if (!accountant) q = q.not('sent_at', 'is', null)
   const { data, error } = await q.limit(500)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const ids = (data ?? []).map(o => o.id)
   const { data: pays } = ids.length
     ? await supabase
@@ -102,7 +103,7 @@ export async function PATCH(request: NextRequest) {
   if (paid_at) update.paid_at = paid_at
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase.from('tax_obligations').update(update).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ obligation: data })
 }
 
@@ -120,6 +121,6 @@ export async function DELETE(request: NextRequest) {
     await supabase.from('bank_transactions').update({ matched_amount: 0, status: 'new' }).in('id', txIds).eq('company_id', g.companyId!)
   }
   const { error } = await supabase.from('tax_obligations').delete().eq('id', id!)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

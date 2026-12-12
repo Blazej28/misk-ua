@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { billingCompany, BILLING_COMPANY_SETTING } from '@/lib/billing/seller'
 import { getPricing, getUsage, isMonth, usageLines, USAGE_ITEMS, type UsageCounts } from '@/lib/billing/usage'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     .select('id, name, nip, status')
     .is('deleted_at', null)
     .order('name')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
 
   const { data: schedules } = seller
     ? await supabase
@@ -81,6 +82,6 @@ export async function PUT(request: NextRequest) {
   const { error } = existing
     ? await supabase.from('system_settings').update({ value: id, updated_at: new Date().toISOString() }).eq('key', SETTING)
     : await supabase.from('system_settings').insert({ key: SETTING, value: id, description: 'Firma wystawiająca faktury za korzystanie z aplikacji' })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

@@ -18,6 +18,7 @@ import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
 import { ensureKsefExchangeRates } from '@/lib/ksef/exchange-rates'
 import { runDocumentsReminders, runTaxReminders } from '@/lib/office/reminders'
 import { purgeExpiredVoice } from '@/lib/voice/store'
+import { cronAuthorized } from '@/lib/security/cron-auth'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -33,8 +34,8 @@ export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  const secret = process.env.CRON_SECRET as string // sprawdzony w cronAuthorized
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const deadline = Date.now() + 50_000

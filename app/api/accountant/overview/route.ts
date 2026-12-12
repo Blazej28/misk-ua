@@ -5,6 +5,7 @@ import { companyFormSummary } from '@/lib/tax-forms'
 import { currentMonth, monthRange, shiftMonth } from '@/lib/months'
 import { countsByCompany, documentsTotal } from '@/lib/office/counters-core'
 import { pendingRegistrations } from '@/lib/zus/registration-data'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 const OPEN_DOC_STATUSES = ['received', 'to_verify', 'ai_processing', 'ai_recognized', 'needs_description', 'needs_approval', 'unreadable'] as const
 
@@ -33,7 +34,7 @@ export async function GET() {
   if (scope) cq = cq.in('id', scope.length ? scope : ['__none__'])
   else cq = cq.eq('is_demo', false)
   const { data: companies, error } = await cq
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   const ids = (companies ?? []).map(c => c.id)
   const month = prevMonth()
   const today = new Date().toISOString().slice(0, 10)

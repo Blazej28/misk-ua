@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     .order('due_date', { ascending: true, nullsFirst: false })
     .order('issue_date', { ascending: true })
     .limit(1000)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
 
   const today = new Date().toISOString().slice(0, 10)
   const invoices = (data ?? [])

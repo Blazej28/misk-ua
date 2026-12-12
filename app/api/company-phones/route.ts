@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // GET /api/company-phones - pobiera numery telefonów dla firmy
 export async function GET(request: NextRequest) {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('[v0] Error fetching company phones:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ phones: data })
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('[v0] Error adding company phone:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
     }
 
     return NextResponse.json({ phone: data })
@@ -115,7 +116,7 @@ export async function DELETE(request: NextRequest) {
         .eq('id', id)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
       }
     } else if (companyId && phoneNumber) {
       const { error } = await supabase
@@ -125,7 +126,7 @@ export async function DELETE(request: NextRequest) {
         .eq('phone_number', phoneNumber)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
       }
     } else {
       return NextResponse.json({ error: 'id or (company_id and phone_number) required' }, { status: 400 })

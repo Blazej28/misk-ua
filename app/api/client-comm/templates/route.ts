@@ -3,6 +3,7 @@ import { CHANNELS, isEvent } from '@/lib/client-comm/core'
 import { commGuard } from '@/lib/client-comm/guard'
 import { db } from '@/lib/client-comm/server'
 import { CC_T } from '@/lib/client-comm/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,6 @@ export async function PUT(request: NextRequest) {
     },
     { onConflict: 'company_id,event' },
   )
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

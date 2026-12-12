@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * GET /api/hr/payroll - Get payroll lists
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error('[v0] Error fetching payrolls:', error)
     return NextResponse.json(
-      { error: error.message || 'Failed to fetch payrolls' },
+      { error: safeErrorText(error?.message) || 'Failed to fetch payrolls' },
       { status: 500 }
     )
   }
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('[v0] Error creating payroll:', error)
     return NextResponse.json(
-      { error: error.message || 'Failed to create payroll' },
+      { error: safeErrorText(error?.message) || 'Failed to create payroll' },
       { status: 500 }
     )
   }

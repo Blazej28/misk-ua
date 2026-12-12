@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 // POST /api/notifications/{id}/forward
 // Prześlij powiadomienie do innej osoby z firmy
@@ -70,7 +71,7 @@ export async function POST(
 
     if (updateError) {
       return NextResponse.json(
-        { error: updateError.message },
+        { error: safeErrorText(updateError?.message) },
         { status: 500 }
       )
     }

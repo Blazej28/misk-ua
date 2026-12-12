@@ -3,6 +3,7 @@ import { requireHrAccessForPayroll } from '@/lib/hr/access'
 import { validatePayrollEntry, validatePayrollList, generateValidationSummary } from '@/lib/payroll-validation'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/hr/payroll/validate - Validate payroll entry or list for anomalies
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('[v0] Validation error:', error)
     return NextResponse.json(
-      { error: error.message || 'Validation failed' },
+      { error: safeErrorText(error?.message) || 'Validation failed' },
       { status: 500 }
     )
   }
