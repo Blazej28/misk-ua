@@ -4,18 +4,27 @@ import { requireUser } from '@/lib/auth/company-access'
 import { normalizePhone } from '@/lib/phone'
 import { PHONE_T } from '@/lib/auth/auth-texts'
 import { cancelPendingPhone, pendingPhoneFor, phoneTakenByOther, phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsapp/phone-verify'
+import { createPhoneClaim, latestClaimOfClaimant, releaseDemoHolders } from '@/lib/whatsapp/phone-claims'
 
 export const dynamic = 'force-dynamic'
 
-/** GET /api/me/phone → numer WhatsApp zalogowanego konta i numer czekający na potwierdzenie kodem. */
+/**
+ * GET /api/me/phone → numer WhatsApp zalogowanego konta, numer czekający na potwierdzenie kodem
+ * i prośba o zajęty numer (czeka na zgodę właściciela albo odrzucona).
+ */
 export async function GET() {
   const u = await requireUser()
   if (u.error) return u.error
-  const [{ data }, pending] = await Promise.all([
+  const [{ data }, pending, claim] = await Promise.all([
     createServiceRoleClient().from('users').select('phone').eq('id', u.user.id).maybeSingle(),
     pendingPhoneFor(u.user.id).catch(() => null),
+    latestClaimOfClaimant(u.user.id).catch(() => null),
   ])
-  return NextResponse.json({ phone: data?.phone ?? null, pending }, { headers: { 'Cache-Control': 'no-store' } })
+  const own = normalizePhone(data?.phone ?? '')
+  return NextResponse.json(
+    { phone: data?.phone ?? null, pending, claim: claim && normalizePhone(claim.phone) !== own ? claim : null },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 /**
@@ -43,10 +52,14 @@ export async function PUT(request: NextRequest) {
       if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
       return NextResponse.json({ phone: cur?.phone ?? null, pending: r.pending })
     }
-    if (await phoneTakenByOther(phone, u.user.id)) return NextResponse.json({ error: PHONE_T.taken }, { status: 409 })
+    if (await phoneTakenByOther(phone, u.user.id)) {
+      await createPhoneClaim(phone, u.user.id, 'profile').catch(() => null)
+      return NextResponse.json({ error: PHONE_T.claimSent }, { status: 409 })
+    }
   }
 
   await cancelPendingPhone(u.user.id).catch(() => undefined)
+  if (phone) await releaseDemoHolders(phone, u.user.id)
   const { error } = await supabase.from('users').update({ phone, updated_at: new Date().toISOString() }).eq('id', u.user.id)
   if (error) return NextResponse.json({ error: PHONE_T.saveFailed }, { status: 500 })
   return NextResponse.json({ phone, pending: null })

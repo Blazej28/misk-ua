@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { PHONE_T } from '@/lib/auth/auth-texts'
 
 export interface PendingPhoneView {
   phone: string
@@ -53,6 +54,8 @@ export function PendingPhoneNote({ pending, who }: { pending: PendingPhoneView; 
 export function MyWhatsAppNumberButton() {
   const [phone, setPhone] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingPhoneView | null>(null)
+  // Prośba o numer, który ma już inne konto: czeka na zgodę właściciela albo została odrzucona
+  const [claim, setClaim] = useState<{ phone: string; status: 'pending' | 'rejected' } | null>(null)
   const [draft, setDraft] = useState('')
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -63,6 +66,7 @@ export function MyWhatsAppNumberButton() {
       .then(d => {
         setPhone(d.phone ?? '')
         setPending(d.pending ?? null)
+        setClaim(d.claim ?? null)
       })
       .catch(() => setPhone(''))
 
@@ -99,6 +103,7 @@ export function MyWhatsAppNumberButton() {
         body: JSON.stringify({ phone: draft }),
       })
       const d = await r.json().catch(() => ({}))
+      if (r.status === 409) load()
       if (!r.ok) throw new Error(d.error || 'Nie udało się zapisać')
       setPhone(d.phone ?? '')
       setPending(d.pending ?? null)
@@ -148,6 +153,11 @@ export function MyWhatsAppNumberButton() {
             </p>
           </div>
           {pending && <PendingPhoneNote pending={pending} />}
+          {!pending && claim && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+              {claim.status === 'pending' ? PHONE_T.claimPendingNote(claim.phone) : PHONE_T.claimRejectedNote(claim.phone)}
+            </p>
+          )}
           <DialogFooter>
             {pending && (
               <Button variant="ghost" onClick={cancelPending} disabled={saving}>

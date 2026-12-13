@@ -4,6 +4,7 @@ import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { normalizePhone } from '@/lib/phone'
 import { PHONE_T } from '@/lib/auth/auth-texts'
 import { cancelPendingPhone, phoneTakenByOther, phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsapp/phone-verify'
+import { releaseDemoHolders } from '@/lib/whatsapp/phone-claims'
 
 const STRONG = new Set(['company_owner', 'company_admin'])
 
@@ -53,7 +54,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     // Numer czeka na potwierdzenie: osoba wysyła z tego telefonu na WhatsApp MiSKI „KOD 123456”
     // (bez tego ktoś mógłby wpisać cudzy numer i przejąć wiadomości tej osoby). Superadmin wpisuje od razu.
     if (phoneVerificationRequired() && !access.isSuperAdmin) {
-      const r = await startPhoneVerification(member.user_id, phone, access.user.id)
+      const r = await startPhoneVerification(member.user_id, phone, access.user.id, 'team')
       if (!r.ok) return NextResponse.json({ success: false, error: r.error }, { status: r.status })
       return NextResponse.json({ success: true, phone: cur?.phone ?? null, pending: r.pending })
     }
@@ -63,6 +64,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   await cancelPendingPhone(member.user_id).catch(() => undefined)
+  if (phone) await releaseDemoHolders(phone, member.user_id)
   const { error: upErr } = await supabase
     .from('users')
     .update({ phone, updated_at: new Date().toISOString() })

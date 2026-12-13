@@ -20,6 +20,7 @@ import { DemoBannerGate } from '@/components/demo/demo-banner-gate'
 import { PendingInvitationsBanner } from '@/components/team/pending-invitations-banner'
 import { PreviewAsBar } from '@/components/nimda/preview-as'
 import { SupportAccessDialog } from '@/components/nimda/support-access-dialog'
+import { PhoneClaimsDialog } from '@/components/whatsapp/phone-claims-dialog'
 import { BrandColorApplier } from '@/components/brand/brand-color-applier'
 import { usePathname } from 'next/navigation'
 import { MobileBottomNav } from '@/components/nav/mobile-bottom-nav'
@@ -109,6 +110,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
             <BrandColorApplier />
             <PreviewAsBar />
             <SupportAccessDialog />
+            {!currentUser?.is_demo && <PhoneClaimsDialog />}
             <DemoBannerGate />
             {/* Zaproszenie do kolejnej firmy: „Dodaj firmę” bez linku z maila */}
             <PendingInvitationsBanner />
