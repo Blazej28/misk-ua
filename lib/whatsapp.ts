@@ -1,5 +1,6 @@
 // WhatsApp integration helpers for client-side usage
 // WhatsAppMessage type is defined in lib/types.ts - import from there
+import { normalizePhone } from '@/lib/phone'
 
 export interface SendMessageParams {
   to: string
@@ -35,17 +36,7 @@ export async function sendWhatsAppMessage(params: SendMessageParams): Promise<{
   }
 }
 
-// Format phone number to international format
+// Format phone number to international format (numer krajowy bez kierunkowego → kraj tej wersji, lib/phone.ts)
 export function formatPhoneNumber(phone: string): string {
-  // Remove all non-digit characters
-  let cleaned = phone.replace(/\D/g, '')
-  
-  // Add Poland country code if not present
-  if (cleaned.startsWith('48')) {
-    return `+${cleaned}`
-  } else if (cleaned.length === 9) {
-    return `+48${cleaned}`
-  }
-  
-  return `+${cleaned}`
+  return normalizePhone(phone) ?? `+${phone.replace(/\D/g, '')}`
 }

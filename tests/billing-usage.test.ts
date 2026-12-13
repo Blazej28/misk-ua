@@ -6,8 +6,13 @@ import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { cleanPricing, cleanUsageItems, periodOf, previousMonth, usageLines, usageQuantity, EMPTY_PRICING, DEFAULT_PRICING, USAGE_ITEMS } from '@/lib/billing/usage'
 
 describe('normalizePhone', () => {
-  it('ujednolica polskie numery do +48…', () => {
-    expect(normalizePhone('600 123 456')).toBe('+48600123456')
+  it('numer krajowy (UA) bez kierunkowego dostaje +380', () => {
+    expect(normalizePhone('671 234 567')).toBe('+380671234567')
+    expect(normalizePhone('067 123 45 67')).toBe('+380671234567')
+    expect(normalizePhone('380671234567')).toBe('+380671234567')
+    expect(normalizePhone('00380671234567')).toBe('+380671234567')
+  })
+  it('polskie numery z kierunkowym zostają +48…', () => {
     expect(normalizePhone('+48 600-123-456')).toBe('+48600123456')
     expect(normalizePhone('48600123456')).toBe('+48600123456')
     expect(normalizePhone('0048600123456')).toBe('+48600123456')
@@ -24,6 +29,7 @@ describe('normalizePhone', () => {
   })
   it('warianty zapisu w bazie', () => {
     expect(phoneVariants('+48600123456')).toEqual(['+48600123456', '48600123456', '600123456'])
+    expect(phoneVariants('+380671234567')).toEqual(['+380671234567', '380671234567', '671234567', '0671234567'])
   })
 })
 
