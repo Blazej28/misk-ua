@@ -52,6 +52,7 @@ import { PurchasesDueTile } from '@/components/client/purchases-due-tile'
 import { displayCompanyName } from '@/lib/company/display-name'
 import { PAID_PILL_BASE, PAID_ROW, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 import { isSwitchingViewMode } from '@/lib/view-mode'
+import { CHECKLIST_DONE_STATUSES } from '@/lib/client/month-confirm-core'
 
 type TaxRow = {
   id: string
@@ -123,7 +124,7 @@ function companyTitleSize(name: string): string {
   return 'text-base sm:text-lg'
 }
 
-const DONE_ITEM = new Set(['added', 'approved', 'not_applicable'])
+const DONE_ITEM = CHECKLIST_DONE_STATUSES
 
 const STATUS_TONE: Partial<Record<JDGMonthStatus, string>> = {
   dokumenty_niekompletne: 'bg-amber-100 text-amber-800',
