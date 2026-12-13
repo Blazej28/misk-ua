@@ -4,7 +4,7 @@ import { createEditGuard, handleEditConflict, type EditGuard } from '@/lib/edit-
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Copy, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Copy, FileBarChart, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +21,8 @@ import { SiteJournal } from '@/components/site-workers/site-journal'
 import { ProjectExpenses, type ProjectExpenseRow } from '@/components/invoicing/project-expenses'
 import { ProjectBudget } from '@/components/invoicing/project-budget'
 import { ProjectMap } from '@/components/invoicing/project-map'
+import { ProjectDiary } from '@/components/construction/project-diary'
+import { DIARY_T, REPORT_T } from '@/lib/construction/texts'
 import { Label } from '@/components/ui/label'
 import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 
@@ -170,6 +172,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           <Button variant="outline" onClick={() => setEditing(e => !e)}>
             <Pencil className="mr-2 h-4 w-4" /> Edytuj
           </Button>
+          <Button variant="outline" asChild>
+            <Link href={`/zestawienie-projektu/${id}`} target="_blank">
+              <FileBarChart className="mr-2 h-4 w-4" /> {REPORT_T.button}
+            </Link>
+          </Button>
           <Button variant="outline" onClick={() => setDup({ name: `${p.name} ${BUDGET_T.copySuffix}`, start: '', budget: true })}>
             <Copy className="mr-2 h-4 w-4" /> {BUDGET_T.duplicate}
           </Button>
@@ -216,6 +223,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       {p.site_address && <ProjectMap address={p.site_address} />}
 
       <ProjectBudget projectId={id} refreshKey={`${t.count}:${t.gross}:${ct.count}:${ct.net}:${et.total}`} />
+
+      <ProjectDiary projectId={id} />
 
       {offBooks && (
         <div className="grid gap-3 sm:grid-cols-3">
@@ -455,7 +464,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       {siteWorkersOn && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">Dziennik budowy</h2>
+            <h2 className="font-semibold">{DIARY_T.workersJournal}</h2>
             <Link href="/invoices/projects/pracownicy" className="text-sm text-primary hover:underline">
               Pracownicy na budowach
             </Link>

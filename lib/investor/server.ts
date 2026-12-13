@@ -7,6 +7,7 @@ import { addDays, forecast } from '@/lib/si-msk/cash-forecast-core'
 import { buildCashInput } from '@/lib/si-msk/cash-forecast'
 import { saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 import { projectCosts, projectExpenses, projectInvoices } from '@/lib/invoicing/projects'
+import { loadAlertStates, type AlertState } from '@/lib/construction/budget-store'
 import {
   FLOW_IN,
   likeExact,
@@ -277,11 +278,13 @@ async function projectsOf(db: SupabaseClient, companyId: string) {
   const projects = (res.data ?? []) as { id: string; name: string; status: string; start_date: string | null; end_date: string | null; budget_revenue?: number | null }[]
   if (!projects.length) return []
   const ids = projects.map(p => p.id)
-  const [invoices, costs, expenses, lines] = await Promise.all([
+  const [invoices, costs, expenses, lines, alertStates] = await Promise.all([
     projectInvoices(ids).catch(() => []),
     projectCosts(ids).catch(() => []),
     projectExpenses(ids).catch(() => []),
     db.from('project_budget_lines').select('project_id, planned_amount').in('project_id', ids).limit(20000),
+    // Ostrzeżenia i prognoza z ostatniego przeliczenia budżetu (karta projektu / codzienne sprawdzenie)
+    loadAlertStates(ids).catch(() => new Map<string, AlertState>()),
   ])
   const sum = <T>(xs: T[], key: (x: T) => string, val: (x: T) => number) => {
     const m = new Map<string, number>()
@@ -299,7 +302,18 @@ async function projectsOf(db: SupabaseClient, companyId: string) {
       planned: plan.has(p.id) ? Math.round(plan.get(p.id)! * 100) / 100 : null,
       revenuePlan: p.budget_revenue == null ? null : num(p.budget_revenue),
     }
-    return { id: p.id, name: p.name, start_date: p.start_date, end_date: p.end_date, ...figures, ...projectKpi(figures) }
+    const st = alertStates.get(p.id)
+    return {
+      id: p.id,
+      name: p.name,
+      start_date: p.start_date,
+      end_date: p.end_date,
+      ...figures,
+      ...projectKpi(figures),
+      alerts: (st?.items ?? []).map(a => ({ level: a.level, text: a.text })),
+      roiForecast: st?.figures?.roi ?? null,
+      forecastCost: st?.figures?.forecastCost ?? null,
+    }
   })
 }
 

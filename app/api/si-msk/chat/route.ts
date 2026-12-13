@@ -36,6 +36,7 @@ import { markFeedbackAsked, shouldAskFeedback, suggestionTool } from '@/lib/si-m
 import { cleanScreens, pickActions, safeInternalHref as safeHref, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
 import { EXTRA_SCREENS } from '@/lib/si-msk/assistant-actions-texts'
 import { localizeScreens } from '@/lib/si-msk/assistant-screens-i18n'
+import { projectBudgetTool } from '@/lib/si-msk/project-budget-tool'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { canUseSiMsk, SI_MSK_FORBIDDEN, ACCOUNTANT_HINT, buildSystemPrompt, reviewAnswer, sanitizeHistory, siSectionsFor, PROMPT_CACHE, SI_LIMITS, SI_MODEL, SI_SECTION_LABELS } from '@/lib/si-msk/scope'
 
@@ -273,6 +274,9 @@ export async function POST(request: NextRequest) {
       : {}),
     ...(assistant && (access.role === 'accountant' || access.role === 'accountant_admin')
       ? { biuro: officeTool({ supabase, userId: access.user.id, actions }) }
+      : {}),
+    ...(modules.includes('projekty') && (sections.includes('costs') || access.isSuperAdmin)
+      ? { budzet_projektu: projectBudgetTool({ companyId: companyId!, withJournal: false, missing: data.missing }) }
       : {}),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')

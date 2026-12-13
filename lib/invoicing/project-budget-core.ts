@@ -49,6 +49,8 @@ export interface CostEntry {
   label: string
   date?: string | null
   href?: string | null
+  /** Koszt przypięty ręcznie do tej pozycji (project_budget_assignments) */
+  assigned?: boolean
 }
 
 export interface BudgetRow extends BudgetLine {
@@ -96,27 +98,46 @@ export function sortLines<T extends Pick<BudgetLine, 'sort_order' | 'name'>>(lin
   return [...lines].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'pl'))
 }
 
-/** Plan i wykonanie pozycji. laborEstimate = robocizna z dziennika (liczy się tylko w pierwszej pozycji „labor”). */
-export function computeBudget(lines: BudgetLine[], entries: CostEntry[], laborEstimate = 0, today = new Date().toISOString().slice(0, 10)): BudgetResult {
+/**
+ * Plan i wykonanie pozycji. laborEstimate = robocizna z dziennika (liczy się tylko w pierwszej pozycji „labor”).
+ * assignments = koszty przypięte ręcznie do pozycji (klucz kosztu → id pozycji): liczą się tylko w tej pozycji,
+ * także gdy pozycja jest „wpisuję ręcznie” (wtedy wykonanie = kwota wpisana + przypięte koszty).
+ */
+export function computeBudget(
+  lines: BudgetLine[],
+  entries: CostEntry[],
+  laborEstimate = 0,
+  today = new Date().toISOString().slice(0, 10),
+  assignments: Map<string, string> = new Map(),
+): BudgetResult {
   const ordered = sortLines(lines)
   const byLine = new Map<string, CostEntry[]>(ordered.map(l => [l.id, []]))
+  const pinned = new Map<string, CostEntry[]>(ordered.map(l => [l.id, []]))
   const unassigned: CostEntry[] = []
   for (const e of entries) {
+    const target = assignments.get(e.key)
+    if (target && pinned.has(target)) {
+      pinned.get(target)!.push({ ...e, assigned: true })
+      continue
+    }
     const line = ordered.find(l => matches(l, e))
     if (line) byLine.get(line.id)!.push(e)
     else unassigned.push(e)
   }
   const firstLabor = ordered.find(l => l.source === 'labor')?.id
   const rows: BudgetRow[] = ordered.map(l => {
-    const own = byLine.get(l.id) ?? []
+    const pin = pinned.get(l.id) ?? []
+    const own = [...(byLine.get(l.id) ?? []), ...pin]
+    const pinSum = pin.reduce((s, e) => s + e.net, 0)
     const actual = r2(
-      l.source === 'manual'
+      pinSum +
+      (l.source === 'manual'
         ? Number(l.actual_manual) || 0
         : l.source === 'labor'
           ? l.id === firstLabor
             ? laborEstimate
             : 0
-          : own.reduce((s, e) => s + e.net, 0),
+          : (byLine.get(l.id) ?? []).reduce((s, e) => s + e.net, 0)),
     )
     const planned = r2(Number(l.planned_amount) || 0)
     return {

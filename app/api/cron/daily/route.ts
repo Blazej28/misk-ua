@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
   const bankAudit = startCronJob('/api/cron/bank-audit', secret)
   // Ta sama osoba w Kadrach i na fakturach kosztowych (oraz dwa razy w Kadrach) – pełne sprawdzenie wszystkich firm
   const personOverlaps = startCronJob('/api/cron/te-same-osoby', secret)
+  // Projekty z budżetem: prognoza ponad budżet, opóźnione etapy, brak gotówki → powiadomienie (osobne wywołanie)
+  const budgetAlerts = startCronJob('/api/cron/budzet-ostrzezenia', secret)
   // Faktury od dostawców z kontem przedpłatowym (np. Orlen) schodzą z salda przedpłaty, zanim przypomnimy o zapłacie
   const prepaid = await settleAllPrepaid(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
@@ -91,5 +93,6 @@ export async function GET(request: NextRequest) {
   const tires = await tireReminders
   const audit = await bankAudit
   const samePeople = await personOverlaps
-  return NextResponse.json({ ok: true, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  const projectBudgetAlerts = await budgetAlerts
+  return NextResponse.json({ ok: true, projectBudgetAlerts, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }
