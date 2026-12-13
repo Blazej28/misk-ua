@@ -149,6 +149,8 @@ export function useNavModel() {
     { title: 'Czas pracy i rentowność', icon: Timer, href: '/companies/czas-pracy' },
     { title: 'Kalendarz terminów', icon: CalendarClock, href: '/kalendarz' },
     { title: 'Fakturowanie biura', icon: Receipt, href: '/biuro/faktury' },
+    // AML (фінмоніторинг) бюро: картки клієнтів, готівкові операції, реєстр повідомлень, правила і навчання – /biuro/aml
+    { title: 'AML (pranie pieniędzy)', icon: ShieldCheck, href: '/biuro/aml' },
     { title: 'Rozliczenie miesiąca', icon: Calculator, href: '/rozliczenie' },
     { title: 'Faktury z KSeF', icon: FileDown, href: '/ksef' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
