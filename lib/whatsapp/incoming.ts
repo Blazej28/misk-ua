@@ -45,6 +45,9 @@ import { isPurchaseNoticeText } from '@/lib/whatsapp/actions/purchase-notice'
 import { assessVoice, confirmationText, detectVoiceIntent, findSensitive, parseConfirmationReply, VOICE_CONFIRM_MINUTES } from '@/lib/voice/voice-core'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 import { pendingVoiceConfirmation, updateVoiceRows } from '@/lib/voice/store'
+import { canConfirmMonth, confirmMonthComplete, monthChecklistState } from '@/lib/client/month-confirm'
+import { monthFromText } from '@/lib/client/month-confirm-core'
+import { MONTH_CONFIRM_WA } from '@/lib/client/month-confirm-texts'
 
 
 
@@ -712,10 +715,10 @@ async function handleIntent(
       return await handleTaxIntent(intentKey, user, scope.company, userName, pattern, scope.all)
     
     case 'get_missing_documents':
-      return handleMissingDocuments(user, scope.company, userName, pattern)
+      return await handleMissingDocuments(user, scope.company, originalMessage)
     
     case 'mark_month_ready_for_accounting':
-      return await handleMonthReady(user, matchedCompany, userName, pattern)
+      return await handleMonthReady(user, matchedCompany, originalMessage, pattern)
     
     case 'send_greeting':
       return handleGreeting(userName, pattern)
@@ -880,51 +883,64 @@ async function handleCompanySelection(
   return null
 }
 
-/**
- * Handle missing documents query
- */
-function handleMissingDocuments(
+/** Firma, której dotyczy pytanie o komplet dokumentów: wskazana w wiadomości albo jedyna firma osoby. */
+function monthCompany(
   user: UserWithCompanies | null,
   matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
-): string {
-  // TODO: Implement actual missing documents check from monthly checklist
-  const companyName = matchedCompany?.name || user?.companies[0]?.name || 'Twoja firma'
-  
-  if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, {
-      company_name: companyName,
-      period: getCurrentMonth(),
-      missing_documents_list: 'Brak informacji o brakujacych dokumentach. Skontaktuj sie z ksiegowa.',
-    })
-  }
-  
-  return `${userName ? userName + ', ' : ''}sprawdzam dokumenty dla ${companyName}. Skontaktuj sie z ksiegowa, zeby potwierdzic kompletnosc.`
+): { company: { id: string; name: string } } | { reply: string } {
+  if (matchedCompany) return { company: matchedCompany }
+  const companies = user?.companies ?? []
+  if (companies.length === 1) return { company: companies[0] }
+  if (!companies.length) return { reply: MONTH_CONFIRM_WA.noCompany }
+  return { reply: MONTH_CONFIRM_WA.whichCompany(companies.map(c => c.name)) }
 }
 
 /**
- * Handle month ready confirmation
+ * „Czego brakuje za listopad?” – pozycje z listy dokumentów miesiąca przygotowanej przez księgową.
+ */
+async function handleMissingDocuments(
+  user: UserWithCompanies | null,
+  matchedCompany: { id: string; name: string } | null,
+  originalMessage: string,
+): Promise<string> {
+  const target = monthCompany(user, matchedCompany)
+  if ('reply' in target) return target.reply
+  const { company } = target
+  if (!user || !(await canConfirmMonth(company.id, user.id))) return MONTH_CONFIRM_WA.noAccess(company.name)
+  const month = monthFromText(originalMessage)
+  const state = await monthChecklistState(company.id, month)
+  if (!state) return MONTH_CONFIRM_WA.noChecklist(company.name, month)
+  if (state.confirmed) return MONTH_CONFIRM_WA.confirmedBefore(company.name, month)
+  if (state.open.length) return MONTH_CONFIRM_WA.missingList(company.name, month, state.open)
+  return MONTH_CONFIRM_WA.allPresent(company.name, month)
+}
+
+/**
+ * „Listopad gotowy” – potwierdzenie kompletu dokumentów, tak samo jak przycisk „Potwierdzam komplet dokumentów”
+ * w Panelu klienta: tylko gdy księgowa przygotowała listę i nic na niej nie brakuje; biuro dostaje powiadomienie.
  */
 async function handleMonthReady(
   user: UserWithCompanies | null,
   matchedCompany: { id: string; name: string } | null,
-  userName: string,
-  pattern?: AIIntentPattern | null
+  originalMessage: string,
+  pattern?: AIIntentPattern | null,
 ): Promise<string> {
-  const companyName = matchedCompany?.name || user?.companies[0]?.name || 'Twoja firma'
-  const period = getCurrentMonth()
-  
-  // TODO: Actually mark the month as ready in the database
-  
+  const target = monthCompany(user, matchedCompany)
+  if ('reply' in target) return target.reply
+  const { company } = target
+  if (!user || !(await canConfirmMonth(company.id, user.id))) return MONTH_CONFIRM_WA.noAccess(company.name)
+  const month = monthFromText(originalMessage)
+  const state = await monthChecklistState(company.id, month)
+  if (!state) return MONTH_CONFIRM_WA.noChecklist(company.name, month)
+  if (state.confirmed) return MONTH_CONFIRM_WA.alreadyConfirmed(company.name, month)
+  if (state.open.length) return MONTH_CONFIRM_WA.missing(company.name, month, state.open)
+  const saved = await confirmMonthComplete(company.id, month, user.id)
+  if (!saved.ok)
+    return saved.reason === 'no_checklist' ? MONTH_CONFIRM_WA.noChecklist(company.name, month) : MONTH_CONFIRM_WA.failed
   if (pattern?.answer_template) {
-    return renderAnswerTemplate(pattern.answer_template, {
-      company_name: companyName,
-      period,
-    })
+    return renderAnswerTemplate(pattern.answer_template, { company_name: company.name, period: month })
   }
-  
-  return `Dziekuje. Oznaczam miesiac ${period} jako gotowy do ksiegowania dla firmy ${companyName}.`
+  return MONTH_CONFIRM_WA.confirmed(company.name, month)
 }
 
 /**
@@ -1233,14 +1249,6 @@ async function updatePreviousDocumentWithCompany(
   }
 }
 
-
-/**
- * Get current month in YYYY-MM format
- */
-function getCurrentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
 
 /**
  * Handle insurance policy queries

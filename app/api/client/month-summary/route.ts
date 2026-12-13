@@ -8,7 +8,7 @@ import { guardCompany } from '@/lib/invoicing/api-guard'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
 import { monthLabelLower, monthRange } from '@/lib/months'
-import { notifyOffice } from '@/lib/office/server'
+import { confirmMonthComplete } from '@/lib/client/month-confirm'
 import { inIssuePeriod, inSalePeriod, saleDay, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
 import { safeErrorText } from '@/lib/security/safe-error'
@@ -218,29 +218,8 @@ export async function POST(request: NextRequest) {
   if (g.error) return g.error
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: 'Nieprawidłowy miesiąc' }, { status: 400 })
 
-  const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('monthly_checklists')
-    .update({
-      client_confirmed_complete: true,
-      client_confirmed_at: new Date().toISOString(),
-      client_confirmed_by: g.user.id,
-      month_status: 'dokumenty_przyjete',
-      updated_at: new Date().toISOString(),
-    })
-    .eq('company_id', companyId!)
-    .eq('month', month)
-    .select('id, month, month_status, client_confirmed_complete, client_confirmed_at')
-    .maybeSingle()
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
-  if (!data) return NextResponse.json({ error: 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc' }, { status: 404 })
-  // Biuro dostaje powiadomienie (opiekun księgowy klienta albo wszystkie księgowe firmy)
-  const { data: company } = await supabase.from('companies').select('name').eq('id', companyId!).maybeSingle()
-  await notifyOffice(companyId!, {
-    title: `${company?.name ?? 'Klient'}: komplet dokumentów za ${monthLabelLower(month)}`,
-    body: `Klient potwierdził komplet dokumentów za ${monthLabelLower(month)}. Można zaczynać księgowanie.`,
-    type: 'documents_confirmed',
-    metadata: { kind: 'documents_confirmed', month, link: '/companies/statusy' },
-  }).catch(() => 0)
-  return NextResponse.json({ checklist: data })
+  const r = await confirmMonthComplete(companyId!, month, g.user.id)
+  if (!r.ok && r.reason === 'error') return NextResponse.json({ error: safeErrorText(r.message) }, { status: 500 })
+  if (!r.ok) return NextResponse.json({ error: 'Księgowa nie przygotowała jeszcze listy dokumentów na ten miesiąc' }, { status: 404 })
+  return NextResponse.json({ checklist: r.checklist })
 }
