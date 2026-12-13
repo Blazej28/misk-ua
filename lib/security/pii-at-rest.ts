@@ -20,6 +20,8 @@ const LEGACY = ['SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'] as const
 
 /** Tabele i kolumny z numerami identyfikacyjnymi osób. */
 export const PII_COLUMNS: Record<string, readonly string[]> = {
+  // AML: РНОКПП і номер документа з картки клієнта бюро
+  aml_persons: ['id_number', 'id_document'],
   attendance_workers: ['pesel'],
   employees: ['pesel'],
   personal_accounts: ['pesel'],

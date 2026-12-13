@@ -45,6 +45,8 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Wszystkie dokumenty', icon: Archive, href: '/all-documents?scope=mine' },
     // Faktury biura dla klientów i faktury cykliczne za obsługę (wystawca: firma biura) – /biuro/faktury
     { title: 'Fakturowanie biura', icon: Receipt, href: '/biuro/faktury' },
+    // AML (фінмоніторинг) бюро: картки клієнтів, готівкові операції, реєстр повідомлень, правила і навчання – /biuro/aml
+    { title: 'AML (pranie pieniędzy)', icon: ShieldCheck, href: '/biuro/aml' },
     { title: 'Protokoły przekazania dokumentów', icon: ClipboardList, href: '/companies/protokoly-przekazania' },
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)

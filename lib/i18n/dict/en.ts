@@ -2,6 +2,7 @@
 const dict: Record<string, string> = {
   "AI czyta dokument jeszcze raz": "AI is reading the document again",
   "AI dalej nie odczytało tego pliku. Wybierz rodzaj ręcznie: ⋯ → „Zmień rodzaj": "AI still could not read this file. Choose the type manually: ⋯ → “Change type",
+  "AML (pranie pieniędzy": "AML (money laundering",
   "Adres e-mail": "E-mail address",
   "Adres e-mail firmy": "Company e-mail address",
   "Adres zleceniodawcy": "Client address",
