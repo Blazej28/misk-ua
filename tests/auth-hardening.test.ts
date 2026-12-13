@@ -53,7 +53,7 @@ import { sessionNotRevoked } from '@/lib/auth/session-token'
 beforeEach(() => {
   db.users = [
     { id: 'u-anna', name: 'Anna', role: 'client', phone: null },
-    { id: 'u-jan', name: 'Jan', role: 'client', phone: '+48600111222' },
+    { id: 'u-jan', name: 'Jan', role: 'client', phone: '+380600111222' },
   ]
   db.phone_verifications = []
 })
@@ -75,20 +75,20 @@ describe('numer WhatsApp potwierdzany kodem z telefonu', () => {
     expect(db.users[0].phone).toBeNull()
     expect(r.pending.message).toBe(`КОД ${r.pending.code}`)
     // Kod z innego telefonu nic nie robi
-    expect(await confirmPhoneFromWhatsApp('+48600999888', r.pending.message)).toBeNull()
+    expect(await confirmPhoneFromWhatsApp('+380600999888', r.pending.message)).toBeNull()
     expect(db.users[0].phone).toBeNull()
     // Zły kod z właściwego telefonu – też nic
     const wrong = r.pending.code === '999999' ? '999998' : '999999'
-    expect(await confirmPhoneFromWhatsApp('+48600333444', `KOD ${wrong}`)).toBeNull()
+    expect(await confirmPhoneFromWhatsApp('+380600333444', `KOD ${wrong}`)).toBeNull()
     // Właściwy kod z właściwego telefonu
-    const reply = await confirmPhoneFromWhatsApp('whatsapp:+48600333444', r.pending.message)
+    const reply = await confirmPhoneFromWhatsApp('whatsapp:+380600333444', r.pending.message)
     expect(reply).toContain('Номер підтверджено')
-    expect(db.users[0].phone).toBe('+48600333444')
+    expect(db.users[0].phone).toBe('+380600333444')
     expect(await pendingPhoneFor('u-anna')).toBeNull()
   })
 
   it('nie da się zgłosić numeru zajętego przez inne konto', async () => {
-    const r = await startPhoneVerification('u-anna', '+48600111222', 'u-anna')
+    const r = await startPhoneVerification('u-anna', '+380600111222', 'u-anna')
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.status).toBe(409)
   })
@@ -97,7 +97,7 @@ describe('numer WhatsApp potwierdzany kodem z telefonu', () => {
     await startPhoneVerification('u-anna', '600333444', 'u-anna')
     const second = await startPhoneVerification('u-anna', '600555666', 'u-anna')
     expect(db.phone_verifications).toHaveLength(1)
-    if (second.ok) expect((await pendingPhoneFor('u-anna'))?.phone).toBe('+48600555666')
+    if (second.ok) expect((await pendingPhoneFor('u-anna'))?.phone).toBe('+380600555666')
   })
 })
 
