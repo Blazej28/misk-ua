@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
     // Kod z e-maila wykorzystany: konto z tym adresem już powstało
     if (emailCodeId) await markEmailCodeUsed(emailCodeId).catch(() => undefined)
     if (phoneVerificationRequired() && typeof phone === 'string' && normalizePhone(phone)) {
-      await startPhoneVerification(userId, phone, userId).catch(() => undefined)
+      await startPhoneVerification(userId, phone, userId, 'register').catch(() => undefined)
     }
 
     // If company info provided, create company

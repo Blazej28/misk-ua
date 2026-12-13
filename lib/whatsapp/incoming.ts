@@ -21,6 +21,7 @@ import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { finishMiskaConversation, logMiskaConversation, type MiskaRoute, type MiskaUsage } from '@/lib/si-msk/conversation-log'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { confirmPhoneFromWhatsApp } from '@/lib/whatsapp/phone-verify'
+import { claimAnswerFromWhatsApp } from '@/lib/whatsapp/phone-claims'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/meta'
@@ -161,8 +162,12 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
 
   // Potwierdzenie numeru WhatsApp: „KOD 123456” wysłany z telefonu, który ktoś dopisał do konta w aplikacji
   // (numer trafia do konta dopiero teraz – lib/whatsapp/phone-verify.ts)
+  // Odpowiedź właściciela numeru na prośbę innego konta: „ЦЕ Я” / „ЦЕ НЕ Я” (lib/whatsapp/phone-claims.ts)
   const phoneConfirmReply =
-    numMedia === 0 && !input.voice ? await confirmPhoneFromWhatsApp(phoneNumber, body).catch(() => null) : null
+    numMedia === 0 && !input.voice
+      ? ((await confirmPhoneFromWhatsApp(phoneNumber, body).catch(() => null)) ??
+        (await claimAnswerFromWhatsApp(phoneNumber, body).catch(() => null)))
+      : null
 
   // Find user by phone number
   const user = await findUserByPhone(phoneNumber)
@@ -1033,12 +1038,13 @@ async function findUserByPhone(phone: string): Promise<UserWithCompanies | null>
   // Numer konta (users.phone) w kilku zapisach; przy duplikacie bierzemy ostatnio logowane konto
   const { data: candidates } = await supabase
     .from('users')
-    .select('id, name, email, phone, last_login_at')
+    .select('id, name, email, phone, role, is_demo, last_login_at')
     .in('phone', phoneVariants(e164))
     .order('last_login_at', { ascending: false, nullsFirst: false })
     .limit(5)
-  // Ten sam numer może mieć kilka kont (np. superadmin bez firm i konto klienta).
-  // Wybieramy ostatnio logowane konto, które należy do jakiejś firmy; dopiero bez takiego – ostatnio logowane.
+  // Ten sam numer może mieć kilka kont (np. superadmin i konto klienta, stare konto demo).
+  // Kolejność: zwykłe konto z firmą → superadmin z firmą → zwykłe konto → reszta; konto demo zawsze na końcu
+  // (demo nie może przejąć wiadomości prawdziwego konta – lib/whatsapp/phone-claims.ts).
   let found = candidates?.[0]
   if (candidates && candidates.length > 1) {
     const { data: members } = await supabase
@@ -1046,8 +1052,10 @@ async function findUserByPhone(phone: string): Promise<UserWithCompanies | null>
       .select('user_id')
       .in('user_id', candidates.map(c => c.id))
     const withCompany = new Set((members ?? []).map(m => m.user_id))
-    found = candidates.find(c => withCompany.has(c.id)) ?? candidates[0]
-    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano konto z firmą')
+    const rank = (c: { id: string; role?: string | null; is_demo?: boolean | null }) =>
+      (c.is_demo ? 10 : 0) + (withCompany.has(c.id) ? 0 : 2) + (c.role === 'super_admin' ? 1 : 0)
+    found = [...candidates].sort((a, b) => rank(a) - rank(b))[0]
+    console.warn('[whatsapp/webhook] ten sam numer ma kilka kont, wybrano konto wg pierwszeństwa')
   }
   if (!found) {
     console.log('[whatsapp/webhook] nie znaleziono konta dla numeru')

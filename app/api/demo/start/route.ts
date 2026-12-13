@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { normalizeUaPhone } from '@/lib/country/ua/phone'
+import { phoneVariants } from '@/lib/phone'
 import { SESSION_COOKIE, signSession } from '@/lib/auth/session-token'
 import { rememberToMs } from '@/lib/session'
 import { clientIp, hashIp } from '@/lib/visitor-chat/core'
@@ -58,13 +59,18 @@ export async function POST(request: NextRequest) {
     return err(409, 'Акаунт з цією адресою вже існує. Увійдіть, а якщо це демо-акаунт, там можна обрати інше демо.', { code: 'email_taken' })
   }
 
+  // Konto demo nie bierze numeru, który ma już inne konto (wiadomości z WhatsAppa trafiałyby do demo).
+  // Numer zostaje w demo_leads (kontakt w sprawie programu), a konto demo dostaje go tylko, gdy jest wolny.
+  const { data: phoneHolders } = await supabase.from('users').select('id').in('phone', phoneVariants(phone)).limit(1)
+  const accountPhone = phoneHolders && phoneHolders.length ? null : phone
+
   const userId = `user-demo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`
   const now = new Date().toISOString()
   const { error: userError } = await supabase.from('users').insert({
     id: userId,
     email,
     name,
-    phone,
+    phone: accountPhone,
     role: 'company_owner',
     password_hash: await bcrypt.hash(password, 12),
     is_demo: true,
@@ -113,7 +119,7 @@ export async function POST(request: NextRequest) {
       companyId,
       accountant: kind === 'biuro',
       leadId: lead?.id ?? null,
-      user: { id: userId, email, name, role: 'company_owner', phone, has_companies: true, is_demo: true, created_at: now, updated_at: now },
+      user: { id: userId, email, name, role: 'company_owner', phone: accountPhone, has_companies: true, is_demo: true, created_at: now, updated_at: now },
       expiresAt: Date.now() + maxAge,
     },
     { headers: NO_STORE },

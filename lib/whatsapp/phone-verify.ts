@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { metaConfigured } from '@/lib/whatsapp/meta'
 import { PHONE_T } from '@/lib/auth/auth-texts'
+import { createPhoneClaim, phoneOwner, releaseDemoHolders, type ClaimSource } from '@/lib/whatsapp/phone-claims'
 
 /**
  * Potwierdzanie numeru WhatsApp konta (audyt bezpieczeństwa 10.12.2026).
@@ -50,13 +51,15 @@ function toPending(row: { phone: string; code: string; expires_at: string }): Pe
   }
 }
 
-/** Czy numer jest zajęty przez inne konto (superadmin może mieć ten sam numer co swoje konto klienta). */
+/**
+ * Czy numer jest zajęty przez inne konto (superadmin może mieć ten sam numer co swoje konto klienta).
+ * Konto demo nie zajmuje numeru: prawdziwe konto, które potwierdzi numer, zabiera go z demo.
+ */
 export async function phoneTakenByOther(phone: string, userId: string): Promise<boolean> {
   const db = createServiceRoleClient()
   const { data: me } = await db.from('users').select('role').eq('id', userId).maybeSingle()
   if (me?.role === 'super_admin') return false
-  const { data: taken } = await db.from('users').select('id, role').in('phone', phoneVariants(phone)).neq('id', userId).limit(5)
-  return (taken ?? []).some(t => t.role !== 'super_admin')
+  return !!(await phoneOwner(phone, userId, db))
 }
 
 /** Zakłada prośbę o potwierdzenie numeru (poprzednie niepotwierdzone prośby tego konta wygasają). */
@@ -64,10 +67,15 @@ export async function startPhoneVerification(
   userId: string,
   rawPhone: string,
   requestedBy: string | null,
+  source: ClaimSource = 'profile',
 ): Promise<{ ok: true; pending: PendingPhone } | { ok: false; status: number; error: string }> {
   const phone = normalizePhone(rawPhone)
   if (!phone) return { ok: false, status: 400, error: PHONE_T.invalid }
-  if (await phoneTakenByOther(phone, userId)) return { ok: false, status: 409, error: PHONE_T.taken }
+  if (await phoneTakenByOther(phone, userId)) {
+    // Numer zostaje przy obecnym koncie; jego właściciel dostaje pytanie „to Ty?” (lib/whatsapp/phone-claims.ts)
+    await createPhoneClaim(phone, userId, source).catch(e => console.error('[phone-verify] claim:', (e as Error).message))
+    return { ok: false, status: 409, error: PHONE_T.claimSent }
+  }
   const db = createServiceRoleClient()
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
   const { count } = await db.from(TABLE).select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', hourAgo)
@@ -131,7 +139,12 @@ export async function confirmPhoneFromWhatsApp(fromPhone: string, text: string):
     .limit(1)
   const row = data?.[0] as { id: string; user_id: string; phone: string } | undefined
   if (!row) return null
-  if (await phoneTakenByOther(phone, row.user_id)) return PHONE_T.takenReply
+  if (await phoneTakenByOther(phone, row.user_id)) {
+    // Kod przyszedł z tego telefonu, więc pisze właściciel numeru: może od razu odpisać „ЦЕ Я” / „ЦЕ НЕ Я”
+    const claim = await createPhoneClaim(phone, row.user_id, 'whatsapp_code', { notifyOwner: false }).catch(() => null)
+    return claim?.claimId ? PHONE_T.claimCodeReply(claim.ownerWho) : PHONE_T.takenReply
+  }
+  await releaseDemoHolders(phone, row.user_id, db)
   const now = new Date().toISOString()
   const { data: user, error } = await db.from('users').update({ phone, updated_at: now }).eq('id', row.user_id).select('name').maybeSingle()
   if (error) {
