@@ -51,6 +51,8 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
     { title: 'Poczta', icon: AtSign, href: '/poczta' },
+    // Analiza plików Excel/CSV poleceniem do MiSKI (porównaj, zsumuj, podziel, PDF) – /analiza-plikow
+    { title: 'Analiza plików Excel', icon: FileSpreadsheet, href: '/analiza-plikow' },
   ]
 
   const main: V2Section[] = [
