@@ -5,9 +5,11 @@
  * resztę przypisuje się ręcznie; dokument przypięty do umowy ląduje w teczce jej kategorii.
  */
 import { CONTRACT_CATEGORIES } from './categories'
+import { LT } from '@/lib/licenses/texts'
 
 export const AUTO_FOLDERS = [
   { key: 'policy', label: 'Polisy' },
+  { key: 'licenses', label: LT.tab },
   { key: 'invoices', label: 'Faktury i paragony' },
   { key: 'taxes', label: 'Podatki i ZUS' },
   { key: 'bank', label: 'Wyciągi bankowe' },
@@ -60,6 +62,7 @@ export function effectiveFolder(d: {
   if (d.folderKey) return { key: d.folderKey, auto: false }
   if (d.bank || d.type === 'bank_statement') return { key: 'bank', auto: true }
   if (d.policyId || d.type === 'policy') return { key: 'policy', auto: true }
+  if (d.type === 'license') return { key: 'licenses', auto: true }
   if (d.taxAuthority) return { key: 'taxes', auto: true }
   if (d.hasInvoiceLink || (d.type && INVOICE_TYPES.has(d.type))) return { key: 'invoices', auto: true }
   return null

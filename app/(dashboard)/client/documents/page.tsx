@@ -56,6 +56,7 @@ import {
   Link2,
   StickyNote,
   ShieldCheck,
+  BadgeCheck,
   AlertTriangle,
   CheckCircle2,
   Calculator,
@@ -97,6 +98,7 @@ import { moduleOn, useCompanyAccess } from '@/lib/use-company-access'
 import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 import { MoveToProtocolsDialog, canMakeInvoiceFrom, invoiceFromDocument } from '@/components/documents/protocol-actions'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
+import { LT } from '@/lib/licenses/texts'
 import { DocumentNextActions } from '@/components/documents/document-next-actions'
 import { NA } from '@/lib/documents/next-actions-texts'
 import { DocumentFolderDialog, ManageFoldersDialog, useDocumentFolders } from '@/components/documents/document-folders'
@@ -210,6 +212,7 @@ const DOC_KINDS: { value: string; label: string }[] = [
   { value: 'note', label: 'Notatka' },
   { value: 'contract', label: 'Umowa' },
   { value: 'protocol', label: 'Protokół (odbioru / wykonanych prac)' },
+  { value: 'license', label: LT.docKind },
   { value: 'other', label: 'Inny dokument' },
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
 ]
@@ -222,6 +225,7 @@ const RETYPE_KINDS: { value: string; label: string }[] = [
   { value: 'policy', label: 'Polisa ubezpieczeniowa' },
   { value: 'contract', label: 'Umowa' },
   { value: 'protocol', label: 'Protokół (odbioru / wykonanych prac)' },
+  { value: 'license', label: LT.docKind },
   { value: 'bank_statement', label: 'Wyciąg bankowy' },
   { value: 'other', label: 'Inny dokument' },
   { value: 'non_accounting', label: 'Nie do księgowania' },
@@ -794,6 +798,7 @@ export default function ClientDocumentsPage() {
       'receipt': 'Paragon',
       'contract': 'Umowa',
       'protocol': 'Protokół',
+      license: LT.categoryLabel,
       'other': 'Inne',
       'unknown': 'Nieznany',
       'bank_statement': 'Wyciąg bankowy',
@@ -819,6 +824,7 @@ export default function ClientDocumentsPage() {
     }
     if (category === 'note') return <StickyNote className="h-4 w-4 text-amber-600" />
     if (category === 'policy') return <ShieldCheck className="h-4 w-4 text-indigo-600" />
+    if (category === 'license') return <BadgeCheck className="h-4 w-4 text-emerald-600" />
     return <FileText className="h-4 w-4 text-muted-foreground" />
   }
 

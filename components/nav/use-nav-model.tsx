@@ -335,7 +335,7 @@ export function useNavModel() {
       icon: FolderOpen,
       items: [
         // Umowy firmy (/client/contracts) to zakładka „Umowy” u góry Moich dokumentów – bez osobnej pozycji w menu
-        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents', also: ['/client/contracts'] },
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents', also: ['/client/contracts', '/client/licenses'] },
         // WZ od dostawców: każdy członek firmy (pracownik widzi tylko swoje); moduł Projekty
         { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         // Rachunki firmy z zakładką „Wyciągi bankowe” (/invoices/bank) u góry strony – bez osobnej pozycji w menu
