@@ -19,6 +19,8 @@ import {
 } from '@/lib/warehouse/store'
 import { syncProjectIssues } from '@/lib/warehouse/project-issues'
 import { setItemsCategory } from '@/lib/warehouse/categories'
+import { loadExpiring, loadLosses, setMoveExpiry } from '@/lib/warehouse/losses'
+import { isLossReason } from '@/lib/warehouse/losses-core'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -28,6 +30,22 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
   const g = await guardCompany(companyId, undefined, 'invoices', 'warehouse')
   if (g.error) return g.error
+  // ?view=losses&from&to – zwroty i straty; ?view=expiring&days – kończące się terminy ważności
+  const view = request.nextUrl.searchParams.get('view')
+  if (view === 'losses' || view === 'expiring') {
+    try {
+      if (view === 'expiring') {
+        const days = Math.min(365, Math.max(0, Number(request.nextUrl.searchParams.get('days') ?? 30) || 30))
+        return NextResponse.json(await loadExpiring(companyId!, days))
+      }
+      const from = request.nextUrl.searchParams.get('from') ?? ''
+      const to = request.nextUrl.searchParams.get('to') ?? ''
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return NextResponse.json({ error: 'Zły okres' }, { status: 400 })
+      return NextResponse.json(await loadLosses(companyId!, from, to))
+    } catch (e) {
+      return dbError((e as Error).message)
+    }
+  }
   try {
     const [items, coverage, costing, v083] = await Promise.all([
       loadWarehouse(companyId!),
@@ -58,7 +76,10 @@ export async function POST(request: NextRequest) {
   try {
     switch (body.action) {
       case 'issue':
-        await issueItem(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', qty: n(body.qty), date: str(body.date), target: str(body.target), note: str(body.note), project_id: str(body.project_id) || null })
+        await issueItem(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', qty: n(body.qty), date: str(body.date), target: str(body.target), note: str(body.note), project_id: str(body.project_id) || null, loss_reason: isLossReason(body.loss_reason) ? body.loss_reason : null })
+        return NextResponse.json({ ok: true })
+      case 'expiry':
+        await setMoveExpiry(companyId!, str(body.move_id) ?? '', str(body.expiry_date) || null)
         return NextResponse.json({ ok: true })
       case 'count':
         return NextResponse.json({ delta: await setCountedStock(companyId!, g.user.id, { item_id: str(body.item_id) ?? '', counted: n(body.counted), note: str(body.note) }) })

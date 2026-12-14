@@ -16,6 +16,8 @@ import { api } from '@/components/invoicing/api'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { LegacyWarehouse } from '@/components/warehouse/legacy-warehouse'
 import { ProductCardView } from '@/components/warehouse/product-card-view'
+import { WarehouseLossesPanel } from '@/components/warehouse/losses-panel'
+import { WL_T } from '@/lib/warehouse/losses-texts'
 import { nameSimilarity } from '@/lib/warehouse/product-card'
 import { matchesSearch } from '@/lib/search-text'
 import type { WarehouseCoverage, WarehouseItem, WarehouseMove } from '@/lib/warehouse/store'
@@ -50,7 +52,7 @@ export default function WarehousePage() {
   const [scanning, setScanning] = useState(false)
   const [autoScanned, setAutoScanned] = useState<string | null>(null)
   const [issue, setIssue] = useState<WarehouseItem | null>(null)
-  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '', project_id: '' })
+  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '', project_id: '', loss_reason: '' })
   const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [count, setCount] = useState<WarehouseItem | null>(null)
   const [counted, setCounted] = useState('')
@@ -252,6 +254,7 @@ export default function WarehousePage() {
           Wydania z przypisania faktur do budów i remanent: {data.setup083}
         </div>
       )}
+      {data?.enabled && companyId && <WarehouseLossesPanel companyId={companyId} onChanged={() => void load()} />}
       {data?.enabled && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -461,7 +464,7 @@ export default function WarehousePage() {
                             title="Wydanie na budowę / zlecenie"
                             onClick={() => {
                               setIssue(i)
-                              setIssueForm({ qty: '', target: '', date: today(), note: '', project_id: '' })
+                              setIssueForm({ qty: '', target: '', date: today(), note: '', project_id: '', loss_reason: '' })
                             }}
                           >
                             <ArrowUpFromLine className="h-4 w-4" />
@@ -571,6 +574,22 @@ export default function WarehousePage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
+            <div className="space-y-1.5">
+              <Label>{WL_T.kindLabel}</Label>
+              <Select value={issueForm.loss_reason || 'issue'} onValueChange={v => setIssueForm({ ...issueForm, loss_reason: v === 'issue' ? '' : v, project_id: v === 'issue' ? issueForm.project_id : '' })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(WL_T.kinds).map(([k, label]) => (
+                    <SelectItem key={k} value={k}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {issueForm.loss_reason && <p className="text-xs text-muted-foreground">{WL_T.hintLoss}</p>}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Ilość ({issue?.unit})</Label>
@@ -581,7 +600,7 @@ export default function WarehousePage() {
                 <Input type="date" value={issueForm.date} onChange={e => setIssueForm({ ...issueForm, date: e.target.value })} />
               </div>
             </div>
-            {data?.projects && projects.length > 0 && (
+            {data?.projects && projects.length > 0 && !issueForm.loss_reason && (
               <div className="space-y-1.5">
                 <Label>Budowa (projekt)</Label>
                 <Select value={issueForm.project_id || 'none'} onValueChange={v => setIssueForm({ ...issueForm, project_id: v === 'none' ? '' : v })}>
@@ -602,8 +621,12 @@ export default function WarehousePage() {
               </div>
             )}
             <div className="space-y-1.5">
-              <Label>{issueForm.project_id ? 'Opis (opcjonalnie)' : 'Budowa / zlecenie'}</Label>
-              <Input placeholder="np. SOR Gdynia, WITA 77" value={issueForm.target} onChange={e => setIssueForm({ ...issueForm, target: e.target.value })} />
+              <Label>
+                {issueForm.loss_reason === 'return_supplier' ? WL_T.targetLabel.return_supplier : issueForm.loss_reason ? WL_T.targetLabel.loss : issueForm.project_id ? 'Opis (opcjonalnie)' : 'Budowa / zlecenie'}
+              </Label>
+              <Input
+                placeholder={issueForm.loss_reason === 'return_supplier' ? WL_T.targetPh.return_supplier : issueForm.loss_reason ? WL_T.targetPh.loss : 'np. SOR Gdynia, WITA 77'}
+                value={issueForm.target} onChange={e => setIssueForm({ ...issueForm, target: e.target.value })} />
             </div>
             <div className="space-y-1.5">
               <Label>Uwagi</Label>
@@ -616,9 +639,9 @@ export default function WarehousePage() {
             </Button>
             <Button
               disabled={saving || !issueForm.qty}
-              onClick={() => issue && run({ action: 'issue', item_id: issue.id, ...issueForm }, 'Wydanie zapisane', () => setIssue(null))}
+              onClick={() => issue && run({ action: 'issue', item_id: issue.id, ...issueForm }, issueForm.loss_reason ? WL_T.savedLoss : 'Wydanie zapisane', () => setIssue(null))}
             >
-              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Wydaj
+              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {issueForm.loss_reason ? WL_T.saveLoss : 'Wydaj'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -683,7 +706,9 @@ export default function WarehousePage() {
                         {m.kind === 'in'
                           ? 'przyjęcie z faktury'
                           : m.kind === 'out'
-                            ? m.auto
+                            ? m.loss_reason
+                              ? (WL_T.short[m.loss_reason] ?? m.loss_reason)
+                              : m.auto
                               ? 'wydanie na budowę (przypisanie faktury)'
                               : 'wydanie ręczne'
                             : m.stocktake_id
@@ -703,6 +728,23 @@ export default function WarehousePage() {
                       {m.target ? ` · ${m.target}` : ''}
                       {m.note ? ` · ${m.note}` : ''}
                     </div>
+                    {m.kind === 'in' && (
+                      <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                        {WL_T.expiry}:
+                        <Input
+                          type="date"
+                          className="h-7 w-40 text-xs"
+                          defaultValue={m.expiry_date ?? ''}
+                          onBlur={e => {
+                            const v = e.target.value || null
+                            if (v === (m.expiry_date ?? null)) return
+                            void run({ action: 'expiry', move_id: m.id, expiry_date: v }, WL_T.expirySaved, () => {
+                              if (history) openHistory(history)
+                            })
+                          }}
+                        />
+                      </label>
+                    )}
                   </div>
                   {m.kind !== 'in' && !m.auto && !m.stocktake_id && (
                     <Button
