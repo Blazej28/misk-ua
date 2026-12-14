@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Briefcase, Calculator, Check, ClipboardCheck, ExternalLink, FileText, Trash2, X, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus,
+  Briefcase, Calculator, Check, ClipboardCheck, ExternalLink, FileText, Trash2, X, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus, Landmark,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -70,10 +70,11 @@ const ICONS: Record<DocAction, typeof FileText> = {
   mail: Forward,
   sign: Stamp,
   tax: Calculator,
+  inspection: Landmark,
 }
 
 /** Akcje z oknem dla jednego pliku (przy kilku dokumentach trzeba wybrać, którego). */
-const SINGLE: DocAction[] = ['invoice', 'protocol', 'sign', 'contract']
+const SINGLE: DocAction[] = ['invoice', 'protocol', 'sign', 'contract', 'inspection']
 const READABLE = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 const isPdf = (d: NextActionsInfo) => d.mime === 'application/pdf' || /\.pdf$/i.test(d.name)
 const isReadable = (d: NextActionsInfo) => READABLE.includes(d.mime) || /\.(pdf|jpe?g|png|webp)$/i.test(d.name)
@@ -221,6 +222,10 @@ export function DocumentNextActions({
         return mark(a, '', ids)
       case 'mail':
         mail?.onMail(ids)
+        return mark(a, '', ids)
+      case 'inspection':
+        // Мої документи → «Перевірка від держоргану»: MiSKA читає лист і пропонує перевірку (вид, період, документи)
+        window.open(`/client/kontrole?z_dokumentu=${ids[0]}`, '_blank')
         return mark(a, '', ids)
       case 'purchase': {
         setBusy(a)

@@ -5,7 +5,7 @@ import { NA_INSURERS, NA_KEYWORDS } from './next-actions-texts'
  * Rodzaj z odczytu AI przy zapisie (document_type) + słowa z nazwy pliku, tematu i nadawcy maila.
  */
 
-export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol', 'policy', 'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'save'] as const
+export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol', 'policy', 'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'inspection', 'save'] as const
 export type DocAction = (typeof DOC_ACTIONS)[number]
 
 export const DOC_KINDS = ['cost_invoice', 'sales_invoice', 'receipt', 'protocol', 'policy', 'contract', 'employee', 'bhp', 'offer', 'tender', 'official', 'bank', 'payroll', 'other'] as const
@@ -81,7 +81,7 @@ const RANK: Record<DocKind, DocAction[]> = {
   bhp: ['worker', 'save', 'coworker'],
   offer: ['project', 'coworker', 'mail'],
   tender: ['project', 'coworker', 'contract'],
-  official: ['tax', 'coworker', 'save'],
+  official: ['inspection', 'tax', 'coworker'],
   bank: ['save', 'coworker'],
   payroll: ['save', 'coworker'],
   other: [],
@@ -117,6 +117,7 @@ export function availableActions(a: ActionAvailability): DocAction[] {
       case 'worker':
         return a.canHr
       case 'contract':
+      case 'inspection':
         return a.canFolders
       case 'project':
         return a.canProjects

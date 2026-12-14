@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation'
 import { Banknote, FileSignature, FolderOpen, Landmark, Wallet, type LucideIcon, HandCoins } from 'lucide-react'
 import { CASH_T } from '@/lib/cash/cash-texts'
 import { FIN_T } from '@/lib/financing/financing-texts'
+import { IT as INSPECTION_T } from '@/lib/inspections/texts'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/lib/context'
 import { useCompanyAccess } from '@/lib/use-company-access'
@@ -63,7 +64,7 @@ export function BankPageTabs({ className }: { className?: string }) {
   )
 }
 
-/** „Moje dokumenty” | „Umowy” – umowy są w menu pod „Moje dokumenty”. Pracownik (tylko swoje dokumenty) nie ma Umów. */
+/** „Moje dokumenty” | „Umowy” | „Kontrola z urzędu” – w menu pod „Moje dokumenty”. Pracownik (tylko swoje dokumenty) nie ma Umów. */
 export function DocumentsPageTabs({ className }: { className?: string }) {
   const { activeCompany, viewMode } = useApp()
   const access = useCompanyAccess(activeCompany?.id)
@@ -75,6 +76,7 @@ export function DocumentsPageTabs({ className }: { className?: string }) {
       tabs={[
         { href: '/client/documents', label: accountant ? 'Dokumenty firmy' : 'Moje dokumenty', icon: FolderOpen },
         { href: '/client/contracts', label: 'Umowy', icon: FileSignature, hidden: !access || !!access.ownOnly },
+        { href: '/client/kontrole', label: INSPECTION_T.tab, icon: Landmark, hidden: !access || !!access.ownOnly },
       ]}
     />
   )
