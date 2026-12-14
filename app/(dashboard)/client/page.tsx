@@ -39,6 +39,7 @@ import {
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { SetupProgress } from '@/components/client/setup-progress'
+import { CompanyVerifyBanner } from '@/components/company/verify-banner'
 import { MonthBalanceTile } from '@/components/client/month-balance-tile'
 import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
@@ -642,6 +643,7 @@ export default function ClientDashboard() {
         </div>
       </section>
 
+      <CompanyVerifyBanner key={`cv-${activeCompany.id}`} companyId={activeCompany.id} />
       <SetupProgress key={activeCompany.id} companyId={activeCompany.id} />
 
       {view.finance && (
