@@ -40,7 +40,7 @@ export async function loadCostItems(companyId: string, since: string) {
   const invoices = await all((a, b) =>
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, issue_date, net_amount, net_pln, category_id, scope_id, project_id, cost_split, review_status, ' + INVOICE_SPREAD_COLUMNS)
+      .select('id, invoice_number, seller_name, issue_date, net_amount, net_pln, category_id, scope_id, project_id, cost_split, review_status, private_status, ' + INVOICE_SPREAD_COLUMNS)
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', since)
@@ -48,7 +48,10 @@ export async function loadCostItems(companyId: string, since: string) {
       .order('id')
       .range(a, b),
   )
-  const live = invoices.filter(i => i.review_status !== 'hidden' && i.review_status !== 'rejected' && i.issue_date)
+  // Prywatne zakupy (do zwrotu firmie) nie są kosztem firmy
+  const live = invoices.filter(
+    i => i.review_status !== 'hidden' && i.review_status !== 'rejected' && !i.private_status && i.issue_date,
+  )
   const splitIds = live.filter(i => i.cost_split).map(i => String(i.id))
   const lines: Row[] = []
   for (let i = 0; i < splitIds.length; i += 200) {

@@ -162,6 +162,7 @@ async function moneyFlows(db: SupabaseClient, companyId: string, from: string, t
         .eq('company_id', companyId)
         .eq('subject_type', 'Subject2')
         .not('review_status', 'in', '(hidden,rejected)')
+        .is('private_status', null)
         .gte('issue_date', from)
         .lte('issue_date', to)
         .order('id')

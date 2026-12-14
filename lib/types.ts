@@ -1665,6 +1665,10 @@ export interface KsefImportedInvoice {
   refund_status?: string | null // to_refund | no_statement | refunded — karta bez pokrycia na wyciągu
   refund_to?: string | null // komu zwrócić: u:<id użytkownika> | e:/w:<id pracownika z Kadr> | p:<osoba tylko do zwrotów>; brak = osoba, która przesłała
   refunded_at?: string | null // dzień oznaczenia „Zwrócono”
+  /** Prywatny zakup z pieniędzy firmy: owed = osoba ma oddać firmie, settled = oddała; brak = zwykły zakup */
+  private_status?: 'owed' | 'settled' | null
+  private_by?: string | null // czyj zakup (klucz jak refund_to: u:/e:/w:/p:)
+  private_settled_at?: string | null // dzień rozliczenia
   origin?: string | null // ksef | photo — faktura / paragon dodany zdjęciem (poza KSeF)
   submitted_by?: string | null // kto dodał (zdjęcie / mail); brak = pobrana z KSeF
   email_source?: boolean // tylko w odpowiedzi listy: faktura przyszła mailem na adres firmy

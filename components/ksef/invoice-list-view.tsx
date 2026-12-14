@@ -10,7 +10,7 @@ import { buildListSearch, currentSearchParams, rememberListScroll, SCROLL_KEY_PU
 import { flashRows, newIds, PURCHASES_CHANGED, useLiveList } from '@/lib/live-list'
 import { FilterToggle, MonthPicker, UnpaidToggle, currentMonth, monthRange } from '@/components/invoicing/month-picker'
 import { Button } from '@/components/ui/button'
-import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins } from 'lucide-react'
+import { Plus, Download, Loader2, RefreshCw, FileText, ShoppingCart, Columns3, Search, Trash2, HandCoins, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type CategoryRow } from '@/components/invoicing/category-ui'
@@ -19,6 +19,8 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { toast } from 'sonner'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { toastWithUndo } from '@/lib/undo-toast'
+import { PRIVATE_TEXTS } from '@/lib/invoicing/private-purchase-texts'
+import { PrivateOwedSummary } from '@/components/invoicing/private-purchase-note'
 import { KsefImportedInvoice } from '@/lib/types'
 import { InvoiceSummaryCards } from './invoice-summary-cards'
 import { InvoiceFilters } from './invoice-filters'
@@ -105,6 +107,7 @@ export function InvoiceListView({
     rejected: searchParams.get('odrz') === '1',
     refund: searchParams.get('zwrot') === '1',
     refunded: searchParams.get('zwrocone') === '1',
+    priv: searchParams.get('pryw') === '1',
     payRequested: searchParams.get('zlec') === '1',
   }).current
   const [invoices, setInvoices] = useState<KsefImportedInvoice[]>([])
@@ -152,6 +155,8 @@ export function InvoiceListView({
   const [refundSummaryOpen, setRefundSummaryOpen] = useState(false)
   // „Zwrócone”: zakupy oznaczone „Zwrócono” (wszystkie miesiące) – tu można cofnąć zwrot
   const [refundedOnly, setRefundedOnly] = useState(initial.refunded && !initial.refund)
+  // „Prywatne zakupy”: zakupy z pieniędzy firmy do zwrotu przez osobę (wszystkie miesiące)
+  const [privateOnly, setPrivateOnly] = useState(initial.priv && !initial.refund && !initial.refunded)
   // Kategorie kosztów: tylko na liście zakupów
   const withCategories = fixedSubjectType === 'Subject2'
   // Moduł „Projekty i zakresy” wyłączony w firmie: bez pól projekt, zakres i podziału pozycji
@@ -224,10 +229,11 @@ export function InvoiceListView({
         ...(search && { search }),
         ...(subjectType && { subjectType }),
         ...(status && { status }),
-        ...(effFrom && !refundOnly && !refundedOnly && { dateFrom: effFrom }),
-        ...(effTo && !refundOnly && !refundedOnly && { dateTo: effTo }),
+        ...(effFrom && !refundOnly && !refundedOnly && !privateOnly && { dateFrom: effFrom }),
+        ...(effTo && !refundOnly && !refundedOnly && !privateOnly && { dateTo: effTo }),
         ...(refundOnly && { refund: '1' }),
         ...(refundedOnly && !refundOnly && { refund: '2' }),
+        ...(withCategories && privateOnly && !refundOnly && !refundedOnly && { refund: '3' }),
         ...(unpaid && { payment: 'unpaid' }),
         ...(withCategories && category !== 'all' && { category }),
         ...(groupBySeller && { group: 'seller' }),
@@ -283,7 +289,7 @@ export function InvoiceListView({
     if (!activeCompany?.id) return
     fetchInvoices(firstLoad.current ? initial.page : 1)
     firstLoad.current = false
-  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, refundedOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
+  }, [search, subjectType, status, dateFrom, dateTo, month, unpaid, refundOnly, refundedOnly, privateOnly, category, origin, addedBy, rejectedOnly, seller, activeCompany?.id])
 
   // Lista na bieżąco (lib/live-list.ts): karta nad listą zatwierdziła / przeniosła fakturę do zakupów →
   // przejście na jej miesiąc, odświeżenie i podświetlenie wiersza; w tle ciche odświeżanie co minutę
@@ -306,7 +312,7 @@ export function InvoiceListView({
     refresh: silent => fetchInvoices(pagination.page, silent),
     onChanged: d => {
       pendingFlash.current = d.ids ?? []
-      const datesLocked = refundOnly || refundedOnly
+      const datesLocked = refundOnly || refundedOnly || privateOnly
       if (d.month && month !== 'all' && month !== d.month && !datesLocked) setMonth(d.month)
       else fetchInvoices(pagination.page)
     },
@@ -473,6 +479,7 @@ export function InvoiceListView({
         ['odrz', withCategories && rejectedOnly && '1'],
         ['zwrot', refundOnly && '1'],
         ['zwrocone', refundedOnly && '1'],
+        ['pryw', withCategories && privateOnly && '1'],
       ])
   const listHref = listSearch ? `${pathname}?${listSearch}` : pathname
   useEffect(() => {
@@ -627,6 +634,80 @@ export function InvoiceListView({
       toast.success(who ? `Do zwrotu: ${who}` : 'Do zwrotu: osoba, która przesłała dokument')
     } catch (e) {
       setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, refund_to: before } : i)))
+      toast.error((e as Error).message)
+    }
+  }
+
+  /** Prywatny zakup z pieniędzy firmy: oznacz (z „Cofnij”), cofnij, rozliczone / znów do zwrotu. */
+  const changePrivate = async (invoice: KsefImportedInvoice, action: 'mark' | 'unmark' | 'settled' | 'owed') => {
+    const PT = PRIVATE_TEXTS
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error || PT.saveError)
+      return j as { invoice?: Partial<KsefImportedInvoice>; previous_payment?: Record<string, unknown> }
+    }
+    const apply = (row?: Partial<KsefImportedInvoice>) => {
+      if (!row) return
+      setInvoices(prev =>
+        privateOnly && !row.private_status
+          ? prev.filter(i => i.id !== invoice.id)
+          : (unpaid || refundOnly) && row.private_status
+            ? prev.filter(i => i.id !== invoice.id)
+            : prev.map(i => (i.id === invoice.id ? { ...i, ...row } : i)),
+      )
+    }
+    const label = invoice.invoice_number || PAID_TEXTS.invoice
+    try {
+      if (action === 'mark') {
+        const j = await patch({ private: { by: invoice.private_by ?? null } })
+        apply(j.invoice)
+        toastWithUndo(PT.markedToast(label), async () => {
+          const back = await patch({
+            private: null,
+            ...(j.previous_payment ? { restore_payment: j.previous_payment } : {}),
+          })
+          if (unpaid || refundOnly) await fetchInvoices(pagination.page)
+          else apply(back.invoice)
+        })
+      } else if (action === 'unmark') {
+        const j = await patch({ private: null })
+        apply(j.invoice)
+        toast.success(PT.unmarkedToast(label))
+      } else {
+        const j = await patch({ private_settled: action === 'settled' })
+        apply(j.invoice)
+        if (action === 'settled')
+          toastWithUndo(PT.settledToast(label), async () => {
+            const back = await patch({ private_settled: false })
+            apply(back.invoice)
+          })
+        else toast.success(PT.owedToast(label))
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  // Czyj to prywatny zakup (lista osób jak „Komu zwrócić?”)
+  const changePrivateWho = async (invoice: KsefImportedInvoice, key: string | null) => {
+    const before = invoice.private_by ?? null
+    setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, private_by: key } : i)))
+    try {
+      const res = await fetch(`/api/ksef/inbox/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ private: { by: key } }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || PRIVATE_TEXTS.saveError)
+      const who = key ? refundPeople.find(p => p.key === key)?.name : null
+      if (who) toast.success(PRIVATE_TEXTS.whoToast(who))
+    } catch (e) {
+      setInvoices(prev => prev.map(i => (i.id === invoice.id ? { ...i, private_by: before } : i)))
       toast.error((e as Error).message)
     }
   }
@@ -824,7 +905,10 @@ export function InvoiceListView({
                 value={refundOnly}
                 onChange={v => {
                   setRefundOnly(v)
-                  if (v) setRefundedOnly(false)
+                  if (v) {
+                    setRefundedOnly(false)
+                    setPrivateOnly(false)
+                  }
                 }}
                 tone="rose"
                 title="Zapłacone kartą, a na wyciągu firmy nie ma tej kwoty – prawdopodobnie z prywatnych środków, do zwrotu płacącemu"
@@ -837,7 +921,10 @@ export function InvoiceListView({
                 value={refundedOnly}
                 onChange={v => {
                   setRefundedOnly(v)
-                  if (v) setRefundOnly(false)
+                  if (v) {
+                    setRefundOnly(false)
+                    setPrivateOnly(false)
+                  }
                 }}
                 tone="rose"
                 title="Zakupy oznaczone „Zwrócono” (wszystkie miesiące). Przy każdym „cofnij” przywraca „do zwrotu”."
@@ -845,6 +932,23 @@ export function InvoiceListView({
                 Zwrócone
               </FilterToggle>
             )}
+            {withCategories && (
+              <FilterToggle
+                value={privateOnly}
+                onChange={v => {
+                  setPrivateOnly(v)
+                  if (v) {
+                    setRefundOnly(false)
+                    setRefundedOnly(false)
+                  }
+                }}
+                tone="rose"
+                title={PRIVATE_TEXTS.filterTitle}
+              >
+                <UserRound className="h-3.5 w-3.5" /> {PRIVATE_TEXTS.filter}
+              </FilterToggle>
+            )}
+            {withCategories && privateOnly && !loading && <PrivateOwedSummary invoices={invoices} people={refundPeople} />}
             {withCategories && refundOnly && (
               <Button variant="outline" size="sm" className="h-9 rounded-full" onClick={() => setRefundSummaryOpen(true)} title="Ile zwrócić każdemu pracownikowi i za co; paczka płatności dla osoby">
                 <HandCoins className="mr-1.5 h-4 w-4" />
@@ -1032,6 +1136,8 @@ export function InvoiceListView({
         onRefundChange={withCategories ? changeRefund : undefined}
         refundPeople={withCategories ? refundPeople : undefined}
         onRefundToChange={withCategories ? changeRefundTo : undefined}
+        onPrivate={withCategories ? changePrivate : undefined}
+        onPrivateWho={withCategories ? changePrivateWho : undefined}
         categories={withCategories ? categories : undefined}
         onCategoryChange={withCategories ? changeCategory : undefined}
         scopes={withProjects ? scopes : undefined}
