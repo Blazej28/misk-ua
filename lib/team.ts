@@ -117,7 +117,7 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  * „Pracownik” widzi tylko 'documents', a w nich wyłącznie to, co sam dodał.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'fleet' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers'
+export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'fleet' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers' | 'timesheets'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -126,6 +126,8 @@ export function isTeamAdminRole(role: string | null | undefined): boolean {
 
 export function canView(role: string | null | undefined, permissions: readonly string[], area: ViewArea): boolean {
   const has = (p: Permission) => permissions.includes(p)
+  // Listy godzin: Kadry; brygadzista grupy (nawet Pracownik) dostaje dostęp z serwera (lib/hr/timesheets/server.ts)
+  if (area === 'timesheets') return role !== OWN_ONLY_ROLE && has('hr')
   // Pracownik: tylko „Moje dokumenty” (i tam tylko własne)
   if (role === OWN_ONLY_ROLE) return area === 'documents' && has('documents')
   if (area === 'hr') return has('hr')

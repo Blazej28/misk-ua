@@ -219,9 +219,10 @@ export function useNavModel() {
         { title: 'Pracownicy', icon: Users, href: '/hr/employees' },
         { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
+        { title: 'Табелі годин (бригадири)', icon: ClipboardCheck, href: '/hr/listy-godzin' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
-        { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
+        { title: 'Відрядження', icon: Plane, href: '/hr/delegacje' },
         { title: 'Delegowanie za granicę (A1)', icon: Plane, href: '/hr/delegowanie' },
         { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
         { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
@@ -336,7 +337,7 @@ export function useNavModel() {
       icon: FolderOpen,
       items: [
         // Umowy firmy (/client/contracts) to zakładka „Umowy” u góry Moich dokumentów – bez osobnej pozycji w menu
-        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents', also: ['/client/contracts'] },
+        { title: 'Moje dokumenty', icon: FolderOpen, href: '/client/documents', area: 'documents', also: ['/client/contracts', '/client/licenses', '/client/kontrole'] },
         // WZ od dostawców: każdy członek firmy (pracownik widzi tylko swoje); moduł Projekty
         { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         // Rachunki firmy z zakładką „Wyciągi bankowe” (/invoices/bank) u góry strony – bez osobnej pozycji w menu
@@ -355,6 +356,8 @@ export function useNavModel() {
         { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', area: 'hr' },
         { title: 'Czas pracy', icon: CalendarClock, href: '/hr/timesheets', area: 'hr' },
+        // Listy godzin od brygadzistów: Kadry i brygadziści grup (także z rolą Pracownik)
+        { title: 'Табелі годин (бригадири)', icon: ClipboardCheck, href: '/hr/listy-godzin', area: 'timesheets' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja', area: 'hr' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },

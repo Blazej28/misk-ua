@@ -6,6 +6,7 @@ import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
 import { absenceAction } from '@/lib/whatsapp/actions/absence'
 import { purchaseNoticeAction } from '@/lib/whatsapp/actions/purchase-notice'
+import { inspectionCommand } from '@/lib/inspections/miska'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
 import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
 import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
@@ -98,6 +99,10 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
     const reply = await handleContractChat({ companyId, userId: access.user.id, canHr: access.isSuperAdmin || access.permissions.includes('hr'), source: 'miska' }, text)
     if (reply) return { intent: 'polecenie: umowa pracownicza', reply }
   }
+
+  // «у мене перевірка ЄСВ, підготуй документи з 01.2025 до 06.2025» → Мої документи → «Перевірка від держоргану»
+  const inspection = await inspectionCommand({ companyId, access, text })
+  if (inspection) return inspection
 
   const ctx = await panelContext(companyId, access, text, normalized)
   // «мене не буде з 21.12 по 04.01» → запланована відсутність (панель календаря)

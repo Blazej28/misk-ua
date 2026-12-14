@@ -5,10 +5,15 @@ import { NA_INSURERS, NA_KEYWORDS } from './next-actions-texts'
  * Rodzaj z odczytu AI przy zapisie (document_type) + słowa z nazwy pliku, tematu i nadawcy maila.
  */
 
-export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol', 'policy', 'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'save'] as const
+export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol',  'policy',
+  'license',
+  'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'inspection', 'save'] as const
 export type DocAction = (typeof DOC_ACTIONS)[number]
 
-export const DOC_KINDS = ['cost_invoice', 'sales_invoice', 'receipt', 'protocol', 'policy', 'contract', 'employee', 'bhp', 'offer', 'tender', 'official', 'bank', 'payroll', 'other'] as const
+export const DOC_KINDS = ['cost_invoice', 'sales_invoice', 'receipt', 'protocol',  'policy',
+  'license',
+  'contract',
+  'employee', 'bhp', 'offer', 'tender', 'official', 'bank', 'payroll', 'other'] as const
 export type DocKind = (typeof DOC_KINDS)[number]
 
 export interface KindInput {
@@ -45,6 +50,7 @@ export function detectKind(input: KindInput): { kind: DocKind; confident: boolea
   if (t === 'receipt') return { kind: 'receipt', confident: true }
   if (t === 'protocol') return { kind: 'protocol', confident: true }
   if (t === 'policy') return { kind: 'policy', confident: true }
+  if (t === 'license') return { kind: 'license', confident: true }
   if (t === 'bank_statement') return { kind: 'bank', confident: true }
   if (t === 'zus_transfer' || t === 'tax_transfer' || input.taxAuthority) return { kind: 'official', confident: true }
 
@@ -53,6 +59,7 @@ export function detectKind(input: KindInput): { kind: DocKind; confident: boolea
     ['bhp', 'bhp'],
     ['employee', 'employee'],
     ['policy', 'policy'],
+    ['license', 'license'],
     ['protocol', 'protocol'],
     ['tender', 'tender'],
     ['offer', 'offer'],
@@ -76,12 +83,13 @@ const RANK: Record<DocKind, DocAction[]> = {
   sales_invoice: ['project', 'mail', 'coworker'],
   protocol: ['protocol', 'invoice', 'sign'],
   policy: ['policy', 'coworker', 'save'],
+  license: ['license', 'save', 'coworker'],
   contract: ['contract', 'sign', 'project'],
   employee: ['worker', 'coworker', 'save'],
   bhp: ['worker', 'save', 'coworker'],
   offer: ['project', 'coworker', 'mail'],
   tender: ['project', 'coworker', 'contract'],
-  official: ['tax', 'coworker', 'save'],
+  official: ['inspection', 'tax', 'coworker'],
   bank: ['save', 'coworker'],
   payroll: ['save', 'coworker'],
   other: [],
@@ -92,6 +100,8 @@ export interface ActionAvailability {
   canProtocols: boolean
   canHr: boolean
   canPolicies: boolean
+  /** Moje dokumenty → Licencje (każdy z dostępem do dokumentów firmy poza rolą Pracownik) */
+  canLicenses?: boolean
   canFolders: boolean
   canProjects: boolean
   inMail: boolean
@@ -114,9 +124,12 @@ export function availableActions(a: ActionAvailability): DocAction[] {
         return a.canInvoice && a.allReadable && (a.inMail || a.canProtocols)
       case 'policy':
         return a.canPolicies
+      case 'license':
+        return !!a.canLicenses
       case 'worker':
         return a.canHr
       case 'contract':
+      case 'inspection':
         return a.canFolders
       case 'project':
         return a.canProjects

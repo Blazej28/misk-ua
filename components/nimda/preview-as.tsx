@@ -45,6 +45,7 @@ const AREA_LABELS: Record<ViewArea, string> = {
   reports: 'Zestawienia',
   hr: 'Kadry i płace',
   site_workers: 'Pracownicy na budowach',
+  timesheets: 'Табелі годин (бригадири)',
   team: 'Dostępy firmy (zespół)',
 }
 
