@@ -3,6 +3,7 @@ import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView, effectiveModuleLevel, moduleLevelFor, PERSON_MODULES, type ModuleLevel } from '@/lib/team'
 import { MODULE_KEYS, type ModuleKey } from '@/lib/modules'
 import { getCompanyModules, getCompanyScopeOn } from '@/lib/modules/server'
+import { isForeman } from '@/lib/hr/timesheets/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +58,8 @@ export async function GET(request: NextRequest) {
         hr: canView(role, p, 'hr'),
         team: canView(role, p, 'team'),
         site_workers: canView(role, p, 'site_workers'),
+        // Listy godzin: Kadry albo brygadzista choć jednej grupy (także z rolą Pracownik)
+        timesheets: canView(role, p, 'timesheets') || (await isForeman(companyId!, access.user.id)),
       },
       // Moduły dodatkowe włączone w firmie i dostępne tej osobie (wyłączone znikają z menu i formularzy)
       modules,

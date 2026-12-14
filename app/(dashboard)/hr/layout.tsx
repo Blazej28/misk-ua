@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
   '/hr/contracts': 'Umowy',
   '/hr/attendance': 'Listy obecności',
   '/hr/timesheets': 'Czas pracy',
+  '/hr/listy-godzin': 'Табелі годин',
   '/hr/absences': 'Nieobecności',
   '/hr/urlopy': 'Urlopy',
   '/hr/payroll': 'Płace',
@@ -26,7 +27,7 @@ const LABELS: Record<string, string> = {
 }
 
 /** Strony, które mają już własną strzałkę powrotu w nagłówku. */
-const OWN_BACK = [/^\/hr\/employees\/.+/, /^\/hr\/attendance\/print/, /^\/hr\/payroll\/new/]
+const OWN_BACK = [/^\/hr\/employees\/.+/, /^\/hr\/attendance\/print/, /^\/hr\/payroll\/new/, /^\/hr\/listy-godzin/]
 
 /** Na każdej podstronie Kadr strzałka do strony nadrzędnej (np. Płace → Kadry, Lista płac → Płace). */
 export default function HrLayout({ children }: { children: React.ReactNode }) {

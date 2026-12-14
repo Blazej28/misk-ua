@@ -219,6 +219,7 @@ export function useNavModel() {
         { title: 'Pracownicy', icon: Users, href: '/hr/employees' },
         { title: 'Umowy', icon: FileText, href: '/hr/contracts' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance' },
+        { title: 'Табелі годин (бригадири)', icon: ClipboardCheck, href: '/hr/listy-godzin' },
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
         { title: 'Delegacje', icon: Plane, href: '/hr/delegacje' },
@@ -355,6 +356,8 @@ export function useNavModel() {
         { title: 'Umowy pracowników', icon: FileText, href: '/hr/contracts', area: 'hr' },
         { title: 'Listy obecności i rachunki', icon: ClipboardList, href: '/hr/attendance', area: 'hr' },
         { title: 'Czas pracy', icon: CalendarClock, href: '/hr/timesheets', area: 'hr' },
+        // Listy godzin od brygadzistów: Kadry i brygadziści grup (także z rolą Pracownik)
+        { title: 'Табелі годин (бригадири)', icon: ClipboardCheck, href: '/hr/listy-godzin', area: 'timesheets' },
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents', area: 'hr' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja', area: 'hr' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja', area: 'hr' },
