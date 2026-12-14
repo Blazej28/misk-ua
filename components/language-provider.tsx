@@ -155,6 +155,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback(
     (next: UiLanguage) => {
+      // Język przed zmianą: strona przetłumaczona w przeglądarce nie zawsze wraca w całości (React nie
+      // odtwarza tekstów, które przetłumaczyliśmy), więc przy zmianie z tłumaczenia przeładowujemy stronę.
+      const prev = langRef.current
       setLangState(next)
       try {
         localStorage.setItem(LANG_STORAGE, next)
@@ -162,6 +165,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         /* prywatne okno */
       }
       document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`
+      if (prev !== 'pl' && prev !== next) {
+        window.location.reload()
+        return
+      }
       void apply(next)
     },
     [apply],
