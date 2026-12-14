@@ -143,6 +143,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Dokumenty kadrowe', icon: FolderOpen, href: '/hr/documents' },
         { title: 'Dokumentacja BHP i badania', icon: ShieldCheck, href: '/hr/dokumentacja' },
         { title: 'Legalizacja pobytu', icon: Globe, href: '/hr/legalizacja' },
+        { title: 'Звірка виплат', icon: Scale, href: '/hr/rozliczenie-wyplat' },
         { title: 'Te same osoby: Kadry i faktury', icon: UserX, href: '/hr/te-same-osoby' },
       ],
     },
