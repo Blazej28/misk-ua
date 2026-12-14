@@ -74,11 +74,11 @@ describe('przewodnik legalizacji', () => {
     expect(r.warnings.join(' ')).toMatch(/innego państwa Schengen/)
   })
 
-  it('dane są spójne: źródła istnieją, ściąga ma 42 slajdy', () => {
+  it('dane są spójne: źródła istnieją, ściąga ma 42 slajdy prezentacji + 3 uzupełnienia', () => {
     for (const b of Object.values(WORK_BASES)) for (const s of b.sources) expect(SOURCES[s]).toBeTruthy()
     for (const s of STAY_TYPES) for (const id of s.sources) expect(SOURCES[id]).toBeTruthy()
     expect(new Set(COUNTRIES.map(c => c.code)).size).toBe(COUNTRIES.length)
-    expect(CHEATSHEET).toHaveLength(42)
+    expect(CHEATSHEET).toHaveLength(45)
     for (const u of LEGAL_UPDATES) for (const n of u.slides) expect(CHEATSHEET.some(s => s.slide === n)).toBe(true)
   })
 })
@@ -116,17 +116,75 @@ describe('kartoteka cudzoziemca', () => {
     expect(legalStatus({ ...base, stay_basis: 'permanent' }, today).status).toBe('ok')
     const s = legalStatus({ ...base, stay_valid_until: '2027-05-01', work_valid_until: '2026-12-10' }, today)
     expect(s).toMatchObject({ status: 'expiring', what: 'praca', days: 11 })
-    expect(legalAlerts([{ ...base, work_valid_until: '2026-11-20' }, { ...base, id: 'b', active: false }], today)).toHaveLength(1)
+    expect(
+      legalAlerts(
+        [
+          { ...base, work_valid_until: '2026-11-20' },
+          { ...base, id: 'b', active: false },
+        ],
+        today,
+      ),
+    ).toHaveLength(1)
   })
 
   it('przypomnienia 30 i 7 dni przed najbliższą datą', () => {
     expect(dueLegalReminder({ ...base, stay_valid_until: '2026-12-20' }, today)).toBe('month')
-    expect(dueLegalReminder({ ...base, stay_valid_until: '2026-12-20', legal_reminder_month_sent_at: 'x' }, today)).toBeNull()
-    expect(dueLegalReminder({ ...base, stay_valid_until: '2026-12-03', legal_reminder_month_sent_at: 'x' }, today)).toBe('week')
+    expect(
+      dueLegalReminder({ ...base, stay_valid_until: '2026-12-20', legal_reminder_month_sent_at: 'x' }, today),
+    ).toBeNull()
+    expect(
+      dueLegalReminder({ ...base, stay_valid_until: '2026-12-03', legal_reminder_month_sent_at: 'x' }, today),
+    ).toBe('week')
     expect(dueLegalReminder({ ...base, stay_valid_until: '2027-03-01' }, today)).toBeNull()
     expect(dueLegalReminder({ ...base, citizenship: 'DE', stay_valid_until: '2026-12-03' }, today)).toBeNull()
-    const m = legalReminderMessage({ ...base, first_name: 'Olena', last_name: 'K', work_basis: 'statement', work_valid_until: '2026-12-01' }, today)
+    const m = legalReminderMessage(
+      { ...base, first_name: 'Olena', last_name: 'K', work_basis: 'statement', work_valid_until: '2026-12-01' },
+      today,
+    )
     expect(m.title).toBe('Prawo do pracy kończy się za 2 dni: Olena K')
     expect(m.body).toMatch(/Oświadczenie/)
+  })
+})
+
+describe('poprawki wg uwag specjalistki (14.12.2026)', () => {
+  it('Armenia nie ma ruchu bezwizowego; jest droga zatrudnienia przy braku pobytu', () => {
+    expect(staysFor('AM').map(s => s.key)).not.toContain('visa_free')
+    expect(staysFor('MD').map(s => s.key)).toContain('visa_free')
+    const r = assess({ country: 'AM', stay: 'none', work: 'standard', today })
+    expect(r.verdict).toBe('blocked')
+    const path = r.sections.find(s => s.key === 'path')
+    expect(path?.items.join(' ')).toMatch(/oświadczenie/)
+    expect(path?.items.join(' ')).toMatch(/wiza/)
+  })
+
+  it('Karta Polaka + wiza C: nie „bez zezwolenia” bez sprawdzenia celu wizy', () => {
+    const r = assess({ country: 'BY', stay: 'visa_c', work: 'standard', kartaPolaka: true, today })
+    expect(r.verdict).toBe('check')
+    expect(r.headline).toMatch(/turystyczna/)
+    expect(r.warnings.join(' ')).toMatch(/nie jest tytułem pobytowym/)
+  })
+
+  it('wiza turystyczna: praca niemożliwa także z Kartą Polaka', () => {
+    const r = assess({ country: 'BY', stay: 'visa_tourist', work: 'standard', kartaPolaka: true, today })
+    expect(r.verdict).toBe('blocked')
+    expect(r.options).toEqual([])
+  })
+
+  it('agencja: KRAZ i starosta; zawsze minimum wynagrodzenia; decyzja wojewody', () => {
+    const r = assess({ country: 'MD', stay: 'visa_free', work: 'agency', today })
+    const keys = r.sections.map(s => s.key)
+    expect(keys).toEqual(expect.arrayContaining(['wage', 'starosta', 'agency', 'path']))
+    expect(r.sections.find(s => s.key === 'wage')?.items.join(' ')).toMatch(/4\s?806/)
+    const b = assess({ country: 'IN', stay: 'blue_card', work: 'standard', today })
+    expect(b.headline).toMatch(/wojewody właściwego/)
+  })
+
+  it('MiSKa: odpowiedź o Armenii i KRAZ', async () => {
+    const { legalizationAnswer, findCountry } = await import('@/lib/si-msk/legalization-tool')
+    expect(findCountry('armenia')?.code).toBe('AM')
+    expect(findCountry('GE')?.code).toBe('GE')
+    const a = legalizationAnswer({ obywatelstwo: 'Armenia', temat: 'KRAZ agencja', today })
+    expect(a).toMatch(/Jak zatrudnić: Armenia/)
+    expect(a).toMatch(/KRAZ/)
   })
 })
