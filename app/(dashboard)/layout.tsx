@@ -27,6 +27,7 @@ import { MobileBottomNav } from '@/components/nav/mobile-bottom-nav'
 import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 import { PanelV2SectionTabs } from '@/components/nav/panel-v2-nav'
 import { Suspense } from 'react'
+import { CalendarSheet, CalendarSideDock } from '@/components/cal-panel/calendar-panel'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
@@ -106,23 +107,29 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
           <div className="contents print:hidden">
             <AppHeader />
           </div>
-          <main className="flex-1 overflow-auto px-4 pt-2 pb-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-3 lg:pb-6 dashboard-main">
-            <BrandColorApplier />
-            <PreviewAsBar />
-            <SupportAccessDialog />
-            {!currentUser?.is_demo && <PhoneClaimsDialog />}
-            <DemoBannerGate />
-            {/* Zaproszenie do kolejnej firmy: „Dodaj firmę” bez linku z maila */}
-            <PendingInvitationsBanner />
-            {/* Panel księgowej 2.0: podzakładki otwartej zakładki nad treścią */}
-            {!onPersonal && (
-              <Suspense fallback={null}>
-                <PanelV2SectionTabs />
-              </Suspense>
-            )}
-            <OnboardingSuggestion />
-            <ModuleGate>{children}</ModuleGate>
-          </main>
+          {/* Panel kalendarza (domyślnie po prawej): siatka miesiąca + zadania tygodnia; układ w kółku zębatym panelu */}
+          <div className="flex min-w-0 flex-1">
+            {!onPersonal && <CalendarSideDock side="left" />}
+            <main className="min-w-0 flex-1 overflow-auto px-4 pt-2 pb-4 max-md:px-3 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-3 lg:pb-6 dashboard-main">
+              <BrandColorApplier />
+              <PreviewAsBar />
+              <SupportAccessDialog />
+              {!currentUser?.is_demo && <PhoneClaimsDialog />}
+              <DemoBannerGate />
+              {/* Zaproszenie do kolejnej firmy: „Dodaj firmę” bez linku z maila */}
+              <PendingInvitationsBanner />
+              {/* Panel księgowej 2.0: podzakładki otwartej zakładki nad treścią */}
+              {!onPersonal && (
+                <Suspense fallback={null}>
+                  <PanelV2SectionTabs />
+                </Suspense>
+              )}
+              <OnboardingSuggestion />
+              <ModuleGate>{children}</ModuleGate>
+            </main>
+            {!onPersonal && <CalendarSideDock side="right" />}
+          </div>
+          {!onPersonal && <CalendarSheet />}
         </SidebarInset>
         <MobileBottomNav />
       </SidebarProvider>

@@ -33,6 +33,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { NotificationsBell } from '@/components/notifications-bell'
+import { CalendarPanelToggle } from '@/components/cal-panel/calendar-toggle'
 import { UndoButton } from '@/components/activity/undo-button'
 import { AutoTimePill } from '@/components/office/auto-time-pill'
 import { MessagesIndicator } from '@/components/messages-indicator'
@@ -165,7 +166,8 @@ export function AppHeader() {
       {!personal && <UndoButton />}
 
       {/* Notifications */}
-      {!personal && <NotificationsBell />}
+      {!personal && <CalendarPanelToggle />}
+        {!personal && <NotificationsBell />}
       
       {/* User Menu */}
       <DropdownMenu>
