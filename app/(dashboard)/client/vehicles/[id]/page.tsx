@@ -20,6 +20,8 @@ import { vehicleVatSummary } from '@/lib/vehicles/vat'
 import { MileageTab } from '@/components/vehicles/mileage-tab'
 import { AttachDocumentDialog } from '@/components/vehicles/attach-document-dialog'
 import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
+import { EquipmentInspectionsCard } from '@/components/equipment/equipment-inspections'
+import { ET as EQUIPMENT_T } from '@/lib/equipment/texts'
 import { EVENT_LABEL, FUEL_LABEL, type ConsumptionPoint, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
 import { COST_GROUP_LABEL, type CostGroup, type CostLine } from '@/lib/vehicles/costs'
 
@@ -67,6 +69,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
   // Powrót z wydruku ewidencji (#kilometrowka) otwiera zakładkę Kilometrówka
   useEffect(() => {
     if (window.location.hash === '#kilometrowka') setTab('mileage')
+    if (window.location.hash === '#badania') setTab('inspections')
   }, [])
   const [mileageKey, setMileageKey] = useState(0)
 
@@ -222,7 +225,15 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
           <TabsTrigger value="policies">Polisy ({d.policies.length})</TabsTrigger>
           <TabsTrigger value="leasing">Leasing{d.leases?.length ? ` (${d.leases.length})` : ''}</TabsTrigger>
           <TabsTrigger value="costs">Koszty</TabsTrigger>
+          <TabsTrigger value="inspections">{EQUIPMENT_T.cardTitle}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="inspections">
+          <EquipmentInspectionsCard
+            companyId={activeCompany.id}
+            subject={{ kind: 'vehicle', id: v.id, name: [v.registration, v.make, v.model].filter(Boolean).join(' ') }}
+          />
+        </TabsContent>
 
         <TabsContent value="history">
           <Card>

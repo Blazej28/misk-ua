@@ -32,6 +32,7 @@ import { PanelVersionSwitch, usePanelV2Active } from './panel-v2-nav'
 import { PANEL_V1_AVAILABLE } from './use-panel-version'
 import type { V2Item, V2Section } from './panel-v2'
 import { LT } from '@/lib/licenses/texts'
+import { ET as EQUIPMENT_TEXTS } from '@/lib/equipment/texts'
 
 /**
  * Nawigacja na telefonie (poniżej 768 px): dolny pasek Start / Faktury / Dodaj / MiSKA / Więcej
@@ -60,6 +61,7 @@ const SHORT: Record<string, string> = {
   '/hr/contracts': 'Umowy prac.',
   '/client/contracts': 'Umowy',
   '/client/licenses': LT.tab,
+  '/client/badania-sprzetu': EQUIPMENT_TEXTS.menu,
   '/hr/documents': 'Dok. kadrowe',
   '/hr/dokumentacja': 'BHP i badania',
   '/hr/legalizacja': 'Legalizacja',
