@@ -37,3 +37,18 @@ Dlatego **każdy PR z nową funkcją widoczną dla użytkownika w tym samym PR d
 - bez cen, bez spraw wewnętrznych (panel superadmina, prowizje, migracje) i bez nazw firm klientów.
 
 Data „Stan na” liczy się sama z najnowszego wpisu w `NEWS`. W opisie PR dodaj linię „Nowości: …” (co dopisano) albo „Nowości: bez zmian (zmiana niewidoczna dla użytkownika)”.
+
+## Polityka prywatności i rejestr podmiotów przetwarzających (lib/privacy/policy.ts)
+
+Polityka prywatności (`app/polityka-prywatnosci/page.tsx`), umowa powierzenia (`app/umowa-powierzenia/page.tsx`) i rejestr podmiotów przetwarzających (`PRIVACY_PROCESSORS` w `lib/privacy/policy.ts`) muszą opisywać to, co aplikacja naprawdę robi z danymi osobowymi.
+
+Dlatego **każdy PR, który dodaje albo zmienia przetwarzanie danych osobowych, w tym samym PR poprawia politykę**:
+
+- nowy dostawca lub integracja, która dostaje dane (AI, SMS, e-mail, bank, płatności, kurier, sklep, kalendarz, analityka, przechowywanie plików) → wpis w `PRIVACY_PROCESSORS` (`name`, `purpose`, `where` – kraj i podstawa przekazania poza EOG) i zdanie w polityce,
+- nowy moduł z nowym rodzajem danych (zwłaszcza dane o zdrowiu, dokumenty tożsamości, PESEL/rodné číslo/РНОКПП, dane dzieci, lokalizacja, nagrania), nowy okres przechowywania albo nowe użycie danych przez AI → opis w polityce (co, po co, podstawa prawna, jak długo),
+- usunięcie dostawcy lub funkcji → usuń go z rejestru i z polityki,
+- po zmianie treści ustaw nową datę w `PRIVACY_POLICY_VERSION` (użytkownicy po zalogowaniu zaakceptują nową wersję); umowa powierzenia obiecuje informację o nowym podprzetwarzającym z 14-dniowym wyprzedzeniem, więc nowego dostawcę dopisz przed włączeniem go dla klientów,
+- teksty w języku wersji (PL po polsku, SK po słowacku, UA po ukraińsku), z przepisami kraju (organ nadzorczy, ustawy krajowe),
+- w opisie PR dodaj linię „Polityka prywatności: …” (co dopisano) albo „Polityka prywatności: bez zmian (zmiana nie dotyczy danych osobowych)”.
+
+Ostateczną treść przed publikacją większych zmian powinien przejrzeć prawnik.

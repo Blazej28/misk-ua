@@ -3,8 +3,8 @@ import Link from 'next/link'
 import { PRIVACY_POLICY_VERSION, PRIVACY_PROCESSORS, privacyController } from '@/lib/privacy/policy'
 
 export const metadata: Metadata = {
-  title: 'Polityka prywatności – Moja Super Księgowa',
-  description: 'Jak chronimy dane firm i osób prywatnych, w tym przy korzystaniu z AI.',
+  title: 'Політика конфіденційності – MiSK',
+  description: 'Як ми захищаємо дані компаній і людей, зокрема під час роботи з AI.',
 }
 
 export const dynamic = 'force-static'
@@ -18,112 +18,294 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+/** Wersja UA: tekst prawny od razu po ukraińsku (data-no-i18n – słownik interfejsu go nie tłumaczy). */
 export default function PrivacyPolicyPage() {
   const c = privacyController()
-  const versionDate = new Date(PRIVACY_POLICY_VERSION).toLocaleDateString('pl-PL', { year: 'numeric', month: 'long', day: 'numeric' })
+  const versionDate = new Date(PRIVACY_POLICY_VERSION).toLocaleDateString('uk-UA', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  })
   return (
-    <main className="min-h-screen bg-background px-4 py-10">
+    <main className="min-h-screen bg-background px-4 py-10" data-no-i18n lang="uk">
       <article className="mx-auto max-w-3xl space-y-8">
         <header className="space-y-2">
           <p className="flex flex-wrap gap-4 text-sm">
-            <Link href="/login" className="text-primary hover:underline">← Wróć do aplikacji</Link>
-            <Link href="/o-nas" className="text-primary hover:underline">O nas</Link>
-            <Link href="/regulamin" className="text-primary hover:underline">Regulamin</Link>
-            <Link href="/umowa-powierzenia" className="text-primary hover:underline">Umowa powierzenia</Link>
+            <Link href="/login" className="text-primary hover:underline">
+              ← Повернутися до застосунку
+            </Link>
+            <Link href="/o-nas" className="text-primary hover:underline">
+              Про нас
+            </Link>
+            <Link href="/regulamin" className="text-primary hover:underline">
+              Умови користування
+            </Link>
+            <Link href="/umowa-powierzenia" className="text-primary hover:underline">
+              Договір доручення
+            </Link>
           </p>
-          <h1 className="text-2xl font-bold">Polityka prywatności i ochrona danych (RODO)</h1>
-          <p className="text-sm text-muted-foreground">Wersja z {versionDate}</p>
+          <h1 className="text-2xl font-bold">Політика конфіденційності та захисту персональних даних</h1>
+          <p className="text-sm text-muted-foreground">Редакція від {versionDate}</p>
         </header>
 
-        <Section title="1. Kto odpowiada za dane">
+        <Section title="1. Хто відповідає за дані">
           <p>
-            Administratorem danych kont użytkowników jest {c.name}
-            {c.address ? `, ${c.address}` : ''}.
-            {c.email ? <> Kontakt w sprawach danych osobowych: <a className="text-primary underline" href={`mailto:${c.email}`}>{c.email}</a>.</> : ' Kontakt w sprawach danych osobowych: przez Wiadomości w aplikacji.'}
+            Володільцем (контролером) даних облікових записів, даних із форм і чату на сайті та даних, потрібних для
+            розрахунків з нами, є {c.name}
+            {c.address ? `, ${c.address}` : ''}. Контакт з питань персональних даних:{' '}
+            <a className="text-primary underline" href={`mailto:${c.email}`}>
+              {c.email}
+            </a>{' '}
+            або Повідомлення в застосунку.
           </p>
           <p>
-            Dane, które firma wprowadza do aplikacji (faktury, kontrahenci, pracownicy, wyciągi bankowe), należą do tej firmy.
-            Firma jest ich administratorem, a my przetwarzamy je w jej imieniu, wyłącznie po to, żeby aplikacja działała, na podstawie{' '}
-            <Link href="/umowa-powierzenia" className="text-primary underline">umowy powierzenia przetwarzania danych</Link> (art. 28 RODO).
+            Дані, які компанія вносить до застосунку (рахунки, контрагенти, працівники, банківські виписки, документи,
+            повідомлення її клієнтам), належать цій компанії. Компанія є їх володільцем, а ми обробляємо їх від її імені
+            як розпорядник, лише для роботи застосунку, на підставі{' '}
+            <Link href="/umowa-powierzenia" className="text-primary underline">
+              договору доручення обробки персональних даних
+            </Link>{' '}
+            (ст. 28 GDPR). Так само це працює для бухгалтерського бюро, яке веде в MiSK своїх клієнтів.
           </p>
           <p>
-            Inspektor Ochrony Danych: nie wyznaczyliśmy inspektora, ponieważ przepisy (art. 37 RODO) nie nakładają na nas takiego obowiązku.
-            Wszystkie sprawy dotyczące danych osobowych prowadzi zarząd spółki, kontakt jak wyżej.
+            Ми обробляємо дані відповідно до Регламенту (ЄС) 2016/679 (GDPR), оскільки оператор сервісу діє в ЄС, та
+            Закону України «Про захист персональних даних» № 2297-VI. Посадову особу з захисту даних (DPO) не
+            призначено, бо закон цього від нас не вимагає; питання персональних даних веде керівництво компанії.
           </p>
         </Section>
 
-        <Section title="2. Jakie dane przetwarzamy i po co">
+        <Section title="2. Які дані ми обробляємо і для чого">
           <ul className="list-disc space-y-1 pl-5">
-            <li>Dane konta: imię i nazwisko, e-mail, telefon, rola w firmie. Cel: logowanie i bezpieczeństwo konta.</li>
-            <li>Dane firm i ich kontrahentów: NIP, adresy, faktury, płatności, dokumenty. Cel: prowadzenie księgowości, wystawianie faktur, KSeF, rozliczenia.</li>
-            <li>Dane pracowników (moduł Kadry): w zakresie potrzebnym do umów, ewidencji i list płac.</li>
-            <li>Dane techniczne: adres IP i przeglądarka przy logowaniu i akceptacji tej polityki. Cel: bezpieczeństwo i rozliczalność.</li>
-            <li>Czat MiSKA na stronie (dla osób niezalogowanych): treść pytań i odpowiedzi oraz skrót adresu IP (sam adres nie jest zapisywany), a jeśli je zostawisz, imię, telefon lub e-mail. Cel: odpowiedź na pytania o program, kontakt zwrotny na Twoją prośbę i ochrona przed nadużyciami. Czat odpowiada wyłącznie z opisu programu i nie ma dostępu do danych klientów.</li>
+            <li>
+              <strong>Обліковий запис і вхід:</strong> ім’я та прізвище, e-mail, телефон, роль у компанії, хеш пароля,
+              налаштування двофакторної автентифікації (2FA). Мета: створення облікового запису, вхід, безпека.
+            </li>
+            <li>
+              <strong>Історія входів і безпека:</strong> дата і час входу, тривалість сесії, IP-адреса, браузер і
+              пристрій, невдалі спроби входу. Після кількох невдалих спроб надсилаємо власнику облікового запису e-mail і
+              сповіщення. Мета: захист облікового запису, виявлення зловживань, підзвітність.
+            </li>
+            <li>
+              <strong>Дані компаній та їх контрагентів:</strong> код ЄДРПОУ, РНОКПП, ІПН платника ПДВ, адреси, банківські
+              рахунки, рахунки-фактури, платежі, документи, договори, акти. Мета: облік, виставлення та отримання
+              рахунків, розрахунки, контроль нумерації та оплат. Під час створення компанії перевіряємо, чи вона належить
+              тому, хто її створює (наприклад, за банківським рахунком на ім’я компанії).
+            </li>
+            <li>
+              <strong>Кадри:</strong> дані працівників і виконавців за договорами в обсязі, потрібному для договорів,
+              табелів, зарплати, відряджень, навчань з охорони праці та допусків. РНОКПП зберігаємо в зашифрованому
+              вигляді.
+            </li>
+            <li>
+              <strong>Дані про здоров’я в Кадрах:</strong> висновки медоглядів (придатний / непридатний, строк дії) та
+              листки непрацездатності – лише в обсязі, який роботодавець зобов’язаний зберігати. Підстава: ст. 9 ч. 2
+              п. b GDPR, ст. 7 Закону «Про захист персональних даних» та трудове законодавство. Доступ мають лише особи з
+              правами на Кадри.
+            </li>
+            <li>
+              <strong>Легалізація перебування та роботи іноземців у Польщі:</strong> громадянство, дані паспорта, підстава
+              перебування та строк її дії, дозволи та заяви на роботу. Мета: обов’язки роботодавця за польським законом.
+            </li>
+            <li>
+              <strong>Фінмоніторинг (AML) у Панелі бюро:</strong> ідентифікаційні дані клієнтів бюро та їх кінцевих
+              бенефіціарних власників, зокрема номер документа, що посвідчує особу, і РНОКПП (зберігаються зашифровано),
+              оцінка ризику та готівкові операції. Підстава: Закон України № 361-IX про запобігання легалізації доходів
+              (ст. 6 ч. 1 п. c GDPR). Строк: 5 років після завершення ділових відносин, як вимагає закон.
+            </li>
+            <li>
+              <strong>Повідомлення:</strong> WhatsApp, SMS, e-mail і Повідомлення в застосунку (з MiSKOЮ, з бухгалтером,
+              клієнтам компанії), зокрема пропозиції часу візитів і відповіді клієнтів.
+            </li>
+            <li>
+              <strong>Голосові записи:</strong> голосові повідомлення з WhatsApp і застосунку ми розшифровуємо в текст.
+              Запис зберігаємо 90 днів, потім автоматично видаляємо (текст залишається у справі).
+            </li>
+            <li>
+              <strong>Пошта:</strong> якщо користувач підключить свою корпоративну скриньку (IMAP/SMTP, Gmail, Microsoft
+              365), листи читаємо зі скриньки в моменті, але їх вміст у себе не зберігаємо. Дані входу до скриньки
+              зберігаємо зашифровано. Зберігаємо лише вкладення, які користувач сам додасть до застосунку.
+            </li>
+            <li>
+              <strong>Google Календар:</strong> якщо користувач його підключить – події, потрібні для візитів і
+              нагадувань. Доступ можна відключити в застосунку або в обліковому записі Google.
+            </li>
+            <li>
+              <strong>Аналіз файлів Excel/CSV:</strong> файл відкривається лише в браузері й не зберігається на нашому
+              сервері. До AI надходять лише назви стовпців і кілька прикладних рядків.
+            </li>
+            <li>
+              <strong>Партнерська програма:</strong> хто кого порекомендував, оплачені рахунки за MiSK і нарахована
+              винагорода. Осіб з наступних рівнів ви бачите без персональних даних.
+            </li>
+            <li>
+              <strong>Журнал помилок і дій:</strong> повідомлення про помилки, які бачив користувач (екран, час, браузер),
+              і журнал дій MiSKI з можливістю «Скасувати». Мета: виправлення помилок і підзвітність.
+            </li>
+            <li>
+              <strong>Чат MiSKA на сайті (без входу):</strong> запитання й відповіді та хеш IP-адреси (сама адреса не
+              зберігається), а якщо ви їх залишите, ім’я, телефон або e-mail. Чат відповідає лише з опису програми й не
+              має доступу до даних клієнтів.
+            </li>
           </ul>
-          <p>Podstawy prawne: wykonanie umowy (art. 6 ust. 1 lit. b RODO), obowiązki podatkowe i rachunkowe (lit. c) oraz nasz prawnie uzasadniony interes w zapewnieniu bezpieczeństwa (lit. f).</p>
+          <p>
+            Правові підстави: виконання договору (ст. 6 ч. 1 п. b GDPR), юридичні обов’язки, зокрема податкові,
+            бухгалтерські та AML (п. c), наш законний інтерес у безпеці та розвитку сервісу (п. f), а для даних про
+            здоров’я в Кадрах – ст. 9 ч. 2 п. b GDPR. За українським законом це відповідає підставам статті 11 Закону
+            «Про захист персональних даних».
+          </p>
         </Section>
 
-        <Section title="3. Sztuczna inteligencja (AI) a Twoje dane">
-          <p>Aplikacja korzysta z modeli AI do odczytu faktur, wyciągów, umów i protokołów oraz w asystencie MiSKA. Zasady:</p>
+        <Section title="3. Штучний інтелект (AI) і ваші дані">
+          <p>
+            Застосунок використовує моделі AI для розпізнавання рахунків, виписок, договорів і актів, в асистентці MiSKA,
+            для розшифровки голосових повідомлень і в аналізі файлів. Ми використовуємо моделі Claude (Anthropic), а
+            резервно також GPT (OpenAI) і Gemini (Google), через шлюз Vercel AI Gateway. Принципи:
+          </p>
           <ul className="list-disc space-y-1 pl-5">
-            <li><strong>Dane zostają w naszej bazie.</strong> Do modelu AI trafia tylko dokument lub fragment danych potrzebny do jednej odpowiedzi, a wynik zapisujemy u siebie.</li>
-            <li><strong>Brak trenowania na Twoich danych.</strong> Korzystamy wyłącznie z płatnych, komercyjnych usług AI. Ich warunki zabraniają używania danych klientów do trenowania modeli, a każde zapytanie wysyłamy z ustawieniem, które kieruje je tylko do dostawców nietrenujących na danych.</li>
-            <li><strong>Bez zapisywania treści.</strong> Zapytania wysyłamy z ustawieniem „Zero Data Retention”: dostawca usuwa treść zaraz po udzieleniu odpowiedzi. Wyjątkiem są sytuacje wymagane prawem albo wykrycie naruszenia zasad bezpieczeństwa dostawcy.</li>
-            <li><strong>Minimalizacja.</strong> Numer PESEL w odczytywanych dokumentach zastępujemy znacznikiem „[PESEL]”, zanim tekst trafi do AI. Asystent MiSKA widzi wyłącznie dane firmy, do której użytkownik ma dostęp, w zakresie jego roli.</li>
-            <li><strong>Bez decyzji automatycznych.</strong> AI podpowiada i odczytuje dane, ale nie podejmuje wobec Ciebie decyzji wywołujących skutki prawne. Wynik zawsze możesz poprawić.</li>
+            <li>
+              <strong>Дані залишаються в нашій базі.</strong> До моделі AI надходить лише документ або фрагмент даних,
+              потрібний для однієї відповіді, а результат ми зберігаємо в себе.
+            </li>
+            <li>
+              <strong>Без навчання на ваших даних.</strong> Ми користуємося лише платними комерційними сервісами AI і
+              кожен запит надсилаємо з налаштуванням, яке спрямовує його лише до постачальників, що не навчають моделі на
+              даних клієнтів.
+            </li>
+            <li>
+              <strong>Без збереження вмісту.</strong> Запити надсилаємо з налаштуванням «Zero Data Retention»:
+              постачальник видаляє вміст одразу після відповіді. Якщо жоден постачальник з цим налаштуванням тимчасово
+              недоступний, запит може потрапити до постачальника, який зберігає його не довше 30 днів лише для виявлення
+              зловживань – так само без навчання. Голос MiSKI (перетворення відповіді на мовлення) працює через OpenAI на
+              тих самих умовах.
+            </li>
+            <li>
+              <strong>Мінімізація.</strong> MiSKA бачить лише дані компаній, до яких користувач має доступ, в обсязі його
+              ролі та прав.
+            </li>
+            <li>
+              <strong>MiSKA вчиться в межах вашої компанії.</strong> З ваших рішень (наприклад, категорія витрат для
+              постачальника) ми створюємо правила лише для вашої компанії. Спільно для всіх компаній збираємо лише
+              анонімні шаблони типу «код постачальника → категорія», якщо збігаються кілька компаній; після видалення
+              компанії її дані зникають із цих шаблонів. Запитання й відповіді MiSKI можуть перевіряти бухгалтери для
+              покращення якості; до знань MiSKI вони потрапляють лише після видалення персональних даних.
+            </li>
+            <li>
+              <strong>Без автоматизованих рішень.</strong> AI підказує та розпізнає дані, але не ухвалює щодо вас рішень
+              із правовими наслідками. Результат завжди можна виправити, а дії MiSKI – скасувати.
+            </li>
           </ul>
         </Section>
 
-        <Section title="4. Komu powierzamy dane">
-          <p>Korzystamy z dostawców usług, którzy przetwarzają dane wyłącznie na nasze polecenie, na podstawie umów powierzenia (DPA):</p>
+        <Section title="4. Кому ми доручаємо обробку (розпорядники)">
+          <p>
+            Ми користуємося постачальниками послуг, які обробляють дані лише за нашим дорученням, на підставі договорів
+            доручення (DPA). Деякі з них працюють лише тоді, коли компанія або користувач сам увімкне відповідну функцію.
+          </p>
           <ul className="list-disc space-y-1 pl-5">
             {PRIVACY_PROCESSORS.map(p => (
-              <li key={p.name}><strong>{p.name}</strong>: {p.purpose}.</li>
+              <li key={p.name}>
+                <strong>{p.name}</strong>: {p.purpose}. <em>Де:</em> {p.where}.
+              </li>
             ))}
           </ul>
           <p>
-            Część tych dostawców ma serwery w USA. Przekazanie danych poza Europejski Obszar Gospodarczy odbywa się na podstawie standardowych klauzul umownych
-            zatwierdzonych przez Komisję Europejską, zawartych w umowach powierzenia tych dostawców.
+            База даних і сервери застосунку працюють у Європейському Союзі (Франкфурт). Країни ЄС є сторонами Конвенції
+            Ради Європи № 108 і забезпечують належний рівень захисту в розумінні ст. 29 Закону «Про захист персональних
+            даних». Якщо постачальник обробляє дані поза Європейською економічною зоною, це відбувається на підставі
+            стандартних договірних умов Європейської комісії або рішення про адекватність (EU-US Data Privacy Framework).
           </p>
-          <p>Nie sprzedajemy danych i nie udostępniamy ich w celach marketingowych.</p>
+          <p>Ми не продаємо дані й не передаємо їх для маркетингу.</p>
         </Section>
 
-        <Section title="5. Jak chronimy dane">
+        <Section title="5. Державні органи та реєстри">
+          <p>
+            На доручення компанії або за законом ми звертаємося до державних систем. Під час перевірки контрагентів
+            отримуємо відкриті дані з Єдиного державного реєстру юридичних осіб, ФОП та громадських формувань (ЄДР),
+            реєстрів ДПС, а для польських контрагентів – з польських реєстрів (GUS, CEIDG, KRS, білий список ПДВ). Ці
+            установи є окремими володільцями даних.
+          </p>
+        </Section>
+
+        <Section title="6. Як ми захищаємо дані">
           <ul className="list-disc space-y-1 pl-5">
-            <li>Baza danych jest zamknięta dla internetu: dostęp ma tylko serwer aplikacji, a każda tabela ma włączone zabezpieczenie na poziomie wierszy.</li>
-            <li>Każde żądanie wymaga zalogowania, a serwer sprawdza, czy użytkownik ma dostęp do danej firmy i uprawnienia w swojej roli.</li>
-            <li>Połączenia są szyfrowane (HTTPS), hasła przechowujemy wyłącznie jako skróty, pliki w prywatnym magazynie.</li>
-            <li>Regularnie przeprowadzamy przegląd bezpieczeństwa aplikacji.</li>
+            <li>
+              База даних закрита для інтернету: доступ має лише сервер застосунку, а кожна таблиця має захист на рівні
+              рядків.
+            </li>
+            <li>
+              Кожен запит вимагає входу, а сервер перевіряє, чи має користувач доступ до цієї компанії та права у своїй
+              ролі (також до окремих модулів).
+            </li>
+            <li>
+              З’єднання зашифровані (HTTPS), паролі зберігаємо лише у вигляді хешу. РНОКПП, дані документів (AML) і доступ
+              до поштових скриньок зберігаємо зашифровано. Файли – у приватному сховищі.
+            </li>
+            <li>
+              Обмеження спроб входу, сповіщення про спроби входу, необов’язкова двофакторна автентифікація (2FA) і
+              можливість вийти на інших пристроях.
+            </li>
+            <li>Ми регулярно перевіряємо безпеку застосунку.</li>
           </ul>
         </Section>
 
-        <Section title="6. Jak długo przechowujemy dane">
-          <p>
-            Dane konta przechowujemy przez czas korzystania z aplikacji. Dokumenty księgowe przechowujemy przez okres wymagany przepisami podatkowymi i ustawą o rachunkowości
-            (co do zasady 5 lat od końca roku, w którym upłynął termin płatności podatku), chyba że firma wcześniej usunie dane lub zakończy umowę.
-          </p>
-        </Section>
-
-        <Section title="7. Twoje prawa">
-          <p>
-            Masz prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przeniesienia oraz sprzeciwu.
-            Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl).
-            Jeśli Twoje dane wprowadziła firma (np. Twój pracodawca lub kontrahent), z wnioskiem możesz zwrócić się do tej firmy albo do nas, a my go przekażemy.
-          </p>
-        </Section>
-
-        <Section title="8. Pliki cookies">
-          <p>Używamy wyłącznie plików cookies niezbędnych do działania aplikacji, dlatego nie prosimy o zgodę na ich zapisanie:</p>
+        <Section title="7. Скільки часу ми зберігаємо дані">
           <ul className="list-disc space-y-1 pl-5">
-            <li><strong>sk_session</strong>: utrzymanie zalogowania (szyfrowane, niedostępne dla skryptów), do wylogowania lub wygaśnięcia sesji.</li>
-            <li><strong>msk_lang</strong>: wybrany język interfejsu, do roku.</li>
-            <li><strong>sidebar_state</strong>: zwinięte lub rozwinięte menu, do tygodnia.</li>
+            <li>Дані облікового запису: протягом користування застосунком.</li>
+            <li>
+              Первинні бухгалтерські та податкові документи: протягом строків, встановлених законодавством (Податковий
+              кодекс – щонайменше 1095 днів, переліки строків зберігання документів), якщо компанія раніше не видалить дані
+              чи не припинить договір.
+            </li>
+            <li>Кадрові документи: протягом строків, встановлених законодавством.</li>
+            <li>Дані фінмоніторингу (AML): 5 років після завершення ділових відносин.</li>
+            <li>Голосові записи: 90 днів.</li>
+            <li>
+              Після видалення компанії власником дані приховуються й можуть бути відновлені щонайменше 30 днів; потім ми
+              видаляємо їх остаточно, якщо закон не вимагає довшого зберігання.
+            </li>
           </ul>
-          <p>Statystyki odwiedzin (Vercel Web Analytics) zbieramy bez plików cookies i bez identyfikowania osób. Nie używamy cookies reklamowych ani śledzących.</p>
         </Section>
 
-        <Section title="9. Zmiany polityki">
-          <p>Gdy zmienimy tę politykę, po zalogowaniu poprosimy o ponowną akceptację. Datę i wersję akceptacji zapisujemy w naszej bazie danych.</p>
+        <Section title="8. Ваші права">
+          <p>
+            Ви маєте право на доступ до даних, їх виправлення, видалення, обмеження обробки, перенесення та заперечення
+            проти обробки (ст. 15–21 GDPR, ст. 8 Закону «Про захист персональних даних»). Ви можете звернутися зі скаргою
+            до Уповноваженого Верховної Ради України з прав людини (ombudsman.gov.ua) або до наглядового органу ЄС,
+            зокрема польського Президента Управління захисту персональних даних (UODO, uodo.gov.pl). Якщо ваші дані
+            внесла компанія (наприклад, ваш роботодавець чи контрагент), із запитом можна звернутися до цієї компанії або
+            до нас, і ми його передамо.
+          </p>
+        </Section>
+
+        <Section title="9. Файли cookies і пам’ять браузера">
+          <p>
+            Ми використовуємо лише cookies, необхідні для роботи застосунку, тому не просимо згоди на їх збереження:
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <strong>sk_session</strong>: збереження входу (зашифровано, недоступно для скриптів), до виходу або
+              закінчення сесії.
+            </li>
+            <li>
+              <strong>msk_lang</strong>: обрана мова інтерфейсу, до року.
+            </li>
+            <li>
+              <strong>sidebar_state</strong>: згорнуте чи розгорнуте меню, до тижня.
+            </li>
+          </ul>
+          <p>
+            У пам’яті браузера зберігаємо також налаштування вигляду (наприклад, обрана компанія, голосовий режим MiSKI).
+            Якщо ви увімкнете сповіщення, браузер доставляє їх через сервіс свого виробника (наприклад, Google, Apple,
+            Mozilla). Статистику відвідувань (Vercel Web Analytics) збираємо без cookies і без ідентифікації осіб. Ми не
+            використовуємо рекламних чи стежувальних cookies.
+          </p>
+        </Section>
+
+        <Section title="10. Зміни політики">
+          <p>
+            Ми оновлюємо політику, коли додаємо нового постачальника або функцію, яка обробляє дані по-новому. Після змін
+            ми попросимо вас повторно погодитися після входу. Дату та редакцію згоди зберігаємо в нашій базі даних.
+          </p>
         </Section>
       </article>
     </main>

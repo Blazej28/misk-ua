@@ -1,4 +1,5 @@
-import { generateText, tool } from 'ai'
+import { tool } from 'ai'
+import { generateText } from '@/lib/ai/private'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceRoleClient } from '@/lib/supabase/server'
