@@ -19,6 +19,8 @@ import { PURCHASE_DOC_TYPES, promotePhotoPurchase } from '@/lib/documents/photo-
 import { draftPhotoSale } from '@/lib/documents/photo-review'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { licenseFromDocument } from '@/lib/licenses/store'
+import { licenseManualFromForm as licenseManual } from '@/lib/licenses/core'
 import { attachLeaseDocument } from '@/lib/leases/documents'
 import { importTaxInfoPdf, looksLikeTaxInfo } from '@/lib/tax/import'
 import { readCashReport, type CashReportReading } from '@/lib/cash-register/analyze'
@@ -437,6 +439,27 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Licencja / koncesja / zezwolenie: wpis w Moje dokumenty → Licencje (numer, wydawca, ważność, przypomnienia)
+      let licenseId: string | null = null
+      if (documentType === 'license' && insertedDocument) {
+        const lic = await licenseFromDocument(supabase, {
+          companyId: companyId!,
+          documentId: String(insertedDocument.id),
+          fileName: String(insertedDocument.file_name ?? ''),
+          ai: analysis?.license ?? null,
+          manual: licenseManual(formData),
+          licenseId: text('licenseId', 64),
+          userId: __g.access.user.id,
+        }).catch(e => {
+          console.error('[documents] licencja', e)
+          return null
+        })
+        if (lic) {
+          licenseId = lic.license.id
+          policyMessage = policyMessage ? `${policyMessage} ${lic.message}` : lic.message
+        }
+      }
+
       // Sprzedaż z kasy: zapis raportów odczytanych ze skanu
       let cashResult: { saved: number; duplicates: number; gross: number; months: string[]; error: string | null } | null = null
       if (isCash && insertedDocument) {
@@ -535,6 +558,7 @@ export async function POST(request: NextRequest) {
         taxInfo,
         warning: policyWarning,
         policyMessage,
+        licenseId,
         cash: cashResult,
         otherCompany,
         message: 'Dokument został dodany.'

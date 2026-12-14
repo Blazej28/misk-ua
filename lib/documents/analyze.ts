@@ -5,6 +5,7 @@ import { cleanNip, taxAuthorityFromText, type TaxAuthority } from '@/lib/taxes/c
 import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
 import { maskPesel } from '@/lib/security/pii'
 import type { SpotPayment } from '@/lib/invoicing/paid-on-spot-core'
+import { LICENSE_TYPES, type LicenseData } from '@/lib/licenses/core'
 
 /**
  * Odczyt dokumentu przez AI (Vercel AI Gateway) przy dodawaniu w „Moje dokumenty”:
@@ -18,7 +19,7 @@ const MAX_PDF_PAGES = 5
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const Result = z.object({
-  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'protocol', 'zus', 'tax', 'bank', 'payroll', 'other']).catch('other'),
+  kind: z.enum(['invoice', 'receipt', 'policy', 'contract', 'protocol', 'license', 'zus', 'tax', 'bank', 'payroll', 'other']).catch('other'),
   number: z.string().nullish(),
   date: z.string().nullish(),
   amount: z.number().nullish(),
@@ -53,6 +54,17 @@ const Result = z.object({
     })
     .nullish()
     .catch(null),
+  license: z
+    .object({
+      name: z.string().nullish(),
+      type: z.enum(LICENSE_TYPES).catch('other'),
+      number: z.string().nullish(),
+      issuer: z.string().nullish(),
+      valid_from: z.string().nullish(),
+      valid_until: z.string().nullish(),
+    })
+    .nullish()
+    .catch(null),
 })
 type AiResult = z.infer<typeof Result>
 
@@ -74,6 +86,8 @@ export interface DocumentAnalysis {
   number: string | null
   confidence: number | null
   policy: PolicyData | null
+  /** Dane licencji / koncesji / zezwolenia (do zakładki Licencje); null = to nie licencja */
+  license?: LicenseData | null
   /** Zapłacono na miejscu (gotówka / karta / BLIK) wg dokumentu — tylko dokumenty kosztowe */
   payment?: SpotPayment | null
   /** Dokument umowy leasingu (umowa, harmonogram, aneks…) — trafia do „Leasingi”; null = nie dotyczy */
@@ -102,7 +116,7 @@ Firma klienta: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ' (NIP 
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
- "kind": "invoice" | "receipt" | "policy" | "contract" | "protocol" (protokół odbioru robót, protokół wykonanych prac / usług, protokół częściowy lub końcowy, protokół zdawczo-odbiorczy, przerób, obmiar, zestawienie lub wykaz wykonanych prac, kosztorys powykonawczy (ukraiński: „акт виконаних робіт”, „акт приймання-передачі”, „акт наданих послуг”, „довідка про вартість робіт”) – wszystko, co opisuje wykonane prace do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
+ "kind": "invoice" | "receipt" | "policy" | "contract" | "license" (licencja, koncesja, zezwolenie, wypis z licencji, certyfikat lub uprawnienie wydane firmie, licencja na oprogramowanie – dokument potwierdzający prawo firmy do prowadzenia działalności lub używania czegoś, zwykle z numerem i okresem ważności; po słowacku „licencia”, „koncesia”, „povolenie”, „oprávnenie”, po ukraińsku „ліцензія”, „дозвіл”) | "protocol" (protokół odbioru robót, protokół wykonanych prac / usług, protokół częściowy lub końcowy, protokół zdawczo-odbiorczy, przerób, obmiar, zestawienie lub wykaz wykonanych prac, kosztorys powykonawczy (ukraiński: „акт виконаних робіт”, „акт приймання-передачі”, „акт наданих послуг”, „довідка про вартість робіт”) – wszystko, co opisuje wykonane prace do zafakturowania) | "zus" | "tax" | "bank" | "payroll" (lista płac, lista wynagrodzeń, lista rachunków, rachunek do umowy zlecenia lub o dzieło, pasek / odcinek wypłaty – z nazwiskami i kwotami brutto/netto) | "other",
  "number": numer dokumentu albo null,
  "date": data wystawienia "YYYY-MM-DD" albo null,
  "amount": kwota brutto do zapłaty (liczba, kropka dziesiętna) albo null,
@@ -129,9 +143,17 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
    "relation": "new" (nowa polisa) | "renewal" (kontynuacja / wznowienie na kolejny okres) | "annex" (aneks, rozszerzenie, zmiana sumy lub zakresu istniejącej polisy),
    "base_number": numer polisy kontynuowanej lub zmienianej aneksem, jeśli dokument go podaje i jest inny niż "number", albo null,
    "sum_insured": suma ubezpieczenia jako tekst (np. "2 000 000 PLN") albo null
+ },
+ "license": TYLKO dla "kind": "license" (inaczej null): {
+   "name": nazwa jak w tytule dokumentu (w języku dokumentu),
+   "type": "transport" (licencja / zezwolenie na transport drogowy, wypis) | "software" (licencja na oprogramowanie, subskrypcja programu) | "concession" (koncesja) | "permit" (zezwolenie, pozwolenie, np. na alkohol, odpady) | "certificate" (certyfikat, uprawnienie, świadectwo kompetencji firmy) | "other",
+   "number": numer licencji / koncesji / zezwolenia albo klucz licencji – bez danych osobowych, albo null,
+   "issuer": wydawca (urząd, organ, producent programu) albo null,
+   "valid_from", "valid_until": okres ważności "YYYY-MM-DD" (bezterminowa = null)
  }
 }
 Dokument z tytułem „Protokół” / „Акт виконаних робіт” / „Акт приймання” (odbioru, wykonanych prac, częściowy, końcowy) albo z tabelą wykonanych prac / robót (ilości, jednostki, stawki lub wartości) to "kind": "protocol" — także bez podpisów i bez numeru, nawet gdy jest w nim kwota do zapłaty. "invoice" tylko dla dokumentu z tytułem faktury i jej numerem.
+Faktura lub rachunek za licencję (np. za program, subskrypcję) to "invoice", nie "license" – "license" tylko dla samej licencji, koncesji, zezwolenia lub certyfikatu.
 Porównuj przede wszystkim NIP, potem nazwę. Paragon bez NIP nabywcy to "unclear". Nie zgaduj — brak danych to null.`
 
 function parseJson(text: string): AiResult | null {
@@ -303,6 +325,17 @@ async function analyzeOnce(opts: {
             sumInsured: str(ai.policy.sum_insured, 100),
           }
         : null,
+      license:
+        ai.kind === 'license' && ai.license
+          ? {
+              name: str(ai.license.name, 200),
+              type: ai.license.type,
+              number: str(ai.license.number, 100),
+              issuer: str(ai.license.issuer, 200),
+              validFrom: isoDate(ai.license.valid_from),
+              validUntil: isoDate(ai.license.valid_until),
+            }
+          : null,
     }
   } catch (e) {
     console.error('[documents/analyze] AI error', e instanceof Error ? e.message : e)
