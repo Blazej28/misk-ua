@@ -18,7 +18,7 @@ import { safeInternalHref, type MiskaAssistantAction } from '@/lib/si-msk/assist
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const money = (n: number, cur: string) => `${n.toFixed(2)} ${cur}`
 
-async function profileOf(supabase: SupabaseClient, companyId: string, year: number): Promise<DeadlineProfile | null> {
+export async function profileOf(supabase: SupabaseClient, companyId: string, year: number): Promise<DeadlineProfile | null> {
   const { data: c } = await supabase.from('companies').select('id, name, legal_form, tax_form, vat_payer, accounting_records').eq('id', companyId).maybeSingle()
   if (!c) return null
   const [inv, emp, pit, cit] = await Promise.all([
