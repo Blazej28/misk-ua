@@ -43,7 +43,7 @@ function colIndex(ref: string): number {
   return n - 1
 }
 
-export function readXlsx(bytes: Uint8Array): Cell[][] {
+function openBook(bytes: Uint8Array) {
   let files: Record<string, Uint8Array>
   try {
     files = unzipSync(bytes, { filter: f => f.name.startsWith('xl/') })
@@ -51,32 +51,57 @@ export function readXlsx(bytes: Uint8Array): Cell[][] {
     throw new Error('Nie udało się otworzyć pliku Excel. Zapisz go ponownie jako .xlsx albo .csv.')
   }
   const xml = (path: string): Node | null => (files[path] ? (parser.parse(strFromU8(files[path])) as Node) : null)
-
-  // Pierwszy arkusz wg workbook.xml i relacji
-  let sheetPath = 'xl/worksheets/sheet1.xml'
   const wb = xml('xl/workbook.xml')
   const rels = xml('xl/_rels/workbook.xml.rels')
-  const firstSheet = ((wb?.workbook as Node)?.sheets as Node)?.sheet as Node[] | undefined
-  const rid = firstSheet?.[0]?.['@id'] as string | undefined
-  const rel = ((rels?.Relationships as Node)?.Relationship as Node[] | undefined)?.find(r => r['@Id'] === rid)
-  if (rel?.['@Target']) {
-    const target = String(rel['@Target']).replace(/^\//, '')
-    sheetPath = target.startsWith('xl/') ? target : `xl/${target}`
-  }
-  if (!files[sheetPath]) throw new Error('W pliku Excel nie znaleziono arkusza z danymi.')
-
+  const list = (((wb?.workbook as Node)?.sheets as Node)?.sheet as Node[] | undefined) ?? []
+  const relList = ((rels?.Relationships as Node)?.Relationship as Node[] | undefined) ?? []
+  const sheets = list.map((sh, i) => {
+    const rel = relList.find(r => r['@Id'] === sh['@id'])
+    let path = `xl/worksheets/sheet${i + 1}.xml`
+    if (rel?.['@Target']) {
+      const target = String(rel['@Target']).replace(/^\//, '')
+      path = target.startsWith('xl/') ? target : `xl/${target}`
+    }
+    return { name: String(sh['@name'] ?? ''), path }
+  })
+  if (!sheets.length) sheets.push({ name: '', path: 'xl/worksheets/sheet1.xml' })
   const sst = xml('xl/sharedStrings.xml')
   const shared = (((sst?.sst as Node)?.si ?? []) as unknown[]).map(richText)
+  return { files, xml, sheets, shared }
+}
+
+export function readXlsx(bytes: Uint8Array): Cell[][] {
+  const book = openBook(bytes)
+  const first = book.sheets[0]
+  if (!book.files[first.path]) throw new Error('W pliku Excel nie znaleziono arkusza z danymi.')
+  return sheetRows(book, first.path)
+}
+
+/** Wszystkie arkusze skoroszytu (nazwa zakładki + wiersze), np. baza kodów z zakładką na kategorię. */
+export function readXlsxSheets(bytes: Uint8Array): { name: string; rows: Cell[][] }[] {
+  const book = openBook(bytes)
+  let total = 0
+  return book.sheets
+    .filter(s => book.files[s.path])
+    .map(s => {
+      const rows = sheetRows(book, s.path, MAX_CELLS - total)
+      total += rows.reduce((n, r) => n + r.length, 0)
+      return { name: s.name, rows }
+    })
+}
+
+function sheetRows(book: ReturnType<typeof openBook>, sheetPath: string, limit = MAX_CELLS): Cell[][] {
+  const { xml, shared } = book
 
   const sheet = xml(sheetPath)
-  const rows = ((((sheet?.worksheet as Node)?.sheetData as Node)?.row ?? []) as Node[])
+  const rows = (((sheet?.worksheet as Node)?.sheetData as Node)?.row ?? []) as Node[]
   const out: Cell[][] = []
   let cells = 0
   for (const row of rows) {
     const rIdx = Number(row['@r'] ?? out.length + 1) - 1
     const line: Cell[] = []
     for (const c of (row.c ?? []) as Node[]) {
-      if (++cells > MAX_CELLS) throw new Error('Arkusz jest za duży. Podziel eksport na krótsze okresy.')
+      if (++cells > limit) throw new Error('Arkusz jest za duży. Podziel eksport na krótsze okresy.')
       const ref = String(c['@r'] ?? '')
       const ci = ref ? colIndex(ref) : line.length
       const t = c['@t'] as string | undefined

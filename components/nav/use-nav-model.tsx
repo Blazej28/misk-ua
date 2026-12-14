@@ -156,6 +156,8 @@ export function useNavModel() {
     { title: 'Wiadomości', icon: Mail, href: '/messages', badge: messageBadge },
     // Poczta: własne firmowe skrzynki e-mail osoby (IMAP/SMTP, Microsoft 365)
     { title: 'Poczta', icon: AtSign, href: '/poczta' },
+    // Analiza plików Excel/CSV poleceniem do MiSKI (porównaj, zsumuj, podziel, PDF)
+    { title: 'Analiza plików Excel', icon: FileSpreadsheet, href: '/analiza-plikow' },
   ].filter(item => !isPlOnlyPath(item.href))
   const allAccountantNavGroups: { id: string; title: string; icon: LucideIcon; items: AccountantNavItem[] }[] = [
     {
@@ -293,6 +295,8 @@ export function useNavModel() {
     { title: 'WhatsApp', icon: MessageSquare, href: '/whatsapp' },
     // MiSKA: Właściciel, Administrator i Księgowa (serwer sprawdza to samo)
     { title: 'MiSKA', icon: Sparkles, href: '/si-msk', siMsk: true },
+    // Analiza plików Excel/CSV poleceniem do MiSKI: każdy członek firmy (plik zostaje w przeglądarce)
+    { title: 'Analiza plików Excel', icon: FileSpreadsheet, href: '/analiza-plikow' },
     // Program polecający: zawsze na wierzchu pod MiSKĄ, dla każdej osoby (każdy widzi tylko swoje polecenia);
     // chowa go wyłączenie modułu „Program polecający” w Ustawieniach programu → Moduły
     { title: 'Program polecający', icon: Gift, href: '/program-polecajacy' },

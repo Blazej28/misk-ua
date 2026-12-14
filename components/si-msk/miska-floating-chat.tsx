@@ -15,6 +15,8 @@ import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
 import { addDocumentFromChat, CHAT_FILE_ACCEPT, chatFileTarget } from '@/components/si-msk/miska-chat-file'
+import { isAnalysisRequest, setPendingAnalysis } from '@/lib/file-analysis/handoff'
+import { FA_CHAT, FA_PATH } from '@/lib/file-analysis/texts'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
@@ -420,6 +422,19 @@ export function MiskaFloatingChat() {
     const q = text.trim()
     if (busy) {
       if (queueIfBusy(q)) setInput('')
+      return
+    }
+    // Arkusz z poleceniem „porównaj / zsumuj / posortuj…” → ekran Analiza plików (plik zostaje w przeglądarce)
+    if (file && isAnalysisRequest(file.name, q)) {
+      setPendingAnalysis([file], q)
+      setMessages([
+        ...messages,
+        { role: 'user', content: `📎 ${file.name}\n${q}` },
+        { role: 'assistant', content: FA_CHAT.opening },
+      ])
+      setFile(null)
+      setInput('')
+      router.push(`${FA_PATH}?z=miska`)
       return
     }
     if (file) return chatFileTarget(q, offersOn, file.name) === 'offer' ? prepareOffer(q, file) : addDocument(q, file)

@@ -14,6 +14,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/hr/contracts/generate': ['./lib/hr/contracts/fonts/*.ttf'],
     '/api/poczta/text-pdf': ['./lib/hr/contracts/fonts/*.ttf'],
+    '/api/analiza-plikow/czcionka': ['./lib/hr/contracts/fonts/*.ttf'],
   },
   // Nagłówki bezpieczeństwa dla wszystkich stron i API (CSP bez ograniczania skryptów, żeby nie zablokować aplikacji)
   async headers() {

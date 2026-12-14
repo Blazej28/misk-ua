@@ -7,6 +7,7 @@ const dict: Record<string, string> = {
   "Adres e-mail firmy": "Адреса електронної пошти компанії",
   "Adres zleceniodawcy": "Адреса замовника",
   "Akcje": "Дії",
+  "Analiza plików Excel": "Аналіз файлів Excel",
   "Anuluj": "Скасувати",
   "Archiwum": "Архів",
   "Automatycznie (protokolant tego zleceniodawcy": "Автоматично (укладач цього замовника",

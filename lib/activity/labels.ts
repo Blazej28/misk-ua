@@ -103,6 +103,7 @@ const LABELS: Record<string, string> = {
   '/invoices/vat/informacje': 'VAT-UE, VAT-27, złe długi',
   '/invoices/warehouse': 'Magazyn',
   '/kalendarz': 'Kalendarz terminów',
+  '/analiza-plikow': 'Analiza plików Excel',
   '/ksef': 'Faktury z KSeF',
   '/ksef/:id': 'Faktura z KSeF',
   '/ksiegi': 'Księga przychodów i rozchodów',
