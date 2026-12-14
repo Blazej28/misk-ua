@@ -69,6 +69,7 @@ const LABELS: Record<string, string> = {
   '/invoices/noty': 'Noty obciążeniowe i uznaniowe',
   '/invoices/wz-od-dostawcow': 'Накладні від постачальників',
   '/hr/delegacje': 'Delegacje',
+  '/hr/delegowanie': 'Delegowanie za granicę (A1)',
   '/hr/zaswiadczenia': 'Zaświadczenia o zatrudnieniu',
   '/hr/stanowiska': 'Stanowiska i jawność płac',
   '/hr/ppk-autozapis': 'Autozapis do PPK 2027',
