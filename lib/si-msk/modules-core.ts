@@ -1,10 +1,10 @@
-import { canView, type Permission } from '@/lib/team'
+import { canView, isOwnOnlyRole, type Permission } from '@/lib/team'
 
 /**
  * Moduły aplikacji, które MiSKA może odczytać narzędziem dane_modulu (WhatsApp i czat w aplikacji).
  * Każdy moduł jest dostępny tylko wtedy, gdy rola widzi go w aplikacji (te same zasady co menu i API).
  */
-export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank'] as const
+export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank', 'licencje'] as const
 export type SiModule = (typeof SI_MODULES)[number]
 
 export const SI_MODULE_LABELS: Record<SiModule, string> = {
@@ -20,6 +20,8 @@ export const SI_MODULE_LABELS: Record<SiModule, string> = {
   kaucje: 'Kaucje gwarancyjne zatrzymane przez zamawiających (kwota, termin zwrotu)',
   cykliczne: 'Faktury cykliczne (harmonogramy, następne wystawienie)',
   bank: 'Bank: rachunki firmy, wpływy i wydatki z wyciągów, nierozliczone operacje',
+  licencje:
+    'Licencje firmy z Moje dokumenty → Licencje (licencja transportowa, na oprogramowanie, koncesje, zezwolenia, uprawnienia): numer, wydawca, ważna od–do, status (ważna, wygasa wkrótce, wygasła, bezterminowa)',
 }
 
 /** Moduły aplikacji (włączane w ustawieniach firmy), od których zależy dany moduł MiSKI. */
@@ -45,5 +47,6 @@ export function siModulesFor(role: string | null, permissions: readonly Permissi
   // Te same obszary co w aplikacji: magazyn, oferty, kaucje i cykliczne są w menu Faktury i sprzedaż
   if (canView(role, permissions, 'invoices')) out.push('magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne')
   if (canView(role, permissions, 'bank')) out.push('bank')
+  if (canView(role, permissions, 'documents') && !isOwnOnlyRole(role)) out.push('licencje')
   return out
 }

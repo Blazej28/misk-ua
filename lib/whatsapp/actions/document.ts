@@ -16,6 +16,7 @@ import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/docum
 import { saveOtherFile } from '@/lib/documents/save-other-file'
 import { OTHER_FILE_TYPES } from '@/lib/email/inbound-core'
 import { normalizeText } from '../router'
+import { licenseFromDocument } from '@/lib/licenses/store'
 import { findOtherOwnCompany } from '@/lib/documents/company-move'
 import { CM_T } from '@/lib/documents/company-move-texts'
 
@@ -38,6 +39,8 @@ const KIND_LABEL: Record<string, string> = {
 /** Rodzaj dokumentu w aplikacji na podstawie odczytu AI i podpowiedzi z treści wiadomości. */
 export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'> | null, hint: string): string {
   if (/\bpolis|ubezpiecz/.test(hint)) return 'policy'
+  // licencja / koncesja / zezwolenie w nazwie lub dopisku – o ile AI nie widzi faktury (faktura za licencję to koszt)
+  if (/ліценз|лиценз|\blicenc|концес|дозвіл на|\bzezwoleni/.test(hint) && a?.kind !== 'invoice' && a?.kind !== 'receipt') return 'license'
   if (/\bparagon/.test(hint)) return 'receipt'
   if (/\bfaktur.*sprzedaz|\bsprzedaz/.test(hint)) return 'sales_invoice'
   // „wystaw fakturę / faktury na podstawie zdjęć” – to nasza sprzedaż (wcześniej samo „faktur” dawało koszt)
@@ -55,6 +58,8 @@ export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'
       return 'receipt'
     case 'policy':
       return 'policy'
+    case 'license':
+      return 'license'
     case 'contract':
       return 'contract'
     case 'protocol':
@@ -271,6 +276,20 @@ async function saveDocumentInner(
     } else {
       line += ' Nie odczytałem danych polisy – uzupełnij ją w „Moje polisy”.'
     }
+  }
+  // Licencja / koncesja / zezwolenie → Moje dokumenty → Licencje (numer, wydawca, ważność, przypomnienia)
+  if (type === 'license') {
+    const lic = await licenseFromDocument(supabase, {
+      companyId,
+      documentId: String(doc.id),
+      fileName: m.originalName || name,
+      ai: analysis.license ?? null,
+      userId: ctx.user?.id ?? null,
+    }).catch(e => {
+      console.error('[whatsapp/document] licencja:', (e as Error).message)
+      return null
+    })
+    if (lic) line += ` ${lic.message}`
   }
   // Umowa / harmonogram / aneks leasingu → „Leasingi” (przypięcie do umowy albo nowa umowa z odczytanymi danymi)
   if (analysis.leaseDoc) {
