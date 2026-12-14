@@ -53,6 +53,10 @@ export interface WarehouseMove {
   auto?: boolean
   /** Korekta z zamkniętego remanentu */
   stocktake_id?: string | null
+  /** Zwrot do dostawcy / uszkodzony / przeterminowany / inna strata (wydanie 'out'), lib/warehouse/losses-core.ts */
+  loss_reason?: 'return_supplier' | 'damaged' | 'expired' | 'other' | null
+  /** Termin ważności partii (przyjęcie 'in') */
+  expiry_date?: string | null
   seller_name: string | null
   target: string | null
   note: string | null
@@ -291,9 +295,11 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
 export async function issueItem(
   companyId: string,
   userId: string,
-  input: { item_id: string; qty: number; date?: string | null; target?: string | null; note?: string | null; project_id?: string | null },
+  input: { item_id: string; qty: number; date?: string | null; target?: string | null; note?: string | null; project_id?: string | null; loss_reason?: 'return_supplier' | 'damaged' | 'expired' | 'other' | null },
 ): Promise<void> {
   if (!(input.qty > 0)) throw new Error('Podaj ilość większą od zera')
+  // Zwrot / strata zamiast wydania na budowę (bez projektu)
+  if (input.loss_reason) input.project_id = null
   const supabase = createServiceRoleClient()
   const { data: it } = await supabase.from('warehouse_items').select('id').eq('id', input.item_id).eq('company_id', companyId).maybeSingle()
   if (!it) throw new Error('Nie znaleziono pozycji magazynu')
@@ -305,6 +311,7 @@ export async function issueItem(
     extra.project_id = pr.id
     target = target || ((pr.name as string) ?? '').slice(0, 200) || null
   }
+  if (input.loss_reason) extra.loss_reason = input.loss_reason
   const { error } = await supabase.from('warehouse_moves').insert({
     ...extra,
     company_id: companyId,
