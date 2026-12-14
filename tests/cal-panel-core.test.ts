@@ -14,22 +14,25 @@ import {
 } from '@/lib/cal-panel/core'
 
 describe('panel kalendarza – układ', () => {
-  it('domyślnie po prawej: miesiąc, potem tydzień', () => {
+  it('domyślnie po prawej: nieobecności, miesiąc, potem tydzień', () => {
     const l = normalizeLayout(null)
     expect(l.side).toBe('right')
-    expect(l.order).toEqual(['month', 'week'])
+    expect(l.order).toEqual(['absences', 'month', 'week'])
     expect(l.sources.google).toBe(true)
   })
   it('naprawia zły układ i uzupełnia brakujące sekcje', () => {
     const l = normalizeLayout({ side: 'top', order: ['week', 'week', 'x'], hidden: ['month', 'week'], sources: { google: false } })
     expect(l.side).toBe('right')
-    expect(l.order).toEqual(['week', 'month'])
-    expect(l.hidden).toEqual([]) // nie da się schować wszystkiego
+    expect(l.order).toEqual(['absences', 'week', 'month']) // nowa sekcja nieobecności na górze
+    expect(l.hidden).toEqual(['month', 'week'])
     expect(l.sources).toEqual({ ...DEFAULT_LAYOUT.sources, google: false })
   })
   it('przesuwa sekcje', () => {
-    expect(moveSection(DEFAULT_LAYOUT, 'week', -1).order).toEqual(['week', 'month'])
-    expect(moveSection(DEFAULT_LAYOUT, 'month', -1)).toBe(DEFAULT_LAYOUT)
+    expect(moveSection(DEFAULT_LAYOUT, 'week', -1).order).toEqual(['absences', 'week', 'month'])
+    expect(moveSection(DEFAULT_LAYOUT, 'absences', -1)).toBe(DEFAULT_LAYOUT)
+  })
+  it('nie da się schować wszystkich sekcji', () => {
+    expect(normalizeLayout({ hidden: ['absences', 'month', 'week'] }).hidden).toEqual([])
   })
 })
 

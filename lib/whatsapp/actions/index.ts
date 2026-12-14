@@ -13,10 +13,11 @@ import { purchaseNoticeAction } from './purchase-notice'
 import { hrContractAction, hrContractScanAction } from './hr-contract'
 import { tiresAction } from './tires'
 import { projectBudgetAction, projectDiaryAction } from './project-diary'
+import { absenceAction } from './absence'
 
 /**
  * Akcje WhatsApp. Kolejność wyznacza priority (wyżej = wcześniej):
- *   help 100 · protocol_reply 90 (TAK/NIE na szkic faktury z protokołu) · forward_file 55 („wyślij do X” przy pliku) · message 50 · purchase_notice 48 (zapowiedź zakupu po wyjściu ze sklepu) · offer 45 (zapytanie + „przygotuj ofertę”) · hr_contract 46 (Kadry: „przygotuj umowę…”, odpowiedzi z brakującymi danymi, aneks) · project_cost 44 („dodaj koszt … do projektu …”) · project_diary 42.5 (zdjęcie / tekst z „журнал”, „з будови”… → dziennik budowy projektu) · project_budget 42.4 („скільки залишилось на … в бюджеті …”) · tax 42 (ZUS, VAT, PIT, CIT, PPE… do zapłaty) · hr_contract_scan 41 (plik + „podpisana umowa”, przed hr_document) · hr_document 41 · protocol 40 (plik + „faktura”) · tires 32 (Przechowalnia opon: zdjęcie opon z podpisem „opony…” → szkic przyjęcia) · fuel 30 (Pojazdy: tankowanie, tylko firmy z autami) · document 10
+ *   help 100 · protocol_reply 90 (TAK/NIE na szkic faktury z protokołu) · forward_file 55 („wyślij do X” przy pliku) · message 50 · absence 49 (запланована відсутність: «мене не буде з 21.12 по 04.01») · purchase_notice 48 (zapowiedź zakupu po wyjściu ze sklepu) · offer 45 (zapytanie + „przygotuj ofertę”) · hr_contract 46 (Kadry: „przygotuj umowę…”, odpowiedzi z brakującymi danymi, aneks) · project_cost 44 („dodaj koszt … do projektu …”) · project_diary 42.5 (zdjęcie / tekst z „журнал”, „з будови”… → dziennik budowy projektu) · project_budget 42.4 („скільки залишилось на … в бюджеті …”) · tax 42 (ZUS, VAT, PIT, CIT, PPE… do zapłaty) · hr_contract_scan 41 (plik + „podpisana umowa”, przed hr_document) · hr_document 41 · protocol 40 (plik + „faktura”) · tires 32 (Przechowalnia opon: zdjęcie opon z podpisem „opony…” → szkic przyjęcia) · fuel 30 (Pojazdy: tankowanie, tylko firmy z autami) · document 10
  *   (pytania o dane firmy obsługuje webhook: wzorce, potem MiSKA)
  * Zwrócony wynik trafia do odpowiedzi; dłuższa praca idzie w `background`.
  */
@@ -26,6 +27,7 @@ export function ensureWhatsAppActions() {
   registered = true
   registerWhatsAppAction(helpAction)
   registerWhatsAppAction(messageAction)
+  registerWhatsAppAction(absenceAction)
   registerWhatsAppAction(protocolReplyAction)
   registerWhatsAppAction(offerAction)
   registerWhatsAppAction(forwardFileAction)

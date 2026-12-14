@@ -44,6 +44,9 @@ import {
 import { CT } from '@/lib/cal-panel/texts'
 import { COUNTRY } from '@/lib/przechowalnia/country'
 import { setCalLayout, setCalSheet, useCalPanel } from '@/components/cal-panel/layout-store'
+import { AbsencesSection } from '@/components/absences/absences-section'
+import { absenceDays, type PlannedAbsence } from '@/lib/absences/core'
+import { AT } from '@/lib/absences/texts'
 
 const KIND_DOT: Record<CalItemKind, string> = {
   google: 'bg-sky-500',
@@ -65,7 +68,7 @@ const SRC_LABEL: Record<CalSource, string> = {
   payments: CT.srcPayments,
   reminders: CT.srcReminders,
 }
-const SECTION_LABEL: Record<CalSection, string> = { month: CT.sectionMonth, week: CT.sectionWeek }
+const SECTION_LABEL: Record<CalSection, string> = { absences: AT.title, month: CT.sectionMonth, week: CT.sectionWeek }
 const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 
 interface Data {
@@ -115,7 +118,10 @@ export function CalendarSheet() {
   const { layout, sheetOpen } = useCalPanel()
   return (
     <Sheet open={sheetOpen} onOpenChange={setCalSheet}>
-      <SheetContent side={layout.side === 'left' ? 'left' : 'right'} className="w-[min(100vw,380px)] overflow-y-auto p-0">
+      <SheetContent
+        side={layout.side === 'left' ? 'left' : 'right'}
+        className="w-[min(100vw,380px)] overflow-y-auto p-0"
+      >
         <SheetHeader className="sr-only">
           <SheetTitle>{CT.title}</SheetTitle>
         </SheetHeader>
@@ -132,6 +138,7 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
   const [loading, setLoading] = useState(false)
   const [month, setMonth] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [absences, setAbsences] = useState<PlannedAbsence[]>([])
 
   const today = data?.today ?? new Date().toISOString().slice(0, 10)
   const monthIso = month ?? `${today.slice(0, 7)}-01`
@@ -156,9 +163,22 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
     }
   }, [grid, companyId])
 
+  // planowane nieobecności firmy (sekcja na górze i pomarańczowe kreski w siatce)
+  const loadAbsences = useCallback(async () => {
+    if (!companyId) return setAbsences([])
+    const q = new URLSearchParams({ company_id: companyId, from: grid[0], to: grid[41] })
+    const j = await fetch(`/api/nieobecnosci?${q}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .catch(() => null)
+    if (j?.absences) setAbsences(j.absences)
+  }, [grid, companyId])
+
   useEffect(() => {
     load()
   }, [load])
+  useEffect(() => {
+    loadAbsences()
+  }, [loadAbsences])
   // co 5 minut i po powrocie do karty – nowe spotkania z Google i opłacone faktury
   useEffect(() => {
     const t = setInterval(load, 5 * 60000)
@@ -173,6 +193,7 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
   const items = useMemo(() => visibleItems(data?.items ?? [], layout), [data, layout])
   const perDay = useMemo(() => countByDay(items), [items])
   const weekItems = items.filter(i => i.date >= wStart && i.date <= wEnd)
+  const absent = useMemo(() => absenceDays(absences, grid[0], grid[41]), [absences, grid])
 
   const toggleDone = async (i: CalItem) => {
     const done = !i.done
@@ -212,7 +233,19 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
       </div>
 
       {sections.map(s =>
-        s === 'month' ? (
+        s === 'absences' ? (
+          <AbsencesSection
+            key="absences"
+            monthIso={monthIso}
+            today={today}
+            absences={absences}
+            companyId={companyId}
+            onChanged={() => {
+              loadAbsences()
+              load()
+            }}
+          />
+        ) : s === 'month' ? (
           <MonthGrid
             key="month"
             monthIso={monthIso}
@@ -222,6 +255,7 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
             weekFrom={wStart}
             weekTo={wEnd}
             perDay={perDay}
+            absent={absent}
             onMonth={n => setMonth(addMonths(monthIso, n))}
             onToday={() => {
               setMonth(null)
@@ -268,6 +302,7 @@ function MonthGrid(p: {
   weekFrom: string
   weekTo: string
   perDay: Map<string, { open: number; kinds: Set<CalItemKind> }>
+  absent: Map<string, string[]>
   onMonth: (n: -1 | 1) => void
   onToday: () => void
   onSelect: (d: string) => void
@@ -302,13 +337,16 @@ function MonthGrid(p: {
           const info = p.perDay.get(d)
           const inMonth = d.slice(0, 7) === p.monthIso.slice(0, 7)
           const inWeek = d >= p.weekFrom && d <= p.weekTo
+          const away = p.absent.get(d)
           return (
             <button
               key={d}
               type="button"
               onClick={() => p.onSelect(d)}
+              title={away ? `${AT.bannerTitle}: ${away.join(', ')}` : undefined}
               className={cn(
                 'flex h-10 flex-col items-center justify-center rounded-md text-xs transition-colors hover:bg-muted',
+                away && 'border-b-2 border-orange-400',
                 !inMonth && 'text-muted-foreground/50',
                 inWeek && 'bg-primary/5',
                 d === p.today && 'font-bold text-primary ring-1 ring-primary/40',
@@ -318,12 +356,14 @@ function MonthGrid(p: {
               <span>{Number(d.slice(8, 10))}</span>
               <span className="mt-0.5 flex h-1.5 gap-0.5">
                 {info &&
-                  [...info.kinds].slice(0, 3).map(k => (
-                    <span
-                      key={k}
-                      className={cn('h-1.5 w-1.5 rounded-full', KIND_DOT[k], info.open === 0 && 'opacity-40')}
-                    />
-                  ))}
+                  [...info.kinds]
+                    .slice(0, 3)
+                    .map(k => (
+                      <span
+                        key={k}
+                        className={cn('h-1.5 w-1.5 rounded-full', KIND_DOT[k], info.open === 0 && 'opacity-40')}
+                      />
+                    ))}
               </span>
             </button>
           )
@@ -352,9 +392,7 @@ function WeekTasks(p: {
   const [saving, setSaving] = useState(false)
   useEffect(() => setDate(p.selected), [p.selected])
 
-  const days = Array.from({ length: 7 }, (_, i) => addDays(p.from, i)).filter(d =>
-    p.items.some(i => i.date === d),
-  )
+  const days = Array.from({ length: 7 }, (_, i) => addDays(p.from, i)).filter(d => p.items.some(i => i.date === d))
   const dayLabel = (d: string) =>
     new Intl.DateTimeFormat(locale, { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(
       new Date(`${d}T00:00:00Z`),

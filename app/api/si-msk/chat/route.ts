@@ -23,6 +23,7 @@ import { assistantTools } from '@/lib/si-msk/assistant-tools'
 import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
 import { contractorCheckTool } from '@/lib/si-msk/contractor-check'
 import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
+import { assistantAbsenceTools } from '@/lib/si-msk/assistant-absence-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
 import { anomalyTool } from '@/lib/si-msk/anomalies'
@@ -244,6 +245,8 @@ export async function POST(request: NextRequest) {
     // Kalendarz Google osoby (nie w podglądzie „jako użytkownik” – cudzego kalendarza nie czytamy)
     ...(assistant && !(access.previewBy ?? access.user.previewBy) ? assistantCalendarTools({ userId: access.user.id, actions, missing: data.missing }) : {}),
     ...(assistant ? agendaTools({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }) : {}),
+    // planowane nieobecności firmy (odczyt i zapis; nie w podglądzie „jako użytkownik”)
+    ...(assistant && !(access.previewBy ?? access.user.previewBy) ? assistantAbsenceTools({ supabase, companyId: companyId!, userId: access.user.id }) : {}),
     ...(assistant && !access.isSuperAdmin
       ? {
           poranny_brief: briefTool({ supabase, companyId: companyId!, userId: access.user.id, sections, actions }),
