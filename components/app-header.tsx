@@ -114,7 +114,7 @@ export function AppHeader() {
       )}
 
       {/* 4 skróty do ulubionych kart („+ Dodaj skrót do karty”); na telefonie pasek pod nagłówkiem */}
-      {!personal && <HeaderShortcuts variant="bar" className="ml-1 max-md:hidden" />}
+      {!personal && <HeaderShortcuts variant="bar" className="ml-1 min-w-0 shrink overflow-hidden max-md:hidden" />}
       
       <div className="flex-1 max-md:hidden" />
       
@@ -149,11 +149,11 @@ export function AppHeader() {
       {!personal && viewMode === 'accountant' && <AutoTimePill />}
 
       {/* Język programu i motyw (na telefonie w menu pod avatarem) */}
-      <LanguageSwitcher className="max-lg:hidden" />
-      <div className="max-lg:hidden"><ThemeToggle /></div>
+      <LanguageSwitcher className="max-xl:hidden" />
+      <div className="max-xl:hidden"><ThemeToggle /></div>
       
       {/* Settings Button */}
-      <Link href={settingsHref} className="hidden lg:block">
+      <Link href={settingsHref} className="hidden xl:block">
         <Button variant="ghost" size="icon" title="Ustawienia" className="rounded-xl text-muted-foreground hover:text-foreground">
           <Settings className="h-[18px] w-[18px]" />
         </Button>
@@ -176,7 +176,7 @@ export function AppHeader() {
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[linear-gradient(140deg,oklch(0.74_0.14_166),oklch(0.45_0.12_240))] text-[12px] font-semibold text-white shadow-[0_4px_12px_-4px_oklch(0.55_0.13_200/0.6)] ring-2 ring-background">
               {initials}
             </span>
-            <span className="hidden max-w-[140px] truncate text-sm font-medium lg:inline">{currentUser.name.split(' ')[0]}</span>
+            <span className="hidden max-w-[140px] truncate text-sm font-medium xl:inline">{currentUser.name.split(' ')[0]}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
@@ -205,7 +205,7 @@ export function AppHeader() {
           )}
           {/* Telefon: język i motyw tutaj, żeby górny pasek się mieścił */}
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="lg:hidden">
+            <DropdownMenuSubTrigger className="xl:hidden">
               <Languages className="h-4 w-4 mr-2" />
               Język: <span className="ml-1 font-semibold" data-no-i18n>{UI_LANGUAGES.find(l => l.code === lang)?.short}</span>
             </DropdownMenuSubTrigger>
@@ -219,7 +219,7 @@ export function AppHeader() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="lg:hidden">
+            <DropdownMenuSubTrigger className="xl:hidden">
               {theme === 'dark' ? <Moon className="h-4 w-4 mr-2" /> : <Sun className="h-4 w-4 mr-2" />}
               Motyw
             </DropdownMenuSubTrigger>
