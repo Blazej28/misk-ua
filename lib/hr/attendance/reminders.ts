@@ -57,7 +57,7 @@ export function contractReminderMessage(
   }
 }
 
-async function hrEmails(companyId: string): Promise<string[]> {
+export async function hrEmails(companyId: string): Promise<string[]> {
   const supabase = createServiceRoleClient()
   const { data } = await supabase.from('company_users').select('role, permissions, users:user_id (email)').eq('company_id', companyId)
   const emails = new Set<string>()

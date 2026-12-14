@@ -12,6 +12,7 @@ import { settleAllPrepaid } from '@/lib/bank/prepaid'
 import { promotePendingPhotoPurchases } from '@/lib/documents/photo-purchase'
 import { runContractReminders, runDocumentExpiryReminders, runLegalReminders, runMedicalReminders, runMissingDocumentsDigest, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
+import { runPostingReminders } from '@/lib/hr/posting/reminders'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
 import { runLeaseJobs } from '@/lib/leases/server'
 import { cleanupStaleDemoCompanies } from '@/lib/demo/server'
@@ -80,6 +81,8 @@ export async function GET(request: NextRequest) {
   // Brakujące i przeterminowane dokumenty pracowników (BHP, badania, uprawnienia) – zbiorczo na firmę
   const hrMissing = await runMissingDocumentsDigest(deadline).catch(e => ({ error: (e as Error).message }))
   const signatures = await runSignatureReminders(deadline).catch(e => ({ error: (e as Error).message }))
+  // Направлення за кордон: кінець довідки (30/14/7 днів) і брак документів за тиждень до виїзду
+  const postings = await runPostingReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const vehicles = await runVehicleReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const leases = await runLeaseJobs(deadline).catch(e => ({ error: (e as Error).message }))
   // Panel biura: przypomnienia po terminie zapłaty i o dokumentach (tylko klienci z włączonym przypomnieniem)
@@ -94,5 +97,5 @@ export async function GET(request: NextRequest) {
   const audit = await bankAudit
   const samePeople = await personOverlaps
   const projectBudgetAlerts = await budgetAlerts
-  return NextResponse.json({ ok: true, projectBudgetAlerts, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, projectBudgetAlerts, postings, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }
