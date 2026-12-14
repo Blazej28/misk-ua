@@ -1,7 +1,7 @@
 -- 277: Magazyn – zwroty do dostawcy, towar uszkodzony i przeterminowany oraz terminy ważności dostaw.
 -- warehouse_moves.loss_reason: powód wydania-straty ('return_supplier', 'damaged', 'expired', 'other'); NULL = zwykłe wydanie.
 -- warehouse_moves.expiry_date: termin ważności partii przy przyjęciu (dostawie).
--- Dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 277-magazyn-zwroty-straty-ROLLBACK.sql
+-- Dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 278-magazyn-zwroty-straty-ROLLBACK.sql
 BEGIN;
 
 ALTER TABLE public.warehouse_moves ADD COLUMN IF NOT EXISTS loss_reason text;
