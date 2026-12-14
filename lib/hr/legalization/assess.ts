@@ -43,10 +43,13 @@ export interface WorkOption {
 }
 
 export interface InfoSection {
-  key: 'path' | 'wage' | 'starosta' | 'agency'
+  /** path – już w Polsce/Schengen, path_abroad – jeszcze w swoim kraju (sprowadzenie). */
+  key: 'path' | 'path_abroad' | 'wage' | 'starosta' | 'agency'
   title: string
   items: string[]
 }
+
+export const isPath = (s: InfoSection) => s.key === 'path' || s.key === 'path_abroad'
 
 export interface Assessment {
   verdict: Verdict
@@ -55,82 +58,107 @@ export interface Assessment {
   options: WorkOption[]
   warnings: string[]
   rules: string[]
-  /** Rekomendacja dla obywatelstwa, wynagrodzenie, starosta, KRAZ – zależnie od wyniku. */
+  /** Dwie drogi zatrudnienia dla obywatelstwa, wynagrodzenie, starosta, KRAZ – zależnie od wyniku. */
   sections: InfoSection[]
   sources: SourceId[]
 }
 
-/**
- * „Jak zatrudnić obywatela tego państwa”: rekomendowana droga od pobytu do pracy, zanim jeszcze
- * znamy dokumenty osoby (i gdy osoba nie ma legalnego pobytu).
- */
-export function hiringPath(countryCode: string): InfoSection | null {
-  const c = countryByCode(countryCode)
-  if (!c) return null
-  const title = `Jak zatrudnić: ${c.name}`
-  if (c.group === 'eu' || c.group === 'eea')
-    return {
-      key: 'path',
-      title,
-      items: [
-        'Zatrudniasz jak obywatela Polski: ważny dowód osobisty albo paszport, umowa, ZUS, BHP i badania.',
-        'Bez oświadczenia, bez zezwolenia na pracę i bez opłat.',
-      ],
-    }
-  const kp =
-    'Ma ważną Kartę Polaka? Przy legalnym pobycie na wizie (nie turystycznej i nie w celu odwiedzin), karcie pobytu albo w ruchu bezwizowym pracuje bez oświadczenia i zezwolenia. Sama Karta Polaka nie daje pobytu.'
-  const longTerm =
-    'Na dłużej: cudzoziemiec składa do wojewody właściwego dla miejsca pobytu wniosek o pobyt czasowy i pracę (karta pobytu); praca na warunkach z decyzji.'
-  const visaFree = c.visaFree === true
-  const stayLine = visaFree
-    ? `Pobyt: paszport ${['UA', 'MD', 'GE'].includes(c.code) ? 'biometryczny ' : ''}wystarczy do wjazdu w ruchu bezwizowym (maks. 90 dni w 180, licz w kalkulatorze). Na dłużej: wiza D albo karta pobytu.`
-    : c.visaFree === false
-      ? `Pobyt: obywatel tego państwa nie ma ruchu bezwizowego. Potrzebna wiza (najlepiej w celu pracy, wydawana przez konsulat na podstawie wpisu oświadczenia albo zezwolenia na pracę) albo karta pobytu. Sam paszport nie wystarczy.`
-      : 'Pobyt: sprawdź, czy obywatel tego państwa ma ruch bezwizowy w Schengen (rozporządzenie 2018/1806, zał. II). Jeśli nie – potrzebna wiza w celu pracy albo karta pobytu.'
+const STATEMENT_DOCS = [
+  `dowód opłaty ${FEES.statement} zł (rachunek właściwego PUP)`,
+  'skany wszystkich zapisanych stron ważnego paszportu cudzoziemca',
+  'oświadczenie pracodawcy o niekaralności (pod rygorem odpowiedzialności karnej)',
+  'dane pracy: stanowisko, miejsce, rodzaj umowy, wymiar/godziny, wynagrodzenie (co najmniej płaca minimalna), okres pracy',
+  'podpis elektroniczny (profil zaufany, e-dowód albo kwalifikowany) do złożenia w praca.gov.pl',
+]
+const PERMIT_DOCS = [
+  `dowód opłaty ${FEES.permitUpTo3m} zł (praca do 3 miesięcy) albo ${FEES.permitOver3m} zł (powyżej 3 miesięcy)`,
+  'skany wszystkich zapisanych stron ważnego paszportu cudzoziemca',
+  'oświadczenie pracodawcy o niekaralności (pod rygorem odpowiedzialności karnej)',
+  'dane firmy (KRS/CEIDG, NIP, REGON, PKD) i dane pracy: stanowisko, kod zawodu, miejsce, rodzaj umowy, wymiar, wynagrodzenie (co najmniej płaca minimalna), okres',
+  'dokumenty kwalifikacji/uprawnień, gdy stanowisko ich wymaga',
+  'podpis elektroniczny do złożenia w praca.gov.pl',
+]
+const AFTER_ARRIVAL = [
+  'Przed dopuszczeniem do pracy: pisemna umowa (w języku zrozumiałym dla cudzoziemca) i kopia umowy po polsku do urzędu przez praca.gov.pl, gdy obowiązek dotyczy tej podstawy.',
+  'Oświadczenie: informacja do starosty o podjęciu pracy w 7 dni (niepodjęcie – 14 dni). Powiadomienie (Ukraina): w 7 dni od rozpoczęcia pracy.',
+  'ZUS, badania, BHP; kopia paszportu, wizy/karty i dokumentu do pracy w aktach przez cały okres pracy.',
+]
 
-  if (c.code === 'UA')
-    return {
-      key: 'path',
-      title,
-      items: [
-        'Pobyt: PESEL ze statusem UKR (ochrona czasowa do 4.03.2027 r.), karta CUKR, paszport biometryczny w ruchu bezwizowym (90/180), wiza albo karta pobytu.',
-        'Praca: powiadomienie do PUP przez praca.gov.pl w ciągu 7 dni od rozpoczęcia pracy, bez opłaty (status UKR, a w okresie przejściowym także inny legalny pobyt).',
-        'Karta CUKR, pobyt stały, rezydent UE: praca bez powiadomienia i bez zezwolenia.',
-        'Praca sezonowa: zezwolenie sezonowe od starosty. Funkcja w zarządzie / delegowanie: zezwolenie od wojewody.',
-        kp,
-      ],
-    }
-  if (c.group === 'statement')
-    return {
-      key: 'path',
-      title,
-      items: [
-        stayLine,
-        `Praca: oświadczenie o powierzeniu pracy u starosty (PUP) – ${FEES.statement} zł, do 24 miesięcy, praca po wpisie do ewidencji. Wynagrodzenie co najmniej płaca minimalna.`,
-        c.visaFree
-          ? 'Osoba jest już w Polsce w ruchu bezwizowym: złóż oświadczenie i po wpisie dopuść do pracy, pilnując limitu 90/180; przed jego końcem potrzebna wiza albo wniosek o pobyt czasowy i pracę.'
-          : 'Osoba jest jeszcze za granicą: 1) pracodawca składa oświadczenie, 2) po wpisie cudzoziemiec dostaje w konsulacie wizę w celu pracy, 3) przyjeżdża i zaczyna pracę (informacja do starosty w 7 dni).',
-        'Praca sezonowa: zezwolenie na pracę sezonową od starosty (nie oświadczenie). Funkcja w zarządzie / delegowanie: zezwolenie od wojewody.',
-        longTerm,
-        kp,
-      ],
-    }
+/**
+ * „Jak zatrudnić obywatela tego państwa” w dwóch scenariuszach (wg szkolenia biura):
+ *  1) osoba jest już w Polsce albo w strefie Schengen,
+ *  2) osoba jest jeszcze w swoim kraju (paszport biometryczny) i chcemy ją sprowadzić.
+ * Paszport nigdy nie wyklucza zatrudnienia – zawsze proponujemy drogę prawną.
+ */
+export function hiringPaths(countryCode: string): InfoSection[] {
+  const c = countryByCode(countryCode)
+  if (!c) return []
+  if (c.group === 'eu' || c.group === 'eea')
+    return [
+      {
+        key: 'path',
+        title: `Jak zatrudnić: ${c.name}`,
+        items: [
+          'Zatrudniasz jak obywatela Polski: ważny dowód osobisty albo paszport, umowa, ZUS, BHP i badania.',
+          'Bez oświadczenia, bez zezwolenia na pracę i bez opłat.',
+        ],
+      },
+    ]
+  const kp =
+    'Karta Polaka: według szkolenia biura do pracy i tak składamy oświadczenie albo zezwolenie (Karta Polaka nie daje prawa do wykonywania pracy). Ustawa (art. 3 ust. 5 pkt 1) przewiduje zwolnienie przy legalnym pobycie – stosuj je tylko po potwierdzeniu w urzędzie.'
   const ban = VISA_FREE_PERMIT_BAN.countries.includes(c.code)
-  return {
-    key: 'path',
-    title,
-    items: [
-      ban
-        ? 'Pobyt: ruch bezwizowy (paszport biometryczny) jest, ale od 22.08.2026 r. w ruchu bezwizowym nie można pracować na zezwoleniu na pracę. Do pracy potrzebna wiza w celu pracy albo karta pobytu.'
-        : stayLine,
-      `Praca: zezwolenie na pracę od wojewody właściwego według siedziby pracodawcy (${FEES.permitUpTo3m} zł do 3 miesięcy, ${FEES.permitOver3m} zł powyżej). Oświadczenie nie jest dostępne dla tego państwa.`,
-      'Osoba jest jeszcze za granicą: 1) pracodawca uzyskuje zezwolenie na pracę, 2) cudzoziemiec dostaje w konsulacie wizę w celu pracy, 3) przyjeżdża i zaczyna pracę zgodnie z zezwoleniem.',
-      'Praca sezonowa: zezwolenie sezonowe od starosty. Funkcja w zarządzie: zezwolenie „funkcja”. Delegowanie przez firmę zagraniczną: zezwolenie „delegowanie”.',
-      longTerm,
-      ...(NO_STATEMENT_NOTES[c.code] ? [NO_STATEMENT_NOTES[c.code]] : []),
-      kp,
-    ],
-  }
+  const vf = c.visaFree === true
+  const bio = ['UA', 'MD', 'GE'].includes(c.code) ? 'biometrycznym ' : ''
+  const ua = c.code === 'UA'
+  const statement = c.group === 'statement' && !ua
+  const basis = ua
+    ? 'powiadomienie o powierzeniu pracy (bez opłaty) albo oświadczenie / zezwolenie'
+    : statement
+      ? `oświadczenie o powierzeniu pracy u starosty (${FEES.statement} zł, do 24 miesięcy) albo zezwolenie na pracę u wojewody`
+      : `zezwolenie na pracę u wojewody właściwego według siedziby pracodawcy (${FEES.permitUpTo3m}/${FEES.permitOver3m} zł)`
+  const docs = statement ? STATEMENT_DOCS : PERMIT_DOCS
+
+  const here: string[] = [
+    `Podstawa pracy: ${basis}.`,
+    `Sprawdź pobyt (osobno od pracy). Pracę można powierzyć przy: wizie wydanej w celu innym niż turystyka i odwiedziny, karcie pobytu, stemplu po złożeniu wniosku o pobyt${vf && !ban ? `, ruchu bezwizowym na paszporcie ${bio}(maks. 90 dni w 180)` : ''}.`,
+    ...(ban
+      ? [
+          'Ruch bezwizowy tego państwa: od 22.08.2026 r. nie można w nim pracować na zezwoleniu – potrzebna wiza w celu pracy albo karta pobytu.',
+        ]
+      : []),
+    'Wiza turystyczna albo w celu odwiedzin: przy niej pracować nie wolno – najpierw inna podstawa pobytu (wiza w celu pracy z konsulatu albo pobyt czasowy).',
+    ua
+      ? 'Kolejno: sprawdź PESEL UKR / CUKR / wizę / kartę → podpisz umowę → dopuść do pracy → w 7 dni powiadomienie do PUP przez praca.gov.pl.'
+      : statement
+        ? 'Kolejno: oświadczenie w praca.gov.pl → wpis do ewidencji (ok. 7 dni) → umowa i kopia do starosty → praca od dnia z oświadczenia → informacja o podjęciu pracy w 7 dni.'
+        : 'Kolejno: wniosek do wojewody w praca.gov.pl → decyzja (zezwolenie) → umowa zgodna z zezwoleniem i kopia do urzędu → praca.',
+    ...(ua ? [] : docs.map(d => `Dokument: ${d}`)),
+    'Na dłużej: cudzoziemiec składa do wojewody właściwego dla miejsca pobytu wniosek o pobyt czasowy i pracę (karta pobytu); w czasie wniosku pobyt jest legalny (stempel).',
+    kp,
+  ]
+  const abroad: string[] = [
+    `Ma tylko paszport ${bio}i jest w swoim kraju – można go zatrudnić. Najpierw w Polsce: ${basis}.`,
+    ...(ua
+      ? [
+          'Wjazd na paszporcie biometrycznym bez wizy (90/180). Po przyjeździe: umowa, dopuszczenie do pracy i powiadomienie do PUP w 7 dni.',
+          'Na dłużej niż 90 dni: oświadczenie lub zezwolenie i wiza D w celu pracy albo wniosek o pobyt czasowy i pracę.',
+        ]
+      : [
+          statement
+            ? '1) Pracodawca składa oświadczenie w praca.gov.pl (skan paszportu wystarczy). 2) Po wpisie do ewidencji wysyła cudzoziemcowi potwierdzenie wpisu.'
+            : '1) Pracodawca składa wniosek o zezwolenie do wojewody w praca.gov.pl (skan paszportu wystarczy). 2) Po decyzji wysyła cudzoziemcowi zezwolenie.',
+          vf && !ban
+            ? `3) Wjazd: na paszporcie ${bio}bez wizy (praca maks. 90 dni w 180) albo – na dłużej – wiza krajowa D w celu pracy w konsulacie RP (rejestracja w e-Konsulat, z wpisem/zezwoleniem).`
+            : '3) Cudzoziemiec składa w konsulacie RP wniosek o wizę w celu pracy (D na dłużej, C do 90 dni) – rejestracja w e-Konsulat, z wpisem oświadczenia albo zezwoleniem.',
+          '4) Przyjazd do Polski i praca od dnia z oświadczenia/zezwolenia.',
+        ]),
+    ...(ua ? [] : docs.map(d => `Dokument: ${d}`)),
+    ...AFTER_ARRIVAL,
+  ]
+  return [
+    { key: 'path', title: `${c.name}: jest już w Polsce lub w strefie Schengen`, items: here },
+    { key: 'path_abroad', title: `${c.name}: jest jeszcze w swoim kraju – sprowadzenie do Polski`, items: abroad },
+  ]
 }
 
 const isBanCountry = (c: string) => VISA_FREE_PERMIT_BAN.countries.includes(c)
@@ -162,9 +190,11 @@ export function assess(input: AssessInput): Assessment {
     for (const o of options) WORK_BASES[o.basis].sources.forEach(s => sources.add(s))
     const usable = options.filter(o => !o.blocked)
     const sections: InfoSection[] = []
-    const path = country ? hiringPath(country.code) : null
-    // rekomendacja na górze, gdy dziś nie można zatrudnić; inaczej na dole jako ściąga
-    if (path && verdict === 'blocked') sections.push(path)
+    const paths = country ? hiringPaths(country.code) : []
+    // osoba w swoim kraju: najpierw droga sprowadzenia
+    if (stay?.key === 'abroad') paths.reverse()
+    // drogi zatrudnienia na górze, gdy dziś nie można zatrudnić; inaczej na dole jako ściąga
+    if (verdict === 'blocked') sections.push(...paths)
     if (verdict !== 'blocked') {
       sections.push({ key: 'wage', title: 'Wynagrodzenie: obowiązkowe minimum', items: WAGE_RULES })
       add('rozp-placa-minimalna')
@@ -175,7 +205,7 @@ export function assess(input: AssessInput): Assessment {
       sections.push({ key: 'agency', title: 'Agencja pracy tymczasowej: KRAZ i obowiązki', items: AGENCY_RULES })
       add('ustawa-agencje', 'ustawa-tymczasowi')
     }
-    if (path && verdict !== 'blocked') sections.push(path)
+    if (verdict !== 'blocked') sections.push(...paths)
     return { verdict, headline, stay, options, warnings, rules: GOLDEN_RULES, sections, sources: [...sources] }
   }
 
@@ -247,34 +277,24 @@ export function assess(input: AssessInput): Assessment {
 
   // Możliwe podstawy pracy
   const options: WorkOption[] = []
-  // Karta Polaka zwalnia tylko przy pobycie z art. 3 ust. 3 ustawy (wiza nieturystyczna, pobyt czasowy, art. 108, ruch bezwizowy…)
-  const visaStay = stay.key === 'visa_c' || stay.key === 'visa_d'
-  if (input.kartaPolaka) {
-    options.push({
-      basis: 'karta_polaka',
-      recommended: true,
-      note: visaStay
-        ? 'Zwolnienie działa tylko, gdy wiza NIE jest turystyczna (01) ani w celu odwiedzin (02). Sprawdź kod celu na naklejce wizowej; przy wizie turystycznej potrzebna najpierw inna podstawa pobytu.'
-        : 'Ważna Karta Polaka zwalnia z oświadczenia i zezwolenia tylko przy tym legalnym pobycie; sama nie daje prawa pobytu. Pobyt sprawdzamy osobno.',
-    })
+  if (input.kartaPolaka)
     warnings.push(
-      'Karta Polaka nie jest tytułem pobytowym ani zezwoleniem na pracę. Zwalnia z oświadczenia/zezwolenia wyłącznie osobę, która przebywa legalnie na podstawie z art. 3 ust. 3 ustawy (art. 3 ust. 5 pkt 1).',
+      'Karta Polaka nie daje prawa do wykonywania pracy: według szkolenia biura do pracy potrzebne jest oświadczenie albo zezwolenie (zalecane niżej). Pobyt sprawdzamy osobno.',
     )
-  }
   const statementOk = country.group === 'statement'
 
   if (work === 'seasonal') {
-    options.push({ basis: 'permit_seasonal', recommended: !input.kartaPolaka })
+    options.push({ basis: 'permit_seasonal', recommended: true })
   } else if (work === 'function') {
-    options.push({ basis: 'permit_function', recommended: !input.kartaPolaka })
+    options.push({ basis: 'permit_function', recommended: true })
   } else if (work === 'posting') {
-    options.push({ basis: 'permit_posting', recommended: !input.kartaPolaka })
+    options.push({ basis: 'permit_posting', recommended: true })
   } else {
     if (country.code === 'UA') {
       const ukr = stay.key === 'ukr'
       options.push({
         basis: 'notification_ua',
-        recommended: !input.kartaPolaka,
+        recommended: true,
         note: ukr
           ? 'Beneficjent ochrony czasowej: powiadomienie w ciągu 7 dni od rozpoczęcia pracy, bez opłaty.'
           : 'W okresie przejściowym z ustawy także legalnie przebywający obywatele Ukrainy (bez statusu UKR) mogą pracować na powiadomieniu.',
@@ -283,12 +303,20 @@ export function assess(input: AssessInput): Assessment {
     if (statementOk) {
       options.push({
         basis: 'statement',
-        recommended: !input.kartaPolaka && country.code !== 'UA',
+        recommended: country.code !== 'UA',
         note: 'Do 24 miesięcy; nie dla pracy sezonowej.',
       })
     }
-    options.push({ basis: 'permit', recommended: !input.kartaPolaka && !statementOk })
+    options.push({ basis: 'permit', recommended: !statementOk })
   }
+
+  // Karta Polaka: zwolnienie z ustawy (art. 3 ust. 5 pkt 1) tylko jako opcja do potwierdzenia; zalecana droga wg szkolenia to oświadczenie/zezwolenie
+  if (input.kartaPolaka)
+    options.push({
+      basis: 'karta_polaka',
+      recommended: false,
+      note: 'Ustawa (art. 3 ust. 5 pkt 1) zwalnia posiadacza Karty Polaka z oświadczenia i zezwolenia, gdy przebywa legalnie na podstawie z art. 3 ust. 3 (nie na wizie turystycznej ani w celu odwiedzin). Szkolenie biura zaleca jednak oświadczenie albo zezwolenie – zwolnienie stosuj tylko po potwierdzeniu w urzędzie.',
+    })
 
   // Dz.U. 2026 poz. 1072: Gruzja, Kolumbia, Wenezuela w ruchu bezwizowym
   let banned = false
@@ -337,19 +365,24 @@ export function assess(input: AssessInput): Assessment {
       options,
     )
   }
-  const free = usable[0].basis === 'karta_polaka'
-  if (free && visaStay) {
+  if (main.key === 'karta_polaka') {
     return done(
       'check',
-      `Karta Polaka + wiza: bez oświadczenia i zezwolenia tylko, gdy wiza nie jest turystyczna ani w celu odwiedzin. Inaczej przy tej wizie pracy nie ma – potrzebna inna podstawa pobytu.`,
+      'Oświadczenie/zezwolenie przy tym pobycie niedostępne. Zostaje tylko ustawowe zwolnienie z Karty Polaka – zanim dopuścisz do pracy, potwierdź je w urzędzie albo zmień podstawę pobytu.',
+      options,
+    )
+  }
+  if (stay.access === 'abroad') {
+    const vf = country.visaFree === true && !isBanCountry(country.code)
+    return done(
+      'basis',
+      `Można sprowadzić i zatrudnić: najpierw w Polsce ${main.short.toLowerCase()}, potem ${vf ? 'wjazd na paszporcie bez wizy (do 90 dni w 180) albo wiza D w celu pracy' : 'wiza w celu pracy w konsulacie RP'}. Procedura i dokumenty niżej.`,
       options,
     )
   }
   return done(
-    free ? 'ok' : 'basis',
-    free
-      ? 'Praca bez oświadczenia i zezwolenia (Karta Polaka), bo pobyt pozwala na pracę. Zachowaj kopię Karty i dokumentu pobytu.'
-      : `Pobyt legalny, do pracy potrzebne: ${main.short.toLowerCase()}.`,
+    'basis',
+    `Pobyt legalny, do pracy potrzebne: ${main.short.toLowerCase()}.${input.kartaPolaka ? ' Karta Polaka nie zastępuje podstawy pracy.' : ''}`,
     options,
   )
 }
