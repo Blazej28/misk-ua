@@ -59,6 +59,15 @@ export async function POST(request: NextRequest) {
     supabase.from('miska_document_decisions').select('keys, action, target_id, created_at').eq('company_id', companyId!).order('created_at', { ascending: false }).limit(2000),
   ])
   const decisions = (dec.error ? [] : (dec.data ?? [])) as DocDecision[]
+  // dokumenty już w Moje dokumenty → Licencje (główny plik albo starsza wersja); bez migracji = pusto
+  const { data: lic } = await supabase
+    .from('company_licenses')
+    .select('name, document_id, document_ids')
+    .eq('company_id', companyId!)
+    .limit(500)
+  const licenseOf = new Map<string, string>()
+  for (const l of (lic ?? []) as { name: string; document_id: string | null; document_ids: string[] | null }[])
+    for (const id of [l.document_id, ...(l.document_ids ?? [])]) if (id) licenseOf.set(id, l.name)
   const policies = (pol.data ?? []) as { id: string; policy_number: string; insurer_name: string | null; insured_object: string | null; end_date: string }[]
   const workers = (wrk.data ?? []) as { id: string; first_name: string; last_name: string; active?: boolean; archived_at?: string | null }[]
   const projects = ((prj.data ?? []) as { id: string; name: string; contract_number: string | null; status: string | null }[]).filter(p => p.status !== 'archived')
@@ -116,6 +125,7 @@ export async function POST(request: NextRequest) {
         sales: s(d.sales_invoice_id) || null,
         policy: policy ? { id: policy.id, label: policyLabel(policy) } : s(d.insurance_policy_id) ? { id: s(d.insurance_policy_id), label: '' } : null,
         project: s(d.project_id) ? { id: s(d.project_id), label: projects.find(p => p.id === d.project_id)?.name ?? '' } : null,
+        license: licenseOf.get(String(d.id)) ?? null,
       },
       suggest,
       learned: learned?.action ?? null,
@@ -126,7 +136,9 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(
     {
       documents: out,
-      can: { policies: canPolicies, hr: canHr, invoices: can('invoices'), protocols: can('invoices') && on('site_protocols'), folders: !access.ownOnly, projects: true },
+      can: {        policies: canPolicies,
+        licenses: !access.ownOnly && can('documents'),
+hr: canHr, invoices: can('invoices'), protocols: can('invoices') && on('site_protocols'), folders: !access.ownOnly, projects: true },
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )
