@@ -1,4 +1,4 @@
--- 271: Delegowanie pracowników za granicę (Kadry → „Delegowanie za granicę (A1)”): rejestr wyjazdów do pracy w innym
+-- 274: Delegowanie pracowników za granicę (Kadry → „Delegowanie za granicę (A1)”): rejestr wyjazdów do pracy w innym
 -- kraju z danymi do довідки про соцстрахування за двосторонньою угодою (UA: A1 nie ma – kolumny a1_* = ta довідка) i do zgłoszenia w kraju docelowym
 -- (Niemcy – Meldeportal-Mindestlohn, Austria – ZKO3, Belgia – Limosa, Holandia – Meldloket, Francja – SIPSI …).
 -- Kolumny *_sent_at = przypomnienia 30/14/7 dni przed końcem A1 i 7 dni przed wyjazdem bez A1/zgłoszenia.

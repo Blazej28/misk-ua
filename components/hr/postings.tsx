@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, ExternalLink, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Copy, ExternalLink, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,6 +38,9 @@ import {
   type PostingKind,
   type PostingRow,
 } from '@/lib/hr/posting/core'
+import { todayInPoland } from '@/lib/hr/posting/today'
+import type { PostingProposal } from '@/lib/hr/posting/self-core'
+import { PostingFiles } from '@/components/hr/posting-files'
 import {
   A1_APPLIES,
   A1_LABELS,
@@ -47,6 +50,7 @@ import {
   COUNTRY_OPTIONS,
   DECL_LABELS,
   FIELD_LABELS,
+  FILES,
   HOME,
   KIND_LABELS,
   SECTOR_LABELS,
@@ -103,6 +107,8 @@ type Posting = PostingRow & {
   declaration_ref: string | null
   declaration_submitted_at: string | null
   notes: string | null
+  files?: unknown
+  ai_proposal?: PostingProposal | null
 }
 
 const emptyForm = () => ({
@@ -136,8 +142,6 @@ const emptyForm = () => ({
 })
 type Form = ReturnType<typeof emptyForm>
 
-/** Dzisiejsza data w strefie Polski (jak todayInPoland, bez importu kodu serwera). */
-const todayInPoland = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
 const d = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 const countryName = (code: string) => COUNTRY_NAMES[code] ?? code
 const citizenshipName = (code: string | null) =>
@@ -517,6 +521,8 @@ export function Postings() {
           employer={employer}
           docRef={docRef}
           onClose={() => setPackId(null)}
+          companyId={companyId}
+          onChanged={load}
         />
       )}
 
@@ -614,13 +620,33 @@ export function Postings() {
   )
 }
 
-/** Wiersz tabeli w pakiecie: pusta wartość = „uzupełnij”. */
+/** Wiersz tabeli w pakiecie: pusta wartość = „uzupełnij”; kliknięcie wartości kopiuje ją (do wklejenia na portalu). */
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
+  const v = value?.trim()
+  const copy = () => {
+    if (!v) return
+    navigator.clipboard
+      .writeText(v)
+      .then(() => toast.success(`${FILES.copied}: ${label}`))
+      .catch(() => null)
+  }
   return (
-    <tr className="border-b last:border-0">
+    <tr className="group border-b last:border-0">
       <td className="w-[38%] py-1 pr-3 align-top text-gray-600">{label}</td>
       <td className="py-1 align-top font-medium">
-        {value?.trim() ? value : <span className="text-red-600">{UI.missing}</span>}
+        {v ? (
+          <button
+            type="button"
+            onClick={copy}
+            title={FILES.copy}
+            className="inline-flex items-start gap-1 text-left hover:text-blue-700 print:pointer-events-none"
+          >
+            <span>{v}</span>
+            <Copy className="mt-0.5 h-3 w-3 shrink-0 opacity-0 group-hover:opacity-60 print:hidden" />
+          </button>
+        ) : (
+          <span className="text-red-600">{UI.missing}</span>
+        )}
       </td>
     </tr>
   )
@@ -632,12 +658,16 @@ function PostingPackage({
   employer: e,
   docRef,
   onClose,
+  companyId,
+  onChanged,
 }: {
   posting: Posting
   worker: Worker | undefined
   employer: Employer
   docRef: React.RefObject<HTMLDivElement | null>
   onClose: () => void
+  companyId: string
+  onChanged: () => void
 }) {
   const rule = hostRule(p.host_country)
   const a1 = A1_APPLIES && isA1Country(p.host_country)
@@ -703,7 +733,16 @@ function PostingPackage({
           </div>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <PostingFiles
+          postingId={p.id}
+          companyId={companyId}
+          personName={p.person_name}
+          files={p.files}
+          proposal={p.ai_proposal ?? null}
+          onChanged={onChanged}
+        />
+        <p className="text-xs text-muted-foreground print:hidden">{FILES.copyHint}</p>
         <div ref={docRef} className="mx-auto max-w-[210mm] space-y-5 bg-white p-6 text-[13px] leading-snug text-black">
           <div>
             <h2 className="text-lg font-bold">{UI.docTitle}</h2>

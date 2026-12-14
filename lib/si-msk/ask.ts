@@ -1,4 +1,5 @@
 import { assistantTripTools } from '@/lib/si-msk/assistant-trip-tools'
+import { assistantPostingTools } from '@/lib/si-msk/assistant-posting-tools'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { addressForm } from './address-form'
@@ -104,6 +105,8 @@ export async function askSiMsk(opts: {
       : {}),
     // відрядження (WhatsApp): «додай готель до відрядження Олега»
     ...(opts.isSuperAdmin || opts.permissions.includes('hr') ? assistantTripTools({ supabase, companyId: opts.companyId, userId: opts.userId }) : {}),
+    // відрядження за кордон (WhatsApp): „де моя довідка A1”, „відрядь Івана до Німеччини з…”
+    ...assistantPostingTools({ supabase, companyId: opts.companyId, userId: opts.userId, hr: !!opts.isSuperAdmin || opts.permissions.includes('hr') }),
     ...(invoiceTool
       ? {
           utworz_szkic_faktury: invoiceDraftTool({

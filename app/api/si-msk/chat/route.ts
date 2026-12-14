@@ -26,6 +26,7 @@ import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
 import { assistantAbsenceTools } from '@/lib/si-msk/assistant-absence-tools'
 import { legalizationTool } from '@/lib/si-msk/legalization-tool'
 import { assistantTripTools } from '@/lib/si-msk/assistant-trip-tools'
+import { assistantPostingTools } from '@/lib/si-msk/assistant-posting-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
 import { anomalyTool } from '@/lib/si-msk/anomalies'
@@ -252,6 +253,10 @@ export async function POST(request: NextRequest) {
     // відрядження: звіти, квитки й готелі (лише з дозволом Kadry)
     ...(assistant && !(access.previewBy ?? access.user.previewBy) && (access.isSuperAdmin || access.permissions.includes('hr'))
       ? assistantTripTools({ supabase, companyId: companyId!, userId: access.user.id })
+      : {}),
+    // delegowanie za granicę (A1): pracovník o svoj výjazd, Personalistika – register, nové vyslanie, číslo PD A1 / hlásenia
+    ...(assistant && !(access.previewBy ?? access.user.previewBy)
+      ? assistantPostingTools({ supabase, companyId: companyId!, userId: access.user.id, hr: access.isSuperAdmin || access.permissions.includes('hr') })
       : {}),
     ...(assistant && !access.isSuperAdmin
       ? {
