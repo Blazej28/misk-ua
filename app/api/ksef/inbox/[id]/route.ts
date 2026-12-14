@@ -8,6 +8,7 @@ import { bookingDateForMonth, defaultBookingDate, isMonth } from '@/lib/ksef/boo
 import { PERSON_KEY_RE } from '@/lib/invoicing/refunds-core'
 import { parseOffset, purchaseAfterOffset, purchaseRemaining } from '@/lib/invoicing/offset'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
+import { PRIVATE_TEXTS as PT } from '@/lib/invoicing/private-purchase-texts'
 import { resolveVehicleCategory, suggestVehicleBooking } from '@/lib/vehicles/vat'
 import { companyVatVehicles } from '@/lib/vehicles/vat-server'
 import { safeErrorText } from '@/lib/security/safe-error'
@@ -184,6 +185,60 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       update.refund_to = body.refund_to
     } else return NextResponse.json({ error: 'Zła osoba do zwrotu' }, { status: 400 })
   }
+  // Prywatny zakup zapłacony z pieniędzy firmy (np. kartą służbową): poza kosztami, KPiR i VAT; osoba oddaje firmie
+  if (body.private !== undefined) {
+    if (body.private === null) {
+      Object.assign(update, {
+        private_status: null,
+        private_by: null,
+        private_marked_at: null,
+        private_marked_by: null,
+        private_settled_at: null,
+      })
+    } else {
+      if (invoice.subject_type !== 'Subject2') return NextResponse.json({ error: PT.errOnlyPurchase }, { status: 400 })
+      const by = (body.private as { by?: unknown }).by ?? null
+      if (by !== null && (typeof by !== 'string' || !PERSON_KEY_RE.test(by)))
+        return NextResponse.json({ error: PT.errPerson }, { status: 400 })
+      update.private_by = by
+      if (!invoice.private_status) {
+        const today = new Date().toISOString().slice(0, 10)
+        Object.assign(update, {
+          private_status: 'owed',
+          private_marked_at: new Date().toISOString(),
+          private_marked_by: user.id,
+          private_settled_at: null,
+          // Nie idzie w koszty: zdejmujemy księgowanie (baza pilnuje tego też triggerem)
+          booking_type: 'none',
+          kpir_category: null,
+          booking_date: null,
+          booked_at: null,
+          booked_by: null,
+          vat_deduction: null,
+          // Zapłacone pieniędzmi firmy – faktura nie wisi jako „do zapłaty” ani „do zwrotu pracownikowi”
+          refund_status: null,
+          refunded_at: null,
+          ...(invoice.payment_status !== 'paid'
+            ? {
+                payment_status: 'paid',
+                paid_amount: invoice.gross_amount,
+                paid_at: invoice.issue_date || today,
+                payment_method:
+                  invoice.payment_method && invoice.payment_method !== 'user' ? invoice.payment_method : 'card',
+              }
+            : {}),
+        })
+      }
+    }
+  }
+  if (body.private_settled !== undefined) {
+    if (!invoice.private_status && !update.private_status)
+      return NextResponse.json({ error: PT.errNotPrivate }, { status: 400 })
+    Object.assign(update, {
+      private_status: body.private_settled ? 'settled' : 'owed',
+      private_settled_at: body.private_settled ? new Date().toISOString().slice(0, 10) : null,
+    })
+  }
   if (body.paid_amount !== undefined) {
     const n = Number(body.paid_amount)
     if (Number.isNaN(n) || n < 0) return NextResponse.json({ error: 'Zła kwota' }, { status: 400 })
@@ -282,6 +337,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       Object.assign(update, { booking_type: 'none', kpir_category: null, booking_date: null, booked_at: null, booked_by: null, vat_deduction: null })
     } else {
       if (type !== 'cost' && type !== 'revenue') return NextResponse.json({ error: 'Zły typ księgowania' }, { status: 400 })
+      if (invoice.private_status && body.private !== null)
+        return NextResponse.json({ error: PT.errBooking }, { status: 400 })
       let cat = KPIR_CATEGORIES.find(c => c.key === kpir_category)
       if (!cat || cat.type !== type) return NextResponse.json({ error: 'Wybierz kategorię KPiR pasującą do typu' }, { status: 400 })
       // Zakup za paliwo / auto z kategorią ogólną: odliczenie VAT wg rodzaju auta (osobowe 50%, ciężarowe / po VAT-26 100%)
@@ -333,7 +390,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   // Stan płatności sprzed zmiany: lista odsyła go w restore_payment po kliknięciu „Cofnij”
   const previous_payment =
-    body.payment_status !== undefined || body.offset !== undefined
+    body.payment_status !== undefined || body.offset !== undefined || (body.private && !invoice.private_status)
       ? {
           payment_status: invoice.payment_status ?? 'unpaid',
           paid_amount: invoice.paid_amount ?? null,

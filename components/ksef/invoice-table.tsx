@@ -21,7 +21,7 @@ import { PAID_ROW } from '@/components/invoicing/paid-pill'
 import { PaidStatusMenu } from '@/components/invoicing/paid-status-menu'
 import { settledByOffset } from '@/lib/invoicing/offset'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
-import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins, ArrowLeftRight, AlertTriangle } from 'lucide-react'
+import { MoreHorizontal, Download, Trash2, ChevronDown, ChevronRight, Sparkles, Eye, Landmark, CheckCircle2, CircleDashed, Camera, Coins, Mail, HandCoins, ArrowLeftRight, AlertTriangle, UserRound } from 'lucide-react'
 import { PurchasePayDialog } from '@/components/invoicing/purchase-pay-dialog'
 import {
   DropdownMenu,
@@ -42,6 +42,8 @@ import { NO_STATEMENT_NOTE, REFUND_NOTE, SPOT_METHOD_LABEL, type SpotMethod } fr
 import { InvoiceLinesSplit } from './invoice-lines-split'
 import { RefundPersonSelect } from '@/components/invoicing/refund-person-select'
 import type { RefundPerson } from '@/lib/invoicing/refunds-core'
+import { PrivatePurchaseNote } from '@/components/invoicing/private-purchase-note'
+import { PRIVATE_TEXTS as PT } from '@/lib/invoicing/private-purchase-texts'
 import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
 
 /** Klucz localStorage: faktury „KILKA” z rozwiniętą listą pozycji */
@@ -105,6 +107,10 @@ interface InvoiceTableProps {
   /** Lista „Komu zwrócić” (zakupy do zwrotu pracownikowi) */
   refundPeople?: RefundPerson[]
   onRefundToChange?: (invoice: KsefImportedInvoice, key: string | null) => void
+  /** Prywatny zakup z pieniędzy firmy: oznacz / cofnij / rozliczone / znów do zwrotu */
+  onPrivate?: (invoice: KsefImportedInvoice, action: 'mark' | 'unmark' | 'settled' | 'owed') => void
+  /** Czyj to prywatny zakup (lista osób jak „Komu zwrócić?”) */
+  onPrivateWho?: (invoice: KsefImportedInvoice, key: string | null) => void
   /** Gdy podane: kolumna Kategoria z wyborem kategorii kosztu */
   categories?: CategoryRow[]
   onCategoryChange?: (invoice: KsefImportedInvoice, categoryId: string | null) => void
@@ -178,6 +184,8 @@ export function InvoiceTable({
   onRefundChange,
   refundPeople,
   onRefundToChange,
+  onPrivate,
+  onPrivateWho,
   categories,
   onCategoryChange,
   scopes,
@@ -509,6 +517,7 @@ export function InvoiceTable({
             onOffset={onOffset ? () => onOffset(invoice) : undefined}
             offsetAmount={invoice.offset_amount}
             paidAmount={invoice.paid_amount}
+            onPrivate={onPrivate && !invoice.private_status ? () => onPrivate(invoice, 'mark') : undefined}
           />
           {invoice.person_warning && invoice.payment_status !== 'paid' && (
             <div className="mt-1 max-w-[11rem] whitespace-normal text-[11px] font-medium leading-tight text-red-700 dark:text-red-400" title={PO.invoiceBadgeTitle(invoice.person_warning.person)}>
@@ -575,6 +584,16 @@ export function InvoiceTable({
               />
             </div>
           )}
+          {invoice.private_status && (
+            <PrivatePurchaseNote
+              status={invoice.private_status}
+              settledAt={invoice.private_settled_at}
+              by={invoice.private_by}
+              people={refundPeople}
+              onWho={onPrivateWho ? k => onPrivateWho(invoice, k) : undefined}
+              onSettled={onPrivate ? settled => onPrivate(invoice, settled ? 'settled' : 'owed') : undefined}
+            />
+          )}
         </TableCell>
       ) : (
         <TableCell>{getStatusBadge(invoice.status)}</TableCell>
@@ -616,7 +635,19 @@ export function InvoiceTable({
                 {PAID_TEXTS.offsetMenu}
               </DropdownMenuItem>
             )}
-            {onRefundChange && onRefundToChange && invoice.payment_status === 'paid' && !invoice.refund_status && (
+            {onPrivate && (
+              <DropdownMenuItem onSelect={() => onPrivate(invoice, invoice.private_status ? 'unmark' : 'mark')}>
+                <UserRound className="mr-2 h-4 w-4" />
+                {invoice.private_status ? PT.menuUnmark : PT.menuMark}
+              </DropdownMenuItem>
+            )}
+            {onPrivate && invoice.private_status && (
+              <DropdownMenuItem onSelect={() => onPrivate(invoice, invoice.private_status === 'owed' ? 'settled' : 'owed')}>
+                <HandCoins className="mr-2 h-4 w-4" />
+                {invoice.private_status === 'owed' ? PT.menuSettled : PT.menuOwed}
+              </DropdownMenuItem>
+            )}
+            {onRefundChange && onRefundToChange && invoice.payment_status === 'paid' && !invoice.refund_status && !invoice.private_status && (
               <DropdownMenuItem onSelect={() => onRefundChange(invoice, 'to_refund')}>
                 <HandCoins className="mr-2 h-4 w-4" />
                 Zapłacił pracownik – do zwrotu

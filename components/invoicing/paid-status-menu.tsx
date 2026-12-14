@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, Check, CheckCircle2, ChevronDown, Clock, Coins } from 'lucide-react'
+import { ArrowLeftRight, Check, CheckCircle2, ChevronDown, Clock, Coins, UserRound } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { PAID_PILL_BASE, PaidPillContent, paidPillClass } from '@/components/invoicing/paid-pill'
 import { PAID_TEXTS as T } from '@/lib/invoicing/paid-status-texts'
+import { PRIVATE_TEXTS as PT } from '@/lib/invoicing/private-purchase-texts'
 import { settledByOffset } from '@/lib/invoicing/offset'
 
 /**
@@ -25,6 +26,7 @@ export function PaidStatusMenu({
   onOffset,
   offsetAmount,
   paidAmount,
+  onPrivate,
 }: {
   status: string | null | undefined
   paidLabel?: string
@@ -35,6 +37,8 @@ export function PaidStatusMenu({
   /** Kwota rozliczona kompensatą (znaczek „kompensata”, gdy pokrywa całą zapłatę) */
   offsetAmount?: number | null
   paidAmount?: number | null
+  /** Zakupy: „Prywatny zakup – do zwrotu firmie” (bez tego pozycji nie ma) */
+  onPrivate?: () => void
 }) {
   const isPaid = status === 'paid'
   const isUnpaid = !isPaid && status !== 'partial'
@@ -79,6 +83,18 @@ export function PaidStatusMenu({
             <ArrowLeftRight className="mr-2 h-4 w-4 text-violet-600" />
             {T.offsetMenu}
           </DropdownMenuItem>
+        )}
+        {onPrivate && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onPrivate}>
+              <UserRound className="mr-2 h-4 w-4 text-fuchsia-600" />
+              <span className="flex flex-col">
+                {PT.menuMark}
+                <span className="text-[11px] text-muted-foreground">{PT.menuMarkHint}</span>
+              </span>
+            </DropdownMenuItem>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

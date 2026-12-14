@@ -34,6 +34,8 @@ export async function POST(request: NextRequest) {
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .eq('booking_type', 'none')
+      // Prywatne zakupy (do zwrotu firmie) nie idą w koszty
+      .is('private_status', null)
       .in('id', ids),
   ])
   if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })

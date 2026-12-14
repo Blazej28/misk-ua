@@ -1,5 +1,5 @@
--- 267: Panel kalendarza po prawej stronie: układ panelu osoby (miska_user_prefs.calendar_layout) i „zrobione” zadania (calendar_task_done).
--- Nowa kolumna i nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 267-panel-kalendarza-ROLLBACK.sql
+-- 268: Panel kalendarza po prawej stronie: układ panelu osoby (miska_user_prefs.calendar_layout) i „zrobione” zadania (calendar_task_done).
+-- Nowa kolumna i nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 268-panel-kalendarza-ROLLBACK.sql
 BEGIN;
 
 ALTER TABLE public.miska_user_prefs ADD COLUMN IF NOT EXISTS calendar_layout jsonb;
