@@ -33,6 +33,7 @@ const dict: Record<string, string> = {
   "Dane": "Details",
   "Data": "Date",
   "Delegacje": "Business trips",
+  "Delegowanie za granicę (A": "Posting workers abroad",
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "For accounting offices and their clients. Everyone sees what belongs to them",
   "Do protokołu jest wystawiona faktura – najpierw ją odepnij albo anuluj": "An invoice is issued for this protocol – unlink or cancel it first",
   "Do zatwierdzenia": "To approve",

@@ -33,6 +33,7 @@ const dict: Record<string, string> = {
   "Dane": "Данные",
   "Data": "Дата",
   "Delegacje": "Командировки",
+  "Delegowanie za granicę (A": "Направление работников за границу",
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "Для бухгалтерских бюро и их клиентов. Каждый видит то, что относится к нему",
   "Do protokołu jest wystawiona faktura – najpierw ją odepnij albo anuluj": "К протоколу выставлен счёт — сначала отвяжите или аннулируйте его",
   "Do zatwierdzenia": "На утверждение",

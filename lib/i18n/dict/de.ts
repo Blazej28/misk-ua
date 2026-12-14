@@ -33,6 +33,7 @@ const dict: Record<string, string> = {
   "Dane": "Daten",
   "Data": "Datum",
   "Delegacje": "Dienstreisen",
+  "Delegowanie za granicę (A": "Entsendung ins Ausland",
   "Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy": "Für Steuerbüros und ihre Mandanten. Jeder sieht, was ihn betrifft",
   "Do protokołu jest wystawiona faktura – najpierw ją odepnij albo anuluj": "Zu diesem Protokoll ist eine Rechnung ausgestellt – zuerst lösen oder stornieren",
   "Do zatwierdzenia": "Zur Freigabe",

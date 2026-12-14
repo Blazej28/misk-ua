@@ -136,6 +136,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
         { title: 'Nieobecności', icon: CalendarDays, href: '/hr/absences' },
         { title: 'Urlopy', icon: CalendarDays, href: '/hr/urlopy' },
         { title: 'Відрядження', icon: Plane, href: '/hr/delegacje' },
+        { title: 'Delegowanie za granicę (A1)', icon: Plane, href: '/hr/delegowanie' },
         { title: 'Zaświadczenia o zatrudnieniu', icon: FileText, href: '/hr/zaswiadczenia' },
         { title: 'Stanowiska i jawność płac', icon: Scale, href: '/hr/stanowiska' },
         { title: 'Autozapis do PPK 2027', icon: Repeat, href: '/hr/ppk-autozapis' },
