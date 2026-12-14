@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
   '/hr/stanowiska': 'Stanowiska i jawność płac',
   '/hr/ppk-autozapis': 'Autozapis do PPK 2027',
   '/hr/te-same-osoby': 'Te same osoby: Kadry i faktury',
+  '/hr/rozliczenie-wyplat': 'Звірка виплат',
 }
 
 /** Strony, które mają już własną strzałkę powrotu w nagłówku. */

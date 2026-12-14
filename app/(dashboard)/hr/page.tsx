@@ -5,7 +5,7 @@ import { useApp } from '@/lib/context'
 import { Employee, HRAlert } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, ClipboardCheck, Globe } from 'lucide-react'
+import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, ClipboardCheck, Globe, Scale } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { endingContracts } from '@/lib/hr/attendance/contracts'
@@ -198,6 +198,18 @@ export default function HRDashboard() {
                 Табелі годин від бригадирів
               </CardTitle>
               <CardDescription>Бригадир вносить і затверджує години групи → кадри приймають до Табелів</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/rozliczenie-wyplat">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Scale className="h-5 w-5" />
+                Звірка виплат
+              </CardTitle>
+              <CardDescription>Нараховано за відомостями ↔ перекази і каса: переплати до повернення і недоплати</CardDescription>
             </CardHeader>
           </Link>
         </Card>
