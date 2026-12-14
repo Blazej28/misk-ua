@@ -8,6 +8,7 @@ import { offerAction } from './offer'
 import { forwardFileAction } from './forward-file'
 import { taxAction } from './tax'
 import { hrDocumentAction } from './hr-document'
+import { postingScanAction } from './posting-scan'
 import { projectCostAction } from './project-cost'
 import { purchaseNoticeAction } from './purchase-notice'
 import { hrContractAction, hrContractScanAction } from './hr-contract'
@@ -38,6 +39,7 @@ export function ensureWhatsAppActions() {
   registerWhatsAppAction(projectDiaryAction)
   registerWhatsAppAction(projectBudgetAction)
   registerWhatsAppAction(taxAction)
+  registerWhatsAppAction(postingScanAction)
   registerWhatsAppAction(hrDocumentAction)
   registerWhatsAppAction(protocolAction)
   registerWhatsAppAction(tiresAction)

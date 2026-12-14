@@ -10,6 +10,7 @@ import { mirrorAiTurn, routeToTakenOverCase } from '@/lib/messages/cases'
 import { CASE_WA } from '@/lib/messages/case-texts'
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 import { prepareSiteWorker } from '@/lib/whatsapp/site-worker'
+import { postedWorkerReply } from '@/lib/whatsapp/posted-worker'
 import { sendWhatsAppText } from '@/lib/whatsapp/send'
 import { askSiMsk } from '@/lib/si-msk/ask'
 import { whatsappHistory, type ChatTurn } from '@/lib/si-msk/conversation'
@@ -225,6 +226,14 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
     console.error('[whatsapp/site-worker]', (e as Error).message)
     return null
   })
+  // Pracownik bez konta pyta o swoje delegowanie („gdzie moje A1?”) – numer z kartoteki pracownika w Kadrach
+  const postedReply =
+    !user && !siteWorker && numMedia === 0 && phoneConfirmReply === null
+      ? await postedWorkerReply(phoneNumber, body).catch(e => {
+          console.error('[whatsapp/posted-worker]', (e as Error).message)
+          return null
+        })
+      : null
   // Licznik zużycia: wiadomość zawsze przypisujemy do firmy (nawet gdy AI dopiero dopytuje o firmę).
   // Jedna firma = ta firma, kilka = ostatnio używana z tego numeru, bez historii = pierwsza z listy.
   const billingCompany =
@@ -329,6 +338,17 @@ export async function handleIncomingWhatsApp(input: IncomingWhatsApp): Promise<I
       routedIntent = 'site_error'
     }
     intentResult = { intentKey: `wa_${routedIntent}`, confidence: 100, matchedKeywords: [], matchedPhrases: [], pattern: null, requiresAccountantApproval: false }
+  } else if (postedReply) {
+    responseMessage = postedReply
+    routedIntent = 'posted_worker'
+    intentResult = {
+      intentKey: 'wa_posted_worker',
+      confidence: 100,
+      matchedKeywords: [],
+      matchedPhrases: [],
+      pattern: null,
+      requiresAccountantApproval: false,
+    }
   } else if (user) {
     ensureWhatsAppActions()
     const routed = await routeWhatsApp({

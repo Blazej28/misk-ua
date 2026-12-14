@@ -4,7 +4,7 @@
  */
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { todayInPoland } from '@/lib/insurance/reminders'
+import { todayInPoland } from './today'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { withCompany } from '@/lib/company-link'
 import { hrEmails } from '@/lib/hr/attendance/reminders'
