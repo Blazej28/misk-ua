@@ -1,172 +1,206 @@
 /**
- * Delegacje (podróże służbowe) – rozliczenie diet, noclegów i ryczałtów. Czyste funkcje, bez bazy.
- * Podstawa: rozporządzenie MPiPS z 29.01.2013 w sprawie należności przysługujących pracownikowi z tytułu podróży służbowej
- * (zmiana od 1.01.2023: dieta krajowa 45 zł; stawki zagraniczne – załącznik, zmiany z 2022 r.).
- * Diety i zwroty w tych granicach są zwolnione z PIT (art. 21 ust. 1 pkt 16 lit. a) i ze składek ZUS.
+ * Відрядження (UA) – розрахунок добових і звіт про використання коштів. Чисті функції, без бази.
+ * Добові: кожен календарний день відрядження, включно з днями вибуття і прибуття (Постанова КМУ № 98).
+ *   Неоподатковувана сума (ПКУ п.п. 170.9.1) у 2026 р.: по Україні 0,1 мінімальної зарплати на 1 січня = 864,70 грн,
+ *   за кордоном 80 євро на день. Більше – можна, але надлишок оподатковується як дохід (ПДФО і військовий збір).
+ * За кордоном: день вибуття – за нормою країни призначення, день прибуття в Україну – за нормою України.
+ * Якщо харчування включено у вартість проживання чи проїзду, добові зменшуються: сніданок 15 %, обід і вечеря по 30 %.
+ * Звіт (форма за наказом Мінфіну № 841) – до 5 банківських днів після повернення; невикористаний аванс повертається.
  */
-import { STATUTORY_RATE, type RateClass } from '@/lib/vehicles/mileage'
+import type { ItemTotals } from './docs-core'
 
-/** Dieta krajowa za dobę (od 1.01.2023, bez zmian w 2026 r.). */
-export const DOMESTIC_DIET = 45
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+export const HOME = 'UA'
+export const HOME_CURRENCY = 'UAH'
+/** Неоподатковувані добові 2026: по Україні (грн) і за кордоном (EUR) */
+export const DOMESTIC_LIMIT = 864.7
+export const FOREIGN_LIMIT_EUR = 80
 
 export interface Country {
   code: string
   name: string
-  currency: string
-  diet: number
-  hotel: number
 }
-
-/** Najczęstsze kraje delegacji: dieta i limit noclegu z załącznika do rozporządzenia (stan 2026). */
 export const COUNTRIES: Country[] = [
-  { code: 'DE', name: 'Niemcy', currency: 'EUR', diet: 49, hotel: 170 },
-  { code: 'CZ', name: 'Czechy', currency: 'EUR', diet: 41, hotel: 120 },
-  { code: 'SK', name: 'Słowacja', currency: 'EUR', diet: 47, hotel: 132 },
-  { code: 'AT', name: 'Austria', currency: 'EUR', diet: 57, hotel: 150 },
-  { code: 'NL', name: 'Holandia', currency: 'EUR', diet: 50, hotel: 150 },
-  { code: 'BE', name: 'Belgia', currency: 'EUR', diet: 55, hotel: 200 },
-  { code: 'FR', name: 'Francja', currency: 'EUR', diet: 55, hotel: 200 },
-  { code: 'GB', name: 'Wielka Brytania', currency: 'GBP', diet: 45, hotel: 220 },
-  { code: 'IE', name: 'Irlandia', currency: 'EUR', diet: 52, hotel: 160 },
-  { code: 'IT', name: 'Włochy', currency: 'EUR', diet: 53, hotel: 192 },
-  { code: 'ES', name: 'Hiszpania', currency: 'EUR', diet: 50, hotel: 200 },
-  { code: 'PT', name: 'Portugalia', currency: 'EUR', diet: 49, hotel: 150 },
-  { code: 'DK', name: 'Dania', currency: 'DKK', diet: 446, hotel: 1430 },
-  { code: 'SE', name: 'Szwecja', currency: 'SEK', diet: 510, hotel: 2000 },
-  { code: 'NO', name: 'Norwegia', currency: 'NOK', diet: 496, hotel: 1650 },
-  { code: 'FI', name: 'Finlandia', currency: 'EUR', diet: 53, hotel: 180 },
-  { code: 'CH', name: 'Szwajcaria', currency: 'CHF', diet: 88, hotel: 220 },
-  { code: 'LU', name: 'Luksemburg', currency: 'EUR', diet: 55, hotel: 200 },
-  { code: 'LT', name: 'Litwa', currency: 'EUR', diet: 45, hotel: 150 },
-  { code: 'LV', name: 'Łotwa', currency: 'EUR', diet: 57, hotel: 132 },
-  { code: 'EE', name: 'Estonia', currency: 'EUR', diet: 45, hotel: 110 },
-  { code: 'HU', name: 'Węgry', currency: 'EUR', diet: 44, hotel: 143 },
-  { code: 'RO', name: 'Rumunia', currency: 'EUR', diet: 42, hotel: 110 },
-  { code: 'BG', name: 'Bułgaria', currency: 'EUR', diet: 40, hotel: 120 },
-  { code: 'HR', name: 'Chorwacja', currency: 'EUR', diet: 42, hotel: 125 },
-  { code: 'SI', name: 'Słowenia', currency: 'EUR', diet: 45, hotel: 143 },
-  { code: 'GR', name: 'Grecja', currency: 'EUR', diet: 50, hotel: 160 },
-  { code: 'UA', name: 'Ukraina', currency: 'EUR', diet: 41, hotel: 180 },
-  { code: 'US', name: 'Stany Zjednoczone', currency: 'USD', diet: 59, hotel: 200 },
-  { code: 'CA', name: 'Kanada', currency: 'CAD', diet: 71, hotel: 190 },
-  { code: 'TR', name: 'Turcja', currency: 'USD', diet: 53, hotel: 185 },
-  { code: 'AE', name: 'Zjednoczone Emiraty Arabskie', currency: 'EUR', diet: 43, hotel: 220 },
-  { code: 'CN', name: 'Chiny', currency: 'EUR', diet: 55, hotel: 170 },
-  { code: 'JP', name: 'Japonia', currency: 'JPY', diet: 7532, hotel: 22000 },
-  { code: 'XX', name: 'Inny kraj (stawka ogólna)', currency: 'EUR', diet: 41, hotel: 140 },
+  { code: 'PL', name: 'Польща' },
+  { code: 'DE', name: 'Німеччина' },
+  { code: 'CZ', name: 'Чехія' },
+  { code: 'SK', name: 'Словаччина' },
+  { code: 'HU', name: 'Угорщина' },
+  { code: 'RO', name: 'Румунія' },
+  { code: 'MD', name: 'Молдова' },
+  { code: 'AT', name: 'Австрія' },
+  { code: 'NL', name: 'Нідерланди' },
+  { code: 'BE', name: 'Бельгія' },
+  { code: 'FR', name: 'Франція' },
+  { code: 'IT', name: 'Італія' },
+  { code: 'ES', name: 'Іспанія' },
+  { code: 'PT', name: 'Португалія' },
+  { code: 'GB', name: 'Велика Британія' },
+  { code: 'IE', name: 'Ірландія' },
+  { code: 'DK', name: 'Данія' },
+  { code: 'SE', name: 'Швеція' },
+  { code: 'NO', name: 'Норвегія' },
+  { code: 'FI', name: 'Фінляндія' },
+  { code: 'CH', name: 'Швейцарія' },
+  { code: 'LT', name: 'Литва' },
+  { code: 'LV', name: 'Латвія' },
+  { code: 'EE', name: 'Естонія' },
+  { code: 'BG', name: 'Болгарія' },
+  { code: 'HR', name: 'Хорватія' },
+  { code: 'GR', name: 'Греція' },
+  { code: 'TR', name: 'Туреччина' },
+  { code: 'GE', name: 'Грузія' },
+  { code: 'AE', name: 'ОАЕ' },
+  { code: 'US', name: 'США' },
+  { code: 'CA', name: 'Канада' },
+  { code: 'CN', name: 'Китай' },
+  { code: 'JP', name: 'Японія' },
+  { code: 'XX', name: 'Інша країна' },
 ]
-
 export const countryOf = (code: string): Country | null => COUNTRIES.find(c => c.code === code) ?? null
+export const countryName = (code: string) => (code === HOME ? 'Україна' : (countryOf(code)?.name ?? code))
 
 export interface TripInput {
-  /** 'YYYY-MM-DDTHH:mm' (czas lokalny) – start i koniec podróży (za granicą: przekroczenie granicy) */
+  /** 'YYYY-MM-DDTHH:mm' – вибуття і прибуття */
   start: string
   end: string
-  /** 'PL' albo kod kraju z COUNTRIES */
+  /** 'UA' або код країни */
   country: string
-  /** Liczba zapewnionych bezpłatnie posiłków w czasie całej podróży */
+  /** Добові по Україні, грн за день (порожньо = 864,70) */
+  dailyUah?: number
+  /** Добові за кордоном, EUR за день (порожньо = 80) */
+  dailyEur?: number
+  /** Курс НБУ EUR на дату видачі авансу / вибуття */
+  rate?: number
+  /** Кількість сніданків/обідів/вечер, включених у вартість проживання чи проїзду */
   meals?: { breakfast?: number; lunch?: number; dinner?: number }
-  /** Noclegi bez rachunku (ryczałt) – liczba nocy */
-  lumpNights?: number
-  /** Noclegi z rachunkiem – łączna kwota i liczba nocy (w walucie kraju) */
+  /** Проживання без прикріпленого документа, грн */
   hotelAmount?: number
   hotelNights?: number
-  /** Ryczałt na dojazdy komunikacją miejscową (gdy pracownik nie miał zapewnionego dojazdu) */
-  localTransport?: boolean
-  /** Przejazdy własnym autem (kilometrówka) */
-  mileage?: { km: number; rateClass: RateClass }[]
-  /** Inne koszty (bilety, paliwo, parking, opłaty) w PLN, z dokumentami */
-  otherCostsPln?: number
-  /** Kurs NBP waluty kraju (z dnia poprzedzającego wypłatę zaliczki albo rozliczenie) */
-  rate?: number
-  /** Zaliczka wypłacona przed podróżą (PLN) */
-  advancePln?: number
+  /** Інші витрати з документами, грн */
+  otherCostsUah?: number
+  /** Аванс, виданий перед відрядженням (грн) */
+  advanceUah?: number
+  docs?: ItemTotals
 }
 
 export interface TripResult {
   hours: number
   currency: string
-  dietRate: number
-  /** Liczba diet (np. 2.5 albo 1,333) */
-  diets: number
+  days: number
+  foreignDays: number
+  domesticDays: number
   dietGross: number
   mealReduction: number
+  /** Добові разом, грн */
   diet: number
-  lumpNights: number
+  /** У т. ч. понад неоподатковуваний ліміт (грн) – дохід працівника */
+  taxableExcess: number
   hotel: number
-  localTransport: number
-  /** Suma w walucie kraju (diety, noclegi, ryczałty) */
-  foreignTotal: number
-  /** To samo w PLN (kurs) */
-  foreignPln: number
-  mileage: number
   other: number
+  docsEmployee: number
+  companyPaid: number
+  /** Витрати працівника до відшкодування разом (грн) */
   total: number
+  /** Повна вартість відрядження для фірми (грн) */
+  tripCost: number
+  /** Доплатити працівнику (> 0) або працівник повертає залишок авансу (< 0) */
   toPay: number
+  /** Останній день подання звіту (5 банківських днів після прибуття, без свят) */
+  reportDue: string
   warnings: string[]
   lines: string[]
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-const hoursBetween = (a: string, b: string) => (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3_600_000
+/** Календарні дні від вибуття до прибуття включно. */
+export function calendarDays(start: string, end: string): number {
+  const s = Date.parse(start.slice(0, 10) + 'T00:00:00Z')
+  const e = Date.parse(end.slice(0, 10) + 'T00:00:00Z')
+  return e >= s ? Math.round((e - s) / 86_400_000) + 1 : 0
+}
 
-/** Ułamek diety za niepełną dobę albo podróż do 24 h. */
-function partialDiet(hours: number, foreign: boolean, longTrip: boolean): number {
-  if (hours <= 0) return 0
-  if (foreign) return hours <= 8 ? 1 / 3 : hours <= 12 ? 0.5 : 1
-  if (!longTrip) return hours < 8 ? 0 : hours <= 12 ? 0.5 : 1
-  return hours <= 8 ? 0.5 : 1
+/** + n робочих днів (пн–пт; святкові дні в Україні під час воєнного стану не переносяться). */
+export function addWorkdays(day: string, n: number): string {
+  const d = new Date(day.slice(0, 10) + 'T12:00:00Z')
+  let left = n
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1)
+    const w = d.getUTCDay()
+    if (w !== 0 && w !== 6) left--
+  }
+  return d.toISOString().slice(0, 10)
 }
 
 export function settleTrip(i: TripInput): TripResult {
   const warnings: string[] = []
   const lines: string[] = []
-  const foreign = i.country !== 'PL'
-  const c = foreign ? countryOf(i.country) ?? countryOf('XX')! : null
-  const currency = c?.currency ?? 'UAH'
-  const dietRate = c?.diet ?? DOMESTIC_DIET
-  const hotelLimit = c?.hotel ?? DOMESTIC_DIET * 20
-  const hours = Math.max(0, r2(hoursBetween(i.start, i.end)))
-  if (!(hours > 0)) warnings.push('Koniec podróży musi być po jej rozpoczęciu')
-
-  const fullDays = hours > 24 ? Math.floor(hours / 24) : 0
-  const rest = hours > 24 ? hours - fullDays * 24 : hours
-  const diets = fullDays + partialDiet(rest, foreign, hours > 24)
-  const dietGross = r2(diets * dietRate)
-  lines.push(
-    hours > 24
-      ? `${fullDays} pełnych dób + ${r2(rest)} h → ${r2(diets)} diety × ${dietRate} ${currency}`
-      : `${hours} h → ${r2(diets)} diety × ${dietRate} ${currency}`,
-  )
+  const foreign = i.country !== HOME
+  const hours = Math.max(0, r2((Date.parse(i.end + ':00Z') - Date.parse(i.start + ':00Z')) / 3_600_000))
+  if (!(hours > 0)) warnings.push('Прибуття має бути пізніше за вибуття')
+  const days = hours > 0 ? calendarDays(i.start, i.end) : 0
+  const dailyUah = Number(i.dailyUah) > 0 ? Number(i.dailyUah) : DOMESTIC_LIMIT
+  const dailyEur = Number(i.dailyEur) > 0 ? Number(i.dailyEur) : FOREIGN_LIMIT_EUR
+  const rate = foreign ? Number(i.rate) || 0 : 0
+  // за кордоном: усі дні за нормою країни, крім дня прибуття в Україну (одноденне – за нормою країни)
+  const foreignDays = foreign ? (days > 1 ? days - 1 : days) : 0
+  const domesticDays = days - foreignDays
+  if (foreign && !rate) warnings.push('Вкажіть курс НБУ EUR, щоб перерахувати добові в гривні')
+  const foreignUah = r2(foreignDays * dailyEur * rate)
+  const domesticUah = r2(domesticDays * dailyUah)
+  const dietGross = r2(foreignUah + domesticUah)
+  if (foreignDays) lines.push(`${foreignDays} дн. за кордоном × ${dailyEur} EUR × ${rate || '?'} = ${foreignUah} грн`)
+  if (domesticDays) lines.push(`${domesticDays} дн. по Україні × ${dailyUah} грн = ${domesticUah} грн`)
 
   const m = i.meals ?? {}
-  const pct = foreign ? { breakfast: 0.15, lunch: 0.3, dinner: 0.3 } : { breakfast: 0.25, lunch: 0.5, dinner: 0.25 }
-  const mealReduction = r2(((m.breakfast ?? 0) * pct.breakfast + (m.lunch ?? 0) * pct.lunch + (m.dinner ?? 0) * pct.dinner) * dietRate)
-  const diet = Math.max(0, r2(dietGross - mealReduction))
-  if (mealReduction) lines.push(`Posiłki zapewnione: −${mealReduction} ${currency}`)
+  const perDay = foreign && rate ? dailyEur * rate : dailyUah
+  const mealReduction = Math.min(
+    dietGross,
+    r2(((m.breakfast ?? 0) * 0.15 + (m.lunch ?? 0) * 0.3 + (m.dinner ?? 0) * 0.3) * perDay),
+  )
+  const diet = r2(dietGross - mealReduction)
+  if (mealReduction) lines.push(`Харчування, включене у вартість: −${mealReduction} грн`)
 
-  const nights = Math.max(0, Math.floor(i.lumpNights ?? 0))
-  const lumpNights = r2(nights * (foreign ? 0.25 * hotelLimit : 1.5 * dietRate))
-  if (nights) lines.push(`Ryczałt za ${nights} nocleg(i) bez rachunku: ${lumpNights} ${currency}`)
+  const limitUah = r2(foreignDays * FOREIGN_LIMIT_EUR * rate + domesticDays * DOMESTIC_LIMIT)
+  const taxableExcess = Math.max(0, r2(diet - limitUah))
+  if (taxableExcess)
+    warnings.push(
+      `Добові понад неоподатковуваний ліміт (${DOMESTIC_LIMIT} грн по Україні, ${FOREIGN_LIMIT_EUR} EUR за кордоном): ${taxableExcess} грн – це дохід працівника, утримайте ПДФО і військовий збір`,
+    )
+
   const hotel = r2(Math.max(0, i.hotelAmount ?? 0))
-  const hotelNights = Math.max(0, Math.floor(i.hotelNights ?? 0))
-  if (hotel && hotelNights && hotel / hotelNights > hotelLimit)
-    warnings.push(`Nocleg z rachunkiem przekracza limit ${hotelLimit} ${currency} za noc – nadwyżkę zwraca się tylko za zgodą pracodawcy`)
-  if (nights && hours <= 24 && !foreign) warnings.push('Ryczałt za nocleg przysługuje za co najmniej 6 h noclegu między 21:00 a 7:00')
+  if (hotel) lines.push(`Проживання (без прикріпленого документа): ${hotel} грн`)
+  const other = r2(Math.max(0, i.otherCostsUah ?? 0))
+  const docsEmployee = r2(i.docs?.employee ?? 0)
+  const companyPaid = r2(i.docs?.company ?? 0)
+  if (docsEmployee) lines.push(`Документи, оплачені працівником (квитки, готелі, проїзд): ${docsEmployee} грн`)
+  if (companyPaid) lines.push(`Оплачено фірмою (не відшкодовується працівнику): ${companyPaid} грн`)
+  if (i.docs?.hotelCount && hotel)
+    warnings.push('До відрядження прикріплено готель і ще вписано проживання вручну – перевірте, чи не враховано двічі')
 
-  const daysStarted = Math.ceil(hours / 24 - 1e-9)
-  const localTransport = i.localTransport ? r2(daysStarted * dietRate * (foreign ? 0.1 : 0.2)) : 0
-  if (localTransport) lines.push(`Ryczałt na komunikację miejscową: ${daysStarted} dni × ${foreign ? '10%' : '20%'} diety`)
-
-  const foreignTotal = r2(diet + lumpNights + hotel + localTransport)
-  const rate = foreign ? Number(i.rate) || 0 : 1
-  if (foreign && !rate) warnings.push(`Wpisz kurs NBP ${currency}, żeby przeliczyć na złote`)
-  const foreignPln = r2(foreignTotal * rate)
-
-  const mileage = r2((i.mileage ?? []).reduce((s, x) => s + (Number(x.km) || 0) * STATUTORY_RATE[x.rateClass], 0))
-  if (mileage) lines.push(`Przejazd własnym autem: ${mileage} zł (stawki za km z rozporządzenia)`)
-  const other = r2(Math.max(0, i.otherCostsPln ?? 0))
-  const total = r2(foreignPln + mileage + other)
-  const toPay = r2(total - (Number(i.advancePln) || 0))
-  return { hours, currency, dietRate, diets: r2(diets * 1000) / 1000, dietGross, mealReduction, diet, lumpNights, hotel, localTransport, foreignTotal, foreignPln, mileage, other, total, toPay, warnings, lines }
+  const total = r2(diet + hotel + other + docsEmployee)
+  const tripCost = r2(total + companyPaid)
+  const toPay = r2(total - (Number(i.advanceUah) || 0))
+  const reportDue = i.end ? addWorkdays(i.end, 5) : ''
+  return {
+    hours,
+    currency: HOME_CURRENCY,
+    days,
+    foreignDays,
+    domesticDays,
+    dietGross,
+    mealReduction,
+    diet,
+    taxableExcess,
+    hotel,
+    other,
+    docsEmployee,
+    companyPaid,
+    total,
+    tripCost,
+    toPay,
+    reportDue,
+    warnings,
+    lines,
+  }
 }

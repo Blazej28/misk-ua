@@ -12,6 +12,7 @@ import { AUTH_T } from '@/lib/auth/auth-texts'
 import { checkSecondFactor, type TwoFactorUser } from '@/lib/auth/two-factor'
 import { TFA_T } from '@/lib/auth/two-factor-texts'
 import { clearLoginFailures, loginBlocked, loginClientIp, recordLoginFailure } from '@/lib/auth/login-throttle'
+import { maybeAlertFailedLogin } from '@/lib/auth/login-alert'
 import {
   SESSION_COOKIE,
   signSession,
@@ -117,6 +118,8 @@ export async function POST(request: NextRequest) {
   if (!valid) {
     registerFailure(key)
     await recordLoginFailure(email, ip)
+    // Alert dla właściciela konta: e-mail + push po 3. i 10. złym haśle (lib/auth/login-alert.ts)
+    await maybeAlertFailedLogin({ user: dbUser, kind: 'password', ip, userAgent: request.headers.get('user-agent') })
     return NextResponse.json({ error: 'Nieprawidłowy e-mail lub hasło', code: 'invalid' }, { status: 401 })
   }
 
@@ -132,6 +135,8 @@ export async function POST(request: NextRequest) {
     if (second === 'invalid') {
       registerFailure(key)
       await recordLoginFailure(email, ip)
+      // Hasło było poprawne: ktoś je zna – alert od razu
+      await maybeAlertFailedLogin({ user: dbUser, kind: 'totp', ip, userAgent: request.headers.get('user-agent') })
     }
     return NextResponse.json(
       { error: second === 'required' ? TFA_T.loginRequired : TFA_T.loginInvalid, code: second === 'required' ? 'totp_required' : 'totp_invalid' },

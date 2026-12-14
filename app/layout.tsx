@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { LanguageProvider } from '@/components/language-provider'
 import { PublicBackButton } from '@/components/pwa/back-button'
 import { BackNav } from '@/components/nav/back-nav'
+import { KeyboardScroll } from '@/components/nav/keyboard-scroll'
 import { InstallPromptCatcher } from '@/components/pwa/install-prompt-catcher'
 import { DesktopModeNotice } from '@/components/pwa/desktop-mode-notice'
 import { UI_SCALE_INIT_SCRIPT } from '@/lib/ui-scale'
@@ -59,6 +60,7 @@ export default function RootLayout({
                 {children}
                 <MiskaSplashHost />
                 <BackNav />
+                <KeyboardScroll />
                 <PublicBackButton />
                 <InstallPromptCatcher />
                 <Toaster richColors position="top-right" />
