@@ -95,6 +95,8 @@ export async function GET(request: NextRequest) {
     // Karta bez pokrycia na wyciągu: do zwrotu płacącemu
     if (sp.get('refund') === '1') q = q.eq('refund_status', 'to_refund')
     if (sp.get('refund') === '2') q = q.eq('refund_status', 'refunded')
+    // „Prywatne zakupy”: zakupy z pieniędzy firmy do zwrotu przez osobę (wszystkie miesiące)
+    if (sp.get('refund') === '3') q = q.not('private_status', 'is', null)
     // Akceptacja: pending | approved | rejected
     const approval = sp.get('approval')
     if (approval && ['pending', 'approved', 'rejected'].includes(approval)) q = q.eq('approval_status', approval)

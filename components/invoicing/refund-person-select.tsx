@@ -103,6 +103,7 @@ export function RefundPersonSelect({
   className,
   disabled,
   companyId,
+  placeholder,
 }: {
   people: RefundPerson[]
   value: string | null | undefined
@@ -111,6 +112,8 @@ export function RefundPersonSelect({
   className?: string
   disabled?: boolean
   companyId?: string | null
+  /** Napis, gdy nikogo nie wybrano (domyślnie „Komu zwrócić? – wybierz”) */
+  placeholder?: string
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -123,7 +126,7 @@ export function RefundPersonSelect({
 
   const sender = submittedBy ? people.find(p => p.key === `u:${submittedBy}`)?.name ?? 'osoba, która przesłała' : null
   const current = value ? people.find(p => p.key === value) : null
-  const label = value ? current?.name ?? 'Osoba spoza listy' : sender ? `${sender} (przesłał/a)` : 'Komu zwrócić? – wybierz'
+  const label = value ? current?.name ?? 'Osoba spoza listy' : sender ? `${sender} (przesłał/a)` : (placeholder ?? 'Komu zwrócić? – wybierz')
 
   const filtered = useMemo(() => {
     const q = fold(query.trim())

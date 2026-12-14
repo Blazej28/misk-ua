@@ -94,6 +94,8 @@ export async function GET(request: NextRequest) {
       .eq('subject_type', 'Subject2')
       // Wszystkie zakupy (KSeF, zdjęcia, e-mail) jak w Faktury → Zakupy: bez ukrytych i odrzuconych
       .not('review_status', 'in', '(hidden,rejected)')
+      // Prywatne zakupy (do zwrotu firmie) nie są kosztem firmy
+      .is('private_status', null)
       .gte('issue_date', from)
       .lte('issue_date', to)
       .order('issue_date', { ascending: false })

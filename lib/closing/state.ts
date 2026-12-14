@@ -116,6 +116,8 @@ export async function computeMonthState(companyId: string, month: string): Promi
     .eq('subject_type', 'Subject2')
     .eq('booking_type', 'none')
     .eq('review_status', 'new')
+    // Prywatne zakupy (do zwrotu firmie) nie czekają na zaksięgowanie
+    .is('private_status', null)
     .gte('issue_date', from)
     .lte('issue_date', to)
 
