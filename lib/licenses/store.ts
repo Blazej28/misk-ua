@@ -15,7 +15,7 @@ import {
 import { LICENSE_COUNTRY, LICENSE_WORDS, LT } from './texts'
 
 /**
- * Licencje firmy – zapis i odczyt (tabela company_licenses, migracja PL 307 / SK 114 / UA 271).
+ * Licencje firmy – zapis i odczyt (tabela company_licenses, migracja PL 310 / SK 115 / UA 273).
  * Plik licencji to zwykły dokument z Moich dokumentów (document_type 'license'); tu są numer, wydawca i ważność.
  * Wspólne dla zakładki Licencje, „Dodaj dokument”, „Co z tym zrobić?”, WhatsAppa i MiSKI. Plik identyczny w PL, SK i UA.
  */

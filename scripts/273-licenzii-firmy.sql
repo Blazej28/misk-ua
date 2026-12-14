@@ -1,8 +1,8 @@
--- 271: Licencje firmy (UA: Ліцензії, дозволи) (licencja transportowa, oprogramowania, koncesje, zezwolenia, uprawnienia):
+-- 273: Licencje firmy (UA: Ліцензії, дозволи) (licencja transportowa, oprogramowania, koncesje, zezwolenia, uprawnienia):
 -- Moje dokumenty → zakładka „Licencje”. Plik to zwykły dokument (documents.document_type = 'license'),
 -- tu są numer, wydawca, ważność i przypomnienia MiSKI 60/30/7 dni przed końcem (reminder_ids – do odwołania).
 -- document_ids = wszystkie pliki licencji (także starsze wersje po odnowieniu).
--- Nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 271-licenzii-firmy-ROLLBACK.sql
+-- Nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 273-licenzii-firmy-ROLLBACK.sql
 BEGIN;
 
 DO $$
