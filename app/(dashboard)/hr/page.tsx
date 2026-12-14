@@ -5,7 +5,7 @@ import { useApp } from '@/lib/context'
 import { Employee, HRAlert } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, Globe } from 'lucide-react'
+import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, ClipboardCheck, Globe } from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { endingContracts } from '@/lib/hr/attendance/contracts'
@@ -186,6 +186,18 @@ export default function HRDashboard() {
                 Listy obecności i rachunki
               </CardTitle>
               <CardDescription>Co miesiąc: godziny zleceniobiorców → listy i rachunki do druku</CardDescription>
+            </CardHeader>
+          </Link>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <Link href="/hr/listy-godzin">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ClipboardCheck className="h-5 w-5" />
+                Табелі годин від бригадирів
+              </CardTitle>
+              <CardDescription>Бригадир вносить і затверджує години групи → кадри приймають до Табелів</CardDescription>
             </CardHeader>
           </Link>
         </Card>
