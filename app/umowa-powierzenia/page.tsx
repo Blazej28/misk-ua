@@ -64,7 +64,7 @@ export default function DpaPage() {
         <p>Administrator udziela ogólnej zgody na korzystanie z następujących podmiotów przetwarzających dane na rzecz Przetwarzającego:</p>
         <ul className="list-disc space-y-1 pl-5">
           {PRIVACY_PROCESSORS.map(p => (
-            <li key={p.name}><strong>{p.name}</strong>: {p.purpose}.</li>
+            <li key={p.name}><strong>{p.name}</strong>: {p.purpose} ({p.where}).</li>
           ))}
         </ul>
         <p>
