@@ -1,7 +1,10 @@
 import { REMINDER_TIERS, dueTier, type ReminderTier } from '@/lib/hr/documents/tiers'
 import {
+  AGENCY_RULES,
   FEES,
   GOLDEN_RULES,
+  STAROSTA_RULES,
+  WAGE_RULES,
   NO_STATEMENT_NOTES,
   SCHENGEN_SHORT_STAY,
   STAY_TYPES,
@@ -39,6 +42,12 @@ export interface WorkOption {
   blocked?: string
 }
 
+export interface InfoSection {
+  key: 'path' | 'wage' | 'starosta' | 'agency'
+  title: string
+  items: string[]
+}
+
 export interface Assessment {
   verdict: Verdict
   headline: string
@@ -46,7 +55,82 @@ export interface Assessment {
   options: WorkOption[]
   warnings: string[]
   rules: string[]
+  /** Rekomendacja dla obywatelstwa, wynagrodzenie, starosta, KRAZ – zależnie od wyniku. */
+  sections: InfoSection[]
   sources: SourceId[]
+}
+
+/**
+ * „Jak zatrudnić obywatela tego państwa”: rekomendowana droga od pobytu do pracy, zanim jeszcze
+ * znamy dokumenty osoby (i gdy osoba nie ma legalnego pobytu).
+ */
+export function hiringPath(countryCode: string): InfoSection | null {
+  const c = countryByCode(countryCode)
+  if (!c) return null
+  const title = `Jak zatrudnić: ${c.name}`
+  if (c.group === 'eu' || c.group === 'eea')
+    return {
+      key: 'path',
+      title,
+      items: [
+        'Zatrudniasz jak obywatela Polski: ważny dowód osobisty albo paszport, umowa, ZUS, BHP i badania.',
+        'Bez oświadczenia, bez zezwolenia na pracę i bez opłat.',
+      ],
+    }
+  const kp =
+    'Ma ważną Kartę Polaka? Przy legalnym pobycie na wizie (nie turystycznej i nie w celu odwiedzin), karcie pobytu albo w ruchu bezwizowym pracuje bez oświadczenia i zezwolenia. Sama Karta Polaka nie daje pobytu.'
+  const longTerm =
+    'Na dłużej: cudzoziemiec składa do wojewody właściwego dla miejsca pobytu wniosek o pobyt czasowy i pracę (karta pobytu); praca na warunkach z decyzji.'
+  const visaFree = c.visaFree === true
+  const stayLine = visaFree
+    ? `Pobyt: paszport ${['UA', 'MD', 'GE'].includes(c.code) ? 'biometryczny ' : ''}wystarczy do wjazdu w ruchu bezwizowym (maks. 90 dni w 180, licz w kalkulatorze). Na dłużej: wiza D albo karta pobytu.`
+    : c.visaFree === false
+      ? `Pobyt: obywatel tego państwa nie ma ruchu bezwizowego. Potrzebna wiza (najlepiej w celu pracy, wydawana przez konsulat na podstawie wpisu oświadczenia albo zezwolenia na pracę) albo karta pobytu. Sam paszport nie wystarczy.`
+      : 'Pobyt: sprawdź, czy obywatel tego państwa ma ruch bezwizowy w Schengen (rozporządzenie 2018/1806, zał. II). Jeśli nie – potrzebna wiza w celu pracy albo karta pobytu.'
+
+  if (c.code === 'UA')
+    return {
+      key: 'path',
+      title,
+      items: [
+        'Pobyt: PESEL ze statusem UKR (ochrona czasowa do 4.03.2027 r.), karta CUKR, paszport biometryczny w ruchu bezwizowym (90/180), wiza albo karta pobytu.',
+        'Praca: powiadomienie do PUP przez praca.gov.pl w ciągu 7 dni od rozpoczęcia pracy, bez opłaty (status UKR, a w okresie przejściowym także inny legalny pobyt).',
+        'Karta CUKR, pobyt stały, rezydent UE: praca bez powiadomienia i bez zezwolenia.',
+        'Praca sezonowa: zezwolenie sezonowe od starosty. Funkcja w zarządzie / delegowanie: zezwolenie od wojewody.',
+        kp,
+      ],
+    }
+  if (c.group === 'statement')
+    return {
+      key: 'path',
+      title,
+      items: [
+        stayLine,
+        `Praca: oświadczenie o powierzeniu pracy u starosty (PUP) – ${FEES.statement} zł, do 24 miesięcy, praca po wpisie do ewidencji. Wynagrodzenie co najmniej płaca minimalna.`,
+        c.visaFree
+          ? 'Osoba jest już w Polsce w ruchu bezwizowym: złóż oświadczenie i po wpisie dopuść do pracy, pilnując limitu 90/180; przed jego końcem potrzebna wiza albo wniosek o pobyt czasowy i pracę.'
+          : 'Osoba jest jeszcze za granicą: 1) pracodawca składa oświadczenie, 2) po wpisie cudzoziemiec dostaje w konsulacie wizę w celu pracy, 3) przyjeżdża i zaczyna pracę (informacja do starosty w 7 dni).',
+        'Praca sezonowa: zezwolenie na pracę sezonową od starosty (nie oświadczenie). Funkcja w zarządzie / delegowanie: zezwolenie od wojewody.',
+        longTerm,
+        kp,
+      ],
+    }
+  const ban = VISA_FREE_PERMIT_BAN.countries.includes(c.code)
+  return {
+    key: 'path',
+    title,
+    items: [
+      ban
+        ? 'Pobyt: ruch bezwizowy (paszport biometryczny) jest, ale od 22.08.2026 r. w ruchu bezwizowym nie można pracować na zezwoleniu na pracę. Do pracy potrzebna wiza w celu pracy albo karta pobytu.'
+        : stayLine,
+      `Praca: zezwolenie na pracę od wojewody właściwego według siedziby pracodawcy (${FEES.permitUpTo3m} zł do 3 miesięcy, ${FEES.permitOver3m} zł powyżej). Oświadczenie nie jest dostępne dla tego państwa.`,
+      'Osoba jest jeszcze za granicą: 1) pracodawca uzyskuje zezwolenie na pracę, 2) cudzoziemiec dostaje w konsulacie wizę w celu pracy, 3) przyjeżdża i zaczyna pracę zgodnie z zezwoleniem.',
+      'Praca sezonowa: zezwolenie sezonowe od starosty. Funkcja w zarządzie: zezwolenie „funkcja”. Delegowanie przez firmę zagraniczną: zezwolenie „delegowanie”.',
+      longTerm,
+      ...(NO_STATEMENT_NOTES[c.code] ? [NO_STATEMENT_NOTES[c.code]] : []),
+      kp,
+    ],
+  }
 }
 
 const isBanCountry = (c: string) => VISA_FREE_PERMIT_BAN.countries.includes(c)
@@ -56,7 +140,12 @@ export function staysFor(countryCode: string): StayType[] {
   const c = countryByCode(countryCode)
   if (!c) return []
   if (c.group === 'eu' || c.group === 'eea') return STAY_TYPES.filter(s => s.key === 'eu')
-  return STAY_TYPES.filter(s => s.key !== 'eu' && (!s.onlyCountries || s.onlyCountries.includes(c.code)))
+  return STAY_TYPES.filter(
+    s =>
+      s.key !== 'eu' &&
+      (!s.onlyCountries || s.onlyCountries.includes(c.code)) &&
+      (!s.visaFreeOnly || c.visaFree !== false),
+  )
 }
 
 const PERMIT_BASES: WorkBasisKey[] = ['permit', 'permit_function', 'permit_posting']
@@ -71,40 +160,83 @@ export function assess(input: AssessInput): Assessment {
   const done = (verdict: Verdict, headline: string, options: WorkOption[]): Assessment => {
     stay?.sources.forEach(s => sources.add(s))
     for (const o of options) WORK_BASES[o.basis].sources.forEach(s => sources.add(s))
-    return { verdict, headline, stay, options, warnings, rules: GOLDEN_RULES, sources: [...sources] }
+    const usable = options.filter(o => !o.blocked)
+    const sections: InfoSection[] = []
+    const path = country ? hiringPath(country.code) : null
+    // rekomendacja na górze, gdy dziś nie można zatrudnić; inaczej na dole jako ściąga
+    if (path && verdict === 'blocked') sections.push(path)
+    if (verdict !== 'blocked') {
+      sections.push({ key: 'wage', title: 'Wynagrodzenie: obowiązkowe minimum', items: WAGE_RULES })
+      add('rozp-placa-minimalna')
+    }
+    if (usable.some(o => o.basis === 'statement' || o.basis === 'permit_seasonal'))
+      sections.push({ key: 'starosta', title: 'Rozliczenie ze starostą (PUP)', items: STAROSTA_RULES })
+    if (input.work === 'agency') {
+      sections.push({ key: 'agency', title: 'Agencja pracy tymczasowej: KRAZ i obowiązki', items: AGENCY_RULES })
+      add('ustawa-agencje', 'ustawa-tymczasowi')
+    }
+    if (path && verdict !== 'blocked') sections.push(path)
+    return { verdict, headline, stay, options, warnings, rules: GOLDEN_RULES, sections, sources: [...sources] }
   }
 
   if (!country || !stay) return done('check', 'Wybierz obywatelstwo i tytuł pobytowy.', [])
 
   // UE / EOG / Szwajcaria
   if (country.group === 'eu' || country.group === 'eea') {
-    warnings.push('Schengen to granice i krótki pobyt; obywatel UE pracuje bez zezwolenia z racji prawa UE, nie z racji Schengen.')
-    return done('ok', `${country.name}: praca bez zezwolenia i bez oświadczenia.`, [{ basis: 'free_movement', recommended: true }])
+    warnings.push(
+      'Schengen to granice i krótki pobyt; obywatel UE pracuje bez zezwolenia z racji prawa UE, nie z racji Schengen.',
+    )
+    return done('ok', `${country.name}: praca bez zezwolenia i bez oświadczenia.`, [
+      { basis: 'free_movement', recommended: true },
+    ])
   }
 
   if (stay.access === 'none') {
-    return done('blocked', 'Brak legalnego pobytu: nie dopuszczaj do pracy.', [])
+    return done(
+      'blocked',
+      'Brak legalnego pobytu: nie dopuszczaj do pracy, dopóki nie będzie legalnego pobytu. Niżej: jak zatrudnić zgodnie z prawem.',
+      [],
+    )
+  }
+  if (stay.access === 'nowork') {
+    if (input.kartaPolaka)
+      warnings.push(
+        'Karta Polaka nie pomoże: zwalnia z oświadczenia/zezwolenia tylko przy pobycie, który pozwala na pracę.',
+      )
+    return done(
+      'blocked',
+      'Pobyt legalny, ale przy tej wizie nie wolno pracować (także z Kartą Polaka, oświadczeniem czy zezwoleniem). Potrzebna inna podstawa pobytu.',
+      [],
+    )
   }
 
   const work = input.work
   if (work === 'agency') {
     warnings.push(
-      'Praca tymczasowa: agencja jest pracodawcą i sprawdza pobyt oraz podstawę pracy. Legalizacja musi odpowiadać rzeczywistemu projektowi i pracodawcy użytkownikowi; zmiana użytkownika/projektu = ponowna kontrola legalizacyjna.',
+      'Praca tymczasowa: agencja jest pracodawcą i sprawdza pobyt oraz podstawę pracy. Agencja musi mieć wpis do KRAZ (cudzoziemców na oświadczeniu/zezwoleniu – co do zasady 2 lata po wpisie). Legalizacja musi odpowiadać rzeczywistemu projektowi i pracodawcy użytkownikowi; zmiana użytkownika/projektu = ponowna kontrola legalizacyjna.',
     )
     add('ustawa-tymczasowi')
   }
 
   // Tytuły dające dostęp do rynku pracy bez zezwolenia
   if (stay.access === 'free') {
-    return done('ok', `${stay.label}: praca bez zezwolenia na pracę (zwolnienie ustawowe).`, [{ basis: 'exempt', recommended: true }])
+    return done('ok', `${stay.label}: praca bez zezwolenia na pracę (zwolnienie ustawowe).`, [
+      { basis: 'exempt', recommended: true },
+    ])
   }
   if (stay.access === 'own') {
-    warnings.push('Sprawdź, czy pracodawca, stanowisko i warunki zgadzają się z decyzją. Inaczej potrzebna zmiana zezwolenia albo nowy wniosek.')
-    return done('ok', `${stay.label}: praca na warunkach z decyzji.`, [{ basis: 'single_permit', recommended: true }])
+    warnings.push(
+      'Sprawdź, czy pracodawca, stanowisko i wynagrodzenie zgadzają się z decyzją wojewody właściwego (dla miejsca pobytu cudzoziemca). Inaczej potrzebna zmiana zezwolenia albo nowy wniosek.',
+    )
+    return done('ok', `${stay.label}: praca na warunkach z decyzji wojewody właściwego.`, [
+      { basis: 'single_permit', recommended: true },
+    ])
   }
 
   if (stay.key === 'other_schengen') {
-    warnings.push('Karta pobytu innego państwa Schengen pozwala najwyżej na krótki pobyt w Polsce (90/180) i sama nie daje prawa do pracy.')
+    warnings.push(
+      'Karta pobytu innego państwa Schengen pozwala najwyżej na krótki pobyt w Polsce (90/180) i sama nie daje prawa do pracy.',
+    )
   }
   if (stay.key === 'visa_free' || stay.key === 'visa_c' || stay.key === 'other_schengen') {
     warnings.push(
@@ -115,8 +247,19 @@ export function assess(input: AssessInput): Assessment {
 
   // Możliwe podstawy pracy
   const options: WorkOption[] = []
+  // Karta Polaka zwalnia tylko przy pobycie z art. 3 ust. 3 ustawy (wiza nieturystyczna, pobyt czasowy, art. 108, ruch bezwizowy…)
+  const visaStay = stay.key === 'visa_c' || stay.key === 'visa_d'
   if (input.kartaPolaka) {
-    options.push({ basis: 'karta_polaka', recommended: true, note: 'Ważna Karta Polaka zwalnia z zezwolenia na pracę, ale pobyt sprawdzamy osobno.' })
+    options.push({
+      basis: 'karta_polaka',
+      recommended: true,
+      note: visaStay
+        ? 'Zwolnienie działa tylko, gdy wiza NIE jest turystyczna (01) ani w celu odwiedzin (02). Sprawdź kod celu na naklejce wizowej; przy wizie turystycznej potrzebna najpierw inna podstawa pobytu.'
+        : 'Ważna Karta Polaka zwalnia z oświadczenia i zezwolenia tylko przy tym legalnym pobycie; sama nie daje prawa pobytu. Pobyt sprawdzamy osobno.',
+    })
+    warnings.push(
+      'Karta Polaka nie jest tytułem pobytowym ani zezwoleniem na pracę. Zwalnia z oświadczenia/zezwolenia wyłącznie osobę, która przebywa legalnie na podstawie z art. 3 ust. 3 ustawy (art. 3 ust. 5 pkt 1).',
+    )
   }
   const statementOk = country.group === 'statement'
 
@@ -138,7 +281,11 @@ export function assess(input: AssessInput): Assessment {
       })
     }
     if (statementOk) {
-      options.push({ basis: 'statement', recommended: !input.kartaPolaka && country.code !== 'UA', note: 'Do 24 miesięcy; nie dla pracy sezonowej.' })
+      options.push({
+        basis: 'statement',
+        recommended: !input.kartaPolaka && country.code !== 'UA',
+        note: 'Do 24 miesięcy; nie dla pracy sezonowej.',
+      })
     }
     options.push({ basis: 'permit', recommended: !input.kartaPolaka && !statementOk })
   }
@@ -167,19 +314,46 @@ export function assess(input: AssessInput): Assessment {
 
   const usable = options.filter(o => !o.blocked)
   if (usable.length === 0) {
-    return done('blocked', banned ? 'W ruchu bezwizowym ta osoba nie może pracować na zezwoleniu na pracę.' : 'Brak podstawy do pracy.', options)
+    return done(
+      'blocked',
+      banned ? 'W ruchu bezwizowym ta osoba nie może pracować na zezwoleniu na pracę.' : 'Brak podstawy do pracy.',
+      options,
+    )
   }
   if (!usable.some(o => o.recommended)) usable[0].recommended = true
 
   const main = WORK_BASES[usable.find(o => o.recommended)!.basis]
+  if (stay.key === 'pending') {
+    return done(
+      'check',
+      `Czeka na decyzję wojewody: pobyt legalny do decyzji. Do pracy: ${main.short.toLowerCase()} albo kontynuacja u tego samego pracodawcy na dotychczasowych warunkach (gdy wniosek dotyczy pobytu i pracy).`,
+      options,
+    )
+  }
   if (stay.access === 'check') {
-    return done('check', `${stay.label}: sprawdź w decyzji dostęp do rynku pracy. Jeśli go nie ma: ${main.short.toLowerCase()}.`, options)
+    return done(
+      'check',
+      `${stay.label}: sprawdź w decyzji wojewody dostęp do rynku pracy. Jeśli go nie ma: ${main.short.toLowerCase()}.`,
+      options,
+    )
   }
   const free = usable[0].basis === 'karta_polaka'
-  return done(free ? 'ok' : 'basis', free ? 'Praca bez zezwolenia (Karta Polaka), przy legalnym pobycie.' : `Pobyt legalny, do pracy potrzebne: ${main.short.toLowerCase()}.`, options)
+  if (free && visaStay) {
+    return done(
+      'check',
+      `Karta Polaka + wiza: bez oświadczenia i zezwolenia tylko, gdy wiza nie jest turystyczna ani w celu odwiedzin. Inaczej przy tej wizie pracy nie ma – potrzebna inna podstawa pobytu.`,
+      options,
+    )
+  }
+  return done(
+    free ? 'ok' : 'basis',
+    free
+      ? 'Praca bez oświadczenia i zezwolenia (Karta Polaka), bo pobyt pozwala na pracę. Zachowaj kopię Karty i dokumentu pobytu.'
+      : `Pobyt legalny, do pracy potrzebne: ${main.short.toLowerCase()}.`,
+    options,
+  )
 }
 
-// ---------------------------------------------------------------------------------------------
 // Kalkulator 90/180
 
 export interface StayPeriod {
@@ -227,7 +401,13 @@ export function shortStay(periods: StayPeriod[], on: string): ShortStayResult {
     let d = on
     for (let i = 0; i < SCHENGEN_SHORT_STAY.windowDays * 2; i++) {
       const next = addDays(d, 1)
-      if (daysUsed(open.map(p => (p.exit ? p : { ...p, exit: next })), next) > max) break
+      if (
+        daysUsed(
+          open.map(p => (p.exit ? p : { ...p, exit: next })),
+          next,
+        ) > max
+      )
+        break
       d = next
     }
     lastLegalDay = d
@@ -235,7 +415,6 @@ export function shortStay(periods: StayPeriod[], on: string): ShortStayResult {
   return { used, left: Math.max(0, max - used), overstay: used > max, lastLegalDay }
 }
 
-// ---------------------------------------------------------------------------------------------
 // Kartoteka pracownika: terminy dokumentów
 
 export const LEGAL_REMINDER_DAYS = REMINDER_TIERS
@@ -269,7 +448,10 @@ export function legalDeadline(w: WithLegalization): { date: string; what: 'pobyt
   return list.sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
 }
 
-export function legalStatus(w: WithLegalization, today: string): { status: LegalStatus; days: number | null; what?: 'pobyt' | 'praca'; date?: string } {
+export function legalStatus(
+  w: WithLegalization,
+  today: string,
+): { status: LegalStatus; days: number | null; what?: 'pobyt' | 'praca'; date?: string } {
   if (!needsLegalization(w)) return { status: 'none', days: null }
   const stay = stayByKey(w.stay_basis)
   const dl = legalDeadline(w)
@@ -291,7 +473,8 @@ export function legalText(s: ReturnType<typeof legalStatus>) {
   if (s.status === 'missing') return 'cudzoziemiec: uzupełnij daty pobytu i prawa do pracy'
   if (s.status === 'none' || !s.date) return s.status === 'ok' ? 'cudzoziemiec: pobyt bezterminowy' : ''
   if (s.status === 'expired') return `${what} skończył${s.what === 'praca' ? 'o' : ''} się ${plDate(s.date)}`
-  if (s.status === 'expiring') return `${what} do ${plDate(s.date)} (${s.days === 0 ? 'dziś' : s.days === 1 ? 'jutro' : `za ${s.days} dni`})`
+  if (s.status === 'expiring')
+    return `${what} do ${plDate(s.date)} (${s.days === 0 ? 'dziś' : s.days === 1 ? 'jutro' : `za ${s.days} dni`})`
   return `${what} do ${plDate(s.date)}`
 }
 
@@ -305,7 +488,11 @@ export function legalAlerts<T extends WithLegalization>(workers: T[], today: str
 }
 
 export function dueLegalReminder(
-  w: WithLegalization & { legal_reminder_month_sent_at?: string | null; legal_reminder_2w_sent_at?: string | null; legal_reminder_week_sent_at?: string | null },
+  w: WithLegalization & {
+    legal_reminder_month_sent_at?: string | null
+    legal_reminder_2w_sent_at?: string | null
+    legal_reminder_week_sent_at?: string | null
+  },
   today: string,
 ): ReminderTier | null {
   if (!needsLegalization(w)) return null

@@ -24,6 +24,7 @@ import { assistantDataTools } from '@/lib/si-msk/assistant-data-tools'
 import { contractorCheckTool } from '@/lib/si-msk/contractor-check'
 import { assistantCalendarTools } from '@/lib/si-msk/assistant-calendar-tools'
 import { assistantAbsenceTools } from '@/lib/si-msk/assistant-absence-tools'
+import { legalizationTool } from '@/lib/si-msk/legalization-tool'
 import { assistantTripTools } from '@/lib/si-msk/assistant-trip-tools'
 import { agendaTools } from '@/lib/si-msk/assistant-agenda'
 import { briefTool } from '@/lib/si-msk/brief'
@@ -286,6 +287,8 @@ export async function POST(request: NextRequest) {
     ...(modules.includes('projekty') && (sections.includes('costs') || access.isSuperAdmin)
       ? { budzet_projektu: projectBudgetTool({ companyId: companyId!, withJournal: false, missing: data.missing }) }
       : {}),
+    // legalizacja cudzoziemców: sama wiedza (przewodnik + ściąga), bez danych firmy
+    legalizacja_cudzoziemcow: legalizationTool(),
     ...(modules.length ? { dane_modulu: moduleDataTool(supabase, companyId!, modules, data.missing, access.isSuperAdmin ? null : access.role) } : {}),
     ...(sections.includes('costs')
       ? {
