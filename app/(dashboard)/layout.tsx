@@ -28,6 +28,7 @@ import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 import { PanelV2SectionTabs } from '@/components/nav/panel-v2-nav'
 import { Suspense } from 'react'
 import { CalendarSheet, CalendarSideDock } from '@/components/cal-panel/calendar-panel'
+import { AbsenceBanner } from '@/components/absences/absence-banner'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
 const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
@@ -116,6 +117,8 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
               <SupportAccessDialog />
               {!currentUser?.is_demo && <PhoneClaimsDialog />}
               <DemoBannerGate />
+              {/* «Запланована відсутність: …» z bieżącego miesiąca (gdy panel kalendarza nie jest widoczny z boku) */}
+              {!onPersonal && <AbsenceBanner />}
               {/* Zaproszenie do kolejnej firmy: „Dodaj firmę” bez linku z maila */}
               <PendingInvitationsBanner />
               {/* Panel księgowej 2.0: podzakładki otwartej zakładki nad treścią */}

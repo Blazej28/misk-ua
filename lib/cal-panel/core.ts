@@ -3,7 +3,7 @@
  * Czyste funkcje bez importów serwerowych, wspólne dla PL, SK i UA (teksty w texts.ts).
  */
 
-export type CalSection = 'month' | 'week'
+export type CalSection = 'absences' | 'month' | 'week'
 export type CalSource = 'google' | 'taxes' | 'payments' | 'reminders'
 export type CalSide = 'right' | 'left' | 'hidden'
 export type CalWidth = 'narrow' | 'normal' | 'wide'
@@ -23,13 +23,13 @@ export interface CalLayout {
   showDone: boolean
 }
 
-export const CAL_SECTIONS: CalSection[] = ['month', 'week']
+export const CAL_SECTIONS: CalSection[] = ['absences', 'month', 'week']
 export const CAL_SOURCES: CalSource[] = ['google', 'taxes', 'payments', 'reminders']
 
 export const DEFAULT_LAYOUT: CalLayout = {
   side: 'right',
   width: 'normal',
-  order: ['month', 'week'],
+  order: ['absences', 'month', 'week'],
   hidden: [],
   sources: { google: true, taxes: true, payments: true, reminders: true },
   collapsed: false,
@@ -47,7 +47,8 @@ export function normalizeLayout(raw: unknown): CalLayout {
   const order = Array.isArray(r.order)
     ? (r.order.filter((s, i, a) => CAL_SECTIONS.includes(s as CalSection) && a.indexOf(s) === i) as CalSection[])
     : []
-  for (const s of DEFAULT_LAYOUT.order) if (!order.includes(s)) order.push(s)
+  // nowa sekcja „Planowane nieobecności” (14.12) – u osób z zapisanym układem trafia na górę
+  for (const s of DEFAULT_LAYOUT.order) if (!order.includes(s)) s === 'absences' ? order.unshift(s) : order.push(s)
   const hidden = Array.isArray(r.hidden)
     ? (r.hidden.filter((s, i, a) => CAL_SECTIONS.includes(s as CalSection) && a.indexOf(s) === i) as CalSection[])
     : []
