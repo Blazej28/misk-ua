@@ -4,6 +4,7 @@ import { addMessage } from '@/lib/messages/service'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
+import { absenceAction } from '@/lib/whatsapp/actions/absence'
 import { purchaseNoticeAction } from '@/lib/whatsapp/actions/purchase-notice'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
 import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
@@ -99,6 +100,11 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
   }
 
   const ctx = await panelContext(companyId, access, text, normalized)
+  // «мене не буде з 21.12 по 04.01» → запланована відсутність (панель календаря)
+  if (!(access.previewBy ?? access.user.previewBy) && (await absenceAction.match(ctx))) {
+    const r = await absenceAction.handle(ctx)
+    if (r) return { intent: 'polecenie: planowana nieobecność', reply: r.reply }
+  }
   if (await purchaseNoticeAction.match(ctx)) {
     const r = await purchaseNoticeAction.handle(ctx)
     if (r) return { intent: 'polecenie: zapowiedź zakupu', reply: r.reply }
