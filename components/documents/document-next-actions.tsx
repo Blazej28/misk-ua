@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  BadgeCheck,
   Briefcase, Calculator, Check, ClipboardCheck, ExternalLink, FileText, Trash2, X, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ import { DocThumb } from '@/components/documents/doc-thumb'
 import { availableActions, rankActions, type DocAction, type DocKind } from '@/lib/documents/next-actions-core'
 import { NA, NA_LOCALE, NA_SRV } from '@/lib/documents/next-actions-texts'
 import { applyLearned } from '@/lib/documents/doc-decisions'
+import { LT } from '@/lib/licenses/texts'
 
 interface Target {
   id: string
@@ -35,7 +37,7 @@ export interface NextActionsInfo {
   documentType: string
   kind: DocKind
   confident: boolean
-  done: { purchase: string | null; sales: string | null; policy: Target | null; project: Target | null }
+  done: { purchase: string | null; sales: string | null; policy: Target | null; project: Target | null; license?: string | null }
   suggest: { policy?: Target; worker?: Target; project?: Target }
   /** Tak ta firma robiła z podobnymi dokumentami (2 zgodne decyzje) */
   learned?: DocAction | null
@@ -43,6 +45,7 @@ export interface NextActionsInfo {
 
 interface Can {
   policies: boolean
+  licenses?: boolean
   hr: boolean
   invoices: boolean
   protocols: boolean
@@ -63,6 +66,7 @@ const ICONS: Record<DocAction, typeof FileText> = {
   invoice: Receipt,
   protocol: ClipboardCheck,
   policy: ShieldCheck,
+  license: BadgeCheck,
   worker: UserPlus,
   contract: FolderOpen,
   project: Briefcase,
@@ -167,6 +171,7 @@ export function DocumentNextActions({
       canProtocols: can.protocols,
       canHr: can.hr,
       canPolicies: can.policies,
+      canLicenses: !!can.licenses,
       canFolders: can.folders,
       canProjects: can.projects,
       inMail: !!mail,
@@ -262,6 +267,29 @@ export function DocumentNextActions({
         }
         return
       }
+      case 'license': {
+        setBusy(a)
+        const tid = toast.loading(LT.reading)
+        const okIds: string[] = []
+        let last = ''
+        for (const d of targets) {
+          try {
+            const r = await postJson<{ message: string }>('/api/licencje', { company_id: companyId, document_id: d.id })
+            okIds.push(d.id)
+            last = r.message
+          } catch (e) {
+            toast.error(`${d.name}: ${(e as Error).message}`)
+          }
+        }
+        setBusy(null)
+        if (!okIds.length) return toast.dismiss(tid)
+        toast.success(targets.length > 1 ? `${last} ${NA.partial(okIds.length, targets.length)}` : last, {
+          id: tid,
+          action: { label: LT.title, onClick: () => window.open('/client/licenses', '_blank') },
+          duration: 8000,
+        })
+        return mark(a, '', okIds)
+      }
       case 'protocol':
         if (mail?.onProtocol) {
           // okno protokołu z Poczty; to okno chowa się na ten czas i wraca z resztą dokumentów
@@ -331,6 +359,7 @@ export function DocumentNextActions({
     const chips: string[] = []
     if (d.done.purchase || (['cost_invoice', 'receipt'].includes(d.documentType) && d.kind !== 'policy')) chips.push(NA.doneLabel.purchase)
     if (d.done.sales) chips.push(NA.doneLabel.sales)
+    if (d.done.license) chips.push(`${NA.doneLabel.license}: ${d.done.license}`)
     if (d.done.policy) chips.push(`${NA.doneLabel.policy}${d.done.policy.label ? `: ${d.done.policy.label}` : ''}`)
     if (d.done.project?.label) chips.push(d.done.project.label)
     for (const c of docDone[d.id] ?? []) if (!chips.includes(c)) chips.push(c)

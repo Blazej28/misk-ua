@@ -5,6 +5,7 @@ import { todayInPoland } from '@/lib/insurance/reminders'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { escapeData } from '@/lib/si-msk/scope'
 import { bankData, consumptionData, offersData, recurringData, retentionData, salesData, warehouseData } from '@/lib/si-msk/modules-extra'
+import { licensesForAssistant } from '@/lib/licenses/store'
 import { SI_MODULE_APP_KEY, SI_MODULE_LABELS, SI_MODULES, type SiModule } from '@/lib/si-msk/modules-core'
 
 type Row = Record<string, unknown>
@@ -160,7 +161,7 @@ export function moduleDataTool(supabase: SupabaseClient, companyId: string, allo
   return tool({
     description:
       `Odczytuje dane tej firmy z modułów aplikacji. Dostępne moduły: ${names}. ` +
-      'Użyj zawsze, gdy użytkownik pyta o polisy, auta, projekty / budowy, kto nam zalega, komu zalegamy, niezapłacone faktury, magazyn (pozycje, stany, remanent, wydania na budowy), sprzedaż netto lub za dowolny rok / nabywcę, oferty i ich pozycje (podaj numer oferty w szukaj, np. OF/2/2026), zużycie materiałów / zestawy / materiał pomocniczy, kaucje, faktury cykliczne, bank i wyciągi – zanim powiesz, że nie masz danych.',
+      'Użyj zawsze, gdy użytkownik pyta o polisy, auta, projekty / budowy, kto nam zalega, komu zalegamy, niezapłacone faktury, magazyn (pozycje, stany, remanent, wydania na budowy), sprzedaż netto lub za dowolny rok / nabywcę, oferty i ich pozycje (podaj numer oferty w szukaj, np. OF/2/2026), zużycie materiałów / zestawy / materiał pomocniczy, kaucje, faktury cykliczne, bank i wyciągi, licencje / koncesje / zezwolenia firmy i ich ważność (moduł licencje) – zanim powiesz, że nie masz danych.',
     inputSchema: z.object({
       modul: z.enum(SI_MODULES).describe('Który moduł odczytać'),
       szukaj: z.string().max(100).optional().nullable().describe('Fragment nazwy do zawężenia (np. ubezpieczyciel, rejestracja, nazwa budowy, kontrahent, nazwa towaru w magazynie, numer oferty, nazwa zestawu lub materiału). Puste = wszystko.'),
@@ -200,6 +201,8 @@ export function moduleDataTool(supabase: SupabaseClient, companyId: string, allo
             return await recurringData(supabase, companyId, szukaj ?? null)
           case 'bank':
             return await bankData(supabase, companyId, szukaj ?? null, role)
+          case 'licencje':
+            return await licensesForAssistant(supabase, companyId, szukaj ?? null, active, s)
         }
       } catch (e) {
         missing.push(`Moduł ${modul}: ${(e as Error)?.message?.slice(0, 120) ?? 'błąd'}`)
