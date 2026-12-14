@@ -5,12 +5,15 @@ import { grantError } from '@/lib/team-guard'
 import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
 import { logAccessEvent } from '@/lib/access-history'
 import { safeErrorText } from '@/lib/security/safe-error'
+import { customRoleGrant } from '@/lib/team-roles'
+import { getCustomRole, setInvitationCustomRole } from '@/lib/team-roles-server'
+import { RT } from '@/lib/team-roles-texts'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** POST /api/team/invitations { companyId, email, role, permissions } → zaproszenie z linkiem. */
 export async function POST(request: NextRequest) {
-  let body: { companyId?: string; email?: string; role?: string; permissions?: unknown }
+  let body: { companyId?: string; email?: string; role?: string; permissions?: unknown; custom_role_id?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -25,6 +28,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Podaj poprawny adres e-mail' }, { status: 400 })
   }
   // Lista ról jak w superadminie: przypisywalne + Właściciel (grantError pilnuje, kto może go nadać)
+  // Własna rola firmy („Role w firmie”): rola bazowa i uprawnienia z roli; przy przyjęciu bierzemy jej aktualny zestaw
+  const pickedRole =
+    typeof body.custom_role_id === 'string' ? await getCustomRole(access.company.id, body.custom_role_id) : null
+  if (typeof body.custom_role_id === 'string') {
+    if (!pickedRole) return NextResponse.json({ success: false, error: RT.errNotFound }, { status: 404 })
+    const grant = customRoleGrant(pickedRole)
+    body.role = grant.role
+    body.permissions = grant.permissions
+  }
   if (!isAssignableRole(body.role) && body.role !== 'company_owner') {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
@@ -89,6 +101,7 @@ export async function POST(request: NextRequest) {
     .select('id')
     .single()
   if (insErr) return NextResponse.json({ success: false, error: safeErrorText(insErr?.message) }, { status: 500 })
+  if (pickedRole) await setInvitationCustomRole(inv.id, pickedRole.id)
   await logAccessEvent({
     companyId: access.company.id,
     action: 'invited',
@@ -103,7 +116,7 @@ export async function POST(request: NextRequest) {
   const emailSent = await trySendEmail(
     [email],
     `Zaproszenie do firmy ${access.company.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa`,
-    `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${roleLabel(role)}.\n\n` +
+    `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${pickedRole?.name ?? roleLabel(role)}.\n\n` +
       `Kliknij przycisk, aby przyjąć zaproszenie. Jeśli nie masz jeszcze konta, załóż je na ten adres e-mail (${email}).\n\n` +
       `Jeśli masz już konto w MiSK, też kliknij przycisk – link potwierdza, że ten adres e-mail należy do Ciebie, i bez niego nie da się dołączyć do firmy.\n\n` +
       `Zaproszenie jest ważne ${INVITE_TTL_DAYS} dni.`,

@@ -6,6 +6,8 @@ import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
 import { SHARE_TEXTS } from '@/lib/accountant-share-texts'
 import { logAccessEvent } from '@/lib/access-history'
+import { customRoleGrant } from '@/lib/team-roles'
+import { invitationCustomRole } from '@/lib/team-roles-server'
 
 export const INVITE_TTL_DAYS = 14
 
@@ -194,13 +196,17 @@ export async function acceptInvitation(
       return { success: false, error: SHARE_TEXTS.sharerGone, status: 410 }
     }
   }
+  // Własna rola z zaproszenia („Role w firmie”): aktualny zestaw roli (mogła się zmienić od wysłania zaproszenia)
+  const invRole = await invitationCustomRole(inv.id, inv.company_id)
+  const grant = invRole ? customRoleGrant(invRole) : { role: inv.role, permissions: inv.permissions }
   if (!existing || existing.length === 0) {
     const { error } = await supabase.from('company_users').insert({
       id: newCompanyUserId(),
       company_id: inv.company_id,
       user_id: user.id,
-      role: inv.role,
-      permissions: inv.permissions,
+      role: grant.role,
+      permissions: grant.permissions,
+      ...(invRole ? { custom_role_id: invRole.id } : {}),
       ...(sharedBy ? { shared_by: sharedBy, share_status: 'pending' } : {}),
     })
     if (error) return { success: false, error: error.message, status: 500 }

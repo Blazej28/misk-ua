@@ -6,6 +6,9 @@ import { accessToSave, isAssignableRole, isTeamRole, type Permission } from '@/l
 import { removeSharedByAccountant } from '@/lib/accountant-share'
 import { logAccessEvent, personOf } from '@/lib/access-history'
 import { safeErrorText } from '@/lib/security/safe-error'
+import { customRoleGrant } from '@/lib/team-roles'
+import { getCustomRole, syncMemberCustomRole } from '@/lib/team-roles-server'
+import { RT } from '@/lib/team-roles-texts'
 
 async function loadMember(id: string) {
   const supabase = createServiceRoleClient()
@@ -30,7 +33,7 @@ async function ownerCount(companyId: string) {
 /** PATCH /api/team/members/[id] { role, permissions } → zmienia rolę i uprawnienia członka. */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  let body: { role?: string; permissions?: unknown }
+  let body: { role?: string; permissions?: unknown; custom_role_id?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -41,6 +44,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { access, error } = await getTeamAccess(member.company_id)
   if (error) return error
   if (!access.canManage) return forbidden()
+
+  // Własna rola firmy („Role w firmie”): rola bazowa i uprawnienia biorą się z roli
+  const pickedRole =
+    typeof body.custom_role_id === 'string' ? await getCustomRole(member.company_id, body.custom_role_id) : null
+  if (typeof body.custom_role_id === 'string') {
+    if (!pickedRole) return NextResponse.json({ success: false, error: RT.errNotFound }, { status: 404 })
+    const grant = customRoleGrant(pickedRole)
+    body.role = grant.role
+    body.permissions = grant.permissions
+  }
 
   const isOwnerActor = access.isSuperAdmin || access.membership?.role === 'company_owner'
   // Własne uprawnienia: tylko Właściciel i tylko w swoich dodatkowych rolach (np. Księgowa) – bez zmiany roli
@@ -75,6 +88,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .eq('id', id)
   if (upErr) return NextResponse.json({ success: false, error: safeErrorText(upErr?.message) }, { status: 500 })
   const newPerms = role === 'company_owner' ? null : permissions
+  await syncMemberCustomRole(id, member.company_id, body.custom_role_id, pickedRole, role, newPerms)
   const before = [...((member.permissions as string[] | null) ?? [])].sort()
   const after = [...(newPerms ?? [])].sort()
   if (member.role !== role || before.join(',') !== after.join(',')) {
