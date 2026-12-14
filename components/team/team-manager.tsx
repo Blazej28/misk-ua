@@ -55,10 +55,14 @@ import {
   type ModuleLevel,
   type Permission,
   type TeamRole,
+  cleanPermissions,
+  moduleLevels,
 } from '@/lib/team'
 import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 import { isAccountantHiddenModule } from '@/lib/auth/accountant-hidden'
 import { AccessMatrix, type MatrixMember } from '@/components/team/access-matrix'
+import { CustomRoles, type CustomRoleView } from '@/components/team/custom-roles'
+import { RT } from '@/lib/team-roles-texts'
 import { MyAccess } from '@/components/team/my-access'
 import { MATRIX_TEXTS, MODULES_EDITOR_TEXTS as MT } from '@/lib/team-access-texts'
 import { useAppOptional } from '@/lib/context'
@@ -81,6 +85,8 @@ interface Member {
   /** księgowa, której dostęp udostępniła główna księgowa (null = zaproszona przez właściciela) */
   shared_by_name?: string | null
   share_status?: 'pending' | 'confirmed' | null
+  /** Własna rola firmy („Role w firmie”), null = uprawnienia ustawione ręcznie. */
+  custom_role_id?: string | null
 }
 interface Invitation {
   id: string
@@ -142,12 +148,21 @@ interface TeamData {
   companyModules?: ModuleFlags
   invitations: Invitation[]
   requests: JoinRequest[]
+  /** Własne role firmy z liczbą osób. */
+  customRoles?: CustomRoleView[]
 }
 
 type Levels = Partial<Record<ModuleKey, ModuleLevel>>
 type Editor =
-  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; modules?: Levels; accountant?: boolean }
-  | { mode: 'edit'; member: Member; role: TeamRole; permissions: Permission[]; modules?: Levels }
+  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; modules?: Levels; accountant?: boolean; customRoleId?: string | null }
+  | {
+      mode: 'edit'
+      member: Member
+      role: TeamRole
+      permissions: Permission[]
+      modules?: Levels
+      customRoleId?: string | null
+    }
 
 /** Uprawnienia i poziomy modułów w jednej liście (tak zapisuje je serwer). */
 const accessList = (permissions: Permission[], modules?: Levels) => [...permissions, ...moduleTokens(modules ?? {})]
@@ -270,6 +285,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
             email: editor.email,
             role: editor.role,
             permissions: accessList(editor.permissions, editor.modules),
+            custom_role_id: editor.customRoleId ?? null,
           }),
         })
         if (res.selfAccountant) selfAccountantToast(res.already)
@@ -277,7 +293,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
       } else {
         await call(`/api/team/members/${editor.member.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ role: editor.role, permissions: accessList(editor.permissions, editor.modules) }),
+          body: JSON.stringify({
+            role: editor.role,
+            permissions: accessList(editor.permissions, editor.modules),
+            custom_role_id: editor.customRoleId ?? null,
+          }),
         })
         toast.success('Zapisano uprawnienia')
       }
@@ -597,7 +617,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   {m.is_me && <span className="text-xs text-muted-foreground">(Ty)</span>}
                   <Badge variant="secondary" className="gap-1">
                     {m.role === 'company_owner' ? <Crown className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
-                    {roleLabel(m.role)}
+                    {(m.custom_role_id && data.customRoles?.find(c => c.id === m.custom_role_id)?.name) || roleLabel(m.role)}
                   </Badge>
                   {isAcc(m.role) && !m.shared_by_name && !m.is_me && (
                     <Badge variant="outline" className="text-[11px] font-normal">{ST.leadBadge}</Badge>
@@ -674,6 +694,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                             role: m.role as TeamRole,
                             permissions: [...m.permissions],
                             modules: { ...(m.modules ?? {}) },
+                            customRoleId: m.custom_role_id ?? null,
                           })
                         }
                       >
@@ -730,6 +751,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                           role: m.role as TeamRole,
                           permissions: [...m.permissions],
                           modules: { ...(m.modules ?? {}) },
+                          customRoleId: m.custom_role_id ?? null,
                         })
                       }
                     >
@@ -814,6 +836,18 @@ export function TeamManager({ companyId }: { companyId: string }) {
         </Card>
       )}
 
+      {data.canManage && strong && !(data as { chiefOnly?: boolean }).chiefOnly && (
+        <CustomRoles
+          companyId={companyId}
+          roles={data.customRoles ?? []}
+          memberRoles={data.members.filter(m => !m.custom_role_id).map(m => m.role)}
+          companyModules={data.companyModules ?? null}
+          isOwnerActor={isOwnerActor}
+          canGrantTeam={strong}
+          onChanged={load}
+        />
+      )}
+
       {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <AccessHistory companyId={companyId} />}
       {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <LoginHistory companyId={companyId} />}
 
@@ -861,7 +895,45 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   />
                 </div>
               )}
-              {!(editor.mode === 'invite' && editor.accountant) && (
+              {editor.mode === 'edit' && editor.member.is_me
+                ? null
+                : !(editor.mode === 'invite' && editor.accountant) &&
+                  editor.role !== 'company_owner' &&
+                  (data.customRoles?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <Label>{RT.pick}</Label>
+                      <Select
+                        value={editor.customRoleId ?? 'none'}
+                        onValueChange={v => {
+                          const cr = data.customRoles?.find(c => c.id === v)
+                          if (!cr) return setEditor({ ...editor, customRoleId: null })
+                          setEditor({
+                            ...editor,
+                            customRoleId: cr.id,
+                            role: cr.base_role,
+                            permissions: cleanPermissions(cr.access),
+                            modules: moduleLevels(cr.base_role, cr.access),
+                          })
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">{RT.pickNone}</SelectItem>
+                          {data.customRoles
+                            ?.filter(c => isOwnerActor || c.base_role !== 'company_admin')
+                            .map(c => (
+                              <SelectItem key={c.id} value={c.id}>
+                                {c.name}
+                                {c.description ? ` · ${c.description}` : ''}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+              {!editor.customRoleId && !(editor.mode === 'invite' && editor.accountant) && (
               <div className="space-y-1.5">
                 <Label>Rola</Label>
                 {editor.mode === 'edit' && editor.member.is_me ? (
@@ -894,7 +966,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
                 )}
               </div>
               )}
-              {editor.role === 'company_owner' ? (
+              {editor.customRoleId ? (
+                <p className="rounded-md bg-muted/50 p-2 text-sm text-muted-foreground">
+                  {RT.pickedNote(data.customRoles?.find(c => c.id === editor.customRoleId)?.name ?? '')}
+                </p>
+              ) : editor.role === 'company_owner' ? (
                 <p className="text-sm text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
               ) : editor.role === 'employee' ? (
                 <div className="space-y-2">

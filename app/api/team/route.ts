@@ -5,6 +5,7 @@ import { effectivePermissions, moduleLevels } from '@/lib/team'
 import { getCompanyModules } from '@/lib/modules/server'
 import { missingShareColumns } from '@/lib/accountant-share'
 import { safeErrorText } from '@/lib/security/safe-error'
+import { listCustomRoles, memberCustomRoles } from '@/lib/team-roles-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -129,6 +130,13 @@ export async function GET(request: NextRequest) {
       }))
   }
 
+  // Własne role firmy („Role w firmie”) i która osoba ma którą
+  const memberRole = await memberCustomRoles(access.company.id)
+  const customRoles = (await listCustomRoles(access.company.id)).map(r => ({
+    ...r,
+    count: [...memberRole.values()].filter(id => id === r.id).length,
+  }))
+
   return NextResponse.json({
     success: true,
     company: access.company,
@@ -139,7 +147,8 @@ export async function GET(request: NextRequest) {
     companyModules: await getCompanyModules(access.company.id),
     // Właściciel / Administrator, który jest też księgową tej firmy („Zostań księgową tej firmy”)
     meAccountant: members.some(m => m.is_me && m.role === 'accountant'),
-    members,
+    members: members.map(m => ({ ...m, custom_role_id: memberRole.get(m.id) ?? null })),
+    customRoles,
     invitations,
     requests,
   })
