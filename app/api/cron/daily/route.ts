@@ -20,6 +20,7 @@ import { ensureKsefExchangeRates } from '@/lib/ksef/exchange-rates'
 import { runDocumentsReminders, runTaxReminders } from '@/lib/office/reminders'
 import { purgeExpiredVoice } from '@/lib/voice/store'
 import { cronAuthorized } from '@/lib/security/cron-auth'
+import { runCompanyVerificationSweep } from '@/lib/company-verify/server'
 
 /**
  * GET /api/cron/daily — codzienne zadania fakturowania (Vercel Cron, vercel.json):
@@ -91,11 +92,12 @@ export async function GET(request: NextRequest) {
   const closedMonths = await checkClosedMonths({ deadline }).catch(e => ({ error: (e as Error).message }))
   // Firmy demo nieużywane od 14 dni (konto i lead zostają)
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
+  const companyVerify = await runCompanyVerificationSweep(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
   const pkdCheck = await pkd
   const ksefSyncCatchup = await ksefCatchup
   const tires = await tireReminders
   const audit = await bankAudit
   const samePeople = await personOverlaps
   const projectBudgetAlerts = await budgetAlerts
-  return NextResponse.json({ ok: true, projectBudgetAlerts, postings, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, projectBudgetAlerts, postings, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, companyVerify, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

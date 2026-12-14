@@ -15,7 +15,7 @@ import {
   Receipt,
   Sparkles,
   UserCheck,
-  UserPlus, Lightbulb } from 'lucide-react'
+  UserPlus, Lightbulb , ShieldCheck } from 'lucide-react'
 import { AQ_UI } from '@/lib/si-msk/answer-quality-texts'
 
 /** Kolory ikon (pełne klasy, żeby Tailwind je zobaczył). */
@@ -67,6 +67,7 @@ export const ADMIN_SECTIONS: { title: string; tiles: Tile[] }[] = [
       { href: '/nimda/czat-na-stronie', title: 'Czat na stronie', desc: 'Kontakty gości i pytania bez odpowiedzi', icon: MessagesSquare, tone: 'rose' },
       { href: '/nimda/ankieta-wartosci', title: 'Ankieta wartości', desc: 'Oceny, deklarowane ceny (UAH), branże, ranking potrzeb', icon: MessageSquareHeart, tone: 'pink' },
       { href: '/nimda/onboarding', title: 'Onboarding firm', desc: 'Profile działalności, moduły, potrzeby klientów', icon: Sparkles, tone: 'emerald' },
+      { href: '/nimda/potwierdzenie-firm', title: 'Potwierdzenie firm', desc: 'Nowe firmy bez dowodu, że identyfikator jest ich – sprawdź lub potwierdź', icon: ShieldCheck, tone: 'amber' },
       { href: '/nimda/ksiegowe-prywatne', title: 'Księgowe prywatne', desc: 'Lista księgowych do wyboru w koncie prywatnym', icon: UserCheck, tone: 'amber' },
     ],
   },

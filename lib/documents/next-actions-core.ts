@@ -7,7 +7,7 @@ import { NA_INSURERS, NA_KEYWORDS } from './next-actions-texts'
 
 export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol',  'policy',
   'license',
-  'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'save'] as const
+  'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'inspection', 'save'] as const
 export type DocAction = (typeof DOC_ACTIONS)[number]
 
 export const DOC_KINDS = ['cost_invoice', 'sales_invoice', 'receipt', 'protocol',  'policy',
@@ -89,7 +89,7 @@ const RANK: Record<DocKind, DocAction[]> = {
   bhp: ['worker', 'save', 'coworker'],
   offer: ['project', 'coworker', 'mail'],
   tender: ['project', 'coworker', 'contract'],
-  official: ['tax', 'coworker', 'save'],
+  official: ['inspection', 'tax', 'coworker'],
   bank: ['save', 'coworker'],
   payroll: ['save', 'coworker'],
   other: [],
@@ -129,6 +129,7 @@ export function availableActions(a: ActionAvailability): DocAction[] {
       case 'worker':
         return a.canHr
       case 'contract':
+      case 'inspection':
         return a.canFolders
       case 'project':
         return a.canProjects
