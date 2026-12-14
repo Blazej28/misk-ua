@@ -40,7 +40,7 @@ const docAmount = (r: Row) => num(r.amount ?? r.ai_gross_amount)
 const docCurrency = (r: Row) => (s(r.currency) || s(r.ai_currency) || BASE_CURRENCY).toUpperCase()
 const docDate = (r: Row) => s(r.doc_date) || s(r.ai_issue_date) || s(r.created_at).slice(0, 10) || null
 
-/** Przypięte dokumenty delegacji (z aktualną nazwą i kwotą). Brak tabeli (migracja 307) → pusto. */
+/** Przypięte dokumenty delegacji (z aktualną nazwą i kwotą). Brak tabeli (migracja 275) → pusto. */
 export async function loadTripItems(
   supabase: SupabaseClient,
   companyId: string,
