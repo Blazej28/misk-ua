@@ -11,7 +11,11 @@ export const KIND_LABELS: Record<string, string> = {
   height_work: 'Badania wysokościowe',
   psychotech: 'Badania psychotechniczne',
   sanitary: 'Orzeczenie sanitarno-epidemiologiczne',
-  license: 'Uprawnienia (SEP, UDT, operator, prawo jazdy…)',
+  license: 'Inne uprawnienia zawodowe (spawacz, koparka…)',
+  udt_operator: 'Zaświadczenie UDT operatora (wózki, podesty, żurawie…)',
+  sep: 'Świadectwo kwalifikacyjne SEP (elektryczne, gazowe)',
+  driving_license: 'Prawo jazdy',
+  operator_authorization: 'Upoważnienie pracodawcy do obsługi urządzenia',
   certificate: 'Certyfikat',
   training: 'Szkolenie / BHP',
   diploma: 'Dyplom / świadectwo ukończenia szkoły',
@@ -32,8 +36,15 @@ export const KINDS = Object.keys(KIND_LABELS)
  * Dokumenty dodatkowe: badania, kwalifikacje i dokumenty pobytowe. Mają zwykle datę ważności,
  * w kartotece są w osobnej sekcji, a program przypomina 30, 14 i 7 dni przed ich wygaśnięciem.
  */
+/**
+ * Uprawnienia do obsługi sprzętu: посвідчення оператора (UDT w PL), наказ про допуск, група з електробезпеки (SEP w PL), посвідчення водія.
+ * Посвідчення i накази łączą się z оглядами обладнання (lib/equipment) – „Допущені оператори”.
+ */
+export const OPERATOR_KINDS = ['udt_operator', 'operator_authorization', 'sep', 'driving_license']
+
 export const EXTRA_GROUPS: { label: string; kinds: string[] }[] = [
   { label: 'Badania', kinds: ['medical', 'height_work', 'psychotech', 'sanitary'] },
+  { label: 'Uprawnienia do obsługi sprzętu', kinds: OPERATOR_KINDS },
   { label: 'Kwalifikacje', kinds: ['license', 'certificate', 'training', 'diploma'] },
   { label: 'Pobyt i legalizacja pracy', kinds: ['residence_card', 'work_permit', 'passport'] },
   { label: 'Inne wymagane dokumenty', kinds: ['required_other'] },
@@ -60,6 +71,9 @@ export const TYPICAL_YEARS: Record<string, number> = {
   height_work: 1,
   psychotech: 5,
   license: 5,
+  // повторна перевірка знань операторів і з електробезпеки – щороку
+  udt_operator: 1,
+  sep: 1,
   training: 3,
   residence_card: 3,
 }

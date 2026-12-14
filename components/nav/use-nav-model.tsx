@@ -97,6 +97,7 @@ import { Badge } from '@/components/ui/badge'
 import { buildPanelV2 } from '@/components/nav/panel-v2'
 import { usePanelVersion } from '@/components/nav/use-panel-version'
 import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
+import { ET as EQUIPMENT_T } from '@/lib/equipment/texts'
 
 
 export function useNavModel() {
@@ -381,6 +382,8 @@ export function useNavModel() {
         { title: 'Moje polisy', icon: Shield, href: '/client/insurance', area: 'fleet' },
         { title: 'Pojazdy', icon: Car, href: '/client/vehicles', area: 'fleet' },
         { title: 'Leasingi', icon: FileSignature, href: '/client/leases', area: 'fleet' },
+        // Огляди обладнання: ОТК, устаткування підвищеної небезпеки, тахографи, сервіс авто, машин і інструменту
+        { title: EQUIPMENT_T.menu, icon: HardHat, href: '/client/badania-sprzetu', area: 'fleet' },
         // Magazyn w „Firma” (decyzja 10.12.2026); uprawnienie jak dotąd z obszaru Faktury
         { title: 'Magazyn', icon: Warehouse, href: '/invoices/warehouse', area: 'invoices' },
       ],

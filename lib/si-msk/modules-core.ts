@@ -4,7 +4,7 @@ import { canView, isOwnOnlyRole, type Permission } from '@/lib/team'
  * Moduły aplikacji, które MiSKA może odczytać narzędziem dane_modulu (WhatsApp i czat w aplikacji).
  * Każdy moduł jest dostępny tylko wtedy, gdy rola widzi go w aplikacji (te same zasady co menu i API).
  */
-export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank', 'licencje'] as const
+export const SI_MODULES = ['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank', 'licencje', 'badania_sprzetu'] as const
 export type SiModule = (typeof SI_MODULES)[number]
 
 export const SI_MODULE_LABELS: Record<SiModule, string> = {
@@ -22,6 +22,8 @@ export const SI_MODULE_LABELS: Record<SiModule, string> = {
   bank: 'Bank: rachunki firmy, wpływy i wydatki z wyciągów, nierozliczone operacje',
   licencje:
     'Licencje firmy z Moje dokumenty → Licencje (licencja transportowa, na oprogramowanie, koncesje, zezwolenia, uprawnienia): numer, wydawca, ważna od–do, status (ważna, wygasa wkrótce, wygasła, bezterminowa)',
+  badania_sprzetu:
+    'Огляди та випробування обладнання з Фірма → Огляди обладнання (ОТК, огляд устаткування підвищеної небезпеки, тахограф, ізоляція, сервіс): обладнання, реєстраційний номер, дата огляду, наступний термін, стан (чинний, термін наближається, прострочено)',
 }
 
 /** Moduły aplikacji (włączane w ustawieniach firmy), od których zależy dany moduł MiSKI. */
@@ -48,5 +50,6 @@ export function siModulesFor(role: string | null, permissions: readonly Permissi
   if (canView(role, permissions, 'invoices')) out.push('magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne')
   if (canView(role, permissions, 'bank')) out.push('bank')
   if (canView(role, permissions, 'documents') && !isOwnOnlyRole(role)) out.push('licencje')
+  if (canView(role, permissions, 'fleet')) out.push('badania_sprzetu')
   return out
 }
