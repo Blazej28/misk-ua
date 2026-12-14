@@ -45,7 +45,7 @@ import {
   type WorkKind,
 } from '@/lib/hr/legalization/data'
 import { CHEATSHEET, CHEAT_TOPICS, type CheatTopic } from '@/lib/hr/legalization/cheatsheet'
-import { addDays, assess, legalStatus, legalText, needsLegalization, shortStay, staysFor, type Verdict } from '@/lib/hr/legalization/assess'
+import { addDays, assess, hiringPath, legalStatus, legalText, needsLegalization, shortStay, staysFor, type InfoSection, type Verdict } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { InfoTip } from '@/components/personal/info-tip'
@@ -138,7 +138,7 @@ function LegalizationInner() {
 
       <p className="text-xs text-muted-foreground">
         Materiał pomocniczy biura na podstawie prezentacji „Legalizacja cudzoziemców — pobyt i praca” (stan na 18.08.2026 r.) i
-        rozporządzenia Dz.U. 2026 poz. 1072. W nietypowej sytuacji sprawdź aktualny tekst przepisów albo zapytaj w urzędzie.
+        rozporządzenia Dz.U. 2026 poz. 1072 i tekstu jednolitego ustawy (Dz.U. 2026 poz. 1603). W nietypowej sytuacji sprawdź aktualny tekst przepisów albo zapytaj w urzędzie.
       </p>
     </div>
   )
@@ -213,6 +213,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
   }, [country]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const result = country && stay ? assess({ country, stay, work, kartaPolaka, startedBeforeBan: startedBefore, today }) : null
+  const path = country && !result ? hiringPath(country) : null
   const banCase = stay === 'visa_free' && VISA_FREE_PERMIT_BAN.countries.includes(country)
   const groups = Object.keys(COUNTRY_GROUP_LABELS) as CountryGroup[]
 
@@ -266,7 +267,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
             </Step>
           )}
 
-          {country && !isEu && stay && stay !== 'none' && (
+          {country && !isEu && stay && stay !== 'none' && stay !== 'visa_tourist' && (
             <Step n={3} title="Jaka praca?">
               <div className="space-y-1.5">
                 {WORK_KINDS.map(k => (
@@ -293,12 +294,17 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
 
       <div className="space-y-4">
         {!result ? (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
-              <Compass className="h-8 w-8" />
-              Wybierz obywatelstwo i podstawę pobytu, a tu pojawi się odpowiedź.
-            </CardContent>
-          </Card>
+          <>
+            <Card>
+              <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+                <Compass className="h-8 w-8" />
+                {country
+                  ? 'Wybierz, na jakiej podstawie przebywa w Polsce, a tu pojawi się odpowiedź dla tej osoby.'
+                  : 'Wybierz obywatelstwo i podstawę pobytu, a tu pojawi się odpowiedź.'}
+              </CardContent>
+            </Card>
+            {path && <InfoSectionCard section={path} />}
+          </>
         ) : (
           <>
             <div className={`rounded-lg border p-4 ${VERDICT_STYLE[result.verdict].box}`}>
@@ -324,6 +330,9 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
                 </CardContent>
               </Card>
             )}
+
+            {result.verdict === 'blocked' &&
+              result.sections.filter(x => x.key === 'path').map(x => <InfoSectionCard key={x.key} section={x} />)}
 
             {result.stay && (
               <Card>
@@ -390,6 +399,12 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
               </Card>
             )}
 
+            {result.sections
+              .filter(x => result.verdict !== 'blocked' || x.key !== 'path')
+              .map(x => (
+                <InfoSectionCard key={x.key} section={x} />
+              ))}
+
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Zawsze</CardTitle>
@@ -419,6 +434,25 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
         )}
       </div>
     </div>
+  )
+}
+
+function InfoSectionCard({ section }: { section: InfoSection }) {
+  const accent =
+    section.key === 'path' ? 'border-primary/40' : section.key === 'agency' ? 'border-violet-300 dark:border-violet-800' : ''
+  return (
+    <Card className={accent}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{section.title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {section.items.map(i => (
+            <li key={i}>{i}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   )
 }
 
