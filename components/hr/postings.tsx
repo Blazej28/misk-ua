@@ -22,7 +22,6 @@ import { InfoTip } from '@/components/personal/info-tip'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { api } from '@/components/invoicing/api'
 import { useApp } from '@/lib/context'
-import { todayInPoland } from '@/lib/insurance/reminders'
 import { countryByCode } from '@/lib/hr/legalization/data'
 import { contractLabel } from '@/lib/hr/contract-types'
 import {
@@ -137,6 +136,8 @@ const emptyForm = () => ({
 })
 type Form = ReturnType<typeof emptyForm>
 
+/** Dzisiejsza data w strefie Polski (jak todayInPoland, bez importu kodu serwera). */
+const todayInPoland = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
 const d = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 const countryName = (code: string) => COUNTRY_NAMES[code] ?? code
 const citizenshipName = (code: string | null) =>
