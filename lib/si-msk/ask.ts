@@ -1,3 +1,4 @@
+import { assistantTripTools } from '@/lib/si-msk/assistant-trip-tools'
 import { insertAiAnswer } from '@/lib/si-msk/answer-quality'
 import { qualityFields } from '@/lib/si-msk/answer-quality-core'
 import { addressForm } from './address-form'
@@ -101,6 +102,8 @@ export async function askSiMsk(opts: {
           szukaj_dokumentow: docSearchTool(supabase, { userId: opts.userId, companyId: opts.companyId, isSuperAdmin: !!opts.isSuperAdmin }, data.missing),
         }
       : {}),
+    // відрядження (WhatsApp): «додай готель до відрядження Олега»
+    ...(opts.isSuperAdmin || opts.permissions.includes('hr') ? assistantTripTools({ supabase, companyId: opts.companyId, userId: opts.userId }) : {}),
     ...(invoiceTool
       ? {
           utworz_szkic_faktury: invoiceDraftTool({

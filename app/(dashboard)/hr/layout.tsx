@@ -17,7 +17,7 @@ const LABELS: Record<string, string> = {
   '/hr/dokumentacja': 'Dokumentacja BHP i badania',
   '/hr/deadlines': 'Terminy',
   '/hr/legalizacja': 'Legalizacja pobytu',
-  '/hr/delegacje': 'Delegacje',
+  '/hr/delegacje': 'Відрядження',
   '/hr/zaswiadczenia': 'Zaświadczenia',
   '/hr/stanowiska': 'Stanowiska i jawność płac',
   '/hr/ppk-autozapis': 'Autozapis do PPK 2027',

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, jsonError } from '@/lib/auth/company-access'
 import { companyAccounts } from '@/lib/bank/own-accounts'
+import { tripRefundPurchaseIds } from '@/lib/hr/trips/store'
 import {
   PERSON_KEY_RE,
   payeeKeyOf,
@@ -127,11 +128,13 @@ export async function GET(request: NextRequest) {
     const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
     q = q.in('refund_status', ['to_refund', 'no_statement', 'refunded']).gte('issue_date', `${month}-01`).lte('issue_date', `${month}-${String(last).padStart(2, '0')}`)
   }
-  const [{ data: rows, error }, { data: payees }, { data: company }, own] = await Promise.all([
+  const [{ data: rows, error }, { data: payees }, { data: company }, own, inTrips] = await Promise.all([
     q,
     supabase.from('expense_refund_payees').select('person_key, name, bank_account, email, phone').eq('company_id', companyId!),
     supabase.from('companies').select('name, address, city, postal_code').eq('id', companyId!).maybeSingle(),
     companyAccounts(supabase, companyId!).catch(() => []),
+    // квитки й готелі, які відшкодовуються у звіті про відрядження (Kadry → Відрядження) – тут не показуємо, щоб не відшкодувати двічі
+    tripRefundPurchaseIds(supabase, companyId!),
   ])
   if (error) return jsonError(500, error.message)
 
@@ -166,6 +169,7 @@ export async function GET(request: NextRequest) {
     refunded_at: string | null
     submitted_by: string | null
   }[]) {
+    if (inTrips.has(r.id) && r.refund_status !== 'refunded') continue
     const key = payeeKeyOf(r)
     const gk = key ?? '-'
     let grp = groups.get(gk)

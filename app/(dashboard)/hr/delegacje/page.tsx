@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,18 +14,25 @@ import { InfoTip } from '@/components/personal/info-tip'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { api } from '@/components/invoicing/api'
 import { useApp } from '@/lib/context'
-import { COUNTRIES, DOMESTIC_DIET, settleTrip, type TripResult } from '@/lib/hr/trips/core'
-import { RATE_CLASS_LABEL, RATE_CLASSES, type RateClass } from '@/lib/vehicles/mileage'
+import { COUNTRIES, countryName, DOMESTIC_LIMIT, FOREIGN_LIMIT_EUR, settleTrip, type TripResult } from '@/lib/hr/trips/core'
+import { itemTotals, type TripItem } from '@/lib/hr/trips/docs-core'
+import { TRIP_DOC_T, TripDocuments, previewBase } from '@/components/hr/trip-documents'
 
-interface Employee {
+/**
+ * Відрядження (UA): наказ, добові (864,70 грн по Україні / 80 EUR за кордоном без оподаткування у 2026 р.),
+ * квитки й готелі з документів, аванс і звіт про використання коштів, наданих на відрядження.
+ */
+
+interface Person {
   id: string
   first_name: string
   last_name: string
-  status: string | null
 }
 interface Trip {
   id: string
   employee_id: string | null
+  worker_id?: string | null
+  items?: TripItem[]
   person_name: string
   purpose: string
   destination: string
@@ -44,33 +50,33 @@ interface Trip {
   notes: string | null
 }
 
-const fmt = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (v: number) => (Number(v) || 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dt = (iso: string) => iso.slice(0, 16).replace('T', ' ')
-const n = (v: string) => Number(v.replace(/\s/g, '').replace(',', '.')) || 0
+const n = (v: string) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
 
 const emptyForm = () => ({
   id: '',
   employee_id: '',
+  worker_id: '',
   person_name: '',
   purpose: '',
   destination: '',
-  country: 'PL',
+  country: 'UA',
   start: '',
   end: '',
   transport: '',
+  dailyUah: String(DOMESTIC_LIMIT).replace('.', ','),
+  dailyEur: String(FOREIGN_LIMIT_EUR),
+  rate: '',
   breakfast: '0',
   lunch: '0',
   dinner: '0',
-  lumpNights: '0',
   hotelAmount: '',
   hotelNights: '0',
-  localTransport: false,
-  km: '',
-  rateClass: 'car_gt900' as RateClass,
-  rate: '',
   advance: '',
   costs: [{ description: '', amount: '' }],
   notes: '',
+  items: [] as TripItem[],
 })
 type Form = ReturnType<typeof emptyForm>
 
@@ -79,7 +85,8 @@ export default function TripsPage() {
   const companyId = activeCompany?.id
   const docRef = useRef<HTMLDivElement>(null)
   const [trips, setTrips] = useState<Trip[] | null>(null)
-  const [employees, setEmployees] = useState<Employee[]>([])
+  const [employees, setEmployees] = useState<Person[]>([])
+  const [workers, setWorkers] = useState<Person[]>([])
   const [missing, setMissing] = useState('')
   const [f, setF] = useState<Form | null>(null)
   const [busy, setBusy] = useState(false)
@@ -87,10 +94,11 @@ export default function TripsPage() {
 
   const load = useCallback(() => {
     if (!companyId) return
-    api<{ trips: Trip[]; employees: Employee[] }>(`/api/hr/trips?companyId=${companyId}`)
+    api<{ trips: Trip[]; employees: Person[]; workers?: Person[] }>(`/api/hr/trips?companyId=${companyId}`)
       .then(r => {
         setTrips(r.trips)
         setEmployees(r.employees)
+        setWorkers(r.workers ?? [])
       })
       .catch(e => {
         setTrips([])
@@ -101,19 +109,19 @@ export default function TripsPage() {
   useEffect(load, [load])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => (p ? { ...p, [k]: v } : p))
-  const country = COUNTRIES.find(c => c.code === f?.country)
+  const foreign = !!f && f.country !== 'UA'
 
-  // Kurs NBP z dnia przed rozpoczęciem podróży (gdy pusty)
+  // Курс НБУ EUR на дату вибуття (коли порожньо)
   const rateTried = useRef('')
   useEffect(() => {
-    if (!f || f.country === 'PL' || f.rate || !f.start || !country) return
-    const key = `${country.currency}-${f.start.slice(0, 10)}`
+    if (!f || f.country === 'UA' || f.rate || !f.start) return
+    const key = f.start.slice(0, 10)
     if (rateTried.current === key) return
     rateTried.current = key
-    api<{ rate: number }>(`/api/invoicing/exchange-rate?currency=${country.currency}&date=${f.start.slice(0, 10)}`)
+    api<{ rate: number }>(`/api/invoicing/exchange-rate?currency=EUR&date=${key}`)
       .then(r => setF(p => (p && !p.rate ? { ...p, rate: String(r.rate).replace('.', ',') } : p)))
       .catch(() => null)
-  }, [f, country])
+  }, [f])
 
   const preview = useMemo(() => {
     if (!f || !f.start || !f.end) return null
@@ -121,25 +129,26 @@ export default function TripsPage() {
       start: f.start,
       end: f.end,
       country: f.country,
+      dailyUah: n(f.dailyUah),
+      dailyEur: n(f.dailyEur),
+      rate: n(f.rate),
       meals: { breakfast: n(f.breakfast), lunch: n(f.lunch), dinner: n(f.dinner) },
-      lumpNights: n(f.lumpNights),
       hotelAmount: n(f.hotelAmount),
       hotelNights: n(f.hotelNights),
-      localTransport: f.localTransport,
-      mileage: n(f.km) ? [{ km: n(f.km), rateClass: f.rateClass }] : [],
-      otherCostsPln: f.costs.reduce((s, c) => s + n(c.amount), 0),
-      rate: n(f.rate),
-      advancePln: n(f.advance),
+      otherCostsUah: f.costs.reduce((s, c) => s + n(c.amount), 0),
+      advanceUah: n(f.advance),
+      docs: itemTotals(f.items.map(i => ({ ...i, amount_base: previewBase(i, 'UAH', 'EUR', n(f.rate)) }))),
     })
   }, [f])
 
   const edit = (t: Trip) => {
     const m = t.meals as Record<string, never>
-    const mil = ((m.mileage ?? []) as { km: number; rateClass: RateClass }[])[0]
     setF({
       ...emptyForm(),
       id: t.id,
       employee_id: t.employee_id ?? '',
+      worker_id: t.worker_id ?? '',
+      items: t.items ?? [],
       person_name: t.person_name,
       purpose: t.purpose,
       destination: t.destination,
@@ -147,16 +156,14 @@ export default function TripsPage() {
       start: (m.start as string) ?? t.start_at.slice(0, 16),
       end: (m.end as string) ?? t.end_at.slice(0, 16),
       transport: t.transport ?? '',
+      dailyUah: m.dailyUah ? String(m.dailyUah).replace('.', ',') : emptyForm().dailyUah,
+      dailyEur: m.dailyEur ? String(m.dailyEur).replace('.', ',') : emptyForm().dailyEur,
+      rate: m.rate ? String(m.rate).replace('.', ',') : '',
       breakfast: String(m.breakfast ?? 0),
       lunch: String(m.lunch ?? 0),
       dinner: String(m.dinner ?? 0),
-      lumpNights: String(m.lumpNights ?? 0),
       hotelAmount: m.hotelAmount ? String(m.hotelAmount) : '',
       hotelNights: String(m.hotelNights ?? 0),
-      localTransport: !!m.localTransport,
-      km: mil ? String(mil.km) : '',
-      rateClass: mil?.rateClass ?? 'car_gt900',
-      rate: m.rate ? String(m.rate).replace('.', ',') : '',
       advance: t.advance ? String(t.advance) : '',
       costs: t.costs.length ? t.costs.map(c => ({ description: c.description, amount: String(c.amount) })) : [{ description: '', amount: '' }],
       notes: t.notes ?? '',
@@ -174,6 +181,8 @@ export default function TripsPage() {
           company_id: companyId,
           id: f.id || undefined,
           employee_id: f.employee_id || null,
+          worker_id: f.worker_id || null,
+          items: f.items.map(i => ({ source: i.source, ref_id: i.ref_id, kind: i.kind, paid_by: i.paid_by, nights: i.nights })),
           person_name: f.person_name,
           purpose: f.purpose,
           destination: f.destination,
@@ -181,20 +190,19 @@ export default function TripsPage() {
           start: f.start,
           end: f.end,
           transport: f.transport,
+          dailyUah: f.dailyUah,
+          dailyEur: f.dailyEur,
+          rate: f.rate,
           meals: { breakfast: f.breakfast, lunch: f.lunch, dinner: f.dinner },
-          lumpNights: f.lumpNights,
           hotelAmount: f.hotelAmount,
           hotelNights: f.hotelNights,
-          localTransport: f.localTransport,
-          mileage: f.km ? [{ km: f.km, rateClass: f.rateClass }] : [],
-          rate: f.rate,
           advance: f.advance,
           costs: f.costs,
           notes: f.notes,
           status,
         }),
       })
-      toast.success(status === 'settled' ? 'Delegacja rozliczona' : 'Zapisano szkic')
+      toast.success(status === 'settled' ? 'Звіт про відрядження складено' : 'Чернетку збережено')
       setF(null)
       load()
     } catch (e) {
@@ -205,7 +213,7 @@ export default function TripsPage() {
   }
 
   const act = async (t: Trip, action: 'paid' | 'unpaid' | 'delete') => {
-    if (action === 'delete' && !window.confirm('Usunąć delegację?')) return
+    if (action === 'delete' && !window.confirm('Видалити відрядження?')) return
     try {
       if (action === 'delete') await api(`/api/hr/trips/${t.id}`, { method: 'DELETE' })
       else await api(`/api/hr/trips/${t.id}`, { method: 'PATCH', body: JSON.stringify({ action }) })
@@ -215,22 +223,23 @@ export default function TripsPage() {
     }
   }
 
-  if (!companyId) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę.</div>
+  if (!companyId) return <div className="p-6 text-center text-muted-foreground">Оберіть фірму.</div>
   const printed = trips?.find(t => t.id === printId) ?? null
+  const personValue = f ? (f.employee_id ? `e:${f.employee_id}` : f.worker_id ? `w:${f.worker_id}` : 'none') : 'none'
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <h1 className="flex items-center gap-2 text-2xl font-bold">
-          Delegacje
-          <InfoTip icon="help" label="Co tu widać?">
-            Rozliczenie podróży służbowych pracowników: diety ({DOMESTIC_DIET} zł za dobę w kraju, za granicą stawka kraju), ryczałty za noclegi
-            i dojazdy, przejazd własnym autem po stawkach za km i inne koszty. Diety i zwroty w tych granicach są wolne od PIT i ZUS, a dla firmy
-            są kosztem.
+          Відрядження
+          <InfoTip icon="help" label="Що тут?">
+            Наказ і звіт про використання коштів, наданих на відрядження: добові за кожен календарний день (без оподаткування у 2026 р. до{' '}
+            {fmt(DOMESTIC_LIMIT)} грн по Україні і до {FOREIGN_LIMIT_EUR} EUR за кордоном), квитки й готелі з документів, інші витрати, аванс –
+            доплата працівнику або повернення залишку. Звіт подається до 5 банківських днів після повернення.
           </InfoTip>
         </h1>
         <Button onClick={() => setF(emptyForm())} disabled={!!missing}>
-          <Plus className="mr-1.5 h-4 w-4" /> Nowa delegacja
+          <Plus className="mr-1.5 h-4 w-4" /> Нове відрядження
         </Button>
       </div>
 
@@ -239,155 +248,159 @@ export default function TripsPage() {
       {f && (
         <Card className="print:hidden">
           <CardHeader>
-            <CardTitle className="text-base">{f.id ? 'Zmiana delegacji' : 'Nowa delegacja'}</CardTitle>
-            <CardDescription>Za granicą wpisz godziny przekroczenia granicy (część krajową rozlicz osobną delegacją krajową).</CardDescription>
+            <CardTitle className="text-base">{f.id ? 'Зміна відрядження' : 'Нове відрядження'}</CardTitle>
+            <CardDescription>
+              Дні вибуття і прибуття рахуються як повні дні відрядження. За кордоном день повернення в Україну – за нормою України. Квитки й готелі
+              прикріпіть нижче із Закупівель або «Моїх документів».
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-1">
-                <Label>Pracownik</Label>
+                <Label>Працівник</Label>
                 <Select
-                  value={f.employee_id || 'none'}
+                  value={personValue}
                   onValueChange={v => {
-                    const e = employees.find(x => x.id === v)
-                    setF(p => (p ? { ...p, employee_id: v === 'none' ? '' : v, person_name: e ? `${e.first_name} ${e.last_name}` : p.person_name } : p))
+                    const e = v.startsWith('e:') ? employees.find(x => x.id === v.slice(2)) : null
+                    const w = v.startsWith('w:') ? workers.find(x => x.id === v.slice(2)) : null
+                    const who = e ?? w
+                    setF(p => (p ? { ...p, employee_id: e ? e.id : '', worker_id: w ? w.id : '', person_name: who ? `${who.first_name} ${who.last_name}` : p.person_name } : p))
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Wybierz" />
+                    <SelectValue placeholder="Оберіть" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Inna osoba (wpisz poniżej)</SelectItem>
+                    <SelectItem value="none">Інша особа (впишіть нижче)</SelectItem>
                     {employees.map(e => (
-                      <SelectItem key={e.id} value={e.id}>
+                      <SelectItem key={e.id} value={`e:${e.id}`}>
                         {e.last_name} {e.first_name}
                       </SelectItem>
                     ))}
+                    {workers
+                      .filter(w => !employees.some(e => e.first_name === w.first_name && e.last_name === w.last_name))
+                      .map(w => (
+                        <SelectItem key={w.id} value={`w:${w.id}`}>
+                          {w.last_name} {w.first_name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Imię i nazwisko</Label>
+                <Label>Прізвище та ім’я</Label>
                 <Input value={f.person_name} onChange={e => set('person_name', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Kraj</Label>
+                <Label>Країна</Label>
                 <Select value={f.country} onValueChange={v => setF(p => (p ? { ...p, country: v, rate: '' } : p))}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="PL">Polska (dieta {DOMESTIC_DIET} zł)</SelectItem>
+                    <SelectItem value="UA">Україна</SelectItem>
                     {COUNTRIES.map(c => (
                       <SelectItem key={c.code} value={c.code}>
-                        {c.name} ({c.diet} {c.currency})
+                        {c.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Miejsce (miejscowość)</Label>
+                <Label>Місце (населений пункт)</Label>
                 <Input value={f.destination} onChange={e => set('destination', e.target.value)} />
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label>Cel podróży</Label>
-                <Input placeholder="np. spotkanie z klientem, montaż na budowie" value={f.purpose} onChange={e => set('purpose', e.target.value)} />
+                <Label>Мета відрядження</Label>
+                <Input placeholder="напр. переговори з клієнтом, монтаж на об’єкті" value={f.purpose} onChange={e => set('purpose', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Wyjazd (data i godzina)</Label>
+                <Label>Вибуття (дата і час)</Label>
                 <Input type="datetime-local" value={f.start} onChange={e => set('start', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Powrót (data i godzina)</Label>
+                <Label>Прибуття (дата і час)</Label>
                 <Input type="datetime-local" value={f.end} onChange={e => set('end', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Środek transportu</Label>
-                <Input placeholder="np. pociąg, auto służbowe, własne auto" value={f.transport} onChange={e => set('transport', e.target.value)} />
+                <Label>Вид транспорту</Label>
+                <Input placeholder="напр. потяг, літак, службове авто" value={f.transport} onChange={e => set('transport', e.target.value)} />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
               <div className="space-y-1">
-                <Label>Śniadania zapewnione</Label>
+                <Label>Добові по Україні (грн/день)</Label>
+                <Input inputMode="decimal" value={f.dailyUah} onChange={e => set('dailyUah', e.target.value)} />
+              </div>
+              {foreign && (
+                <>
+                  <div className="space-y-1">
+                    <Label>Добові за кордоном (EUR/день)</Label>
+                    <Input inputMode="decimal" value={f.dailyEur} onChange={e => set('dailyEur', e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Курс НБУ EUR</Label>
+                    <Input inputMode="decimal" value={f.rate} onChange={e => set('rate', e.target.value)} />
+                  </div>
+                </>
+              )}
+              <div className="space-y-1">
+                <Label>Сніданків у вартості</Label>
                 <Input inputMode="numeric" value={f.breakfast} onChange={e => set('breakfast', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Obiady zapewnione</Label>
+                <Label>Обідів у вартості</Label>
                 <Input inputMode="numeric" value={f.lunch} onChange={e => set('lunch', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Kolacje zapewnione</Label>
+                <Label>Вечер у вартості</Label>
                 <Input inputMode="numeric" value={f.dinner} onChange={e => set('dinner', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Noclegi bez rachunku</Label>
-                <Input inputMode="numeric" value={f.lumpNights} onChange={e => set('lumpNights', e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Hotel z rachunkiem ({country?.currency ?? 'zł'})</Label>
+                <Label>Проживання без прикріпленого документа (грн)</Label>
                 <Input inputMode="decimal" value={f.hotelAmount} onChange={e => set('hotelAmount', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Nocy w hotelu</Label>
+                <Label>Ночей</Label>
                 <Input inputMode="numeric" value={f.hotelNights} onChange={e => set('hotelNights', e.target.value)} />
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="flex items-center gap-2 text-sm">
-                <Switch checked={f.localTransport} onCheckedChange={v => set('localTransport', v)} /> Ryczałt na komunikację miejscową
-              </label>
-              <div className="space-y-1">
-                <Label>Własne auto: km</Label>
-                <Input inputMode="decimal" value={f.km} onChange={e => set('km', e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Pojazd</Label>
-                <Select value={f.rateClass} onValueChange={v => set('rateClass', v as RateClass)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RATE_CLASSES.map(r => (
-                      <SelectItem key={r} value={r}>
-                        {RATE_CLASS_LABEL[r]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {f.country !== 'PL' && (
-                <div className="space-y-1">
-                  <Label>Kurs NBP {country?.currency}</Label>
-                  <Input inputMode="decimal" value={f.rate} onChange={e => set('rate', e.target.value)} />
-                </div>
-              )}
-            </div>
-
             <div className="space-y-2">
-              <Label>Inne koszty z dokumentami (zł): bilety, paliwo do auta służbowego, parking, opłaty</Label>
+              <Label>Інші витрати з документами без прикріплення (грн): віза, страховка, збори</Label>
               {f.costs.map((c, i) => (
                 <div key={i} className="flex gap-2">
-                  <Input className="flex-1" placeholder="Opis" value={c.description} onChange={e => set('costs', f.costs.map((x, k) => (k === i ? { ...x, description: e.target.value } : x)))} />
-                  <Input className="w-32 text-right" inputMode="decimal" placeholder="Kwota" value={c.amount} onChange={e => set('costs', f.costs.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))} />
+                  <Input className="flex-1" placeholder="Опис" value={c.description} onChange={e => set('costs', f.costs.map((x, k) => (k === i ? { ...x, description: e.target.value } : x)))} />
+                  <Input className="w-32 text-right" inputMode="decimal" placeholder="Сума" value={c.amount} onChange={e => set('costs', f.costs.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))} />
                   <Button type="button" variant="ghost" size="icon" disabled={f.costs.length === 1} onClick={() => set('costs', f.costs.filter((_, k) => k !== i))}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
               ))}
               <Button type="button" variant="outline" size="sm" onClick={() => set('costs', [...f.costs, { description: '', amount: '' }])}>
-                <Plus className="mr-1 h-4 w-4" /> Koszt
+                <Plus className="mr-1 h-4 w-4" /> Витрата
               </Button>
             </div>
+
+            <TripDocuments
+              companyId={companyId}
+              tripId={f.id || null}
+              start={f.start}
+              end={f.end}
+              personKey={f.employee_id ? `e:${f.employee_id}` : f.worker_id ? `w:${f.worker_id}` : null}
+              items={f.items}
+              onChange={items => set('items', items)}
+            />
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label>Zaliczka wypłacona (zł)</Label>
+                <Label>Виданий аванс (грн)</Label>
                 <Input inputMode="decimal" value={f.advance} onChange={e => set('advance', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label>Uwagi</Label>
+                <Label>Примітки</Label>
                 <Input value={f.notes} onChange={e => set('notes', e.target.value)} />
               </div>
             </div>
@@ -397,14 +410,13 @@ export default function TripsPage() {
                 {preview.lines.map((l, i) => (
                   <div key={i}>{l}</div>
                 ))}
-                {f.country !== 'PL' && (
-                  <div>
-                    Razem w walucie: {fmt(preview.foreignTotal)} {preview.currency} = {fmt(preview.foreignPln)} zł
-                  </div>
-                )}
                 <div className="mt-1 font-semibold">
-                  Razem: {fmt(preview.total)} zł · {preview.toPay >= 0 ? `do wypłaty ${fmt(preview.toPay)} zł` : `do zwrotu przez pracownika ${fmt(-preview.toPay)} zł`}
+                  Витрати працівника: {fmt(preview.total)} грн ·{' '}
+                  {preview.toPay >= 0 ? `доплатити працівнику ${fmt(preview.toPay)} грн` : `працівник повертає залишок авансу ${fmt(-preview.toPay)} грн`}
                 </div>
+                {preview.companyPaid > 0 && <div>Повна вартість відрядження (з квитками й готелями, оплаченими фірмою): {fmt(preview.tripCost)} грн</div>}
+                {preview.reportDue && <div className="text-xs text-muted-foreground">Звіт подати до {preview.reportDue} (5 банківських днів після повернення).</div>}
+                {f.items.some(i => !previewBase(i, 'UAH', 'EUR', n(f.rate))) && <div className="text-xs text-muted-foreground">Документи в іншій валюті: {TRIP_DOC_T.convertLater}.</div>}
                 {preview.warnings.map((w, i) => (
                   <div key={i} className="text-amber-700 dark:text-amber-400">
                     {w}
@@ -414,13 +426,13 @@ export default function TripsPage() {
             )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setF(null)}>
-                Anuluj
+                Скасувати
               </Button>
               <Button variant="outline" disabled={busy} onClick={() => save('draft')}>
-                Zapisz szkic
+                Зберегти чернетку
               </Button>
               <Button disabled={busy} onClick={() => save('settled')}>
-                {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Rozlicz
+                {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Скласти звіт
               </Button>
             </div>
           </CardContent>
@@ -429,7 +441,7 @@ export default function TripsPage() {
 
       <Card className="print:hidden">
         <CardHeader>
-          <CardTitle className="text-base">Delegacje</CardTitle>
+          <CardTitle className="text-base">Відрядження</CardTitle>
         </CardHeader>
         <CardContent>
           {trips === null ? (
@@ -437,16 +449,16 @@ export default function TripsPage() {
               <Loader2 className="h-5 w-5 animate-spin" />
             </div>
           ) : trips.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nie ma jeszcze delegacji.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">Відряджень ще немає.</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Osoba</TableHead>
-                  <TableHead>Dokąd</TableHead>
-                  <TableHead>Termin</TableHead>
-                  <TableHead className="text-right">Razem</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Працівник</TableHead>
+                  <TableHead>Куди</TableHead>
+                  <TableHead>Строк</TableHead>
+                  <TableHead className="text-right">Витрати</TableHead>
+                  <TableHead>Статус</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -456,37 +468,39 @@ export default function TripsPage() {
                     <TableCell className="font-medium">{t.person_name}</TableCell>
                     <TableCell>
                       {t.destination}
-                      {t.country !== 'PL' ? ` (${COUNTRIES.find(c => c.code === t.country)?.name ?? t.country})` : ''}
+                      {t.country !== 'UA' ? ` (${countryName(t.country)})` : ''}
                     </TableCell>
                     <TableCell className="text-xs">
                       {dt(t.start_at)} – {dt(t.end_at)}
                     </TableCell>
-                    <TableCell className="text-right">{fmt(t.total)} zł</TableCell>
+                    <TableCell className="text-right">
+                      {fmt(t.total)} грн{(t.items?.length ?? 0) > 0 && <div className="text-xs text-muted-foreground">документів: {t.items!.length}</div>}
+                    </TableCell>
                     <TableCell>
                       {t.status === 'paid' ? (
-                        <Badge className="bg-green-100 text-green-800">wypłacona</Badge>
+                        <Badge className="bg-green-100 text-green-800">розраховано</Badge>
                       ) : t.status === 'settled' ? (
-                        <Badge variant="outline">rozliczona</Badge>
+                        <Badge variant="outline">звіт складено</Badge>
                       ) : (
-                        <Badge variant="secondary">szkic</Badge>
+                        <Badge variant="secondary">чернетка</Badge>
                       )}
                     </TableCell>
                     <TableCell className="space-x-1 whitespace-nowrap text-right">
                       <Button size="sm" variant="ghost" onClick={() => setPrintId(printId === t.id ? null : t.id)}>
-                        Druk
+                        Друк
                       </Button>
                       {t.status !== 'paid' && (
-                        <Button size="icon" variant="ghost" title="Zmień" onClick={() => edit(t)}>
+                        <Button size="icon" variant="ghost" title="Змінити" onClick={() => edit(t)}>
                           <Pencil className="h-4 w-4" />
                         </Button>
                       )}
                       {t.status === 'settled' && (
-                        <Button size="icon" variant="ghost" title="Oznacz jako wypłaconą" onClick={() => act(t, 'paid')}>
+                        <Button size="icon" variant="ghost" title="Позначити як розраховане" onClick={() => act(t, 'paid')}>
                           <CheckCircle2 className="h-4 w-4" />
                         </Button>
                       )}
                       {t.status !== 'paid' && (
-                        <Button size="icon" variant="ghost" title="Usuń" onClick={() => act(t, 'delete')}>
+                        <Button size="icon" variant="ghost" title="Видалити" onClick={() => act(t, 'delete')}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
@@ -502,44 +516,47 @@ export default function TripsPage() {
       {printed && (
         <div className="space-y-3">
           <div className="flex justify-end gap-2 print:hidden">
-            <PrintPdfButtons target={docRef} fileName={`Delegacja_${printed.person_name}_${printed.start_at.slice(0, 10)}`} />
+            <PrintPdfButtons target={docRef} fileName={`Vidriadzhennia_${printed.person_name}_${printed.start_at.slice(0, 10)}`} />
           </div>
-          <div ref={docRef} className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+          <div
+            ref={docRef}
+            className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none"
+          >
             <div className="text-xs text-neutral-500">{activeCompany?.name}</div>
-            <div className="mt-4 text-center text-lg font-bold">POLECENIE WYJAZDU SŁUŻBOWEGO I ROZLICZENIE KOSZTÓW PODRÓŻY</div>
+            <div className="mt-4 text-center text-lg font-bold">ЗВІТ ПРО ВИКОРИСТАННЯ КОШТІВ, НАДАНИХ НА ВІДРЯДЖЕННЯ</div>
             <div className="mt-6 space-y-1">
               <div>
-                <b>Pracownik:</b> {printed.person_name}
+                <b>Працівник:</b> {printed.person_name}
               </div>
               <div>
-                <b>Cel:</b> {printed.purpose}
+                <b>Мета:</b> {printed.purpose}
               </div>
               <div>
-                <b>Miejsce:</b> {printed.destination}
-                {printed.country !== 'PL' ? `, ${COUNTRIES.find(c => c.code === printed.country)?.name ?? printed.country}` : ''}
+                <b>Місце:</b> {printed.destination}
+                {printed.country !== 'UA' ? `, ${countryName(printed.country)}` : ''}
               </div>
               <div>
-                <b>Termin:</b> {dt(printed.start_at)} – {dt(printed.end_at)} ({printed.result.hours} h)
+                <b>Строк:</b> {dt(printed.start_at)} – {dt(printed.end_at)} ({printed.result.days} дн.)
               </div>
               {printed.transport && (
                 <div>
-                  <b>Środek transportu:</b> {printed.transport}
+                  <b>Вид транспорту:</b> {printed.transport}
                 </div>
               )}
             </div>
             <table className="mt-6 w-full border-collapse">
               <tbody>
                 {[
-                  ['Diety', `${fmt(printed.result.diet)} ${printed.result.currency}`],
-                  ['Noclegi – ryczałt', `${fmt(printed.result.lumpNights)} ${printed.result.currency}`],
-                  ['Noclegi – rachunki', `${fmt(printed.result.hotel)} ${printed.result.currency}`],
-                  ['Ryczałt na komunikację miejscową', `${fmt(printed.result.localTransport)} ${printed.result.currency}`],
-                  ...(printed.country !== 'PL' ? [['Razem w walucie po kursie NBP', `${fmt(printed.result.foreignPln)} zł`]] : []),
-                  ['Przejazd własnym autem', `${fmt(printed.result.mileage)} zł`],
-                  ...printed.costs.map(c => [c.description || 'Inny koszt', `${fmt(c.amount)} zł`]),
-                  ['RAZEM', `${fmt(printed.result.total)} zł`],
-                  ['Zaliczka', `${fmt(printed.advance)} zł`],
-                  [printed.result.toPay >= 0 ? 'Do wypłaty' : 'Do zwrotu przez pracownika', `${fmt(Math.abs(printed.result.toPay))} zł`],
+                  ['Добові', `${fmt(printed.result.diet)} грн`],
+                  ...(printed.result.taxableExcess ? [['у т. ч. понад неоподатковувану суму (дохід працівника)', `${fmt(printed.result.taxableExcess)} грн`]] : []),
+                  ...(printed.result.hotel ? [['Проживання (без прикріпленого документа)', `${fmt(printed.result.hotel)} грн`]] : []),
+                  ...printed.costs.map(c => [c.description || 'Інші витрати', `${fmt(c.amount)} грн`]),
+                  ...(printed.items ?? [])
+                    .filter(i => i.paid_by === 'employee')
+                    .map(i => [`${TRIP_DOC_T.kinds[i.kind]}: ${i.label}`, `${fmt(i.amount_base)} грн${i.currency !== 'UAH' ? ` (${fmt(i.amount)} ${i.currency})` : ''}`]),
+                  ['ВИТРАЧЕНО РАЗОМ', `${fmt(printed.result.total)} грн`],
+                  ['Отримано авансу', `${fmt(printed.advance)} грн`],
+                  [printed.result.toPay >= 0 ? 'Перевитрата – доплатити працівнику' : 'Залишок авансу – повернути', `${fmt(Math.abs(printed.result.toPay))} грн`],
                 ].map(([k, v], i) => (
                   <tr key={i} className="border-b border-neutral-200">
                     <td className="py-1.5">{k}</td>
@@ -548,15 +565,41 @@ export default function TripsPage() {
                 ))}
               </tbody>
             </table>
+            {(printed.items ?? []).some(i => i.paid_by === 'company') && (
+              <div className="mt-6">
+                <div className="font-semibold">Оплачено безпосередньо фірмою (працівнику не відшкодовується)</div>
+                <table className="mt-1 w-full border-collapse">
+                  <tbody>
+                    {(printed.items ?? [])
+                      .filter(i => i.paid_by === 'company')
+                      .map(i => (
+                        <tr key={i.ref_id} className="border-b border-neutral-200">
+                          <td className="py-1.5">
+                            {TRIP_DOC_T.kinds[i.kind]}: {i.label}
+                          </td>
+                          <td className="py-1.5 text-right">
+                            {fmt(i.amount_base)} грн{i.currency !== 'UAH' ? ` (${fmt(i.amount)} ${i.currency})` : ''}
+                          </td>
+                        </tr>
+                      ))}
+                    <tr className="font-semibold">
+                      <td className="py-1.5">Повна вартість відрядження</td>
+                      <td className="py-1.5 text-right">{fmt(printed.result.tripCost ?? printed.result.total)} грн</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="mt-3 text-xs text-neutral-600">
               {printed.result.lines.map((l, i) => (
                 <div key={i}>{l}</div>
               ))}
+              {printed.result.reportDue && <div>Строк подання звіту: до {printed.result.reportDue}.</div>}
             </div>
             <div className="mt-16 grid grid-cols-3 gap-6 text-center text-xs text-neutral-500">
-              <div className="border-t border-neutral-400 pt-1">podpis pracownika</div>
-              <div className="border-t border-neutral-400 pt-1">sprawdzono pod względem merytorycznym</div>
-              <div className="border-t border-neutral-400 pt-1">zatwierdzono do wypłaty</div>
+              <div className="border-t border-neutral-400 pt-1">підпис працівника</div>
+              <div className="border-t border-neutral-400 pt-1">звіт перевірив (бухгалтер)</div>
+              <div className="border-t border-neutral-400 pt-1">затверджую (керівник)</div>
             </div>
           </div>
         </div>
