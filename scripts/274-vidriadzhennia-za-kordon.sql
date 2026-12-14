@@ -2,7 +2,7 @@
 -- kraju z danymi do довідки про соцстрахування за двосторонньою угодою (UA: A1 nie ma – kolumny a1_* = ta довідка) i do zgłoszenia w kraju docelowym
 -- (Niemcy – Meldeportal-Mindestlohn, Austria – ZKO3, Belgia – Limosa, Holandia – Meldloket, Francja – SIPSI …).
 -- Kolumny *_sent_at = przypomnienia 30/14/7 dni przed końcem A1 i 7 dni przed wyjazdem bez A1/zgłoszenia.
--- Nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 271-vidriadzhennia-za-kordon-ROLLBACK.sql
+-- Nowa tabela, dane bez zmian. Można uruchomić wielokrotnie. Wycofanie: 274-vidriadzhennia-za-kordon-ROLLBACK.sql
 BEGIN;
 
 DO $$

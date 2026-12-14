@@ -425,7 +425,7 @@ export const UI = {
   filterAll: 'Усі',
   filterOpen: 'Поточні й заплановані',
   filterProblems: 'Потребують уваги',
-  missingTable: 'У базі немає таблиці направлень – міграція 271-vidriadzhennia-za-kordon.sql запуститься після злиття змін.',
+  missingTable: 'У базі немає таблиці направлень – міграція 274-vidriadzhennia-za-kordon.sql запуститься після злиття змін.',
   errors: {
     person: 'Вкажіть працівника',
     country: 'Оберіть країну призначення',
