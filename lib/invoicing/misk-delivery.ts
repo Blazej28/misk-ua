@@ -14,6 +14,7 @@ import {
   type SalesItemForDelivery,
 } from './misk-delivery-core'
 import { MD_FULL_XML, MD_LOCALE, MD_T } from './misk-delivery-texts'
+import { companyUnverified } from '@/lib/company-verify/server'
 
 /**
  * Faktury między firmami w MiSK: faktura sprzedaży wystawiona w aplikacji przez firmę A, gdy nabywca (po NIP) to firma B
@@ -130,6 +131,8 @@ export async function deliverSalesInvoice(invoiceId: string): Promise<DeliveryRe
   const buyers = await recipientCompanies(supabase, sale)
   if (!buyers.length) return { ...out, skipped: 'nabywca nie używa MiSK' }
   if (await sellerIsDemo(supabase, sale.company_id)) return { ...out, skipped: 'demo' }
+  // Firma niepotwierdzona (identyfikator mógł wpisać ktoś obcy): faktura nie trafia sama do Zakupów innych firm
+  if (await companyUnverified(sale.company_id)) return { ...out, skipped: 'sprzedawca niepotwierdzony' }
 
   const sellerName = String(sale.seller?.name ?? '').trim() || (await companyName(supabase, sale.company_id))
   const sellerNip = (sale.seller?.nip as string | null | undefined) ?? null
