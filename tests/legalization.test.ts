@@ -49,8 +49,10 @@ describe('przewodnik legalizacji', () => {
     expect(assess({ country: 'GE', stay: 'visa_free', work: 'standard', today: '2026-08-21' }).verdict).toBe('basis')
     // na wizie albo karcie pobytu rozporządzenie nie ma zastosowania
     expect(assess({ country: 'CO', stay: 'visa_d', work: 'standard', today }).verdict).toBe('basis')
-    // Karta Polaka zwalnia z zezwolenia
-    expect(assess({ country: 'GE', stay: 'visa_free', work: 'standard', kartaPolaka: true, today }).verdict).toBe('ok')
+    // Karta Polaka: zezwolenie zablokowane, zostaje tylko zwolnienie do potwierdzenia w urzędzie
+    expect(assess({ country: 'GE', stay: 'visa_free', work: 'standard', kartaPolaka: true, today }).verdict).toBe(
+      'check',
+    )
   })
 
   it('przepis przejściowy § 2: praca zaczęta przed 22.08.2026 trwa do końca pobytu bezwizowego', () => {
@@ -152,16 +154,34 @@ describe('poprawki wg uwag specjalistki (14.12.2026)', () => {
     expect(staysFor('MD').map(s => s.key)).toContain('visa_free')
     const r = assess({ country: 'AM', stay: 'none', work: 'standard', today })
     expect(r.verdict).toBe('blocked')
-    const path = r.sections.find(s => s.key === 'path')
+    const path = r.sections.find(s => s.key === 'path_abroad')
     expect(path?.items.join(' ')).toMatch(/oświadczenie/)
-    expect(path?.items.join(' ')).toMatch(/wiza/)
+    expect(path?.items.join(' ')).toMatch(/wiz/)
+    expect(r.sections.map(s => s.key)).toEqual(expect.arrayContaining(['path', 'path_abroad']))
   })
 
-  it('Karta Polaka + wiza C: nie „bez zezwolenia” bez sprawdzenia celu wizy', () => {
+  it('paszport biometryczny nie wyklucza: „jest jeszcze w swoim kraju” dla każdego państwa spoza UE', () => {
+    for (const code of ['AM', 'IN', 'MD', 'GE', 'UA']) expect(staysFor(code).map(s => s.key)).toContain('abroad')
+    const am = assess({ country: 'AM', stay: 'abroad', work: 'standard', today })
+    expect(am.verdict).toBe('basis')
+    expect(am.options.find(o => o.recommended)?.basis).toBe('statement')
+    expect(am.headline).toMatch(/konsulacie/)
+    expect(am.sections.find(s => s.key === 'path_abroad')?.items.join(' ')).toMatch(/Dokument: /)
+    // pierwsza karta to droga sprowadzenia
+    expect(am.sections.filter(s => s.key.startsWith('path'))[0].key).toBe('path_abroad')
+    const md = assess({ country: 'MD', stay: 'abroad', work: 'standard', today })
+    expect(md.headline).toMatch(/bez wizy/)
+    const ind = assess({ country: 'IN', stay: 'abroad', work: 'standard', today })
+    expect(ind.options.find(o => o.recommended)?.basis).toBe('permit')
+  })
+
+  it('Karta Polaka + wiza C: zalecane oświadczenie albo zezwolenie (wg szkolenia), nie „bez zezwolenia”', () => {
     const r = assess({ country: 'BY', stay: 'visa_c', work: 'standard', kartaPolaka: true, today })
-    expect(r.verdict).toBe('check')
-    expect(r.headline).toMatch(/turystyczna/)
-    expect(r.warnings.join(' ')).toMatch(/nie jest tytułem pobytowym/)
+    expect(r.verdict).toBe('basis')
+    expect(r.options.find(o => o.recommended)?.basis).toBe('statement')
+    expect(r.options.find(o => o.basis === 'karta_polaka')?.recommended).toBe(false)
+    expect(r.warnings.join(' ')).toMatch(/nie daje prawa do wykonywania pracy/)
+    expect(r.headline).not.toMatch(/bez oświadczenia/)
   })
 
   it('wiza turystyczna: praca niemożliwa także z Kartą Polaka', () => {
@@ -184,7 +204,7 @@ describe('poprawki wg uwag specjalistki (14.12.2026)', () => {
     expect(findCountry('armenia')?.code).toBe('AM')
     expect(findCountry('GE')?.code).toBe('GE')
     const a = legalizationAnswer({ obywatelstwo: 'Armenia', temat: 'KRAZ agencja', today })
-    expect(a).toMatch(/Jak zatrudnić: Armenia/)
+    expect(a).toMatch(/Armenia: jest jeszcze w swoim kraju/)
     expect(a).toMatch(/KRAZ/)
   })
 })

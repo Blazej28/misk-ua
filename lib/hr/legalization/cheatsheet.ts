@@ -1093,8 +1093,8 @@ export const CHEATSHEET: CheatSlide[] = [
       {
         heading: 'PRACA',
         items: [
-          'sama Karta Polaka nie daje prawa do pracy',
-          'zwalnia z oświadczenia i zezwolenia tylko osobę przebywającą legalnie na podstawie z art. 3 ust. 3 ustawy (art. 3 ust. 5 pkt 1): wiza w celu innym niż turystyka i odwiedziny, pobyt czasowy, stempel z art. 108, ruch bezwizowy',
+          'według szkolenia: Karta Polaka nie daje prawa do wykonywania pracy – do pracy składamy oświadczenie albo zezwolenie',
+          'ustawa (art. 3 ust. 5 pkt 1) przewiduje zwolnienie – stosuj tylko po potwierdzeniu w urzędzie',
           'wiza turystyczna (01) albo w celu odwiedzin (02): praca niemożliwa także z Kartą Polaka',
         ],
       },

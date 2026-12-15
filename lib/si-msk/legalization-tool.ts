@@ -1,6 +1,6 @@
 import { tool } from 'ai'
 import { z } from 'zod'
-import { assess, hiringPath } from '@/lib/hr/legalization/assess'
+import { assess, hiringPaths, isPath } from '@/lib/hr/legalization/assess'
 import {
   AGENCY_RULES,
   COUNTRIES,
@@ -75,8 +75,7 @@ export function legalizationAnswer(input: {
   const country = c ?? (input.obywatelstwo ? findCountry('XX') : null)
 
   if (country) {
-    const path = hiringPath(country.code)
-    if (path) out.push('', ...list(path.title, path.items))
+    for (const path of hiringPaths(country.code)) out.push('', ...list(path.title, path.items))
   }
 
   if (country && input.pobyt) {
@@ -108,7 +107,7 @@ export function legalizationAnswer(input: {
         ...list('Terminy', b.deadlines),
       )
     }
-    for (const s of r.sections.filter(x => x.key !== 'path')) out.push('', ...list(s.title, s.items))
+    for (const s of r.sections.filter(x => !isPath(x))) out.push('', ...list(s.title, s.items))
   } else if (country) {
     out.push(
       '',
@@ -171,7 +170,7 @@ export function legalizationTool() {
         .optional()
         .nullable()
         .describe(
-          'Podstawa pobytu, jeśli wiadomo: visa_free (paszport biometryczny, ruch bezwizowy), visa_c, visa_d, visa_tourist (wiza turystyczna/odwiedziny), pending (złożony wniosek, stempel), single_permit, blue_card, temp_other, permanent, ltr, ukr, cukr, protection, humanitarian, other_schengen, none.',
+          'Podstawa pobytu, jeśli wiadomo: abroad (jest jeszcze w swoim kraju, chcemy sprowadzić), visa_free (paszport biometryczny, ruch bezwizowy), visa_c, visa_d, visa_tourist (wiza turystyczna/odwiedziny), pending (złożony wniosek, stempel), single_permit, blue_card, temp_other, permanent, ltr, ukr, cukr, protection, humanitarian, other_schengen, none.',
         ),
       praca: z
         .enum(WORK_KINDS.map(k => k.key) as [string, ...string[]])

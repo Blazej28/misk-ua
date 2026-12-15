@@ -45,7 +45,7 @@ import {
   type WorkKind,
 } from '@/lib/hr/legalization/data'
 import { CHEATSHEET, CHEAT_TOPICS, type CheatTopic } from '@/lib/hr/legalization/cheatsheet'
-import { addDays, assess, hiringPath, legalStatus, legalText, needsLegalization, shortStay, staysFor, type InfoSection, type Verdict } from '@/lib/hr/legalization/assess'
+import { addDays, assess, hiringPaths, isPath, legalStatus, legalText, needsLegalization, shortStay, staysFor, type InfoSection, type Verdict } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { InfoTip } from '@/components/personal/info-tip'
@@ -213,7 +213,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
   }, [country]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const result = country && stay ? assess({ country, stay, work, kartaPolaka, startedBeforeBan: startedBefore, today }) : null
-  const path = country && !result ? hiringPath(country) : null
+  const paths = country && !result ? hiringPaths(country) : []
   const banCase = stay === 'visa_free' && VISA_FREE_PERMIT_BAN.countries.includes(country)
   const groups = Object.keys(COUNTRY_GROUP_LABELS) as CountryGroup[]
 
@@ -303,7 +303,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
                   : 'Wybierz obywatelstwo i podstawę pobytu, a tu pojawi się odpowiedź.'}
               </CardContent>
             </Card>
-            {path && <InfoSectionCard section={path} />}
+            {paths.map(x => <InfoSectionCard key={x.key} section={x} />)}
           </>
         ) : (
           <>
@@ -332,7 +332,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
             )}
 
             {result.verdict === 'blocked' &&
-              result.sections.filter(x => x.key === 'path').map(x => <InfoSectionCard key={x.key} section={x} />)}
+              result.sections.filter(isPath).map(x => <InfoSectionCard key={x.key} section={x} />)}
 
             {result.stay && (
               <Card>
@@ -400,7 +400,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
             )}
 
             {result.sections
-              .filter(x => result.verdict !== 'blocked' || x.key !== 'path')
+              .filter(x => result.verdict !== 'blocked' || !isPath(x))
               .map(x => (
                 <InfoSectionCard key={x.key} section={x} />
               ))}
@@ -439,7 +439,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
 
 function InfoSectionCard({ section }: { section: InfoSection }) {
   const accent =
-    section.key === 'path' ? 'border-primary/40' : section.key === 'agency' ? 'border-violet-300 dark:border-violet-800' : ''
+    isPath(section) ? 'border-primary/40' : section.key === 'agency' ? 'border-violet-300 dark:border-violet-800' : ''
   return (
     <Card className={accent}>
       <CardHeader className="pb-2">

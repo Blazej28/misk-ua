@@ -197,10 +197,11 @@ export const SCHENGEN_SHORT_STAY = { maxDays: 90, windowDays: 180 }
  *  own    – sam dokument obejmuje pracę (np. pobyt czasowy i praca: u wskazanego pracodawcy i na warunkach decyzji)
  *  basis  – legalizuje tylko pobyt, praca wymaga osobnej podstawy (oświadczenie, zezwolenie…)
  *  check  – zależy od konkretnej decyzji/statusu: sprawdzić dokument, w razie braku dostępu jak „basis”
+ *  abroad – osoba jest jeszcze w swoim kraju: proponujemy drogę sprowadzenia (podstawa pracy → wiza/wjazd)
  *  nowork – pobyt legalny, ale przy nim praca jest niemożliwa (np. wiza turystyczna), także z Kartą Polaka
  *  none   – brak legalnego pobytu: nie dopuszczamy do pracy
  */
-export type StayAccess = 'free' | 'own' | 'basis' | 'check' | 'nowork' | 'none'
+export type StayAccess = 'free' | 'own' | 'basis' | 'check' | 'abroad' | 'nowork' | 'none'
 
 export interface StayType {
   key: string
@@ -229,8 +230,19 @@ export const STAY_TYPES: StayType[] = [
     sources: ['ustawa-ue'],
   },
   {
+    key: 'abroad',
+    label: 'Jest jeszcze w swoim kraju – ma paszport (biometryczny), chcemy go sprowadzić do pracy',
+    access: 'abroad',
+    points: [
+      'Paszport nie wyklucza zatrudnienia: pracodawca najpierw uzyskuje w Polsce podstawę pracy (oświadczenie albo zezwolenie), a cudzoziemiec na jej podstawie dostaje wizę w celu pracy albo wjeżdża bez wizy, jeśli jego państwo ma ruch bezwizowy.',
+      'Do wniosku wystarczy skan wszystkich zapisanych stron paszportu.',
+      'Po przyjeździe sprawdź stempel wjazdu i wizę, podpisz umowę i dopełnij zgłoszeń przed dopuszczeniem do pracy.',
+    ],
+    sources: ['ustawa-praca', 'ustawa-cudzoziemcy', 'kodeks-schengen'],
+  },
+  {
     key: 'visa_free',
-    label: 'Ruch bezwizowy (paszport biometryczny, 90/180)',
+    label: 'Jest w Polsce na paszporcie biometrycznym (ruch bezwizowy, 90/180)',
     visaFreeOnly: true,
     access: 'basis',
     points: [
@@ -248,7 +260,7 @@ export const STAY_TYPES: StayType[] = [
     points: [
       'Pobyt krótkoterminowy, typowo 90 dni w każdym okresie 180 dni.',
       'Sprawdź cel wizy (kod w polu „Uwagi” na naklejce wizowej). Pracować można tylko przy wizie wydanej w celu z art. 60 ust. 1 pkt 3–10, 12–13b, 17–21 lub 23–24b ustawy o cudzoziemcach, np. 05/05a/06 – praca.',
-      'Wiza C nie legalizuje pracy: nadal potrzebne oświadczenie albo zezwolenie na pracę (albo zwolnienie, np. Karta Polaka).',
+      'Wiza C nie legalizuje pracy: nadal potrzebne oświadczenie albo zezwolenie na pracę (także przy Karcie Polaka – wg szkolenia biura).',
       'Wiza turystyczna (01) albo w celu odwiedzin (02) nie pozwala na pracę – wybierz wtedy „Wiza turystyczna / w celu odwiedzin”.',
     ],
     sources: ['kodeks-schengen', 'ustawa-cudzoziemcy', 'ustawa-praca'],
@@ -260,7 +272,7 @@ export const STAY_TYPES: StayType[] = [
     points: [
       'Wiza legalizuje pobyt na okres i w celu w niej wskazanym (kod celu w polu „Uwagi”).',
       'Wiza w celu pracy jest wydawana na podstawie wpisu oświadczenia, zezwolenia na pracę albo zaświadczenia o pracy sezonowej i obowiązuje na okres z tych dokumentów.',
-      'Praca wymaga odrębnej podstawy (oświadczenie, zezwolenie) albo zwolnienia (np. Karta Polaka). Wiza turystyczna lub w celu odwiedzin nie pozwala na pracę.',
+      'Praca wymaga odrębnej podstawy (oświadczenie, zezwolenie), także przy Karcie Polaka (wg szkolenia biura). Wiza turystyczna lub w celu odwiedzin nie pozwala na pracę.',
     ],
     sources: ['ustawa-cudzoziemcy', 'ustawa-praca'],
   },
@@ -399,8 +411,8 @@ export const STAY_TYPES: StayType[] = [
     access: 'none',
     points: [
       'Brak legalnego pobytu = brak dopuszczenia do pracy, niezależnie od podstawy pracy.',
-      'Wybierz tę opcję tylko, gdy osoba naprawdę nie ma żadnego tytułu (np. przekroczone 90/180, wygasła wiza lub karta). Gdy ma paszport i wjechała legalnie, wybierz ruch bezwizowy albo wizę.',
-      'Jak zatrudnić zgodnie z prawem: zobacz „Jak zatrudnić obywatela tego państwa” – najpierw legalny pobyt, potem podstawa pracy.',
+      'Wybierz tę opcję tylko, gdy osoba naprawdę nie ma żadnego tytułu (np. przekroczone 90/180, wygasła wiza lub karta). Gdy ma paszport i wjechała legalnie, wybierz ruch bezwizowy albo wizę; gdy jest jeszcze za granicą – „Jest jeszcze w swoim kraju”.',
+      'Jak zatrudnić zgodnie z prawem: zobacz karty „jest już w Polsce lub w strefie Schengen” i „jest jeszcze w swoim kraju – sprowadzenie do Polski”.',
     ],
     sources: ['ustawa-cudzoziemcy', 'ustawa-praca'],
   },
@@ -649,7 +661,7 @@ export const WORK_BASES: Record<WorkBasisKey, WorkBasis> = {
   },
   karta_polaka: {
     key: 'karta_polaka',
-    title: 'Karta Polaka: zwolnienie z oświadczenia i zezwolenia (tylko przy właściwym pobycie)',
+    title: 'Karta Polaka: możliwe zwolnienie z ustawy (do potwierdzenia w urzędzie)',
     short: 'Karta Polaka',
     who: 'Pracodawca dokumentuje zwolnienie',
     where: 'Nie składa się oświadczenia ani wniosku o zezwolenie, jeśli warunki są spełnione',
@@ -662,7 +674,8 @@ export const WORK_BASES: Record<WorkBasisKey, WorkBasis> = {
       'Osobny tytuł pobytowy (Karta Polaka nie jest wizą ani kartą pobytu i sama nie daje prawa pobytu)',
     ],
     steps: [
-      'Karta Polaka sama nie daje ani pobytu, ani prawa do pracy. Zwalnia z oświadczenia/zezwolenia tylko osobę, która przebywa legalnie na podstawie z art. 3 ust. 3 ustawy (art. 3 ust. 5 pkt 1).',
+      'Według szkolenia biura: Karta Polaka nie daje prawa do wykonywania pracy – w praktyce składamy oświadczenie albo zezwolenie (zalecana droga wyżej).',
+      'Karta Polaka sama nie daje prawa do pracy. Zwalnia z oświadczenia/zezwolenia tylko osobę, która przebywa legalnie na podstawie z art. 3 ust. 3 ustawy (art. 3 ust. 5 pkt 1).',
       'Taka podstawa to m.in.: wiza D lub C wydana w celu innym niż turystyka i odwiedziny (np. wiza „Karta Polaka” albo w celu pracy), pobyt czasowy, stempel po złożeniu wniosku o pobyt, ruch bezwizowy.',
       'Wiza turystyczna (01) lub w celu odwiedzin (02): praca niemożliwa także z Kartą Polaka. Wtedy potrzebna najpierw inna podstawa pobytu (np. wiza krajowa wydawana posiadaczom Karty Polaka).',
       'Kartę Polaka, cel wizy i tytuł pobytowy sprawdzamy oddzielnie i kopiujemy do akt',
