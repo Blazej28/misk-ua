@@ -26,6 +26,16 @@ catalog.groups.forEach((g, i) => g.keys.forEach(k => GROUP_OF.has(k) || GROUP_OF
 const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: UK }
 const MODELS = [process.env.I18N_MODEL || 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5']
 
+/**
+ * Tłumaczenie przez SI w czasie działania jest WYŁĄCZONE (20.12.2026: tłumaczenie katalogu przez AI Gateway
+ * kosztowało ok. 37 $ w kilka godzin i wyczerpało kredyt potrzebny MiSCE). Teksty tłumaczymy z góry poza
+ * aplikacją i zapisujemy w słowniku (repo albo tabela ui_translations); aplikacja tylko je czyta.
+ * Brakujący napis zostaje w języku źródłowym. Włączenie wyjątkowo: zmienna środowiskowa I18N_AI_ENABLED=1.
+ */
+export function i18nAiEnabled(): boolean {
+  return process.env.I18N_AI_ENABLED === '1'
+}
+
 export function inCatalog(text: string): boolean {
   return CATALOG.has(text)
 }
@@ -86,6 +96,7 @@ async function save(lang: TargetLanguage, dict: Dict) {
 
 /** Brakujące napisy: zdania w kawałkach razem, pozostałe paczkami. */
 async function translateMissing(lang: TargetLanguage, missing: string[], concurrency = 1): Promise<Dict> {
+  if (!i18nAiEnabled()) return {}
   const groupIdx = [...new Set(missing.filter(k => GROUP_OF.has(k)).map(k => GROUP_OF.get(k)!))]
   const singles = missing.filter(k => !GROUP_OF.has(k))
   const jobs: (() => Promise<Dict>)[] = []
