@@ -52,3 +52,13 @@ Dlatego **każdy PR, który dodaje albo zmienia przetwarzanie danych osobowych, 
 - w opisie PR dodaj linię „Polityka prywatności: …” (co dopisano) albo „Polityka prywatności: bez zmian (zmiana nie dotyczy danych osobowych)”.
 
 Ostateczną treść przed publikacją większych zmian powinien przejrzeć prawnik.
+
+## Tłumaczenia i prace jednorazowe robi Claude w sesji, nie płatne API
+
+Decyzja właściciela (20.12.2026): wszystko, co da się zrobić raz z góry – tłumaczenia interfejsu i słowników, teksty wiedzy MiSKi, opisy, generowanie danych, przeglądy – robi Claude w sesji (wątku) w ramach abonamentu właściciela i zapisuje wynik do repo. Ani aplikacja na Vercelu, ani workflowy GitHub nie wołają do tego AI Gateway ani żadnego płatnego API.
+
+- Aplikacja tylko czyta gotowe tłumaczenia (`lib/i18n/dict/*`, `lib/i18n/source/*.tsv`, tabela `ui_translations`). Tłumaczenie przez SI w czasie działania (`/api/i18n/translate`, `/api/i18n/prefill`) jest wyłączone; włącza je tylko zmienna `I18N_AI_ENABLED=1` – nie ustawiaj jej bez zgody właściciela.
+- Nowe albo zmienione napisy: przetłumacz je w sesji i dopisz do słownika w tym samym PR. Brakujący napis zostaje w języku źródłowym, nie trafia do SI.
+- Nie dodawaj workflowów ani skryptów, które wołają płatne API modeli (AI Gateway, Anthropic, OpenAI…) do prac jednorazowych.
+- AI Gateway zostaje wyłącznie dla funkcji, które działają dla klientów na bieżąco (MiSKa w czacie i na WhatsAppie, odczyt dokumentów, transkrypcja).
+- Do trudnych tekstów (prawo, podatki, umowy) koordynator może wybrać mocniejszy model sesji.
