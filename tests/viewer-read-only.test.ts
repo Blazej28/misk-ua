@@ -47,7 +47,7 @@ describe('rola „Tylko podgląd”', () => {
   })
 
   it('proxy zawsze nadpisuje nagłówek metody', () => {
-    const res = proxy(new NextRequest('http://localhost/api/auth/login', { method: 'POST', headers: { [METHOD_HEADER]: 'GET', origin: 'http://localhost' } }))
+    const res = proxy(new NextRequest('http://localhost/api/auth/login', { method: 'POST', headers: { [METHOD_HEADER]: 'GET' } }))
     expect(res.headers.get(`x-middleware-request-${METHOD_HEADER}`)).toBe('POST')
   })
 })
