@@ -9,7 +9,6 @@ import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar'
 import { AppProvider } from '@/lib/context'
 import { DataStoreProvider } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
-import { KsefDailySync } from '@/components/ksef/ksef-daily-sync'
 import { ModuleGate } from '@/components/modules/module-gate'
 import { ActivityTracker } from '@/components/activity/activity-tracker'
 import { ErrorReporter } from '@/components/activity/error-reporter'
@@ -29,12 +28,11 @@ import { PanelV2SectionTabs } from '@/components/nav/panel-v2-nav'
 import { Suspense } from 'react'
 import { CalendarSheet, CalendarSideDock } from '@/components/cal-panel/calendar-panel'
 import { AbsenceBanner } from '@/components/absences/absence-banner'
+import { PRIVATE_ACCOUNT_ENABLED } from '@/lib/country/ua/pl-only'
 
 const MiskaFloatingChat = dynamic(() => import('@/components/si-msk/miska-floating-chat').then(mod => ({ default: mod.MiskaFloatingChat })), { ssr: false })
-const PersonalIntroDialog = dynamic(() => import('@/components/personal/personal-intro-dialog').then(mod => ({ default: mod.PersonalIntroDialog })), { ssr: false })
 
 // Lazy load heavy components
-const NewAddressNotice = dynamic(() => import('@/components/pwa/new-address-notice').then(mod => ({ default: mod.NewAddressNotice })), { ssr: false })
 const AppSidebar = dynamic(() => import('@/components/app-sidebar').then(mod => ({ default: mod.AppSidebar })), {
   loading: () => <div className="w-64 bg-sidebar" />
 })
@@ -58,9 +56,10 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const onPersonal = !!pathname && (pathname === '/prywatne' || pathname.startsWith('/prywatne/'))
   // Konto bez żadnej firmy: najpierw dołączenie do firmy (zaproszenie albo prośba).
   // Wyjątek: osoba z kontem prywatnym (własne podatki) trafia do swojego panelu prywatnego.
+  const hasPersonal = PRIVATE_ACCOUNT_ENABLED && !!currentUser?.has_personal
   const noCompanies = !!currentUser && currentUser.role !== 'super_admin' && currentUser.has_companies === false
-  const needsJoin = noCompanies && !currentUser?.has_personal
-  const needsPersonal = noCompanies && !!currentUser?.has_personal && !onPersonal
+  const needsJoin = noCompanies && !hasPersonal
+  const needsPersonal = noCompanies && !!hasPersonal && !onPersonal
   // Konto prywatne ma własną, ciepłą kolorystykę (globals.css: html[data-account="personal"])
   useEffect(() => {
     const el = document.documentElement
@@ -89,14 +88,11 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   
   return (
     <AppProvider initialUserId={currentUser?.id}>
-      <KsefDailySync />
       <ActivityTracker />
       <ErrorReporter />
       <ValueSurvey />
       <FileDropGuard />
       <PrivacyConsentGate />
-      <NewAddressNotice />
-      <PersonalIntroDialog />
       {/* Nowa firma: obowiązkowy onboarding zamiast panelu (konto prywatne bez zmian) */}
       <OnboardingGate disabled={onPersonal}>
       <SidebarProvider>

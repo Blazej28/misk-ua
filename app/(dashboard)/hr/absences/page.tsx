@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { InfoTip } from '@/components/personal/info-tip'
 import { fmtAmount } from '@/lib/personal/format'
 import { BENEFIT_TYPES, RSA_CODES, SICK_CAUSES, ZLA_LETTERS, type SickPart } from '@/lib/hr/sickness'
+import { PL_SICK_PAY_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface AbsenceRow {
   id: string
@@ -51,18 +52,18 @@ interface Calc {
 }
 
 const TYPE_LABEL: Record<string, string> = {
-  vacation: 'Urlop wypoczynkowy',
-  sick_leave: 'Zwolnienie lekarskie (L4)',
-  unpaid: 'Urlop bezpłatny',
-  unexcused: 'Nieobecność nieusprawiedliwiona',
-  excused_unpaid: 'Nieobecność usprawiedliwiona niepłatna',
-  maternity: 'Urlop macierzyński (zasiłek)',
-  parental: 'Urlop rodzicielski (zasiłek)',
-  paternity: 'Urlop ojcowski (zasiłek)',
-  care: 'Opieka nad dzieckiem lub członkiem rodziny (zasiłek opiekuńczy)',
-  childcare_leave: 'Urlop wychowawczy',
-  sabbatical: 'Sabatyka',
-  other: 'Inne',
+  vacation: 'Щорічна відпустка',
+  sick_leave: 'Лікарняний',
+  unpaid: 'Відпустка без збереження зарплати',
+  unexcused: 'Прогул',
+  excused_unpaid: 'Відсутність із поважної причини без оплати',
+  maternity: 'Відпустка у зв’язку з вагітністю та пологами',
+  parental: 'Відпустка для догляду за дитиною',
+  paternity: 'Відпустка при народженні дитини',
+  care: 'Догляд за хворою дитиною або членом сім’ї',
+  childcare_leave: 'Відпустка для догляду за дитиною до 6 років',
+  sabbatical: 'Творча відпустка',
+  other: 'Інше',
 }
 
 const fmtDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '')
@@ -117,7 +118,7 @@ export default function AbsencesPage() {
         <h1 className="text-3xl font-bold">
           Nieobecności{' '}
           <InfoTip icon="help" label="Co tu widać?">
-            Urlopy, zwolnienia lekarskie (L4) i przerwy. Zwolnienia i urlopy bezpłatne trafiają do raportu ZUS RSA w pliku KEDU, a wynagrodzenie chorobowe do składki zdrowotnej.
+            Відпустки, лікарняні та перерви в роботі. Програма зберігає період і показує його в графіку; суми лікарняних рахуйте окремо.
           </InfoTip>
         </h1>
         <Button onClick={() => setOpen(true)} disabled={!activeCompany}>
@@ -147,11 +148,11 @@ export default function AbsencesPage() {
                         {a.zla_number ? ` · e-ZLA ${a.zla_number}` : ''}
                         {a.zla_letter ? ` · kod ${a.zla_letter}` : ''}
                       </p>
-                      {a.rsa_code && (
+                      {PL_SICK_PAY_ENABLED && a.rsa_code && (
                         <p className="text-xs text-muted-foreground">
                           RSA {a.rsa_code} – {RSA_CODES[a.rsa_code] ?? 'kod świadczenia'}
                           {a.pay_rate ? ` · ${a.pay_rate}%` : ''}
-                          {a.amount ? ` · ${fmtAmount(Number(a.amount))} zł` : ''}
+                          {a.amount ? ` · ${fmtAmount(Number(a.amount))} грн` : ''}
                           {a.paid_by === 'payer' && a.paid_on ? ` · wypłata ${fmtDate(a.paid_on)}` : a.paid_by === 'zus' ? ' · wypłaca ZUS' : ''}
                         </p>
                       )}
@@ -190,7 +191,8 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
   const fileRef = useRef<HTMLInputElement>(null)
   const sick = type === 'sick_leave'
   const benefit = BENEFIT_TYPES[type]
-  const calcOn = sick || !!benefit
+  // MiSK Україна: автоматичного розрахунку лікарняних ще немає (польські 80% / 33 дні / ZUS вимкнено)
+  const calcOn = PL_SICK_PAY_ENABLED && (sick || !!benefit)
   const [code, setCode] = useState('')
   const [rate, setRate] = useState('')
 
@@ -289,7 +291,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                       </p>
                       {p.paidBy !== null && (
                       <div className="space-y-1">
-                        <Label className="text-xs">Kwota, zł</Label>
+                        <Label className="text-xs">Kwota, грн</Label>
                         <Input inputMode="decimal" value={String(p.amount).replace('.', ',')} onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })} />
                       </div>
                       )}
@@ -307,7 +309,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Nowa nieobecność</DialogTitle>
-          <DialogDescription>Przy zwolnieniu lekarskim aplikacja dzieli okres na wynagrodzenie chorobowe i zasiłek i liczy kwoty – sprawdź je przed zapisem.</DialogDescription>
+          <DialogDescription>Виберіть працівника, вид і дати.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <input
@@ -321,9 +323,14 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
               e.target.value = ''
             }}
           />
-          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+          {!PL_SICK_PAY_ENABLED && (sick || !!benefit) && (
+            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              Програма записує лише період. Суму лікарняних або допомоги порахуйте окремо: автоматичного розрахунку за українськими правилами ще немає.
+            </p>
+          )}
+          {PL_SICK_PAY_ENABLED && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
             {busy === 'read' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} Wczytaj zdjęcie e-ZLA
-          </Button>
+          </Button>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Pracownik</Label>
@@ -365,7 +372,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
             </div>
           </div>
 
-          {benefit && (
+          {PL_SICK_PAY_ENABLED && benefit && (
             <div className="grid gap-3 rounded border p-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>Kod do raportu RSA</Label>
@@ -402,13 +409,13 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           {calcOn && calc && !sick && (
             <div className="space-y-2 rounded border p-3">
               <p className="text-[11px] italic text-muted-foreground/80">
-                wyliczone: podstawa {fmtAmount(calc.base)} zł – {calc.baseSource || 'brak list płac i pensji w umowie'}.{' '}
+                wyliczone: podstawa {fmtAmount(calc.base)} грн – {calc.baseSource || 'brak list płac i pensji w umowie'}.{' '}
                 {calc.paysBenefits ? 'Zasiłek wypłaca pracodawca – kwota i data wypłaty trafią do RSA i pomniejszą DRA.' : 'Zasiłek wypłaca ZUS – w RSA tylko okres, kwota jest informacyjna.'}
               </p>
               {partsList}
             </div>
           )}
-          {sick && (
+          {PL_SICK_PAY_ENABLED && sick && (
             <div className="space-y-3 rounded border p-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
@@ -451,7 +458,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
               {calc && (
                 <div className="space-y-2">
                   <div className="space-y-1">
-                    <Label htmlFor="abs-base">Podstawa wymiaru (miesięcznie, po składkach), zł</Label>
+                    <Label htmlFor="abs-base">Podstawa wymiaru (miesięcznie, po składkach), грн</Label>
                     <Input
                       id="abs-base"
                       inputMode="decimal"
@@ -460,7 +467,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                       onChange={e => setBaseOverride(e.target.value)}
                     />
                     <p className="text-[11px] italic text-muted-foreground/80">
-                      wyliczone: {calc.base ? `${fmtAmount(calc.base)} zł – ${calc.baseSource}` : 'brak list płac i pensji w umowie – wpisz podstawę'}; wynagrodzenie chorobowe w tym roku: wykorzystane{' '}
+                      wyliczone: {calc.base ? `${fmtAmount(calc.base)} грн – ${calc.baseSource}` : 'brak list płac i pensji w umowie – wpisz podstawę'}; wynagrodzenie chorobowe w tym roku: wykorzystane{' '}
                       {calc.usedDays} z {calc.limit} dni; {calc.waitingNote}
                     </p>
                   </div>

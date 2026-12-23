@@ -22,7 +22,7 @@ interface Closing {
 
 const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
 const label = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
-const zl = (n?: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n?: number) => `${Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /** Archiwum: zamknięte miesiące firmy z wynikiem z chwili zamknięcia; klik otwiera Rozliczenie miesiąca z dokumentami. */
 export default function ArchivePage() {

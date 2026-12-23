@@ -79,7 +79,7 @@ export function PhotoPurchasePanel({
   const startEdit = () => {
     setHead({ number: meta.invoice_number ?? '', issueDate: meta.issue_date ?? '', sellerName: meta.seller_name ?? '', sellerNip: meta.seller_nip ?? '' })
     setRows(
-      (fa?.lines ?? []).map(l => ({ name: l.name, unit: l.unit ?? 'szt.', quantity: plNum(l.qty ?? '1'), rate: l.rate ?? '23', value: plNum(l.gross ?? l.net ?? '') })),
+      (fa?.lines ?? []).map(l => ({ name: l.name, unit: l.unit ?? 'szt.', quantity: plNum(l.qty ?? '1'), rate: l.rate ?? '20', value: plNum(l.gross ?? l.net ?? '') })),
     )
     setEditing(true)
   }
@@ -291,7 +291,7 @@ export function PhotoPurchasePanel({
                   className="h-9 rounded-md border bg-background px-2 text-sm"
                   aria-label="Stawka VAT"
                 >
-                  {['23', '8', '5', '0', 'zw', 'np'].map(v => (
+                  {['20', '14', '7', '0', 'zw', 'np'].map(v => (
                     <option key={v} value={v}>
                       {v === 'zw' || v === 'np' ? v : `${v}%`}
                     </option>
@@ -303,7 +303,7 @@ export function PhotoPurchasePanel({
                 </Button>
               </div>
             ))}
-            <Button size="sm" variant="ghost" onClick={() => setRows(rs => [...rs, { name: '', unit: 'szt.', quantity: '1', rate: '23', value: '' }])}>
+            <Button size="sm" variant="ghost" onClick={() => setRows(rs => [...rs, { name: '', unit: 'szt.', quantity: '1', rate: '20', value: '' }])}>
               <Plus className="mr-1 h-4 w-4" /> Pozycja
             </Button>
           </div>

@@ -15,7 +15,7 @@ const MISSING = /relation .* does not exist|Could not find the table|schema cach
  */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
-  const g = await requireCompanyAccess(companyId, { ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { ownOnly: true, write: false })
   if (g.error) return g.error
   const me = g.access.user.id
   const canManageAll = g.access.isSuperAdmin || isTeamAdminRole(g.access.role)
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.companyId === 'string' ? b.companyId : null
-  const g = await requireCompanyAccess(companyId, { ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { ownOnly: true, write: false })
   if (g.error) return g.error
   const userId = typeof b.userId === 'string' && b.userId ? b.userId : g.access.user.id
   const canManageAll = g.access.isSuperAdmin || isTeamAdminRole(g.access.role)

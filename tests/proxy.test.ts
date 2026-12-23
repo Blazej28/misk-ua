@@ -28,7 +28,7 @@ describe('proxy: API wymaga sesji', () => {
     ['GET', '/api/media/2010-04-01/Accounts/AC1/Messages.json'],
     ['POST', '/api/migrate-media'],
     ['GET', '/api/hr/employees?companyId=x'],
-    ['POST', '/api/ksef/auth/generate-link'],
+    ['POST', '/api/ksef/invoices'],
     ['POST', '/api/auth/verify-password'],
     ['GET', '/api/auth/register'],
     ['POST', '/api/join/abc'],

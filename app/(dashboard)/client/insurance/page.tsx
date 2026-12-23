@@ -422,7 +422,7 @@ export default function ClientInsurancePage() {
             </div>
 
             <div>
-              <Label>Składka (PLN)</Label>
+              <Label>Składka (грн)</Label>
               <Input
                 type="number"
                 inputMode="decimal"

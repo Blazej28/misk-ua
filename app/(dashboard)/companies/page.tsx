@@ -82,6 +82,7 @@ import type { Company, CompanyUserRole } from '@/lib/types'
 import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { ASSIGNABLE_ROLES, TEAM_ROLES } from '@/lib/team'
 import { TaxFormFields } from '@/components/company/tax-form-fields'
+import { PL_TAX_ANALYSIS_ENABLED } from '@/lib/country/ua/pl-only'
 import { TaxFormAnalysisDialog } from '@/components/company/tax-form-analysis'
 import { PkdPanel } from '@/components/company/pkd-panel'
 import {
@@ -878,10 +879,12 @@ export default function CompaniesPage() {
                 <Pencil className="h-4 w-4 mr-2" />
                 Edytuj dane
               </Button>
-              <Button variant="outline" onClick={() => setAnalysisOpen(true)}>
-                <Sparkles className="h-4 w-4 mr-2" />
-                Forma opodatkowania: analiza AI
-              </Button>
+              {PL_TAX_ANALYSIS_ENABLED && (
+                <Button variant="outline" onClick={() => setAnalysisOpen(true)}>
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Forma opodatkowania: analiza AI
+                </Button>
+              )}
               {(['company_owner', 'company_admin'].includes((selectedCompany as { user_role?: string }).user_role ?? '') || currentUser?.role === 'super_admin') && (
                 <DeleteCompanyButton
                   company={selectedCompany}
@@ -1008,16 +1011,18 @@ export default function CompaniesPage() {
                 onChange={(v) => setEditingCompany({ ...editingCompany, ...v })}
               />
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => setAnalysisOpen(true)}
-              >
-                <Sparkles className="h-4 w-4" />
-                Sprawdź najlepszą formę opodatkowania (AI)
-              </Button>
+              {PL_TAX_ANALYSIS_ENABLED && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  onClick={() => setAnalysisOpen(true)}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Sprawdź najlepszą formę opodatkowania (AI)
+                </Button>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -1055,12 +1060,12 @@ export default function CompaniesPage() {
           </DialogContent>
         </Dialog>
 
-        <TaxFormAnalysisDialog
+        {PL_TAX_ANALYSIS_ENABLED && <TaxFormAnalysisDialog
           companyId={selectedCompany.id}
           companyName={selectedCompany.name}
           open={analysisOpen}
           onOpenChange={setAnalysisOpen}
-        />
+        />}
         {addCompanyDialog}
       </div>
     )

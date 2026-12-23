@@ -4,6 +4,7 @@ import { getSession, getSessionUser, type SessionUser } from '@/lib/session'
 import { canView, effectivePermissions, isOwnOnlyRole, moduleLevelFor, moduleLevels, type ModuleLevel, type Permission, type ViewArea } from '@/lib/team'
 import { moduleLabel, type ModuleKey } from '@/lib/modules'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { isWriteRequest } from '@/lib/auth/write-request'
 import { ACCOUNTANT_HIDDEN_MESSAGE, accountantBlockedModule } from '@/lib/auth/accountant-hidden'
 
 /**
@@ -45,6 +46,9 @@ export async function requireUser(): Promise<Result<{ user: SessionUser }>> {
   return { user }
 }
 
+/** Osoba z rolą „Tylko podgląd” próbuje coś zmienić. */
+export const VIEW_ONLY_MESSAGE = 'Ви маєте лише перегляд. Зміни може внести особа з повним доступом.'
+
 /** Najmocniejsza rola z kilku wierszy company_users tej samej osoby. */
 export function strongestMembership<T extends { role: string }>(rows: T[]): T | null {
   return [...rows].sort((a, b) => rank(a.role) - rank(b.role))[0] ?? null
@@ -56,7 +60,7 @@ function rank(role: string) {
 
 export async function requireCompanyAccess(
   companyId: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean; write?: boolean } = {},
 ): Promise<Result<{ access: CompanyAccess }>> {
   // Wydajność: wiersz w company_users dla osoby z ciasteczka pobieramy równolegle z kontem (wcześniej po kolei:
   // 2 rundy do bazy na każde żądanie API). Używamy go tylko, gdy konto z bazy to ta sama osoba.
@@ -109,7 +113,7 @@ async function memberRows(userId: string, companyId: string): Promise<MemberRow[
 async function memberAccess(
   user: SessionUser,
   companyId: string,
-  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean },
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean; write?: boolean },
   rowsPromise: Promise<MemberRow[]>,
 ): Promise<Result<{ access: CompanyAccess }>> {
   const rows = await rowsPromise
@@ -125,6 +129,10 @@ async function memberAccess(
   const level = opts.module ? moduleLevelFor(levels, opts.module) : undefined
   if (level === 'none') return { error: jsonError(403, personModuleMessage(opts.module!, 'none')) }
   if (level === 'view' && opts.permission) return { error: jsonError(403, personModuleMessage(opts.module!, 'view')) }
+  // Rola „Tylko podgląd” i moduł „Tylko podgląd” niczego nie zmieniają (sam `view` przepuszcza podgląd)
+  if ((m.role === 'viewer' || level === 'view') && (opts.write ?? (await isWriteRequest()))) {
+    return { error: jsonError(403, level === 'view' ? personModuleMessage(opts.module!, 'view') : VIEW_ONLY_MESSAGE) }
+  }
   // Pełny dostęp (albo podgląd) nadany osobno zastępuje obszar i uprawnienie roli – tylko w trasach tego modułu
   if (!level) {
     if (opts.permission && !permissions.includes(opts.permission)) {
@@ -154,15 +162,17 @@ export function personModuleMessage(module: ModuleKey, level: 'none' | 'view'): 
  * Firmy (nieusunięte), do których użytkownik ma dostęp. null = wszystkie (tylko superadmin).
  * Bez firm, w których osoba jest tylko „Pracownikiem” (widzi tam wyłącznie własne dokumenty).
  */
-export async function companyIdsForUser(user: SessionUser): Promise<string[] | null> {
+export async function companyIdsForUser(user: SessionUser, opts: { write?: boolean } = {}): Promise<string[] | null> {
   if (user.role === 'super_admin') return null
+  // Zapis: bez firm, w których osoba ma tylko podgląd
+  const write = opts.write ?? (await isWriteRequest())
   const supabase = createServiceRoleClient()
   const { data } = await supabase
     .from('company_users')
     .select('company_id, role, companies!inner(deleted_at)')
     .eq('user_id', user.id)
     .is('companies.deleted_at', null)
-  return [...new Set((data ?? []).filter((r: { role: string }) => !isOwnOnlyRole(r.role)).map((r: { company_id: string }) => r.company_id))]
+  return [...new Set((data ?? []).filter((r: { role: string }) => !isOwnOnlyRole(r.role) && !(write && r.role === 'viewer')).map((r: { company_id: string }) => r.company_id))]
 }
 
 /** Operacja na własnym koncie (userId z żądania musi być zalogowaną osobą) albo superadmin. */
@@ -239,7 +249,7 @@ export async function requireSuperAdminUser(): Promise<Result<{ user: SessionUse
 export async function requireRowCompanyAccess(
   table: string,
   id: string | null | undefined,
-  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean; idColumn?: string; companyColumn?: string } = {},
+  opts: { permission?: Permission; view?: ViewArea; module?: ModuleKey; ownOnly?: boolean; write?: boolean; idColumn?: string; companyColumn?: string } = {},
 ): Promise<Result<{ access: CompanyAccess; companyId: string | null }>> {
   const u = await requireUser()
   if (u.error) return u
@@ -259,7 +269,7 @@ export async function requireRowCompanyAccess(
     }
     return { error: jsonError(403, 'Brak dostępu') }
   }
-  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view, module: opts.module, ownOnly: opts.ownOnly })
+  const g = await requireCompanyAccess(companyId, { permission: opts.permission, view: opts.view, module: opts.module, ownOnly: opts.ownOnly, write: opts.write })
   if (g.error) return g
   return { access: g.access, companyId }
 }

@@ -115,7 +115,7 @@ export default function VehiclesPage() {
                 <span>
                   {e.event_date.split('-').reverse().join('.')} · {e.odometer !== null ? `${km(e.odometer)} km` : 'bez przebiegu'}
                   {e.liters !== null ? ` · ${e.liters} l` : ''}
-                  {e.amount !== null ? ` · ${money(Number(e.amount))} zł` : ''}
+                  {e.amount !== null ? ` · ${money(Number(e.amount))} грн` : ''}
                   {e.station ? ` · ${e.station}` : ''}
                 </span>
                 <Select onValueChange={v => assign(e.id, v)}>
@@ -161,7 +161,7 @@ export default function VehiclesPage() {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Koszty wszystkich aut w {year}: <span className="font-semibold text-foreground">{money(total)} zł</span> brutto
+            Koszty wszystkich aut w {year}: <span className="font-semibold text-foreground">{money(total)} грн</span> brutto
           </p>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map(v => (
@@ -189,7 +189,7 @@ export default function VehiclesPage() {
                       </div>
                       <div>
                         <div className="text-xs text-muted-foreground">Koszty {year}</div>
-                        <div className="font-semibold">{money(v.costsYear)} zł</div>
+                        <div className="font-semibold">{money(v.costsYear)} грн</div>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5">

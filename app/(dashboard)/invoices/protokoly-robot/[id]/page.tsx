@@ -297,7 +297,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           <DialogHeader>
             <DialogTitle>Podepnij fakturę do protokołu {p.number}</DialogTitle>
             <DialogDescription>
-              Faktury do tego samego zleceniodawcy, które nie są przy innym protokole. Na górze te z tą samą kwotą netto ({fmtMoney(p.net_total)} zł).
+              Faktury do tego samego zleceniodawcy, które nie są przy innym protokole. Na górze te z tą samą kwotą netto ({fmtMoney(p.net_total)} грн).
             </DialogDescription>
           </DialogHeader>
           {!cands ? (
@@ -319,7 +319,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
                     {c.issue_date && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{plDateShort(c.issue_date)}</span>}
                     {c.same_net && <span className="shrink-0 whitespace-nowrap rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">ta sama kwota</span>}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap tabular-nums">{fmtMoney(c.net_total)} zł netto</span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums">{fmtMoney(c.net_total)} грн netto</span>
                 </button>
               ))}
             </div>

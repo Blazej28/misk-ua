@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate } from '@/lib/utils'
+import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
 import { TAX_AUTHORITY_LABEL, type TaxAuthority } from '@/lib/taxes/classify'
 import { InfoTip } from '@/components/personal/info-tip'
 
@@ -107,7 +108,7 @@ export default function ClientTaxesPage() {
       if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
       const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
       toast.success(
-        `Do zapłaty: ${items.map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
+        `Do zapłaty: ${items.map(i => `${TAX_TYPE_LABELS[i.tax_type as TaxType] ?? i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
         { duration: 10000 },
       )
       await load()
@@ -137,7 +138,7 @@ export default function ClientTaxesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Podatki i ZUS <InfoTip icon="help" label="Co tu widać?">Dokumenty i płatności dotyczące ZUS oraz urzędów firmy. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów bankowych.</InfoTip></h1>
+        <h1 className="text-2xl font-bold tracking-tight">Податки та ЄСВ <InfoTip icon="help" label="Co tu widać?">Документи й платежі компанії щодо ЄСВ і податків. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów bankowych.</InfoTip></h1>
       </div>
 
       {canFinance && (
@@ -145,7 +146,7 @@ export default function ClientTaxesPage() {
           {(['zus', 'us'] as TaxAuthority[]).map(a => (
             <Card key={a}>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Zapłacono: {TAX_AUTHORITY_LABEL[a]} (12 mies.)</CardTitle>
+                <CardTitle className="text-sm font-medium">Сплачено: {TAX_AUTHORITY_LABEL[a]} (12 міс.)</CardTitle>
                 <Calculator className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
@@ -158,7 +159,7 @@ export default function ClientTaxesPage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {([['', 'Wszystko'], ['zus', 'ZUS'], ['us', 'Urzędy i podatki']] as const).map(([v, l]) => (
+        {([['', 'Wszystko'], ['zus', 'ЄСВ'], ['us', 'Податки']] as const).map(([v, l]) => (
           <Button key={v} size="sm" variant={filter === v ? 'default' : 'outline'} onClick={() => setFilter(v)}>
             {l}
           </Button>
@@ -180,7 +181,7 @@ export default function ClientTaxesPage() {
             <CardContent>
               {shownDocs.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Brak dokumentów ZUS i urzędów. Dodaj je w <Link className="underline" href="/client/documents?upload=1">Moje dokumenty</Link>, a trafią tutaj same.
+                  Документів щодо податків і ЄСВ ще немає. Додайте їх у розділі <Link className="underline" href="/client/documents?upload=1">Moje dokumenty</Link>, і вони з’являться тут самі.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -207,7 +208,7 @@ export default function ClientTaxesPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge className={AUTH_CLASS[d.tax_authority]}>{d.tax_authority === 'zus' ? 'ZUS' : 'Urząd'}</Badge>
+                            <Badge className={AUTH_CLASS[d.tax_authority]}>{d.tax_authority === 'zus' ? 'ЄСВ' : 'Податкова'}</Badge>
                           </TableCell>
                           <TableCell className="whitespace-nowrap">{formatDate(d.doc_date ?? d.created_at)}</TableCell>
                           <TableCell className="whitespace-nowrap text-right">{d.amount !== null ? money(d.amount, d.currency ?? 'UAH') : '—'}</TableCell>
@@ -260,7 +261,7 @@ export default function ClientTaxesPage() {
                 <p className="py-6 text-center text-sm text-muted-foreground">Płatności z wyciągów widzi osoba z dostępem do finansów.</p>
               ) : shownTxs.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Brak przelewów do ZUS i urzędów w wyciągach z ostatnich 24 miesięcy. Wyciągi dodasz w{' '}
+                  У виписках за останні 24 місяці немає платежів ЄСВ і податків. Виписки додаються в розділі{' '}
                   <Link className="underline" href="/invoices/bank">Wyciągach bankowych</Link>.
                 </p>
               ) : (
@@ -279,7 +280,7 @@ export default function ClientTaxesPage() {
                         <TableRow key={t.id}>
                           <TableCell className="whitespace-nowrap">{formatDate(t.booking_date)}</TableCell>
                           <TableCell>
-                            <Badge className={AUTH_CLASS[t.authority]}>{t.authority === 'zus' ? 'ZUS' : 'Urząd'}</Badge>
+                            <Badge className={AUTH_CLASS[t.authority]}>{t.authority === 'zus' ? 'ЄСВ' : 'Податкова'}</Badge>
                           </TableCell>
                           <TableCell className="max-w-[420px]">
                             <div className="truncate">{t.counterparty_name || '—'}</div>

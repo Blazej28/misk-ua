@@ -11,7 +11,7 @@ export const maxDuration = 60
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const g = await guardCompany(body.company_id, undefined, 'finance')
+  const g = await guardCompany(body.company_id, undefined, 'finance', undefined, false)
   if (g.error) return g.error
   const items = (Array.isArray(body.items) ? body.items : []).slice(0, 50) as { key?: unknown; nip?: unknown; account?: unknown }[]
   if (!items.length) return NextResponse.json({ error: 'Brak rachunków do sprawdzenia' }, { status: 400 })

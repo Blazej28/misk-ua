@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InvoicingModeCard } from '@/components/company/invoicing-mode-card'
 import { useApp } from '@/lib/context'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 const TAX_FORM: Record<string, string> = { ryczalt: 'ryczałt', skala: 'skala podatkowa', kpir: 'skala podatkowa (KPiR)', liniowy: 'podatek liniowy', karta_podatkowa: 'karta podatkowa', cit_19: 'CIT 19%', cit_9: 'CIT 9%', estonski_cit: 'CIT estoński', not_set: 'nie ustawiono', other: 'inna' }
 
@@ -70,7 +71,7 @@ export default function CompanyDetailPage({ params }: { params: Promise<{ id: st
             <Button variant="outline" className="w-full justify-start" asChild><Link href={go('/rozliczenie')}><Calendar className="mr-2 h-4 w-4" /> Rozliczenie miesiąca</Link></Button>
           </CardContent>
         </Card>
-        <div id="ksef" className="scroll-mt-20 lg:col-span-2"><InvoicingModeCard companyId={company.id} /></div>
+        {KSEF_ENABLED && <div id="ksef" className="scroll-mt-20 lg:col-span-2"><InvoicingModeCard companyId={company.id} /></div>}
       </div>
     </div>
   )

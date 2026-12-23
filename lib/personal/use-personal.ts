@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { PRIVATE_ACCOUNT_ENABLED } from '@/lib/country/ua/pl-only'
 
 export interface PersonalAccount {
   user_id: string
@@ -18,12 +19,14 @@ export interface PersonalState {
 }
 
 /** Wspólny stan konta prywatnego dla nagłówka, menu i okienka (jedno zapytanie na kartę przeglądarki). */
-let state: PersonalState = { loaded: false, ready: false, account: null, introSeen: true }
+let state: PersonalState = { loaded: !PRIVATE_ACCOUNT_ENABLED, ready: false, account: null, introSeen: true }
 let inflight: Promise<void> | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
 
 export function refreshPersonal(): Promise<void> {
+  // MiSK Україна: konta prywatnego (polski PIT) nie ma, więc nie pytamy serwera i nie pokazujemy przełącznika
+  if (!PRIVATE_ACCOUNT_ENABLED) return Promise.resolve()
   inflight ??= fetch('/api/konto-prywatne', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(j => {

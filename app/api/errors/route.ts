@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const room = Math.max(0, PER_MINUTE - times.length)
   if (!room) return new NextResponse(null, { status: 204 })
 
-  const allowed = new Set((await companyIdsForUser(u.user)) ?? [])
+  const allowed = new Set((await companyIdsForUser(u.user, { write: false })) ?? [])
   const rows = list
     .map(e => {
       const message = cleanErrorMessage(e?.message)

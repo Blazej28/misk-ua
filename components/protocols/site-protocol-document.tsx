@@ -113,7 +113,7 @@ export function SiteProtocolDocument({ p, className }: { p: SiteProtocolDoc; cla
               <td colSpan={5} className="border border-black p-1 text-right font-semibold">
                 Wartość netto
               </td>
-              <td className="border border-black p-1 text-right font-bold tabular-nums">{fmtMoney(p.net_total)} zł</td>
+              <td className="border border-black p-1 text-right font-bold tabular-nums">{fmtMoney(p.net_total)} грн</td>
             </tr>
           </tbody>
         </table>

@@ -183,7 +183,7 @@ export function useNavModel() {
         { title: 'Projekty', icon: FolderKanban, href: '/invoices/projects' },
         { title: 'Pracownicy na budowach', icon: HardHat, href: '/invoices/projects/pracownicy' },
         { title: 'Wyciągi bankowe', icon: Landmark, href: '/invoices/bank' },
-        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'Реєстр ПДВ', icon: FileSpreadsheet, href: '/invoices/vat' },
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
         { title: 'Zobowiązania podatkowe', icon: Receipt, href: '/tax-obligations' },
         { title: 'Składki i podatki klientów', icon: Send, href: '/tax-obligations/klienci' },
@@ -199,7 +199,7 @@ export function useNavModel() {
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
         { title: 'Pełna księgowość: plan kont, dziennik', icon: BookCopy, href: '/ksiegowosc' },
         { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
-        { title: scope.known && !scope.cit ? 'Sprawozdania i zamknięcie roku' : 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
+        { title: scope.known && !scope.cit ? 'Звітність і закриття року' : 'Звітність, прибуток, закриття року', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
       ],
     },
     {
@@ -348,9 +348,9 @@ export function useNavModel() {
         { title: 'Накладні від постачальників', icon: PackageCheck, href: '/invoices/wz-od-dostawcow' },
         // Rachunki firmy z zakładką „Wyciągi bankowe” (/invoices/bank) u góry strony – bez osobnej pozycji w menu
         { title: 'Rachunki firmy', icon: Wallet, href: '/invoices/bank/accounts', area: 'bank', also: ['/invoices/bank', '/invoices/bank/kasa', '/invoices/bank/pozyczki'] },
-        { title: 'Podatki i ZUS', icon: Calculator, href: '/client/taxes', area: 'documents' },
+        { title: 'Податки та ЄСВ', icon: Calculator, href: '/client/taxes', area: 'documents' },
         { title: 'Środki trwałe i wyposażenie', icon: Building, href: '/ksiegi/srodki-trwale', area: 'finance' },
-        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
+        { title: 'Реєстр ПДВ', icon: FileSpreadsheet, href: '/invoices/vat', area: 'finance' },
       ],
     },
     {

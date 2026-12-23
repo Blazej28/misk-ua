@@ -31,7 +31,7 @@ interface Form {
 }
 const EMPTY: Form = { kind: 'purchase', name: '', min_amount: '', max_amount: '', category_id: '', active: true, steps: [{ name: 'Etap 1', approver_ids: [] }] }
 
-const money = (v: number | null) => (v === null ? null : v.toLocaleString('pl-PL', { maximumFractionDigits: 2 }) + ' zł')
+const money = (v: number | null) => (v === null ? null : v.toLocaleString('pl-PL', { maximumFractionDigits: 2 }) + ' грн')
 
 /** Ustawienia faktur → „Akceptacja”: ścieżki akceptacji kosztów i sprzedaży (przed KSeF). */
 export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
@@ -211,11 +211,11 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                   <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="np. Koszty powyżej 5 000 zł" />
                 </div>
                 <div className="space-y-1">
-                  <Label>Kwota brutto od (zł)</Label>
+                  <Label>Kwota brutto od (грн)</Label>
                   <Input inputMode="decimal" value={form.min_amount} onChange={e => setForm({ ...form, min_amount: e.target.value })} placeholder="puste = każda" />
                 </div>
                 <div className="space-y-1">
-                  <Label>Kwota brutto do (zł)</Label>
+                  <Label>Kwota brutto do (грн)</Label>
                   <Input inputMode="decimal" value={form.max_amount} onChange={e => setForm({ ...form, max_amount: e.target.value })} placeholder="puste = bez limitu" />
                 </div>
                 {form.kind === 'purchase' && (

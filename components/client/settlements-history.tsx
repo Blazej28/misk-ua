@@ -22,6 +22,8 @@ type Row = {
   purchases_count: number
 }
 
+const COLUMN = { vat: 'ПДВ', pit: 'Податок і ВЗ', cit: 'Прибуток', zus: 'ЄСВ' } as const
+
 const pln = (v: number) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'UAH' }).format(v || 0)
 
 function StatusBadge({ row }: { row: Row }) {
@@ -121,7 +123,9 @@ export function SettlementsHistory({
                 <div className="grid flex-1 grid-cols-4 gap-2 md:w-[30rem] md:flex-none md:gap-4">
                   {(['vat', 'pit', 'cit', 'zus'] as const).map(k => (
                     <div key={k} className="min-w-0 text-right">
-                      <p className="text-xs uppercase text-muted-foreground">{k}</p>
+                      <p className="truncate text-xs text-muted-foreground" title={COLUMN[k]}>
+                        {COLUMN[k]}
+                      </p>
                       <p className="truncate text-sm font-medium tabular-nums md:text-base">{r[k] ? pln(r[k]) : '—'}</p>
                     </div>
                   ))}

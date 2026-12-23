@@ -544,6 +544,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       paid_amount: p.paid ? gross : 0,
       paid_at: paidAt,
       booking_type: 'cost',
+      booking_date: issue,
       notes: p.title,
       source: 'manual',
       category_id: catIds.get(p.category) ?? null,
@@ -958,7 +959,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     const vatDue = Math.max(0, Math.round(salesVat - costVat))
     const paid = k === 2
     obligations.push(
-      { id: uuid(), company_id: companyId, month, tax_type: 'VAT', amount: vatDue, due_date: `${nm}-25`, status: paid ? 'paid' : 'pending', paid_amount: paid ? vatDue : 0 },
+      { id: uuid(), company_id: companyId, month, tax_type: 'VAT', amount: vatDue, due_date: `${nm}-${nm.endsWith('-02') ? '28' : '30'}`, status: paid ? 'paid' : 'pending', paid_amount: paid ? vatDue : 0 },
       {
         id: uuid(),
         company_id: companyId,

@@ -1,5 +1,7 @@
 /** Kroki konfiguracji konta firmy pokazywane na pulpicie klienta (pasek „Dokończ konfigurację”). */
 
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
+
 export interface SetupFacts {
   ksefConnected: boolean
   /** Klient zaczął łączyć KSeF (zapisana integracja), ale uprawnienia jeszcze nie działają */
@@ -29,7 +31,7 @@ export interface SetupStatus {
 }
 
 export function computeSetupSteps(f: SetupFacts, companyId: string): SetupStatus {
-  const steps: SetupStep[] = [
+  const all: SetupStep[] = [
     {
       id: 'ksef',
       label: 'Połączenie z KSeF',
@@ -42,19 +44,19 @@ export function computeSetupSteps(f: SetupFacts, companyId: string): SetupStatus
     },
     {
       id: 'company',
-      label: 'Dane firmy',
-      hint: 'NIP, adres i forma opodatkowania. Trafiają na faktury i do rozliczeń.',
+      label: 'Дані компанії',
+      hint: 'Код ЄДРПОУ або РНОКПП, адреса і система оподаткування. Потрапляють у рахунки й розрахунки.',
       done: f.companyComplete,
       href: `/companies/${companyId}`,
-      action: 'Uzupełnij dane',
+      action: 'Заповнити дані',
     },
     {
       id: 'bank',
-      label: 'Rachunek bankowy',
-      hint: 'Numer konta na fakturach i do dopasowania wpłat.',
+      label: 'Рахунок у банку',
+      hint: 'IBAN у рахунках і для зіставлення оплат.',
       done: f.bankAccount,
       href: '/settings/invoices',
-      action: 'Dodaj rachunek',
+      action: 'Додати рахунок',
     },
     {
       id: 'email',
@@ -67,6 +69,7 @@ export function computeSetupSteps(f: SetupFacts, companyId: string): SetupStatus
       action: 'Pokaż adres',
     },
   ]
+  const steps = KSEF_ENABLED ? all : all.filter(s => s.id !== 'ksef')
   const done = steps.filter(s => s.done).length
   return { steps, done, total: steps.length, percent: Math.round((done / steps.length) * 100), ksefConnected: f.ksefConnected }
 }

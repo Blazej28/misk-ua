@@ -27,7 +27,7 @@ interface InvRow {
   vehicle_id: string | null
 }
 
-const money = (n: number | null) => (n === null ? '' : `${Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`)
+const money = (n: number | null) => (n === null ? '' : `${Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`)
 const pl = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
 /** Podpięcie do auta dokumentu z „Moje dokumenty”, faktury z KSeF albo nowego pliku. */

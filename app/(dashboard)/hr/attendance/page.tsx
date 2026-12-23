@@ -659,8 +659,8 @@ export default function AttendancePage() {
                     <CardTitle className="text-lg">Osoby i godziny</CardTitle>
                     <CardDescription>
                       {sortedRows.length} os. · {fmtHours(totals.hours)} h ·
-                      brutto {fmtMoney(totals.gross)} zł · do wypłaty{" "}
-                      {fmtMoney(totals.pay)} zł
+                      brutto {fmtMoney(totals.gross)} грн · do wypłaty{" "}
+                      {fmtMoney(totals.pay)} грн
                     </CardDescription>
                   </div>
                   <Button
@@ -842,10 +842,10 @@ export default function AttendancePage() {
                             {bill ? (
                               <>
                                 <div>
-                                  Brutto <b>{fmtMoney(c.bill.gross)}</b> zł
+                                  Brutto <b>{fmtMoney(c.bill.gross)}</b> грн
                                 </div>
                                 <div className="text-muted-foreground">
-                                  Do wypłaty {fmtMoney(c.bill.toPay)} zł
+                                  Do wypłaty {fmtMoney(c.bill.toPay)} грн
                                 </div>
                               </>
                             ) : (
@@ -881,7 +881,7 @@ export default function AttendancePage() {
                                 Godziny odczytane z listy. Popraw liczby, które
                                 się nie zgadzają (puste lub 0 = dzień bez
                                 pracy). Stawka z umowy:{" "}
-                                {fmtMoney(Number(w.hourly_rate))} zł/h.
+                                {fmtMoney(Number(w.hourly_rate))} грн/год.
                               </p>
                               <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 lg:grid-cols-[repeat(16,minmax(0,1fr))]">
                                 {c.schedule.days.map((d) => {
@@ -1090,7 +1090,7 @@ export default function AttendancePage() {
                             w.contract_end &&
                               `do ${w.contract_end.split("-").reverse().join(".")}`,
                             w.contract_type === "civil_law" &&
-                              `${fmtMoney(Number(w.hourly_rate))} zł/h`,
+                              `${fmtMoney(Number(w.hourly_rate))} грн/год`,
                             w.contract_type === "civil_law" &&
                               isUnder26(w.birth_date, defaultIssueDate(period)) &&
                               "do 26 lat",
@@ -1159,12 +1159,11 @@ export default function AttendancePage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Rachunki liczone jak w programie kadrowym: składki emerytalna i rentowa
-        11,26% (z chorobową 13,71%), zdrowotna 9%, koszty 20%, podatek 12%
-        pomniejszony o ulgę z PIT-2 (300 zł), osoby przed 26. rokiem życia bez
-        podatku. Wróć do{" "}
+        Години та брутто рахуються правильно. Утримання і сума «до виплати»
+        поки що за польськими правилами: ПДФО 18%, військовий збір 5% і ЄСВ
+        порахуйте окремо. Повернутися до розділу{" "}
         <Link href="/hr" className="underline hover:text-primary">
-          Kadr
+          Кадри
         </Link>
         .
       </p>
@@ -1360,7 +1359,7 @@ function WorkerDialog({
             ))}
           </div>
           {type === "civil_law" &&
-            field("hourly_rate", "Stawka za godzinę (zł)", {
+            field("hourly_rate", "Stawka za godzinę (грн)", {
               inputMode: "decimal",
             })}
           {hasAttendanceList(type) &&

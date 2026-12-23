@@ -18,7 +18,7 @@ interface Hint {
   projects: { name: string; hours: number }[]
 }
 
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /**
  * Podpowiedź z dziennika budów: zaakceptowane godziny pracowników w miesiącu (szacunkowo).

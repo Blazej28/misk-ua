@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ messages: [view(row, u.user.id, await namesOf(row.user_id ? [row.user_id] : []))] }, { headers: NO_STORE })
   }
   const companyId = request.nextUrl.searchParams.get('companyId')
-  const g = await requireCompanyAccess(companyId, { ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { ownOnly: true, write: false })
   if (g.error) return g.error
   const me = g.access.user
   const db = createServiceRoleClient()
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const fd = await request.formData().catch(() => null)
   const companyId = typeof fd?.get('companyId') === 'string' ? String(fd!.get('companyId')) : null
-  const g = await requireCompanyAccess(companyId, { ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { ownOnly: true, write: false })
   if (g.error) return g.error
   const me = g.access.user
   const file = fd?.get('file')

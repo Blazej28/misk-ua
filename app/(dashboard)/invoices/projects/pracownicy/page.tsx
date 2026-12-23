@@ -194,7 +194,7 @@ export default function SiteWorkersPage() {
                       </Button>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{w.hourly_rate !== null ? `${w.hourly_rate} грн/h` : '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{w.hourly_rate !== null ? `${w.hourly_rate} грн/год` : '—'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{w.month_hours}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{when(w.last_entry_at)}</td>
                   <td className="whitespace-nowrap px-1 py-2 text-right">

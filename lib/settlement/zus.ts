@@ -95,5 +95,6 @@ export function dueDates(month: string) {
   const ny = m === 12 ? y + 1 : y
   const nm = m === 12 ? 1 : m + 1
   const d = (day: number) => `${ny}-${String(nm).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  return { zus: d(20), pit: d(20), vat: d(25) }
+  // UA: ЄСВ і єдиний податок do 20., ПДВ do 30. (w lutym ostatni dzień miesiąca)
+  return { zus: d(20), pit: d(20), vat: d(nm === 2 ? new Date(ny, 2, 0).getDate() : 30) }
 }

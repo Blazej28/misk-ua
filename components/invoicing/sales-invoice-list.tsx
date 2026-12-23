@@ -32,6 +32,7 @@ import { CashSalesPanel, type CashTotals } from './cash-sales-panel'
 import { SalesInvoiceRowMenu } from './sales-invoice-row-menu'
 import { ksefDeadlineInfo, shortDate } from '@/lib/ksef/offline-deadline'
 import { KsefSendMissingBanner } from '@/components/ksef/ksef-access-card'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 const KIND_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', PRO: 'proforma' }
 const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
@@ -212,7 +213,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
   const scrollKey = SCROLL_KEY_SALES
   useRestoreListScroll(scrollKey, !loading && rows.length > 0)
 
-  const sendable = (r: SalesInvoiceListRow) => (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
+  const sendable = (r: SalesInvoiceListRow) => KSEF_ENABLED && (r.source ?? 'app') === 'app' && r.status === 'issued' && r.kind !== 'PRO' && !r.oss_country && ['not_sent', 'rejected', 'error'].includes(r.ksef_status)
   const toggle = (id: string, on: boolean) =>
     setSelected(prev => {
       const n = new Set(prev)
@@ -227,7 +228,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
     const msg =
       r.status === 'draft'
         ? 'Usunąć szkic?'
-        : `Usunąć fakturę ${r.number ?? ''}? Nie była wysłana do KSeF, więc zniknie całkowicie. Jeśli to ostatni numer, następna faktura dostanie ten sam numer.`
+        : `Видалити рахунок ${r.number ?? ''}? Він зникне повністю. Якщо це останній номер, наступний рахунок отримає той самий номер.`
     if (!window.confirm(msg)) return
     try {
       await api(`/api/invoicing/invoices/${r.id}`, { method: 'DELETE' })
@@ -308,7 +309,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
 
   const today = new Date().toLocaleDateString('sv-SE')
   const waiting = rows
-    .map(r => ({ r, d: ksefDeadlineInfo(r, today) }))
+    .map(r => ({ r, d: (KSEF_ENABLED ? ksefDeadlineInfo(r, today) : null) }))
     .filter((x): x is { r: SalesInvoiceListRow; d: NonNullable<ReturnType<typeof ksefDeadlineInfo>> } => !!x.d)
   const overdueCount = waiting.filter(x => x.d.overdue).length
 
@@ -343,7 +344,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         <ListHeader
           title="Faktury sprzedaży"
           icon={FileText}
-          subtitle="Wystawione w aplikacji i pobrane z KSeF"
+          subtitle={KSEF_ENABLED ? 'Wystawione w aplikacji i pobrane z KSeF' : 'Виставлені в програмі та перенесені з іншої програми'}
           actions={
             <>
             {selected.size > 0 && (
@@ -371,7 +372,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href="/invoices/vat">
-                <FileSpreadsheet className="mr-2 h-4 w-4" /> VAT i JPK
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> Реєстр ПДВ
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
@@ -402,7 +403,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
         {cashOn && <CashSalesPanel companyId={companyId} month={month} onTotals={setCash} />}
       </ListHero>
 
-      <KsefSendMissingBanner companyId={companyId} />
+      {KSEF_ENABLED && <KsefSendMissingBanner companyId={companyId} />}
 
       {waiting.length > 0 && (
         <div
@@ -433,7 +434,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input ref={searchInput} type="search" className="pl-9" placeholder="Szukaj: nabywca, NIP, numer, nr KSeF" value={qText} onChange={e => setQ(e.target.value)} />
+          <Input ref={searchInput} type="search" className="pl-9" placeholder="Пошук: покупець, код, номер" value={qText} onChange={e => setQ(e.target.value)} />
         </div>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="sm:w-[160px]">
@@ -446,6 +447,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             <SelectItem value="cancelled">anulowane</SelectItem>
           </SelectContent>
         </Select>
+        {KSEF_ENABLED && (
         <Select value={ksef} onValueChange={setKsef}>
           <SelectTrigger className="sm:w-[180px]">
             <SelectValue />
@@ -459,6 +461,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
             ))}
           </SelectContent>
         </Select>
+        )}
       </div>
 
       {error ? (
@@ -472,7 +475,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
           <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="mt-2 font-medium">{month !== 'all' || unpaid || noProject ? 'Brak faktur dla wybranych filtrów' : 'Brak faktur'}</p>
           <p className="text-sm text-muted-foreground">
-            Wystaw fakturę przyciskiem „Nowa faktura”. Faktury sprzedaży pobrane z KSeF też pojawią się tutaj.
+            {KSEF_ENABLED ? 'Wystaw fakturę przyciskiem „Nowa faktura”. Faktury sprzedaży pobrane z KSeF też pojawią się tutaj.' : 'Виставте рахунок кнопкою «Новий рахунок».'}
           </p>
         </div>
       ) : (
@@ -625,11 +628,11 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                       {r.status === 'issued' && r.payment_status && r.payment_status !== 'paid' && <DueInfo row={r} />}
                     </TableCell>
                     <TableCell>
-                      {r.source === 'archive' && !r.ksef_number ? (
+                      {r.source === 'archive' && !r.ksef_number && KSEF_ENABLED ? (
                         <Badge variant="outline" title="Faktura sprzed KSeF, przeniesiona z poprzedniego programu">
                           sprzed KSeF
                         </Badge>
-                      ) : r.status === 'issued' && r.kind !== 'PRO' ? (
+                      ) : KSEF_ENABLED && r.status === 'issued' && r.kind !== 'PRO' ? (
                         <Badge
                           variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}
                           title={r.ksef_error ?? undefined}
@@ -640,7 +643,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         <Badge variant="outline">{INVOICE_STATUS[r.status]}</Badge>
                       )}
                       {(() => {
-                        const d = ksefDeadlineInfo(r, today)
+                        const d = KSEF_ENABLED ? ksefDeadlineInfo(r, today) : null
                         if (!d) return null
                         return (
                           <span

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Building2, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
-import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -39,7 +38,6 @@ export default function JoinPage() {
   const [nip, setNip] = useState('')
   const [message, setMessage] = useState('')
   const [position, setPosition] = useState('')
-  const [personalOpen, setPersonalOpen] = useState(false)
 
   const load = useCallback(async () => {
     const res = await fetch('/api/join', { cache: 'no-store' })
@@ -171,21 +169,6 @@ export default function JoinPage() {
             dostęp. Właściciel zdecyduje, co będziesz mógł robić.
           </p>
         )}
-
-        {/* Konto prywatne: własne podatki bez firmy */}
-        <Card className="border-primary/30 bg-primary/[0.03]">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex gap-3">
-              <UserRound className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-              <div>
-                <p className="font-medium">Chcesz rozliczyć własne podatki?</p>
-                <p className="text-sm text-muted-foreground">Załóż konto prywatne bez firmy: PIT-37, PIT-38, PIT-36, PIT-28 i odczyt PIT-11.</p>
-              </div>
-            </div>
-            <Button size="sm" onClick={() => setPersonalOpen(true)}>Załóż konto prywatne</Button>
-          </CardContent>
-        </Card>
-        <CreatePersonalDialog open={personalOpen} onOpenChange={setPersonalOpen} defaultName={data.user.name} onCreated={() => { window.location.href = '/prywatne' }} />
 
         {data.invitations.length > 0 && (
           <Card>

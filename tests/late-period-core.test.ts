@@ -4,9 +4,9 @@ import { deadlinePassed, documentMonth, lateDeltas, lateOptions, purchaseDoubts,
 const pit = { label: 'PIT', rate: 0.19, base: 'income' as const }
 
 describe('okres rozliczony', () => {
-  it('termin JPK_V7 to 25. następnego miesiąca', () => {
-    expect(vatDeadline('2026-12')).toBe('2027-01-25')
-    expect(deadlinePassed('2026-10', '2026-11-25')).toBe(false)
+  it('termin deklaracji z ПДВ to 20. następnego miesiąca', () => {
+    expect(vatDeadline('2026-12')).toBe('2027-01-20')
+    expect(deadlinePassed('2026-10', '2026-11-20')).toBe(false)
     expect(deadlinePassed('2026-10', '2026-11-26')).toBe(true)
   })
   it('miesiąc dokumentu: sprzedaż wg daty sprzedaży, zakup wg wystawienia', () => {

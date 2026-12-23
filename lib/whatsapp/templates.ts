@@ -44,7 +44,7 @@ export const WA_TEMPLATES = {
     name: 'miska_przypomnienie_platnosc',
     category: 'UTILITY',
     body:
-      'Dzień dobry {{1}}, przypominamy o płatności: {{2}} za {{3}} wynosi {{4}} zł, termin mija {{5}}. ' +
+      'Dzień dobry {{1}}, przypominamy o płatności: {{2}} za {{3}} wynosi {{4}} грн, termin mija {{5}}. ' +
       'Numer konta i szczegóły znajdziesz w MiSKA.',
     example: ['Piotr', 'VAT', 'październik 2026', '1 234,00', '25.11.2026'],
     button: 'Pokaż szczegóły',

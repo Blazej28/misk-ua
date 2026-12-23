@@ -19,12 +19,10 @@ const iso = (d: Date) => d.toISOString().slice(0, 10)
 const money = (n: number, cur: string) => `${n.toFixed(2)} ${cur}`
 
 export async function profileOf(supabase: SupabaseClient, companyId: string, year: number): Promise<DeadlineProfile | null> {
-  const { data: c } = await supabase.from('companies').select('id, name, legal_form, tax_form, vat_payer, accounting_records').eq('id', companyId).maybeSingle()
+  const { data: c } = await supabase.from('companies').select('id, name, legal_form, tax_form, ryczalt_rate, vat_payer').eq('id', companyId).maybeSingle()
   if (!c) return null
-  const [inv, emp, pit, cit] = await Promise.all([
-    supabase.from('invoice_settings').select('jpk_period').eq('company_id', companyId).maybeSingle(),
+  const [emp, cit] = await Promise.all([
     supabase.from('employees').select('id').eq('company_id', companyId).limit(1),
-    supabase.from('pit_settings').select('settlement_period').eq('company_id', companyId).eq('year', year).maybeSingle(),
     supabase.from('cit_settings').select('method').eq('company_id', companyId).eq('year', year).maybeSingle(),
   ])
   return {
@@ -32,12 +30,10 @@ export async function profileOf(supabase: SupabaseClient, companyId: string, yea
     name: String(c.name ?? ''),
     legal_form: (c.legal_form as string | null) ?? null,
     tax_form: (c.tax_form as string | null) ?? null,
+    ryczalt_rate: (c.ryczalt_rate as number | null) ?? null,
     vat_payer: c.vat_payer !== false,
-    jpk_period: inv.data?.jpk_period === 'K' ? 'K' : 'M',
-    accounting_records: (c.accounting_records as string | null) ?? null,
-    hasEmployees: !!emp.data?.length,
-    pitQuarterly: !pit.error && pit.data?.settlement_period === 'quarterly',
-    citQuarterly: !cit.error && cit.data?.method === 'quarterly',
+    hasEmployees: (emp.data ?? []).length > 0,
+    citQuarterly: cit.data?.method === 'quarterly',
   }
 }
 
@@ -67,7 +63,7 @@ export async function agendaText(
   }
 
   if (o.sections.includes('taxes')) {
-    await part('Terminy podatkowe i ZUS (z profilu firmy)', async () => {
+    await part('Terminy podatkowe i ЄСВ (z profilu firmy)', async () => {
       const p = await profileOf(supabase, o.companyId, now.getUTCFullYear())
       if (!p) return []
       return deadlinesFor(p, today, until)

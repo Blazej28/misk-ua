@@ -11,6 +11,7 @@ import { useApp } from '@/lib/context'
 import { IntegrationRequestModal } from '@/components/IntegrationRequestModal'
 import { InstallAppCard } from '@/components/pwa/install-app-card'
 import { GT } from '@/lib/gcal/texts'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 type IntegrationStatus = 'connected' | 'disconnected' | 'error' | 'coming_soon' | 'file_import'
 
@@ -120,7 +121,7 @@ export default function IntegrationsPage() {
   }, [activeCompany])
   
   useEffect(() => {
-    if (!activeCompany) {
+    if (!activeCompany || !KSEF_ENABLED) {
       setLoading(false)
       return
     }
@@ -212,6 +213,7 @@ export default function IntegrationsPage() {
       configUrl: '/integrations/ksef',
     },
   ]
+  if (!KSEF_ENABLED) integrations = integrations.filter(i => i.id !== 'ksef')
 
   if (!activeCompany) {
     return (

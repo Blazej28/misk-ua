@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { amountDue, paymentPageUrl, polishAccountDigits, showPaymentLink, transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
+import { amountDue, nbuQrPayload, paymentPageUrl, showPaymentLink, transferTitle, uaIban } from '@/lib/invoicing/payment-link'
 import { withPaymentLine } from '@/lib/invoicing/invoice-email'
 
 const base = {
   kind: 'VAT',
   status: 'issued',
   number: 'FV/12/2026',
-  currency: 'PLN',
+  currency: 'UAH',
   gross_total: 1230,
   paid_amount: 230,
   payment_status: 'partial',
-  bank_account: '61 1090 1014 0000 0712 1981 2874',
+  bank_account: 'UA21 3223 1300 0002 6007 2335 6600 1',
   payment_link: true,
-  seller: { name: 'Firma Budowlana Kowalski i Synowie', nip: '5260250274' },
+  seller: { name: 'ТОВ «Кобзар Буд»', nip: '41001236' },
 }
 
 describe('link do płatności na fakturze', () => {
@@ -30,18 +30,25 @@ describe('link do płatności na fakturze', () => {
     expect(amountDue({ ...base, paid_amount: 2000 })).toBe(0)
   })
 
-  it('buduje kod QR do przelewu w standardzie ZBP', () => {
-    expect(zbpQrPayload(base)).toBe('5260250274|PL|61109010140000071219812874|100000|Firma Budowlana Kowa|Faktura FV/12/2026|||')
+  const decode = (url: string) => Buffer.from(url.replace('https://qr.bank.gov.ua/', ''), 'base64url').toString('utf8')
+
+  it('buduje kod QR do przelewu wg zasad НБУ (wersja 002)', () => {
+    const url = nbuQrPayload(base)!
+    expect(url).toMatch(/^https:\/\/qr\.bank\.gov\.ua\/[A-Za-z0-9_-]+$/)
+    expect(decode(url).split('\n')).toEqual([
+      'BCD', '002', '1', 'UCT', '', 'ТОВ «Кобзар Буд»', 'UA213223130000026007233566001', 'UAH1000', '41001236', '', '', 'Рахунок FV/12/2026', '', '',
+    ])
   })
 
-  it('kwota ponad 9 999,99 zł: pole kwoty puste', () => {
-    expect(zbpQrPayload({ ...base, gross_total: 20000, paid_amount: 0 })!.split('|')[3]).toBe('')
+  it('kwota z kopiejkami ma dwie cyfry po kropce', () => {
+    expect(decode(nbuQrPayload({ ...base, gross_total: 20000.5, paid_amount: 0 })!)).toContain('\nUAH20000.50\n')
   })
 
-  it('bez kodu QR dla walut i zagranicznych kont', () => {
-    expect(zbpQrPayload({ ...base, currency: 'EUR' })).toBeNull()
-    expect(zbpQrPayload({ ...base, bank_account: 'DE89370400440532013000' })).toBeNull()
-    expect(polishAccountDigits('PL61 1090 1014 0000 0712 1981 2874')).toBe('61109010140000071219812874')
+  it('bez kodu QR dla walut, obcych i błędnych kont', () => {
+    expect(nbuQrPayload({ ...base, currency: 'PLN' })).toBeNull()
+    expect(nbuQrPayload({ ...base, bank_account: 'DE89370400440532013000' })).toBeNull()
+    expect(nbuQrPayload({ ...base, bank_account: 'UA213223130000026007233566002' })).toBeNull()
+    expect(uaIban('UA21 3223 1300 0002 6007 2335 6600 1')).toBe('UA213223130000026007233566001')
   })
 
   it('tytuł przelewu z numerem KSeF i adres strony płatności', () => {

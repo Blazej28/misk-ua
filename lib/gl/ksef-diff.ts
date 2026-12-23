@@ -1,3 +1,4 @@
+import { isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { synthetic } from './chart'
 import type { GlEntryInput, GlLineInput } from './auto'
 
@@ -84,11 +85,11 @@ export function compareKsefBooks(proposals: GlEntryInput[], booked: BookedEntry[
     const b = byKey.get(key)
     const d = info.get(key)
     const base = { source_key: key, doc_number: p.doc_number, doc_date: p.doc_date, counterparty: p.counterparty_name ?? null, expected, currency: d?.currency ?? null }
-    if (d?.currency && d.currency !== 'PLN' && !d.exchange_rate) {
-      out.push({ ...base, kind: 'currency', booked: b ? amountsOf(key, b.lines) : null, diff: 0, entry_id: b?.id ?? null, entry_status: b?.status ?? null, fix: 'Pobierze kurs NBP z dnia przed wystawieniem i przeliczy dekret na złote' })
+    if (d && !isHomeCurrency(d.currency) && !d.exchange_rate) {
+      out.push({ ...base, kind: 'currency', booked: b ? amountsOf(key, b.lines) : null, diff: 0, entry_id: b?.id ?? null, entry_status: b?.status ?? null, fix: 'Завантажить курс НБУ і перерахує проводку в гривні' })
       continue
     }
-    if (d && d.net != null && d.vat != null && d.gross != null && (!d.currency || d.currency === 'PLN')) {
+    if (d && d.net != null && d.vat != null && d.gross != null && isHomeCurrency(d.currency)) {
       const delta = r2(Number(d.gross) - Number(d.net) - Number(d.vat))
       if (delta !== 0 && Math.abs(delta) <= ROUNDING_TOLERANCE)
         out.push({ ...base, kind: 'ksef_rounding', booked: b ? amountsOf(key, b.lines) : null, diff: delta, entry_id: b?.id ?? null, entry_status: b?.status ?? null, fix: null })

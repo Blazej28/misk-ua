@@ -1,8 +1,11 @@
 /**
  * Link do płatności na fakturze sprzedaży (bez bramki płatności):
- * strona /f/[token]/zaplac z danymi do przelewu i kodem QR w standardzie ZBP
- * (polskie aplikacje bankowe: „Płatność kodem QR” / „Skanuj i zapłać” wypełniają przelew same).
+ * strona /f/[token]/zaplac z danymi do przelewu i kodem QR wg zasad НБУ
+ * (aplikacje ukraińskich banków wypełniają przelew same).
  */
+import { cleanUaTaxId, hasCompanyCodeLength } from '@/lib/country/ua/ids'
+import { isHomeCurrency } from './home-currency'
+import { cleanAccount, isValidAccount } from './validators'
 
 export interface PaymentInvoice {
   kind?: string | null
@@ -41,37 +44,45 @@ export function transferTitle(inv: PaymentInvoice): string {
   return inv.ksef_number ? `${base}, KSeF ${inv.ksef_number}` : base
 }
 
-/** Polski rachunek (26 cyfr) z numeru konta zapisanego na fakturze; inny (zagraniczny IBAN) → null. */
-export function polishAccountDigits(account: string | null | undefined): string | null {
-  const a = String(account ?? '').replace(/\s+/g, '').toUpperCase()
-  const digits = a.startsWith('PL') ? a.slice(2) : a
-  return /^\d{26}$/.test(digits) ? digits : null
+/** Ukraiński rachunek (IBAN: „UA” + 27 cyfr, suma kontrolna) z numeru zapisanego na fakturze; inny → null. */
+export function uaIban(account: string | null | undefined): string | null {
+  const a = cleanAccount(account)
+  return /^UA\d{27}$/.test(a) && isValidAccount(a) ? a : null
 }
 
 const clean = (s: string, max: number) =>
   s
-    .replace(/[|\r\n]+/g, ' ')
+    .replace(/[\r\n]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max)
     .trim()
 
+/** Najwięcej bajtów w kodzie wg zasad НБУ (wersja 002, razem z adresem). */
+const NBU_QR_MAX_BYTES = 507
+const NBU_QR_PREFIX = 'https://qr.bank.gov.ua/'
+
 /**
- * Treść kodu QR do przelewu wg rekomendacji Związku Banków Polskich:
- * NIP|PL|rachunek|kwota w groszach (6 cyfr)|odbiorca (≤20)|tytuł (≤32)|||
- * Tylko złotówki i polski rachunek; kwoty ponad 9 999,99 zł nie mieszczą się w standardzie –
- * wtedy pole kwoty jest puste i klient wpisuje ją sam (kwota jest na stronie obok kodu).
+ * Treść kodu QR do przelewu wg zasad НБУ (постанова № 97 від 19.08.2025, додаток 3, wersja 002):
+ * adres qr.bank.gov.ua + Base64URL z pól w osobnych wierszach (BCD, 002, UTF-8, UCT, BIC, odbiorca, IBAN,
+ * kwota, kod odbiorcy, cel, referencja, opis, tekst na ekranie). Tylko hrywny i ukraiński IBAN.
  */
-export function zbpQrPayload(inv: PaymentInvoice): string | null {
-  if ((inv.currency ?? 'PLN') !== 'PLN') return null
-  const account = polishAccountDigits(inv.bank_account)
-  if (!account) return null
-  const grosze = Math.round(amountDue(inv) * 100)
-  const amount = grosze > 0 && grosze <= 999_999 ? String(grosze).padStart(6, '0') : ''
-  const nip = String(inv.seller?.nip ?? '').replace(/\D/g, '')
-  const name = clean(inv.seller?.name ?? '', 20)
-  const title = clean(`Faktura ${inv.number ?? ''}`, 32)
-  return [/^\d{10}$/.test(nip) ? nip : '', 'PL', account, amount, name, title, '', '', ''].join('|')
+export function nbuQrPayload(inv: PaymentInvoice): string | null {
+  if (!isHomeCurrency(inv.currency)) return null
+  const iban = uaIban(inv.bank_account)
+  const code = cleanUaTaxId(inv.seller?.nip)
+  const name = clean(inv.seller?.name ?? '', 140)
+  const due = amountDue(inv)
+  if (!iban || !name || !hasCompanyCodeLength(code) || due <= 0) return null
+  // „UAH3”, nie „UAH3.00”; gdy są kopiejki – zawsze dwie cyfry
+  const amount = `UAH${Number.isInteger(due) ? due : due.toFixed(2)}`
+  const payload = (purpose: string) => {
+    const text = ['BCD', '002', '1', 'UCT', '', name, iban, amount, code, '', '', purpose, ''].map(l => l + '\n').join('')
+    const bin = Array.from(new TextEncoder().encode(text), b => String.fromCharCode(b)).join('')
+    return NBU_QR_PREFIX + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  }
+  const url = payload(clean(transferTitle(inv), 140))
+  return url.length <= NBU_QR_MAX_BYTES ? url : null
 }
 
 /** Klucz zapamiętanego wyboru „Dodaj link do płatności” (osobno dla każdej firmy). */

@@ -11,7 +11,7 @@ export const AUTO_FOLDERS = [
   { key: 'policy', label: 'Polisy' },
   { key: 'licenses', label: LT.tab },
   { key: 'invoices', label: 'Faktury i paragony' },
-  { key: 'taxes', label: 'Podatki i ZUS' },
+  { key: 'taxes', label: 'Податки та ЄСВ' },
   { key: 'bank', label: 'Wyciągi bankowe' },
 ] as const
 

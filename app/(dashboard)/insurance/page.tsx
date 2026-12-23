@@ -484,7 +484,7 @@ export default function InsurancePoliciesPage() {
               </div>
 
               <div>
-                <Label>Składka roczna (PLN)</Label>
+                <Label>Składka roczna (грн)</Label>
                 <Input
                   type="number"
                   value={formData.premium_amount}

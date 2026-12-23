@@ -11,13 +11,13 @@ export type Cycle = 'monthly' | 'quarterly'
 
 /** Pozycje, które biuro może wysyłać klientom: nazwa jak w panelu, domyślny dzień terminu w następnym miesiącu. */
 export const OBLIGATION_TYPES: { type: ObligationType; label: string; hint: string; day: number; account: 'zus' | 'tax' | 'office' }[] = [
-  { type: 'ZUS', label: 'ZUS DRA', hint: 'Składki społeczne i zdrowotna', day: 20, account: 'zus' },
-  { type: 'ZUS_SPOLKA', label: 'ZUS wspólnicy', hint: 'Składki wspólników spółki', day: 20, account: 'zus' },
-  { type: 'PIT4', label: 'PIT-4', hint: 'Zaliczki od wynagrodzeń (PIT-4R)', day: 20, account: 'tax' },
-  { type: 'PPK', label: 'PPK', hint: 'Wpłaty do pracowniczych planów kapitałowych', day: 15, account: 'office' },
-  { type: 'VAT', label: 'VAT-7', hint: 'VAT z JPK_V7', day: 25, account: 'tax' },
-  { type: 'PIT', label: 'PIT (zaliczka)', hint: 'Zaliczka właściciela: skala, liniowy, ryczałt', day: 20, account: 'tax' },
-  { type: 'CIT', label: 'CIT', hint: 'Zaliczka CIT', day: 20, account: 'tax' },
+  { type: 'ZUS', label: 'ЄСВ', hint: 'Єдиний соціальний внесок: за себе щокварталу, із зарплати щомісяця', day: 20, account: 'zus' },
+  { type: 'ZUS_SPOLKA', label: 'ЄСВ учасників', hint: 'Внески учасників товариства', day: 20, account: 'zus' },
+  { type: 'PIT4', label: 'ПДФО і ВЗ із зарплати', hint: 'Утримано із зарплати працівників, сплата в день виплати', day: 20, account: 'tax' },
+  { type: 'PPK', label: 'Інші внески', hint: 'Додаткові внески за працівників', day: 20, account: 'office' },
+  { type: 'VAT', label: 'ПДВ', hint: 'За декларацією з ПДВ', day: 30, account: 'tax' },
+  { type: 'PIT', label: 'Єдиний податок / ПДФО', hint: 'Податок власника: 3 група до 50 днів після кварталу, перевірте дату', day: 20, account: 'tax' },
+  { type: 'CIT', label: 'Податок на прибуток', hint: 'За рік або квартал, перевірте дату', day: 20, account: 'tax' },
   { type: 'FEE', label: 'Faktura za księgowość', hint: 'Opłata za usługi biura', day: 10, account: 'office' },
   { type: 'OTHER', label: 'Inne', hint: 'Inna płatność', day: 20, account: 'tax' },
 ]
@@ -113,10 +113,10 @@ export const STATE_LABEL: Record<CellState, string> = {
 /** Kolumny tablicy klientów. */
 export type BoardKind = 'zus' | 'income' | 'vat' | 'upo' | 'annual' | 'docs'
 export const BOARD_COLUMNS: { kind: BoardKind; label: string; hint: string }[] = [
-  { kind: 'zus', label: 'ZUS', hint: 'Składki ZUS za okres wysłane klientowi i zapłacone' },
-  { kind: 'income', label: 'Dochodowy', hint: 'Zaliczka PIT / CIT i PIT-4' },
-  { kind: 'vat', label: 'VAT', hint: 'VAT-7 za okres' },
-  { kind: 'upo', label: 'UPO', hint: 'JPK wysłany i UPO odebrane (oznacz ręcznie po wysyłce w e-Urzędzie)' },
+  { kind: 'zus', label: 'ЄСВ', hint: 'ЄСВ за період: надіслано клієнту і сплачено' },
+  { kind: 'income', label: 'Податок на дохід', hint: 'Єдиний податок, ПДФО або податок на прибуток' },
+  { kind: 'vat', label: 'ПДВ', hint: 'Декларація з ПДВ за період' },
+  { kind: 'upo', label: 'Квитанція', hint: 'Звітність подано і квитанцію отримано (позначте вручну після подання)' },
   { kind: 'annual', label: 'Roczne', hint: 'Zeznanie roczne za poprzedni rok' },
   { kind: 'docs', label: 'Komplet dokumentów', hint: 'Klient potwierdził komplet dokumentów za okres' },
 ]

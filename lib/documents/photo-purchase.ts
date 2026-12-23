@@ -462,7 +462,7 @@ function readingFromRow(inv: PhotoRow): PurchaseReading {
   const n = (v: string | undefined) => (v === undefined || v === '' ? null : Number(v))
   const lines: PurchaseLine[] = (fa?.lines ?? []).map(l => {
     const qty = n(l.qty) || 1
-    const rate = l.rate ?? '23'
+    const rate = l.rate ?? '20'
     const net = n(l.net) ?? 0
     const gross = n(l.gross) ?? round2(net * (1 + rateValue(rate)))
     return { name: l.name, unit: l.unit ?? 'szt.', quantity: qty, rate, net, vat: round2(gross - net), gross, unitNet: n(l.unitNet) ?? net / qty, unitGross: n(l.unitGross) ?? gross / qty }
@@ -481,7 +481,7 @@ function readingFromRow(inv: PhotoRow): PurchaseReading {
     sellerAddress: fa?.seller.address1 ?? null,
     sellerCountry: fa?.seller.country ?? null,
     sellerVatId: fa?.seller.idOther ?? null,
-    foreign: !!fa?.seller.country && fa.seller.country !== 'PL',
+    foreign: !!fa?.seller.country && fa.seller.country !== 'UA',
     reverseCharge: false,
     buyerName: fa?.buyer.name ?? inv.buyer_name,
     buyerNip: fa?.buyer.nip ?? inv.buyer_nip,

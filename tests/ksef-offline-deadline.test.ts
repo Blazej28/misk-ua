@@ -7,7 +7,7 @@ describe('termin KSeF offline', () => {
   it('następny dzień roboczy', () => {
     expect(ksefSendDeadline('2026-11-26')).toBe('2026-11-27') // czwartek → piątek
     expect(ksefSendDeadline('2026-11-27')).toBe('2026-11-30') // piątek → poniedziałek
-    expect(ksefSendDeadline('2026-11-10')).toBe('2026-11-12') // 11.11 święto
+    expect(ksefSendDeadline('2026-11-10')).toBe('2026-11-11') // UA: brak polskich świąt w kalendarzu
   })
   it('liczy dni i po terminie', () => {
     expect(ksefDeadlineInfo(row(), '2026-11-30')).toEqual({ deadline: '2026-11-30', daysLeft: 0, overdue: false })

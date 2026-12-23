@@ -9,6 +9,7 @@ import { InvoicingModeNotice } from '@/components/company/invoicing-mode-notice'
 import { InvoiceEditor } from '@/components/invoicing/invoice-editor'
 import { ProtocolUploadButton } from '@/components/invoicing/protocol-upload-button'
 import { useCompanyFromQuery } from '@/lib/use-company-from-query'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 function NewInvoice() {
   const { activeCompany } = useApp()
@@ -35,7 +36,7 @@ function NewInvoice() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
       <InvoicingContextBanner />
-      <InvoicingModeNotice companyId={activeCompany.id} />
+      {KSEF_ENABLED && <InvoicingModeNotice companyId={activeCompany.id} />}
       {serviceClient && <OfficeServiceSummary officeId={activeCompany.id} clientId={serviceClient} month={serviceMonth} />}
       {!correctId && !fromAdvanceId && !kind && !offerId && !copyId && !tireCharges && !serviceClient && <ProtocolUploadButton companyId={activeCompany.id} />}
       {replaceBuyer && copyId && (

@@ -28,7 +28,7 @@ describe('różnice KSeF ↔ księgi', () => {
     const a = sale('ksefs:a', 123, 23), b = sale('ksefs:b', 10, 1.87)
     const rows = compareKsefBooks([a, b], [booked(a, 'posted'), booked(b, 'posted')], [
       { source_key: 'ksefs:a', currency: 'EUR', exchange_rate: null },
-      { source_key: 'ksefs:b', currency: 'PLN', net: 8.13, vat: 1.87, gross: 10.01 },
+      { source_key: 'ksefs:b', currency: 'UAH', net: 8.13, vat: 1.87, gross: 10.01 },
     ])
     expect(rows.map(r => r.kind)).toEqual(['currency', 'ksef_rounding'])
   })

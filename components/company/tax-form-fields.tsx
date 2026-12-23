@@ -13,13 +13,13 @@ import {
 import {
   ACCOUNTING_RECORDS_LABELS,
   COMPANY_TAX_FORM_LABELS,
-  LEGAL_FORMS,
+  UA_LEGAL_FORMS,
+  UA_TAX_FORMS,
   LEGAL_FORM_LABELS,
   RYCZALT_RATES,
   defaultRecordsFor,
   isPartnerTaxed,
   recordsFor,
-  ryczaltRateHint,
   taxFormsFor,
   type AccountingRecords,
   type CompanyTaxForm,
@@ -31,7 +31,7 @@ export interface TaxFormValue {
   tax_form: CompanyTaxForm
   ryczalt_rate: number | null
   accounting_records: AccountingRecords | null
-  /** Główny kod PKD, np. 43.33.Z (podpowiedź stawki ryczałtu i analiza AI) */
+  /** Główny kod PKD, np. 43.33 */
   pkd_main?: string | null
   /** Ulga IP Box (5% od kwalifikowanego dochodu z praw własności intelektualnej) */
   ip_box?: boolean
@@ -52,7 +52,8 @@ export function TaxFormFields({
   onChange: (next: TaxFormValue) => void
   idPrefix?: string
 }) {
-  const taxOptions = taxFormsFor(value.legal_form)
+  const taxOptions = taxFormsFor(value.legal_form).filter(f => UA_TAX_FORMS.includes(f) || f === value.tax_form)
+  const legalOptions = UA_LEGAL_FORMS.includes(value.legal_form ?? 'jdg') ? UA_LEGAL_FORMS : [...UA_LEGAL_FORMS, value.legal_form!]
   const recordOptions = value.tax_form === 'not_set' ? [] : recordsFor(value.legal_form, value.tax_form)
 
   const apply = (patch: Partial<TaxFormValue>) => {
@@ -61,10 +62,6 @@ export function TaxFormFields({
       next.tax_form = 'not_set'
     }
     if (next.tax_form !== 'ryczalt') next.ryczalt_rate = null
-    if (next.tax_form === 'ryczalt' && next.ryczalt_rate == null) {
-      const hint = ryczaltRateHint(next.pkd_main)
-      if (hint) next.ryczalt_rate = hint.rate
-    }
     if (next.tax_form !== 'skala' && next.tax_form !== 'liniowy' && next.tax_form !== 'cit_19' && next.tax_form !== 'cit_9') {
       if (next.ip_box) next.ip_box = false
     }
@@ -75,9 +72,6 @@ export function TaxFormFields({
     }
     onChange(next)
   }
-
-  const hint = ryczaltRateHint(value.pkd_main)
-  const ipBoxAllowed = ['skala', 'liniowy', 'cit_19', 'cit_9'].includes(value.tax_form)
 
   return (
     <div className="space-y-4">
@@ -93,14 +87,14 @@ export function TaxFormFields({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NONE}>Nie wybrano</SelectItem>
-            {LEGAL_FORMS.map((f) => (
+            {legalOptions.map((f) => (
               <SelectItem key={f} value={f}>{LEGAL_FORM_LABELS[f]}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-2 min-w-0">
-        <Label htmlFor={`${idPrefix}-pkd`}>Główne PKD</Label>
+        <Label htmlFor={`${idPrefix}-pkd`}>Основний КВЕД</Label>
         <Input
           id={`${idPrefix}-pkd`}
           placeholder="напр. 43.33"
@@ -137,7 +131,7 @@ export function TaxFormFields({
 
         {value.tax_form === 'ryczalt' ? (
           <div className="space-y-2 min-w-0">
-            <Label htmlFor={`${idPrefix}-rate`}>Stawka ryczałtu</Label>
+            <Label htmlFor={`${idPrefix}-rate`}>Ставка єдиного податку</Label>
             <Select
               value={value.ryczalt_rate != null ? String(value.ryczalt_rate) : NONE}
               onValueChange={(v) => apply({ ryczalt_rate: v === NONE ? null : Number(v) })}
@@ -146,7 +140,7 @@ export function TaxFormFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NONE}>Nie wybrano</SelectItem>
+                <SelectItem value={NONE}>1–2 група (фіксована сума)</SelectItem>
                 {RYCZALT_RATES.map((r) => (
                   <SelectItem key={r} value={String(r)}>{String(r).replace('.', ',')}%</SelectItem>
                 ))}
@@ -181,34 +175,6 @@ export function TaxFormFields({
           </div>
         )}
       </div>
-
-      {value.tax_form === 'ryczalt' && hint && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            PKD {value.pkd_main}: {hint.reason}, zwykle {String(hint.rate).replace('.', ',')}%. Stawkę ustala faktyczny rodzaj usługi.
-          </span>
-          {value.ryczalt_rate !== hint.rate && (
-            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => apply({ ryczalt_rate: hint.rate })}>
-              Ustaw {String(hint.rate).replace('.', ',')}%
-            </Button>
-          )}
-        </div>
-      )}
-
-      {ipBoxAllowed && (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 rounded"
-            checked={!!value.ip_box}
-            onChange={(e) => onChange({ ...value, ip_box: e.target.checked })}
-          />
-          <span>
-            Ulga IP Box (5% od kwalifikowanego dochodu z praw IP)
-            <span className="block text-xs text-muted-foreground">Wymaga osobnej ewidencji kwalifikowanych praw (np. programy komputerowe).</span>
-          </span>
-        </label>
-      )}
     </div>
   )
 }

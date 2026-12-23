@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const __b = await request.clone().json().catch(() => ({}))
   for (const __id of Array.isArray(__b?.notification_ids) ? __b.notification_ids : []) {
-    const __g = await requireRowCompanyAccess('client_notifications', String(__id))
+    const __g = await requireRowCompanyAccess('client_notifications', String(__id), { write: false })
     if (__g.error) return __g.error
   }
   const supabase = createServiceRoleClient()

@@ -45,13 +45,13 @@ const Result = z.object({
   note: z.string().nullish().catch(null),
 })
 
-const PROMPT = `Jesteś asystentem polskiego biura rachunkowego. Na załączonym pliku jest wydruk z kasy fiskalnej (raport fiskalny dobowy, okresowy lub miesięczny) albo zestawienie sprzedaży paragonowej z programu kasowego / terminala.
+const PROMPT = `Jesteś asystentem ukraińskiego biura księgowego. Na załączonym pliku jest wydruk z РРО/ПРРО (Z-звіт dobowy, periodyczny lub miesięczny) albo zestawienie sprzedaży paragonowej z programu kasowego / terminala.
 Odczytaj każdy raport osobno. Jeśli na zdjęciu lub w PDF jest kilka raportów dobowych, zwróć każdy jako osobny element.
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
  "is_cash_report": true gdy to raport z kasy / zestawienie sprzedaży z paragonów, false gdy to coś innego,
- "seller_nip": NIP podatnika z nagłówka wydruku albo null,
+ "seller_nip": kod podatnika z nagłówka wydruku (ЄДРПОУ / РНОКПП / ІПН, tylko cyfry) albo null,
  "reports": [
   {
    "type": "monthly" (raport miesięczny) | "daily" (raport dobowy) | "periodic" (raport okresowy za inny okres) | "summary" (zestawienie z programu, nie raport fiskalny),
@@ -60,16 +60,16 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
    "report_number": numer raportu (np. "Raport dobowy nr 0123") albo null,
    "register_number": numer unikatowy kasy (np. "ABC 12345678") albo null,
    "receipts_count": liczba paragonów fiskalnych albo null,
-   "gross_total": "Łączna należność" / "Suma PLN" / "Razem brutto" albo null,
+   "gross_total": "Загальний оборот" / "Сума" / "Всього реалізація" albo null,
    "cancelled_count": liczba paragonów anulowanych albo null,
    "cancelled_total": wartość paragonów anulowanych albo null,
-   "lines": [ { "rate": "23" | "8" | "5" | "0" | "zw", "net": netto albo null, "vat": podatek PTU albo null, "gross": sprzedaż brutto w tej stawce albo null } ]
+   "lines": [ { "rate": "20" | "14" | "7" | "0" | "zw", "net": netto albo null, "vat": ПДВ albo null, "gross": sprzedaż brutto w tej stawce albo null } ]
   }
  ],
  "confidence": pewność odczytu kwot od 0 do 1,
- "note": jedno krótkie zdanie po polsku, jeśli coś jest nieczytelne, inaczej null
+ "note": jedno krótkie zdanie po ukraińsku, jeśli coś jest nieczytelne, inaczej null
 }
-Na kasach: "Sprzed. opod. PTU A" to sprzedaż brutto w stawce A, "Kwota PTU A" to podatek. Domyślnie A = 23%, B = 8%, C = 5%, D = 0%, E = zw (zwolnione), ale jeśli wydruk podaje inne procenty przy literach, użyj procentów z wydruku. Pomiń stawki z zerową sprzedażą.
+Na Z-звіт: "Оборот А" to sprzedaż brutto (z ПДВ) przy literze А, "ПДВ А" to podatek. Litery każda kasa przypisuje sama, więc zawsze użyj procentu wydrukowanego przy literze (np. "ПДВ А 20%"); sprzedaż без ПДВ albo звільнена to "zw". Zwroty (повернення) odejmij tylko wtedy, gdy raport podaje obrót po zwrotach. Pomiń stawki z zerową sprzedażą.
 Kwoty jako liczby z kropką dziesiętną. Nie zgaduj — brak danych to null.`
 
 export interface CashReportReading {

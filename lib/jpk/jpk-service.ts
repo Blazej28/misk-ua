@@ -146,7 +146,13 @@ export function jpkFileName(variant: string, year: number, month: number, purpos
   return `JPK_V7${variant}_${year}-${String(month).padStart(2, '0')}${purpose === 2 ? '_korekta' : ''}.xml`
 }
 
-const CSV_COLS = ['lp', 'doc_number', 'issue_date', 'other_date', 'ksef_number', 'counterparty_id', 'counterparty_name'] as const
+const CSV_COLS = ['lp', 'doc_number', 'issue_date', 'other_date', 'counterparty_id', 'counterparty_name'] as const
+
+/** Nagłówki kolumn CSV zamiast wewnętrznych kluczy rejestru */
+const CSV_HEAD: Record<string, string> = {
+  K_10: 'Без ПДВ', K_11: 'Поза Україною', K_13: '0%', K_15: 'База 7%', K_16: 'ПДВ 7%', K_17: 'База 14%', K_18: 'ПДВ 14%', K_19: 'База 20%', K_20: 'ПДВ 20%',
+  K_21: '0% ЄС', K_22: '0% експорт', K_40: 'База ОЗ', K_41: 'ПДВ ОЗ', K_42: 'База інші', K_43: 'ПДВ інші',
+}
 
 /** Rejestr w CSV (średnik, przecinek dziesiętny — otwiera się w Excelu). */
 export function registerCsv(reg: VatRegister, kind: 'sales' | 'purchases') {
@@ -156,12 +162,11 @@ export function registerCsv(reg: VatRegister, kind: 'sales' | 'purchases') {
     const s = String(v ?? '')
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
-  const head = ['Lp', 'Numer', 'Data wystawienia', kind === 'sales' ? 'Data sprzedaży' : 'Data wpływu', 'Nr KSeF', 'NIP/ID', 'Kontrahent', ...keys, 'GTU', 'Uwagi']
+  const head = ['№', 'Номер', 'Дата виставлення', kind === 'sales' ? 'Дата продажу' : 'Дата отримання', 'Код', 'Контрагент', ...keys.map(k => CSV_HEAD[k] ?? k), 'Примітки']
   const lines = rows.map(r =>
     [
       ...CSV_COLS.map(c => r[c]),
       ...keys.map(k => (r.k[k] ?? 0).toFixed(2).replace('.', ',')),
-      r.gtu.join(' '),
       r.warnings.join(' | '),
     ]
       .map(q)

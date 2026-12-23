@@ -16,7 +16,7 @@ export async function surveyParticipant(companyId: string | null | undefined): P
   if (!session) return null
   // Szybko odrzucamy zwykłe konta, zanim zapytamy bazę
   if (!session.demo && !isDemoMode()) return null
-  const a = await requireCompanyAccess(companyId)
+  const a = await requireCompanyAccess(companyId, { write: false })
   if (a.error) return null
   const { access } = a
   const mode = surveyMode({

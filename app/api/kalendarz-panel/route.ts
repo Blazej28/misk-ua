@@ -3,6 +3,7 @@ import { jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { safeErrorText } from '@/lib/security/safe-error'
 import { addDays, cleanKey, isIsoDate, normalizeLayout, todayIn, type CalItem } from '@/lib/cal-panel/core'
+import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
 import { CT } from '@/lib/cal-panel/texts'
 import { deadlinesFor } from '@/lib/tax/deadlines'
 import { profileOf } from '@/lib/si-msk/assistant-agenda'
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
 
   let sections: string[] = []
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (a.error) return a.error
     sections = siSectionsFor(a.access.role, a.access.permissions, a.access.isSuperAdmin)
   }
@@ -103,7 +104,7 @@ export async function GET(request: NextRequest) {
           items.push({
             key,
             date: String(t.due_date),
-            title: CT.taxFromAccountant(String(t.tax_type ?? ''), String(t.month ?? '')),
+            title: CT.taxFromAccountant(TAX_TYPE_LABELS[t.tax_type as TaxType] ?? String(t.tax_type ?? ''), String(t.month ?? '')),
             kind: 'tax',
             href: '/tax-obligations',
             done: done.has(key) || t.status === 'paid',
@@ -284,7 +285,7 @@ export async function POST(request: NextRequest) {
   if (u.error) return u.error
   if (u.user.previewBy) return jsonError(403, 'Podgląd – bez zmian')
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (a.error) return a.error
   }
   const text = cleanReminderText(body?.text)

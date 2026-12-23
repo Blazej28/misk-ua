@@ -129,7 +129,7 @@ export async function runLeaseJobs(deadline?: number, today = todayInPoland()) {
     const reg = l.vehicles ? formatRegistration(l.vehicles.registration) : ''
     const what = l.vehicles ? `auto ${[reg, l.vehicles.make, l.vehicles.model].filter(Boolean).join(' ')}` : l.subject_name || 'przedmiot leasingu'
     const link = l.vehicle_id ? `/client/vehicles/${l.vehicle_id}` : '/client/leases'
-    const buyout = l.buyout_net !== null && l.buyout_net !== undefined ? ` Wykup wg umowy: ${Number(l.buyout_net).toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zł netto.` : ''
+    const buyout = l.buyout_net !== null && l.buyout_net !== undefined ? ` Wykup wg umowy: ${Number(l.buyout_net).toLocaleString('pl-PL', { minimumFractionDigits: 2 })} грн netto.` : ''
     const title = `Leasing ${l.vehicles ? `auta ${reg}` : l.subject_name ? `„${l.subject_name}”` : l.lessor_name} kończy się ${pl(end)}`
     const body = `Umowa leasingu ${l.contract_number ? `nr ${l.contract_number} ` : ''}(${l.lessor_name}) na ${what} kończy się ${pl(end)}, za ${d} dni.${buyout} Zdecyduj o wykupie (na firmę czy prywatnie) albo zwrocie i ustal to z księgową. Po wykupie oznacz umowę jako wykupioną w „Leasingi”.`
     const { error: e } = await supabase.from('client_notifications').insert({

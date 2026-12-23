@@ -18,7 +18,7 @@ export const maxDuration = 90
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'offers')
+  const g = await guardCompany(companyId, 'invoices', undefined, 'offers', false)
   if (g.error) return g.error
   if (!(await loadCostingSettings(companyId!))) return NextResponse.json({ error: 'Kalkulacja cen nie jest włączona w tej firmie' }, { status: 403 })
   const name = typeof body.name === 'string' ? body.name.trim() : ''

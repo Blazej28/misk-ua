@@ -24,6 +24,7 @@ import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis
 import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
 import { InfoTip } from '@/components/personal/info-tip'
 import { NC_LINK, NC_T } from '@/lib/invoicing/numbering-check-texts'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface ImportResult {
   batch_id: string
@@ -269,6 +270,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
         <h1 className="text-3xl font-bold">Przenieś dane z innego programu <InfoTip icon="help" label="Co tu widać?">Fakturownia, fakturowo.pl, inFakt, wFirma i inne: faktury, kontrahenci i produkty. Duplikaty pomijamy automatycznie.</InfoTip></h1>
       </div>
 
+      {KSEF_ENABLED && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -286,6 +288,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
           </Button>
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -476,7 +479,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
                   />
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Faktury trafią na listę <b>Sprzedaż</b> w Fakturach (ze znacznikiem „import”), razem z wpłatami i kaucjami. Nie są wysyłane do KSeF.
+                  Faktury trafią na listę <b>Sprzedaż</b> w Fakturach (ze znacznikiem „import”), razem z wpłatami i kaucjami.
                   Faktur wystawionych w MiSKA pomijamy. Faktur już pobranych z KSeF nie dublujemy: uzupełnimy im tylko zapłatę
                   i kaucję, jeśli ich jeszcze nie mają.
                 </p>

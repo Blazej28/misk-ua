@@ -12,10 +12,11 @@ import { endingContracts } from '@/lib/hr/attendance/contracts'
 import { legalAlerts, legalText } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import { useModuleEnabled } from '@/lib/use-company-access'
+import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
 
 export default function HRDashboard() {
   const { activeCompany } = useApp()
-  const legalOn = useModuleEnabled(activeCompany?.id, 'legalization')
+  const legalOn = useModuleEnabled(activeCompany?.id, 'legalization') && !isPlOnlyPath('/hr/legalizacja')
   const [employees, setEmployees] = useState<Employee[]>([])
   const [alerts, setAlerts] = useState<HRAlert[]>([])
   const [contractors, setContractors] = useState<Worker[]>([])
@@ -261,32 +262,6 @@ export default function HRDashboard() {
             </CardHeader>
           </Link>
         </Card>
-
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
-          <Link href="/hr/payroll">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Briefcase className="h-5 w-5" />
-                Wynagrodzenia
-              </CardTitle>
-              <CardDescription>Obliczenia wynagrodzeń i wypłaty</CardDescription>
-            </CardHeader>
-          </Link>
-        </Card>
-
-{legalOn && (
-        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
-          <Link href="/hr/legalizacja">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5" />
-                Legalizacja pobytu
-              </CardTitle>
-              <CardDescription>Cudzoziemcy: przewodnik po podstawach pracy, kalkulator 90/180, ściąga</CardDescription>
-            </CardHeader>
-          </Link>
-        </Card>
-        )}
 
         <Card className="hover:shadow-lg transition-shadow cursor-pointer">
           <Link href="/hr/documents">

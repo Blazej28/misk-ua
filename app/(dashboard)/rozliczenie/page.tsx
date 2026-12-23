@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
@@ -35,7 +34,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { ZUS_VARIANT_LABELS, dueDates, healthContribution, socialZus, type ZusVariant } from '@/lib/settlement/zus'
+import { dueDates } from '@/lib/settlement/zus'
+import { ESV_MIN_MONTHLY_UAH_2026 } from '@/lib/country/ua/stawki-2026'
+import { TAX_TYPE_LABELS } from '@/lib/types'
 import { InfoTip } from '@/components/personal/info-tip'
 
 interface Totals {
@@ -86,18 +87,15 @@ interface Data {
   changes: Change[]
   obligations: { id: string; tax_type: string; amount: number; due_date: string | null; status: string; sent_at: string | null }[]
   canClose: boolean
-  pitAdvance?: { advance: number; social: number; health: number; period: string; ready: boolean; revenueToDate?: number } | null
 }
 
-const pln = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const pln = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${pln(Math.abs(v))}`
 const dt = (s: string | null | undefined) => (s ? new Date(s).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '')
 const num = (s: string) => {
   const n = Number(String(s).replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(n) ? n : 0
 }
-const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
-const isCit = (f: string | null | undefined) => f === 'cit_19' || f === 'cit_9' || f === 'estonski_cit'
 
 function prevMonth() {
   const d = new Date()
@@ -136,22 +134,10 @@ function SettlementView() {
   const [busy, setBusy] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'close' | 'reopen' | null>(null)
 
-  // ZUS właściciela (wybór zapamiętany dla firmy w przeglądarce)
-  const [variant, setVariant] = useState<ZusVariant>('duzy')
-  const [sickness, setSickness] = useState(false)
-  const [baseOverride, setBaseOverride] = useState('')
-  const [accident, setAccident] = useState('1,67')
-  const [yearRevenue, setYearRevenue] = useState('')
   const [amounts, setAmounts] = useState<{ VAT: string; ZUS: string; TAX: string }>({ VAT: '', ZUS: '', TAX: '' })
 
   // Link z powiadomienia: ?company=… przełącza aktywną firmę
   const wantedCompany = params.get('company')
-  // Panel 2.0 → ZUS → „Składki ZUS za miesiąc”: przewiń do karty ZUS
-  const zusSection = params.get('sekcja') === 'zus'
-  const zusReady = !!data
-  useEffect(() => {
-    if (zusSection && zusReady) document.getElementById('zus')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [zusSection, zusReady])
   useEffect(() => {
     if (!wantedCompany || activeCompany?.id === wantedCompany) return
     const c = userCompanies.find(x => x.id === wantedCompany)
@@ -159,30 +145,6 @@ function SettlementView() {
   }, [wantedCompany, activeCompany?.id, userCompanies, setActiveCompany])
 
   const cid = activeCompany?.id
-  const zusKey = cid ? `tsk-zus-${cid}` : null
-  useEffect(() => {
-    if (!zusKey) return
-    try {
-      const s = JSON.parse(localStorage.getItem(zusKey) || 'null')
-      if (s) {
-        setVariant(s.variant ?? 'duzy')
-        setSickness(!!s.sickness)
-        setBaseOverride(s.baseOverride ?? '')
-        setAccident(s.accident ?? '1,67')
-      }
-    } catch {
-      /* brak zapisanych ustawień */
-    }
-  }, [zusKey])
-  useEffect(() => {
-    if (!zusKey) return
-    try {
-      localStorage.setItem(zusKey, JSON.stringify({ variant, sickness, baseOverride, accident }))
-    } catch {
-      /* przeglądarka bez localStorage */
-    }
-  }, [zusKey, variant, sickness, baseOverride, accident])
-
   const load = useCallback(async () => {
     if (!cid) return
     setLoading(true)
@@ -192,10 +154,6 @@ function SettlementView() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Nie udało się policzyć miesiąca')
       setData(json)
-      // Przychód od początku roku z księgi; gdy jej nie ma – szacunek (miesiąc × liczba miesięcy)
-      const m = Number(month.slice(5, 7))
-      const ytd = json.pitAdvance?.revenueToDate
-      setYearRevenue(String(Math.round(typeof ytd === 'number' && ytd > 0 ? ytd : json.totals.revenue * m)))
     } catch (e) {
       setError((e as Error).message)
       setData(null)
@@ -207,26 +165,17 @@ function SettlementView() {
     load()
   }, [load])
 
-  const taxForm = data?.company?.tax_form ?? null
-  const zus = useMemo(
-    () => socialZus({ variant, sickness, baseOverride: num(baseOverride) || null, accidentRate: num(accident) || null }),
-    [variant, sickness, baseOverride, accident],
-  )
-  const health = useMemo(
-    () => healthContribution(taxForm, data?.totals.income ?? 0, zus.social, num(yearRevenue)),
-    [taxForm, data?.totals.income, zus.social, yearRevenue],
-  )
-  const owner = !isCit(taxForm)
+  const owner = !!data && data.rule.taxType === 'PIT'
+  // ЄСВ за себе: сума за три місяці після закінчення кварталу
+  const quarterEnd = Number(month.slice(5, 7)) % 3 === 0
+  const esv = owner && quarterEnd ? Math.round(ESV_MIN_MONTHLY_UAH_2026 * 300) / 100 : 0
   const incomeTax = useMemo(() => {
     if (!data) return 0
-    // Zaliczka z KPiR (narastająco, z progami, kwotą zmniejszającą i składkami z ustawień PIT)
-    if (data.pitAdvance && data.pitAdvance.ready) return data.pitAdvance.advance
     const r = data.rule
     if (r.base === 'none') return 0
-    // Dla PIT dochód pomniejszamy o składki społeczne (szacunek)
-    const base = r.base === 'revenue' ? data.totals.revenue : data.totals.income - (owner ? zus.social : 0)
+    const base = r.base === 'revenue' ? data.totals.revenue : data.totals.income
     return Math.round(Math.max(0, base) * r.rate)
-  }, [data, owner, zus.social])
+  }, [data])
 
   // Kwoty do zobowiązań: podpowiedź z wyliczeń, chyba że księgowa wpisała własne
   useEffect(() => {
@@ -234,7 +183,7 @@ function SettlementView() {
     const saved = (t: string) => data.obligations.find(o => o.tax_type === t)?.amount
     setAmounts({
       VAT: String(saved('VAT') ?? Math.max(0, data.totals.vat_to_pay)),
-      ZUS: String(saved('ZUS') ?? (owner ? Math.round((zus.social + health.amount) * 100) / 100 : 0)),
+      ZUS: String(saved('ZUS') ?? esv),
       TAX: String(saved(data.rule.taxType) ?? incomeTax),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -277,7 +226,7 @@ function SettlementView() {
     if (!cid || !data) return
     const items = [
       { tax_type: 'VAT', amount: num(amounts.VAT), due_date: due.vat },
-      { tax_type: 'ZUS', amount: num(amounts.ZUS), due_date: due.zus, notes: owner ? `ZUS właściciela: społeczne ${pln(zus.social)}, zdrowotna ${pln(health.amount)}` : undefined },
+      { tax_type: 'ZUS', amount: num(amounts.ZUS), due_date: due.zus },
       { tax_type: data.rule.taxType, amount: num(amounts.TAX), due_date: due.pit },
     ].filter(i => i.amount > 0)
     if (!items.length) {
@@ -312,7 +261,7 @@ function SettlementView() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Calculator className="h-6 w-6 text-primary" /> Rozliczenie miesiąca
-           <InfoTip icon="help" label="Co tu widać?">VAT, ZUS, składka zdrowotna i podatek dochodowy. Po zamknięciu każda zmiana w dokumentach trafi do Ciebie w powiadomieniach.</InfoTip></h1>
+           <InfoTip icon="help" label="Co tu widać?">ПДВ, ЄСВ і податок на дохід. Після закриття місяця про кожну зміну в документах отримаєте сповіщення.</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
@@ -428,7 +377,7 @@ function SettlementView() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Wynik miesiąca</CardTitle>
-                <CardDescription>Faktury, KSeF i dokumenty z kwotami</CardDescription>
+                <CardDescription>Рахунки та документи із сумами</CardDescription>
               </CardHeader>
               <CardContent className="divide-y">
                 <Row label="Przychód netto" value={pln(data.totals.revenue)} />
@@ -439,8 +388,8 @@ function SettlementView() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between text-base">
-                  VAT
-                  <Link href="/invoices/vat" className="text-xs font-normal text-primary hover:underline">Rejestry i JPK →</Link>
+                  ПДВ
+                  <Link href="/invoices/vat" className="text-xs font-normal text-primary hover:underline">Реєстр ПДВ →</Link>
                 </CardTitle>
                 <CardDescription>Termin zapłaty {due.vat.split('-').reverse().join('.')}</CardDescription>
               </CardHeader>
@@ -462,84 +411,35 @@ function SettlementView() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="divide-y">
-                {owner && data.rule.base === 'income' && <Row label="Dochód po składkach społecznych" value={pln(Math.max(0, data.totals.income - zus.social))} />}
                 <Row
-                  label={data.pitAdvance?.ready ? `Zaliczka z KPiR (${data.pitAdvance.period})` : 'Zaliczka (szacunek)'}
+                  label={'Податок за місяць (оцінка)'}
                   value={pln(incomeTax)}
                   strong
                   hint={`Termin ${due.pit.split('-').reverse().join('.')}`}
                 />
-                {data.pitAdvance && (
-                  <p className="pt-2 text-xs text-muted-foreground">
-                    {data.pitAdvance.ready
-                      ? 'Liczona narastająco w module Księgowość → KPiR i ewidencja ryczałtu (progi, kwota zmniejszająca, składki z ustawień PIT).'
-                      : 'Dokładna zaliczka z KPiR będzie dostępna po uruchomieniu skryptu SQL 041.'}{' '}
-                    <Link href="/ksiegi" className="underline">Otwórz księgę</Link>
-                  </p>
-                )}
+                {data.rule.note && <p className="pt-2 text-xs text-muted-foreground">{data.rule.note}</p>}
               </CardContent>
             </Card>
           </div>
 
-          <Card id="zus" className={params.get('sekcja') === 'zus' ? 'scroll-mt-24 ring-2 ring-primary/40' : 'scroll-mt-24'}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">ZUS właściciela i składka zdrowotna</CardTitle>
-              <CardDescription>
-                {owner
-                  ? 'Stawki na 2026 r. Wybór wariantu zapamiętujemy dla tej firmy. Termin zapłaty ' + due.zus.split('-').reverse().join('.')
-                  : 'Spółka płaci CIT: ZUS wspólników i pracowników liczysz osobno (Kadry → Płace).'}
-              </CardDescription>
-            </CardHeader>
-            {owner && (
-              <CardContent className="grid gap-6 lg:grid-cols-2">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label className="text-xs">Wariant składek</Label>
-                    <select className={selectCls} value={variant} onChange={e => setVariant(e.target.value as ZusVariant)}>
-                      {(Object.keys(ZUS_VARIANT_LABELS) as ZusVariant[]).map(v => (
-                        <option key={v} value={v}>{ZUS_VARIANT_LABELS[v]}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Własna podstawa (np. mały ZUS plus)</Label>
-                    <Input inputMode="decimal" placeholder="puste = podstawa wariantu" value={baseOverride} onChange={e => setBaseOverride(e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Stopa wypadkowa %</Label>
-                    <Input inputMode="decimal" value={accident} onChange={e => setAccident(e.target.value)} />
-                  </div>
-                  <div className="flex items-center gap-2 sm:col-span-2">
-                    <Switch id="sick" checked={sickness} onCheckedChange={setSickness} />
-                    <Label htmlFor="sick" className="text-sm">Dobrowolne chorobowe</Label>
-                  </div>
-                  {taxForm === 'ryczalt' && (
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label className="text-xs">Przychód od początku roku (do progu zdrowotnej)</Label>
-                      <Input inputMode="decimal" value={yearRevenue} onChange={e => setYearRevenue(e.target.value)} />
-                    </div>
-                  )}
-                </div>
-                <div className="divide-y rounded-lg border px-4">
-                  <Row label="Podstawa" value={pln(zus.base)} />
-                  <Row label="Emerytalna 19,52%" value={pln(zus.emerytalna)} />
-                  <Row label="Rentowa 8%" value={pln(zus.rentowa)} />
-                  <Row label="Chorobowa 2,45%" value={pln(zus.chorobowa)} />
-                  <Row label="Wypadkowa" value={pln(zus.wypadkowa)} />
-                  <Row label="Fundusz Pracy 2,45%" value={pln(zus.fp)} />
-                  <Row label="Społeczne razem" value={pln(zus.social)} />
-                  <Row label="Zdrowotna" value={pln(health.amount)} hint={health.note} />
-                  <Row label="Razem do ZUS" value={pln(zus.social + health.amount)} strong />
-                </div>
+          {owner && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">ЄСВ підприємця за себе</CardTitle>
+                <CardDescription>Сплата щокварталу до 20 числа місяця після кварталу</CardDescription>
+              </CardHeader>
+              <CardContent className="divide-y">
+                <Row label="Мінімальний внесок за місяць (22% мінімальної зарплати 2026 р.)" value={pln(ESV_MIN_MONTHLY_UAH_2026)} />
+                <Row label={quarterEnd ? 'До сплати за квартал' : 'Цього місяця до сплати'} value={pln(esv)} strong />
               </CardContent>
-            )}
-          </Card>
+            </Card>
+          )}
 
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Kwoty do zapłaty dla klienta</CardTitle>
               <CardDescription>
-                Podpowiadamy kwoty z wyliczeń, możesz je zmienić. Zapisane trafiają do „Zobowiązań podatkowych”, a po wysłaniu klient widzi je w „Podatki i ZUS”.
+                Podpowiadamy kwoty z wyliczeń, możesz je zmienić. Zapisane trafiają do „Zobowiązań podatkowych”, a po wysłaniu klient widzi je w „Podatki i składki”.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -552,7 +452,7 @@ function SettlementView() {
                   const ob = data.obligations.find(o => o.tax_type === type)
                   return (
                     <div key={k} className="space-y-1">
-                      <Label className="text-xs">{type} · termin {date.split('-').reverse().join('.')}</Label>
+                      <Label className="text-xs">{TAX_TYPE_LABELS[type]} · termin {date.split('-').reverse().join('.')}</Label>
                       <Input inputMode="decimal" value={amounts[k]} onChange={e => setAmounts(a => ({ ...a, [k]: e.target.value }))} />
                       {ob && (
                         <p className="text-xs text-muted-foreground">
@@ -580,7 +480,7 @@ function SettlementView() {
                 <span className="flex items-center gap-2"><FileSpreadsheet className="h-4 w-4" /> Dokumenty w rozliczeniu ({data.items.length})</span>
                 <Link href="/client/documents" className="text-xs font-normal text-primary hover:underline">Dodaj dokument →</Link>
               </CardTitle>
-              <CardDescription>Faktury sprzedaży, zakupy z KSeF zaksięgowane jako koszt i dokumenty z kwotami</CardDescription>
+              <CardDescription>Faktury sprzedaży, zakupy zaksięgowane jako koszt i dokumenty z kwotami</CardDescription>
             </CardHeader>
             <CardContent>
               {data.items.length === 0 ? (

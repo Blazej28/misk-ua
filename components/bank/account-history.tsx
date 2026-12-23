@@ -1,5 +1,6 @@
 'use client'
 
+import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Layers, Link2, Loader2, Paperclip, Receipt, X } from 'lucide-react'
@@ -82,7 +83,7 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
   const items = useMemo(() => chronological(shown), [shown])
   // Płatności zbiorcze liczone z całej historii rachunku (niezależnie od filtra), lista zostaje chronologiczna
   const groupOf = useMemo(() => groupIndex(chronological(txs ?? [])), [txs])
-  const cur = txs?.[0]?.currency ?? 'PLN'
+  const cur = txs?.[0]?.currency ?? HOME_CURRENCY
 
   const unlinkDoc = async (d: Doc) => {
     try {

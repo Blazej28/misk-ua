@@ -34,12 +34,12 @@ export function nextMonth(m: string): string {
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`
 }
 
-/** Termin JPK_V7 za miesiąc: 25. dzień następnego miesiąca (RRRR-MM-DD) */
+/** Termin deklaracji z ПДВ za miesiąc: 20. dzień następnego miesiąca (RRRR-MM-DD) */
 export function vatDeadline(month: string): string {
-  return `${nextMonth(month)}-25`
+  return `${nextMonth(month)}-20`
 }
 
-/** Czy termin JPK_V7 (i zaliczki PIT/CIT, 20.) za miesiąc już minął */
+/** Czy termin deklaracji z ПДВ za miesiąc już minął */
 export function deadlinePassed(month: string, today: string): boolean {
   return today > vatDeadline(month)
 }
@@ -75,7 +75,7 @@ export function lateDeltas(
   return { vat: -deducted, revenue: 0, cost, tax, taxLabel: rule.label }
 }
 
-const zl = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /** Krótki opis wpływu na rozliczenie, np. „VAT +230,00 zł, PIT +228,00 zł (szacunek)” */
 export function deltaSummary(d: LateDeltas): string {

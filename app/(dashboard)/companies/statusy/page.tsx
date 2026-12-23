@@ -364,7 +364,7 @@ export default function ClientStatusBoardPage() {
         </Card>
       )}
       <p className="text-xs text-muted-foreground">
-        Statusy liczą się same: ZUS, dochodowy i VAT z kwot wysłanych klientom i przelewów z wyciągu, UPO z wygenerowanego JPK, roczne z zeznań (Roczne PIT) za poprzedni rok, komplet dokumentów z potwierdzenia klienta. Kliknij status, żeby oznaczyć go ręcznie (kropka), np. „gotowe” po odebraniu UPO.
+        Статуси рахуються самі: ЄСВ, податок на дохід і ПДВ із сум, надісланих клієнтам, та платежів із виписки, документи після підтвердження клієнта. Натисніть статус, щоб позначити його вручну (крапка), наприклад «готово» після отримання квитанції.
       </p>
 
       {settingsFor && (

@@ -1,47 +1,59 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getNbuRate, CURRENCIES } from '@/lib/invoicing/nbu'
-import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
-import { amountInWords, formatMoney } from '@/lib/invoicing/calc'
-import { DEFAULT_VAT, HOME_CURRENCY, currencyShort } from '@/lib/invoicing/home-currency'
-import { IW_CURRENCY, IW_DEFAULT_VAT, IW_VAT_RATES, iwMoney } from '@/lib/invoicing/invoice-wa-texts'
+import { describe, expect, it } from 'vitest'
+import { accountForPayment, isValidAccount } from '@/lib/invoicing/validators'
+import { accountId, checkAccount } from '@/lib/bank/accounts'
+import { faSummary } from '@/lib/jpk/fa-summary'
+import { compareKsefBooks } from '@/lib/gl/ksef-diff'
+import { buildPurchaseXml, makeLine, rateCode, toPurchaseReading } from '@/lib/documents/photo-purchase-core'
 
-afterEach(() => vi.unstubAllGlobals())
+const IBAN = 'UA213223130000026007233566001'
 
-describe('MiSK Україна: faktury w hrywnach', () => {
-  it('waluta UAH i ПДВ 20% domyślnie, bez polskich stawek w formularzu', () => {
-    expect(HOME_CURRENCY).toBe('UAH')
-    expect(DEFAULT_VAT).toBe('20')
-    expect(CURRENCIES[0]).toBe('UAH')
-    expect(COMMON_VAT_RATES.map(r => r.code)).toEqual(['20', '14', '7', '0', 'zw', 'np I', 'bez'])
-    expect(getVatRate('nieznana').percent).toBe(20)
-    expect(currencyShort('UAH')).toBe('грн')
-    expect(currencyShort('EUR')).toBe('EUR')
+describe('hrywna jako waluta krajowa', () => {
+  it('rachunek do zapłaty podatku zachowuje „UA” (MISK-FUNC-115)', () => {
+    expect(isValidAccount(IBAN)).toBe(true)
+    const saved = accountForPayment(IBAN)!
+    expect(saved.replace(/\s/g, '')).toBe(IBAN)
+    expect(accountForPayment(saved)).toBe(saved)
+    expect(accountForPayment(' ')).toBeNull()
+    expect(accountId(saved)).toBe(IBAN)
+    expect(checkAccount(saved)).toMatchObject({ number: IBAN, valid: true, problem: null })
   })
 
-  it('WhatsApp wystawia w UAH z 20%', () => {
-    expect(IW_CURRENCY).toBe('UAH')
-    expect(IW_DEFAULT_VAT).toBe(20)
-    expect(IW_VAT_RATES).not.toContain(23)
-    expect(iwMoney(5000)).toBe('5 000,00 грн')
+  it('zakup w hrywnach: stawki 20/14/7% trafiają do sum bez kursu', () => {
+    const reading = toPurchaseReading({
+      is_purchase: true,
+      doc_kind: 'invoice',
+      number: '15',
+      seller_name: 'ТОВ Тест',
+      seller_country: 'UA',
+      prices: 'net',
+      currency: 'UAH',
+      items: [
+        { name: 'Клей', quantity: 1, vat_rate: 20, value: 1000 },
+        { name: 'Ліки', quantity: 1, vat_rate: 7, value: 100 },
+        { name: 'Зерно', quantity: 1, vat_rate: '14%', value: 200 },
+      ],
+      gross_total: 1535,
+      confidence: 1,
+    } as never)
+    expect(reading.lines.map(l => l.rate)).toEqual(['20', '7', '14'])
+    const sum = faSummary(buildPurchaseXml(reading, { name: 'ТОВ Кобзар', nip: '41001236' }))!
+    expect(sum.currency).toBe('UAH')
+    const totals = Object.values(sum.groups).reduce((t, g) => ({ net: t.net + g.net, vat: t.vat + g.vat }), { net: 0, vat: 0 })
+    expect(totals).toEqual({ net: 1300, vat: 235 })
   })
 
-  it('сума прописом', () => {
-    expect(amountInWords(6150)).toBe('шість тисяч сто пʼятдесят гривень 00 копійок')
-    expect(amountInWords(41.21)).toBe('сорок одна гривня 21 копійка')
-    expect(formatMoney(10)).toContain('UAH')
+  it('sprzedaż bez ПДВ nie wpada do stawki 20%', () => {
+    const line = makeLine({ name: 'Послуга', rate: 'bez', value: 500, prices: 'net' })!
+    const xml = buildPurchaseXml({ ...toPurchaseReading({ items: [], confidence: 1 } as never), lines: [line], currency: 'UAH' }, { name: 'A', nip: null })
+    expect(xml).toContain('<P_13_7>500.00</P_13_7>')
+    expect(xml).not.toContain('P_14_1')
+    expect(rateCode('без ПДВ')).toBe('zw')
   })
 
-  it('kurs НБУ na dzień operacji', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify([{ r030: 978, txt: 'Євро', rate: 48.6123, cc: 'EUR', exchangedate: '08.12.2026' }])))
-    vi.stubGlobal('fetch', fetchMock)
-    const r = await getNbuRate('eur', '2026-12-08')
-    expect(r).toEqual({ currency: 'EUR', rate: 48.6123, date: '2026-12-08', table: 'НБУ 08.12.2026' })
-    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain('valcode=EUR&date=20261208')
-    expect(await getNbuRate('UAH', '2026-12-08')).toMatchObject({ rate: 1 })
-  })
-
-  it('brak kursu НБУ to błąd', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]')))
-    await expect(getNbuRate('XYZ', '2026-12-08')).rejects.toThrow('НБУ')
+  it('złoty jest walutą obcą, hrywna nie', () => {
+    const entry = { source_key: 'sale:1', doc_number: '1', doc_date: '2026-11-02', lines: [] } as never
+    const doc = (currency: string) => [{ source_key: 'sale:1', currency, exchange_rate: null }] as never
+    expect(compareKsefBooks([entry], [], doc('PLN'))[0].kind).toBe('currency')
+    expect(compareKsefBooks([entry], [], doc('UAH'))[0].kind).toBe('missing')
   })
 })

@@ -13,11 +13,13 @@ export async function guardCompany(
   permission?: Permission,
   view?: ViewArea,
   module?: ModuleKey,
+  /** false: trasa POST tylko czyta (np. sprawdzenie VIES), więc „Tylko podgląd” może jej użyć */
+  write?: boolean,
 ): Promise<{ user: { id: string; role?: string }; access: CompanyAccess; error?: undefined } | { user?: undefined; access?: undefined; error: NextResponse }> {
   // Użytkownik z bazy (usunięte konto = 401), dostęp przez company_users, opcjonalnie uprawnienie
   // z panelu Zespół (np. „Tylko podgląd” nie wystawia faktur).
   // Odczyt też wymaga dostępu do obszaru (domyślnie faktury), np. rola Kadry nie widzi faktur
-  const g = await requireCompanyAccess(companyId, { permission, view: view ?? (permission ? undefined : 'invoices'), module })
+  const g = await requireCompanyAccess(companyId, { permission, view: view ?? (permission ? undefined : 'invoices'), module, write })
   if (g.error) {
     const status = g.error.status
     // Wyłączony moduł: przekazujemy jego komunikat (żeby było wiadomo, gdzie go włączyć)
@@ -60,7 +62,7 @@ export async function guardCompanyAdmin(
 }
 
 async function isMember(companyId: string | null | undefined): Promise<boolean> {
-  const g = await requireCompanyAccess(companyId)
+  const g = await requireCompanyAccess(companyId, { write: false })
   return !g.error
 }
 

@@ -10,7 +10,7 @@ import { runPurchaseDueReminders } from '@/lib/invoicing/purchase-due'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
 import { settleAllPrepaid } from '@/lib/bank/prepaid'
 import { promotePendingPhotoPurchases } from '@/lib/documents/photo-purchase'
-import { runContractReminders, runDocumentExpiryReminders, runLegalReminders, runMedicalReminders, runMissingDocumentsDigest, runSignatureReminders } from '@/lib/hr/attendance/reminders'
+import { runContractReminders, runDocumentExpiryReminders, runMedicalReminders, runMissingDocumentsDigest, runSignatureReminders } from '@/lib/hr/attendance/reminders'
 import { checkClosedMonths } from '@/lib/closing/check'
 import { runPostingReminders } from '@/lib/hr/posting/reminders'
 import { runVehicleReminders } from '@/lib/vehicles/reminders'
@@ -41,10 +41,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const deadline = Date.now() + 50_000
-  // Sprawdzenie PKD (AI, długie) działa w osobnym wywołaniu z dłuższym limitem; nie czekamy na wynik
-  const pkd = startCronJob('/api/cron/pkd-check', secret)
-  // Zabezpieczenie: dobierz firmy, których poranne pobieranie z KSeF nie obsłużyło (gdy nie ma takich, nic nie robi)
-  const ksefCatchup = startCronJob('/api/cron/ksef-sync?catchup=1', secret)
   // Program polecający: prowizje od opłaconych faktur MiSK, zanim faktury cykliczne odliczą saldo
   const referral = await syncReferralCommissions(Date.now() + 8_000).catch(e => ({ error: (e as Error).message }))
   // Prowizja MiSK od faktur biur: zaległe, ponowienia błędów, anulowane faktury biur
@@ -72,12 +68,11 @@ export async function GET(request: NextRequest) {
   const prepaid = await settleAllPrepaid(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
   // Gotówka / karta z faktur przed zestawieniem „do zapłaty” (żeby nie przypominać o zapłaconych)
   const paidOnSpot = await runPaidOnSpotBackfill(Math.min(deadline, Date.now() + 15_000)).catch(e => ({ error: (e as Error).message }))
-  // Kursy NBP dla faktur walutowych z KSeF, którym jeszcze brakuje kursu (wszystkie firmy)
+  // Kursy НБУ dla faktur walutowych, którym jeszcze brakuje kursu (wszystkie firmy)
   const exchangeRates = await ensureKsefExchangeRates(null, 300).catch(e => ({ error: (e as Error).message }))
   const purchasesDue = await runPurchaseDueReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const contracts = await runContractReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const medical = await runMedicalReminders(deadline).catch(e => ({ error: (e as Error).message }))
-  const legalization = await runLegalReminders(deadline).catch(e => ({ error: (e as Error).message }))
   const hrDocuments = await runDocumentExpiryReminders(deadline).catch(e => ({ error: (e as Error).message }))
   // Brakujące i przeterminowane dokumenty pracowników (BHP, badania, uprawnienia) – zbiorczo na firmę
   const hrMissing = await runMissingDocumentsDigest(deadline).catch(e => ({ error: (e as Error).message }))
@@ -93,11 +88,9 @@ export async function GET(request: NextRequest) {
   // Firmy demo nieużywane od 14 dni (konto i lead zostają)
   const demo = await cleanupStaleDemoCompanies(deadline).catch(e => ({ error: (e as Error).message }))
   const companyVerify = await runCompanyVerificationSweep(Math.min(deadline, Date.now() + 10_000)).catch(e => ({ error: (e as Error).message }))
-  const pkdCheck = await pkd
-  const ksefSyncCatchup = await ksefCatchup
   const tires = await tireReminders
   const audit = await bankAudit
   const samePeople = await personOverlaps
   const projectBudgetAlerts = await budgetAlerts
-  return NextResponse.json({ ok: true, projectBudgetAlerts, postings, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, companyVerify, pkdCheck, ksefSyncCatchup, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, legalization, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
+  return NextResponse.json({ ok: true, projectBudgetAlerts, postings, samePeople, voice, tires, bankAudit: audit, exchangeRates, demo, companyVerify, referral, officeCommission, recurring, reminders, retention, policies, policyPayments, photoPurchases, photoSales: await photoSales, prepaid, paidOnSpot, purchasesDue, contracts, medical, hrDocuments, signatures, vehicles, leases, officeTax, officeDocs, closedMonths })
 }

@@ -1,3 +1,4 @@
+import { isWriteRequest } from '@/lib/auth/write-request'
 import { cookies } from 'next/headers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { canView, effectivePermissions, type Permission, type ViewArea } from '@/lib/team'
@@ -141,9 +142,11 @@ export async function hasCompanyAccess(
     .is('companies.deleted_at', null)
   const rows = (data ?? []) as { role: string; permissions: string[] | null }[]
   if (rows.length === 0) return false
+  // „Tylko podgląd” nie zmienia danych (POST/PUT/PATCH/DELETE)
+  const write = await isWriteRequest()
   return rows.some(r => {
     // Pracownik widzi tylko własne dokumenty; trasy z hasCompanyAccess tego nie zawężają
-    if (r.role === 'employee') return false
+    if (r.role === 'employee' || (write && r.role === 'viewer')) return false
     const perms = effectivePermissions(r.role, r.permissions)
     if (permission && !perms.includes(permission)) return false
     // Obszar do podglądu, np. rola Kadry nie widzi faktur z KSeF
@@ -161,8 +164,9 @@ export async function accessibleCompanyIds(userId: string, role?: string): Promi
     .select('company_id, role, companies!inner(deleted_at)')
     .eq('user_id', userId)
     .is('companies.deleted_at', null)
-  // Bez firm, w których osoba jest tylko „Pracownikiem” (widzi tam wyłącznie własne dokumenty)
-  return (data ?? []).filter((r: { role: string }) => r.role !== 'employee').map((r: { company_id: string }) => r.company_id)
+  // Bez firm, w których osoba jest tylko „Pracownikiem” (widzi tam wyłącznie własne dokumenty), a przy zapisie bez „Tylko podgląd”
+  const write = await isWriteRequest()
+  return (data ?? []).filter((r: { role: string }) => r.role !== 'employee' && !(write && r.role === 'viewer')).map((r: { company_id: string }) => r.company_id)
 }
 
 export function isDemoMode(): boolean {

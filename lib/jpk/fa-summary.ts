@@ -1,3 +1,4 @@
+import { HOME_CURRENCY, isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { XMLParser } from 'fast-xml-parser'
 
 /**
@@ -36,8 +37,8 @@ export function faSummary(xml: string, fallbackRate?: number | null): FaSummary 
   const f = (doc.Faktura ?? null) as Record<string, any> | null
   const fa = f?.Fa as Record<string, any> | undefined
   if (!fa) return null
-  const currency = String(fa.KodWaluty ?? 'PLN')
-  const foreign = currency !== 'PLN'
+  const currency = String(fa.KodWaluty ?? HOME_CURRENCY)
+  const foreign = !isHomeCurrency(currency)
   // Kurs: KursWalutyZ (zaliczki) albo z pozycji; dla stawek z podatkiem mamy P_14_xW
   const lineRate = n((fa.FaWiersz ?? [])[0]?.KursWaluty)
   const rate = foreign ? n(fa.KursWalutyZ) || lineRate || Number(fallbackRate) || 0 : 1

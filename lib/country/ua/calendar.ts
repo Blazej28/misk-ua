@@ -6,7 +6,7 @@
  * - ФОП 3 групи: єдиний податок i ВЗ протягом 10 днів після граничного строку квартальної декларації
  *   (декларація – 40 днів після кварталу, сплата – 50 днів після кварталу).
  * - ЄСВ ФОП „за себе”: щоквартально до 20 числа місяця, наступного за кварталом.
- * - ПДВ (місячний період): декларація до 20 числа наступного місяця, сплата – 10 днів після неї.
+ * - ПДВ (місячний період): декларація до 20 числа наступного місяця, сплата – 10 днів після 20 числа (30 числа).
  * - Зарплата: ПДФО і ВЗ у день виплати, ЄСВ роботодавця – до 20 числа наступного місяця.
  * Gdy termin wypada w sobotę lub niedzielę, przechodzi na najbliższy dzień roboczy (п. 49.20 ПКУ).
  * W stanie wojennym święta nie są dniami wolnymi, więc przesuwamy tylko weekendy.
@@ -40,7 +40,7 @@ export interface UaDeadline {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10)
-const addDays = (d: string, n: number) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+export const addDays = (d: string, n: number) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
 
 /** Sobota/niedziela → poniedziałek. */
 export function nextWorkingDay(d: string): string {
@@ -95,8 +95,9 @@ export function uaPaymentsDueIn(p: UaTaxProfile, y: number, m: number): UaDeadli
       const d = new Date(Date.UTC(y, m - 1 - back, 1))
       const vy = d.getUTCFullYear()
       const vm = d.getUTCMonth() + 1
-      const declaration = nextWorkingDay(iso(vy, vm + 1, 20))
-      const due = addDays(declaration, 10)
+      // 10 dni liczone od 20. dnia, także gdy sama deklaracja przechodzi z weekendu na poniedziałek
+      // (za maj 2026: deklaracja 22.06, zapłata 30.06)
+      const due = addDays(iso(vy, vm + 1, 20), 10)
       if (nextWorkingDay(due).slice(0, 7) === `${y}-${pad(m)}`) push('vat', due, `${vy}-${pad(vm)}`)
     }
   }

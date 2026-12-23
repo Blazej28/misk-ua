@@ -7,7 +7,6 @@ import { useModuleEnabled } from "@/lib/use-company-access";
 import {
   ClipboardCheck,
   FileText,
-  Gavel,
   ListChecks,
   Loader2,
   Plus,
@@ -191,13 +190,6 @@ function OffersList() {
                 <ListChecks className="mr-1.5 h-4 w-4" /> Cennik usług
               </Link>
             </Button>
-            {!isWz && (
-              <Button variant="outline" asChild>
-                <Link href="/invoices/offers/przetargi">
-                  <Gavel className="mr-1.5 h-4 w-4" /> Przetargi
-                </Link>
-              </Button>
-            )}
             {!isWz && (
               <Button variant="outline" asChild>
                 <Link href="/invoices/offers/protokoly">

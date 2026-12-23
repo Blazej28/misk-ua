@@ -41,7 +41,7 @@ import { useAuth } from '@/lib/auth'
 import { SetupProgress } from '@/components/client/setup-progress'
 import { CompanyVerifyBanner } from '@/components/company/verify-banner'
 import { MonthBalanceTile } from '@/components/client/month-balance-tile'
-import { JDG_MONTH_STATUS_LABELS, type JDGMonthStatus } from '@/lib/types'
+import { JDG_MONTH_STATUS_LABELS, TAX_TYPE_LABELS, type JDGMonthStatus } from '@/lib/types'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower } from '@/lib/months'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -113,9 +113,9 @@ type SaleBasis = 'sale' | 'issue'
 const SALE_BASIS_KEY = 'misk.client.salesBasis'
 
 const TAX_GROUPS: { key: TaxGroup; label: string; types: string[] }[] = [
-  { key: 'zus', label: 'ZUS', types: ['ZUS', 'ZUS_SPOLKA'] },
-  { key: 'vat', label: 'VAT', types: ['VAT'] },
-  { key: 'pit', label: 'PIT / CIT', types: ['PIT', 'PIT4', 'CIT'] },
+  { key: 'zus', label: 'ЄСВ', types: ['ZUS', 'ZUS_SPOLKA'] },
+  { key: 'vat', label: 'ПДВ', types: ['VAT'] },
+  { key: 'pit', label: 'Податок на дохід', types: ['PIT', 'PIT4', 'CIT'] },
 ]
 
 /** Czcionka nazwy firmy w nagłówku: im dłuższa nazwa, tym mniejsza, żeby zmieściła się w jednej linii. */
@@ -143,7 +143,7 @@ const pln = (v: number, currency = 'UAH') =>
 
 const plDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
 
-const DUE_LABEL: Record<string, string> = { ZUS: 'ZUS', ZUS_SPOLKA: 'ZUS wspólnicy', VAT: 'VAT', CIT: 'CIT', PIT: 'PIT', PIT4: 'PIT-4 (wynagrodzenia)', PPK: 'PPK', FEE: 'Faktura za księgowość', OTHER: 'Inne' }
+const DUE_LABEL: Record<string, string> = TAX_TYPE_LABELS
 // Kafelek liczb miesiąca na pulpicie: klik rozwija listę faktur pod kafelkami
 const TILE = 'rounded-xl bg-white/[0.06] px-4 py-3 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50'
 const TILE_ON = 'bg-white/[0.12] ring-white/30'
@@ -523,7 +523,7 @@ export default function ClientDashboard() {
                 <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">Sprzedaż <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openTile === 'sales' ? 'rotate-180' : ''}`} /></p>
                 <p className="mt-1 text-lg font-bold tabular-nums">{pln(data?.sales.net ?? 0)} <span className="text-xs font-medium text-white/50">netto</span></p>
                 <p className="text-xs text-white/55">
-                  {data?.sales.count ?? 0} faktur{data?.sales.cash?.reports ? ` + kasa ${pln(data.sales.cash.gross)} brutto` : ' (aplikacja i KSeF)'}
+                  {data?.sales.count ?? 0} faktur{data?.sales.cash?.reports ? ` + kasa ${pln(data.sales.cash.gross)} brutto` : ''}
                 </p>
                 <p className="text-[11px] text-white/45 tabular-nums">brutto {pln(data?.sales.gross ?? 0)}</p>
               </button>
@@ -777,27 +777,18 @@ export default function ClientDashboard() {
               )}
 
               <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
-                {modalTax.key === 'zus' ? (
-                  <p>
-                    Składki ZUS wpłacasz na <strong>swój indywidualny numer rachunku składkowego</strong>. Znajdziesz go
-                    w PUE/eZUS albo w piśmie z ZUS.
-                  </p>
-                ) : (
-                  <>
-                    <p>
-                      {modalTax.label} wpłacasz na <strong>swój mikrorachunek podatkowy</strong>. Wygenerujesz go z NIP-u
-                      na stronie podatki.gov.pl.
-                    </p>
-                    <a
-                      href="https://www.podatki.gov.pl/generator-mikrorachunku-podatkowego"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      Generator mikrorachunku <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </>
-                )}
+                <p>
+                  Реквізити рахунку Держказначейства для сплати ({modalTax.label}) є в Електронному кабінеті платника в розділі «Стан розрахунків з
+                  бюджетом». Рахунки відрізняються за областю і видом платежу, тому звірте їх перед оплатою.
+                </p>
+                <a
+                  href="https://cabinet.tax.gov.ua"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                >
+                  Електронний кабінет платника <ExternalLink className="h-3.5 w-3.5" />
+                </a>
               </div>
 
               <div className="flex gap-2">
@@ -879,7 +870,7 @@ function MonthInvoicesPanel({ kind, month, data, onClose }: { kind: 'sales' | 'p
           <div className="min-w-0">
             <CardTitle className="text-lg">{isSales ? 'Sprzedaż' : 'Zakupy'}</CardTitle>
             <CardDescription>
-              {isSales ? `Faktury sprzedaży (aplikacja i KSeF) ${byIssue ? 'за датою виставлення' : 'за датою продажу'}` : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
+              {isSales ? `Рахунки продажу ${byIssue ? 'за датою виставлення' : 'за датою продажу'}` : 'Faktury kosztowe (KSeF, zdjęcia, e-mail)'}: {monthLabelLower(month)} · {count} {count === 1 ? 'faktura' : 'faktur'}
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -1025,7 +1016,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
       ? { href: '/invoices?tab=sales', label: 'Wszystkie w Faktury → Sprzedaż' }
       : kind === 'purchases'
         ? { href: `/invoices?tab=purchases&m=${month}`, label: 'Wszystkie w Faktury → Zakupy' }
-        : { href: '/invoices/vat', label: 'Rejestr VAT i JPK' }
+        : { href: '/invoices/vat', label: 'Реєстр ПДВ' }
 
   const saleRow = (inv: (typeof sales)[number], showVat: boolean) => (
     <li key={`s-${inv.source}-${inv.id}`}>
@@ -1086,7 +1077,7 @@ function MonthTilePanel({ kind, month, data, onClose }: { kind: 'sales' | 'purch
             <p className="flex justify-between gap-3"><span>Stawka</span><span>{t.base === 'none' ? '—' : `${(t.rate * 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%`}</span></p>
             <p className="flex justify-between gap-3 border-t border-white/10 pt-1 font-semibold text-white"><span>{t.label} (szacunek)</span><span>{pln(t.tax)}</span></p>
             <p className="pt-2 text-xs text-white/50">
-              Szacunek tylko z faktur tego miesiąca (bez wynagrodzeń, ZUS, amortyzacji i strat z lat ubiegłych). Zaliczkę liczy się narastająco od początku roku, więc kwota do zapłaty może być inna.
+              Szacunek tylko z faktur tego miesiąca (bez wynagrodzeń, ЄСВ, amortyzacji i strat z lat ubiegłych). Zaliczkę liczy się narastająco od początku roku, więc kwota do zapłaty może być inna.
               {t.note ? ` ${t.note}.` : ''}
             </p>
           </div>

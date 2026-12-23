@@ -132,7 +132,7 @@ export default function FixedAssetsPage() {
               return (
                 <div key={`${c.invoice_id}:${c.line_no}`} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm">
                   <span className="min-w-0">
-                    <span className="font-medium">{c.name}</span> · <strong>{pln(c.value)} zł</strong>
+                    <span className="font-medium">{c.name}</span> · <strong>{pln(c.value)} грн</strong>
                     <span className="block text-xs text-muted-foreground">{c.issue_date} · {c.invoice_number} · {c.seller_name}</span>
                   </span>
                   <span className="flex flex-wrap gap-1">

@@ -3,11 +3,11 @@
  * Moduł bez zależności serwerowych: typy, przeliczenia i sprawdzenie sum, używany w API i w UI.
  */
 
-export type CashRate = '23' | '8' | '5' | '0' | 'zw'
-export const CASH_RATES: CashRate[] = ['23', '8', '5', '0', 'zw']
-export const CASH_RATE_PERCENT: Record<CashRate, number> = { '23': 23, '8': 8, '5': 5, '0': 0, zw: 0 }
-/** Litery PTU na kasach (A 23%, B 8%, C 5%, D 0%, E zw) — tylko podpowiedź, kasa może mieć inne przypisanie. */
-export const CASH_RATE_LABEL: Record<CashRate, string> = { '23': 'A 23%', '8': 'B 8%', '5': 'C 5%', '0': 'D 0%', zw: 'E zw' }
+export type CashRate = '20' | '14' | '7' | '0' | 'zw'
+export const CASH_RATES: CashRate[] = ['20', '14', '7', '0', 'zw']
+export const CASH_RATE_PERCENT: Record<CashRate, number> = { '20': 20, '14': 14, '7': 7, '0': 0, zw: 0 }
+/** Stawki ПДВ na paragonach РРО/ПРРО. Litery (А, Б, В…) każda kasa przypisuje sama, więc pokazujemy procenty. */
+export const CASH_RATE_LABEL: Record<CashRate, string> = { '20': '20%', '14': '14%', '7': '7%', '0': '0%', zw: 'без ПДВ' }
 
 export type CashReportType = 'monthly' | 'daily' | 'periodic' | 'summary'
 export const CASH_REPORT_TYPE_LABEL: Record<CashReportType, string> = {
@@ -72,11 +72,11 @@ export const isIsoDate = (s: unknown): s is string => typeof s === 'string' && I
 
 export function normalizeRate(v: unknown): CashRate | null {
   const s = String(v ?? '').toLowerCase().replace('%', '').replace(',', '.').trim()
-  if (s === '23' || s === '22' || s === 'a') return '23'
-  if (s === '8' || s === '7' || s === 'b') return '8'
-  if (s === '5' || s === 'c') return '5'
-  if (s === '0' || s === 'd') return '0'
-  if (s === 'zw' || s === 'zw.' || s === 'e' || s === 'zwolnione') return 'zw'
+  if (s === '20' || s === 'a' || s === 'а') return '20'
+  if (s === '14') return '14'
+  if (s === '7') return '7'
+  if (s === '0') return '0'
+  if (s === 'zw' || s === 'zw.' || s === 'bez' || /^без/.test(s) || /^звільн/.test(s)) return 'zw'
   return null
 }
 
@@ -161,7 +161,7 @@ export function prepareCashReport(input: CashReportInput): { report: PreparedCas
   const notes: string[] = []
   const declared = input.gross_total != null && Number.isFinite(Number(input.gross_total)) ? r2(Number(input.gross_total)) : null
   if (declared != null && Math.abs(declared - t.gross) > 0.05) {
-    notes.push(`Suma stawek (${t.gross.toFixed(2)} zł) różni się od sumy brutto z raportu (${declared.toFixed(2)} zł)`)
+    notes.push(`Suma stawek (${t.gross.toFixed(2)} грн) różni się od sumy brutto z raportu (${declared.toFixed(2)} грн)`)
   }
   for (const l of lines) {
     const p = CASH_RATE_PERCENT[l.rate]
@@ -204,7 +204,7 @@ export function rowToCashReport(r: Record<string, unknown>): CashReport {
     vat_total: n(r.vat_total),
     gross_total: n(r.gross_total),
     vat_breakdown: Array.isArray(r.vat_breakdown)
-      ? (r.vat_breakdown as Record<string, unknown>[]).map(l => ({ rate: (normalizeRate(l.rate) ?? '23') as CashRate, net: n(l.net), vat: n(l.vat), gross: n(l.gross) }))
+      ? (r.vat_breakdown as Record<string, unknown>[]).map(l => ({ rate: (normalizeRate(l.rate) ?? '20') as CashRate, net: n(l.net), vat: n(l.vat), gross: n(l.gross) }))
       : [],
   }
 }

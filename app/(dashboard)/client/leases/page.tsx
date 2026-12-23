@@ -88,13 +88,13 @@ export default function LeasesPage() {
           <Card>
             <CardContent className="pt-5">
               <div className="text-xs text-muted-foreground">Raty miesięcznie (netto)</div>
-              <div className="text-2xl font-bold">{money(monthly)} zł</div>
+              <div className="text-2xl font-bold">{money(monthly)} грн</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-5">
               <div className="text-xs text-muted-foreground">Zostało do spłaty z wykupem (netto)</div>
-              <div className="text-2xl font-bold">{money(remaining)} zł</div>
+              <div className="text-2xl font-bold">{money(remaining)} грн</div>
             </CardContent>
           </Card>
         </div>

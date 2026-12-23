@@ -13,11 +13,11 @@ describe('ZUS klientów: termin', () => {
     expect(zusDueDay('spolka_cywilna')).toBe(20)
     expect(zusDueDay(null)).toBe(20)
   })
-  it('kalendarz terminów: ZUS sp. z o.o. 15., JDG 20. (z przesunięciem na dzień roboczy)', () => {
-    const base = { id: 'a', name: 'A', tax_form: null, vat_payer: false, jpk_period: 'M' as const, accounting_records: null, hasEmployees: false, pitQuarterly: false, citQuarterly: false }
-    const zus = (legal_form: string) => deadlinesFor({ ...base, legal_form }, '2027-01-01', '2027-01-31').find(d => d.code === 'ZUS')
-    expect(zus('spolka_zoo')?.nominal).toBe('2027-01-15')
-    expect(zus('jdg')?.nominal).toBe('2027-01-20')
+  it('UA: ЄСВ ФОП за себе do 20. po kwartale, spółka bez pracowników nie płaci', () => {
+    const base = { id: 'a', name: 'A', tax_form: null, vat_payer: false, hasEmployees: false, citQuarterly: false }
+    const esv = (legal_form: string) => deadlinesFor({ ...base, legal_form }, '2027-01-01', '2027-01-31').filter(d => d.code === 'ЄСВ')
+    expect(esv('jdg').map(d => [d.nominal, d.period])).toEqual([['2027-01-20', '4 кв. 2026']])
+    expect(esv('spolka_zoo')).toEqual([])
   })
 })
 

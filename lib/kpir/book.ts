@@ -1,3 +1,4 @@
+import { isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { loadCashReports } from '@/lib/cash-register/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -268,7 +269,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
     // Przychód powstaje w dniu wydania towaru / wykonania usługi, nie później niż w dniu wystawienia faktury
     const date = s.sale_date && s.sale_date < s.issue_date ? s.sale_date : s.issue_date
     if (!inYear(date)) continue
-    const rate = s.currency && s.currency !== 'PLN' ? num(s.exchange_rate) : 1
+    const rate = !isHomeCurrency(s.currency) ? num(s.exchange_rate) : 1
     const amount = r2((vatPayer ? num(s.net_total) : num(s.gross_total)) * rate)
     const row = emptyRow({
       key: `sale:${s.id}`,
@@ -276,14 +277,14 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       doc: s.number || 'bez numeru',
       ksef: s.ksef_status === 'accepted' ? s.ksef_number : null,
       nip: s.buyer_id_type === 'NIP' ? cleanNip(s.buyer_nip) || null : s.buyer_tax_id || null,
-      country: s.buyer_id_type === 'UE' ? (s.buyer_eu_code || '').toUpperCase() || null : s.buyer_id_type === 'OTHER' ? s.buyer_country || null : 'PL',
+      country: s.buyer_id_type === 'UE' ? (s.buyer_eu_code || '').toUpperCase() || null : s.buyer_id_type === 'OTHER' ? s.buyer_country || null : 'UA',
       name: s.buyer_name || 'Klient detaliczny',
       address: [s.buyer_address, [s.buyer_postal_code, s.buyer_city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
       description: s.kind === 'KOR' || s.kind === 'KOR_ROZ' ? 'Korekta sprzedaży' : 'Sprzedaż towarów i usług',
       k7: amount,
       source: 'sprzedaz',
     })
-    if (s.currency && s.currency !== 'PLN' && !rate) row.warnings.push('Brak kursu waluty')
+    if (!isHomeCurrency(s.currency) && !rate) row.warnings.push('Немає курсу валюти')
     if (s.kind === 'ROZ') row.warnings.push('Faktura rozliczająca zaliczki: sprawdź, czy przychód obejmuje całą wartość sprzedaży')
     rows.push(row)
   }
@@ -324,17 +325,17 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       doc: s.invoice_number || s.ksef_number || 'bez numeru',
       ksef: s.ksef_number,
       nip: cleanNip(s.buyer_nip) || s.buyer_identifier_value || null,
-      country: cleanNip(s.buyer_nip) ? 'PL' : null,
+      country: cleanNip(s.buyer_nip) ? 'UA' : null,
       name: s.buyer_name || 'Klient',
       address: addressFromFa(s.xml_content, 'Podmiot2') ?? '',
       description: 'Sprzedaż towarów i usług',
-      // Kwoty w PLN: faktury walutowe po średnim kursie NBP z dnia roboczego przed wystawieniem
+      // Kwoty w UAH: faktury walutowe po kursie НБУ
       k7: r2(vatPayer ? num(s.net_pln) : num(s.gross_pln) || num(s.net_pln) + num(s.vat_pln)),
       source: 'ksef_sprzedaz',
     })
-    if ((s.currency ?? 'PLN') !== 'PLN') {
+    if (!isHomeCurrency(s.currency)) {
       if (num(s.exchange_rate)) row.notes = `${s.currency}, kurs ${num(s.exchange_rate)}`
-      else row.warnings.push('Faktura walutowa bez kursu NBP: kwota nie jest przeliczona na PLN')
+      else row.warnings.push('Рахунок у валюті без курсу НБУ: суму не перераховано в гривні')
     }
     rows.push(row)
   }
@@ -357,7 +358,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       // Faktura / paragon ze zdjęcia nie ma numeru KSeF
       ksef: outsideKsef(p.origin) ? null : p.ksef_number,
       nip: cleanNip(p.seller_nip) || null,
-      country: cleanNip(p.seller_nip) ? 'PL' : null,
+      country: cleanNip(p.seller_nip) ? 'UA' : null,
       name: p.seller_name || 'Dostawca',
       address: addressFromFa(p.xml_content, 'Podmiot1') ?? '',
       source: 'ksef_zakup' as const,
@@ -379,7 +380,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       row.k16 = cost.amount
       row.k16desc = 'Koszty działalności badawczo-rozwojowej'
     }
-    if ((p.currency ?? 'PLN') !== 'PLN' && !num(p.exchange_rate)) row.warnings.push('Faktura walutowa bez kursu NBP: kwota nie jest przeliczona na PLN')
+    if (!isHomeCurrency(p.currency) && !num(p.exchange_rate)) row.warnings.push('Рахунок у валюті без курсу НБУ: суму не перераховано в гривні')
     if (p.cost_spread && p.cost_spread !== 'none') row.warnings.push('Koszt rozliczany w czasie: w KPiR ujęto całość w dacie księgowania')
     rows.push(row)
   }
@@ -408,7 +409,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       date: date as string,
       doc: d.ai_invoice_number || d.original_file_name || d.file_name || 'dokument',
       nip: cleanNip(d.ai_contractor_nip) || null,
-      country: cleanNip(d.ai_contractor_nip) ? 'PL' : null,
+      country: cleanNip(d.ai_contractor_nip) ? 'UA' : null,
       name: d.ai_contractor_name || 'Kontrahent',
       description: sale ? 'Sprzedaż towarów i usług' : 'Pozostałe wydatki',
       source: 'dokument',
@@ -477,7 +478,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       description: 'Amortyzacja środków trwałych i WNiP',
       k13: d.taxCost,
       source: 'amortyzacja',
-      notes: d.amount !== d.taxCost ? `Odpis ${d.amount.toFixed(2)} zł, kosztem ${d.taxCost.toFixed(2)} zł (limit dla samochodu)` : `Plan amortyzacji: ${d.items.length} poz.`,
+      notes: d.amount !== d.taxCost ? `Odpis ${d.amount.toFixed(2)} грн, kosztem ${d.taxCost.toFixed(2)} грн (limit dla samochodu)` : `Plan amortyzacji: ${d.items.length} poz.`,
     }))
   }
 
