@@ -1,3 +1,4 @@
+import { TAX_ID_T, cleanUaTaxId, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { normalizePhone } from '@/lib/phone'
 import { phoneVerificationRequired, startPhoneVerification } from '@/lib/whatsapp/phone-verify'
 import { AUTH_T } from '@/lib/auth/auth-texts'
@@ -48,6 +49,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email).trim())) {
+      return NextResponse.json({ error: 'Перевірте адресу e-mail' }, { status: 400 })
+    }
+
+    // Błędny kod firmy odrzucamy od razu: konto z takim kodem nie wystawiłoby żadnej faktury
+    if (String(nip ?? '').trim() && !isValidUaCompanyCode(String(nip))) {
+      return NextResponse.json({ error: TAX_ID_T.invalid, code: 'invalid_nip' }, { status: 400 })
+    }
+
     if (password.length < 8) {
       return NextResponse.json(
         { error: 'Hasło musi mieć co najmniej 8 znaków' },
@@ -63,7 +73,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (isOffice && (!String(companyName ?? '').trim() || !String(nip ?? '').replace(/\D/g, ''))) {
-      return NextResponse.json({ error: 'Podaj NIP i nazwę biura rachunkowego' }, { status: 400 })
+      return NextResponse.json({ error: 'Введіть код ЄДРПОУ або РНОКПП і назву бухгалтерської компанії' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
@@ -133,7 +143,7 @@ export async function POST(request: NextRequest) {
     // Firma o tym NIP już istnieje: nie zakładamy drugiej, nie robimy z nowej osoby jej właściciela
     // i NIE dajemy żadnego dostępu do jej danych. Konto powstaje jako osobne (bez firmy),
     // a do właściciela idzie prośba o dołączenie – dostęp nada dopiero on.
-    const cleanNip = typeof nip === 'string' ? nip.replace(/[\s-]/g, '') : ''
+    const cleanNip = cleanUaTaxId(typeof nip === 'string' ? nip : '')
     const existingCompany = cleanNip ? await findCompanyByNip(cleanNip) : null
 
     // NIP należy do firmy z systemu: konta nie zakładamy i nie dajemy dostępu do jej danych.
@@ -225,7 +235,7 @@ export async function POST(request: NextRequest) {
       .from('users')
       .insert({
         id: userId,
-        email,
+        email: String(email).trim(),
         name,
         // Numer WhatsApp trafia do konta dopiero po potwierdzeniu kodem z tego telefonu (lib/whatsapp/phone-verify.ts)
         phone: phoneVerificationRequired() ? null : normalizePhone(phone) ?? (phone || null),
@@ -240,15 +250,17 @@ export async function POST(request: NextRequest) {
 
     if (userError) {
       console.error('Error creating user:', userError)
+      // Numer telefonu innego konta (blokada misk_users_phone_guard): nie mówimy, czyje to konto
+      if (/phone_taken/.test(userError.message)) {
+        return NextResponse.json(
+          { error: 'Цей номер телефону не можна використати. Вкажіть інший або залиште поле порожнім.', code: 'phone_taken' },
+          { status: 409 },
+        )
+      }
       return NextResponse.json(
         { error: 'Nie udało się utworzyć konta' },
         { status: 500 }
       )
-    }
-    // Kod z e-maila wykorzystany: konto z tym adresem już powstało
-    if (emailCodeId) await markEmailCodeUsed(emailCodeId).catch(() => undefined)
-    if (phoneVerificationRequired() && typeof phone === 'string' && normalizePhone(phone)) {
-      await startPhoneVerification(userId, phone, userId, 'register').catch(() => undefined)
     }
 
     // If company info provided, create company
@@ -260,7 +272,7 @@ export async function POST(request: NextRequest) {
         .insert({
           id: generatedCompanyId,
           name: companyName || `Firma ${name}`,
-          nip: nip || null,
+          nip: cleanNip || null,
           regon: regon || null,
           krs: krs || null,
           address: address || null,
@@ -276,6 +288,18 @@ export async function POST(request: NextRequest) {
 
       if (companyError) {
         console.error('Company creation error:', companyError)
+        // Konto bez firmy byłoby bezużyteczne: cofamy je. Gdy ktoś w tej samej chwili zajął ten kod,
+        // idziemy tą samą drogą co przy firmie, która już była w systemie (prośba do właściciela).
+        await supabase.from('users').delete().eq('id', userId)
+        const taken = companyError.code === '23505' && cleanNip ? await findCompanyByNip(cleanNip) : null
+        if (!taken) return NextResponse.json({ error: 'Не вдалося створити компанію. Спробуйте ще раз.' }, { status: 500 })
+        const { notified } = await handleSignupNipAttempt(
+          taken,
+          cleanNip,
+          { name, email, phone: typeof phone === 'string' ? phone : null, position: null, message: null },
+          requestMeta(request),
+        ).catch(() => ({ notified: false }))
+        return NextResponse.json({ success: false, nipExists: true, nip: cleanNip, notified })
       }
       if (!companyError && newCompany) {
         companyId = newCompany.id
@@ -317,6 +341,12 @@ export async function POST(request: NextRequest) {
           }
         }
       }
+    }
+
+    // Kod z e-maila wykorzystany: konto z tym adresem już powstało
+    if (emailCodeId) await markEmailCodeUsed(emailCodeId).catch(() => undefined)
+    if (phoneVerificationRequired() && typeof phone === 'string' && normalizePhone(phone)) {
+      await startPhoneVerification(userId, phone, userId, 'register').catch(() => undefined)
     }
 
     // Biuro bez własnej firmy nie ma panelu (trafiłoby na „Dołącz do firmy”): cofamy konto i zgłaszamy błąd
@@ -372,7 +402,7 @@ export async function POST(request: NextRequest) {
         code: programCode,
         referredUserId: newUser.id,
         referredCompanyId: createsCompany ? companyId : null,
-        referredNip: createsCompany ? (nip ?? null) : null,
+        referredNip: createsCompany ? cleanNip || null : null,
         isOffice: isOffice && createsCompany,
       }).catch(e => ({ error: (e as Error).message }))
       if (r.error && r.error !== 'unknown_code' && r.error !== 'bad_code') console.error('[register] program polecający:', r.error)

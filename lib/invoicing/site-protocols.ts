@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import type { ProtocolReading } from './protocol-ai'
 
 /**
@@ -163,7 +164,7 @@ export function readingFromSiteProtocol(p: SiteProtocol): ProtocolReading {
   return {
     is_protocol: true,
     buyer_name: p.client_name,
-    buyer_nip: nip.length === 10 ? nip : null,
+    buyer_nip: hasTaxIdLength(nip) ? nip : null,
     buyer_address: p.client_address,
     contract_number: p.contract_number,
     site: p.site,

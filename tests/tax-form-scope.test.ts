@@ -48,8 +48,9 @@ describe('zakres księgowości wg formy firmy', () => {
 
 describe('PKD i stawka ryczałtu', () => {
   it('normalizuje kod', () => {
-    expect(normalizePkd('4333Z')).toBe('43.33.Z')
-    expect(normalizePkd('43.39.z')).toBe('43.39.Z')
+    expect(normalizePkd('4333Z')).toBe('43.33')
+    expect(normalizePkd('43.39.z')).toBe('43.39')
+    expect(normalizePkd('43.33')).toBe('43.33')
     expect(normalizePkd('abc')).toBeNull()
   })
   it('budowlanka 5,5%', () => {

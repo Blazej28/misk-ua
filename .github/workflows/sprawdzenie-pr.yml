@@ -1,0 +1,82 @@
+# Przy każdym PR do main i po scaleniu: numery migracji, typy i testy (przeniesione z misk-pl przez misk-sk).
+# Vercel sprawdza tylko, czy aplikacja się buduje – błędy typów i testy nie blokowały scalenia.
+# Zadanie zbiorcze „sprawdzenie” jest czerwone, gdy którekolwiek zadanie padnie albo zostanie pominięte.
+# Formatowania nie sprawdzamy: misk-ua nie ma jeszcze konfiguracji prettier.
+name: Sprawdzenie PR
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+concurrency:
+  group: sprawdzenie-${{ github.ref }}
+  # PR: starszy przebieg anulowany przy nowym commicie; main: każdy commit testowany w całości (kolejka auto-merge)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+env:
+  # tsc na całym repo (~540 tys. linii) potrzebuje więcej niż domyślne 2 GB pamięci Node
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  typy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - name: Numery migracji (bez dubli z main)
+        run: bash .github/scripts/numery-migracji.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Cache tsc (odczyt)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tsconfig.tsbuildinfo
+          key: sprawdzenie-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: sprawdzenie-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json') }}-
+      - name: Typy (tsc)
+        run: pnpm typecheck
+      - name: Cache tsc (zapis, tylko main)
+        if: github.event_name == 'push' && success()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tsconfig.tsbuildinfo
+          key: sprawdzenie-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json') }}-${{ github.sha }}
+
+  testy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Testy (vitest)
+        run: pnpm test
+
+  # Wymagany check (reguły gałęzi main): zielony tylko wtedy, gdy oba zadania przeszły.
+  sprawdzenie:
+    if: always()
+    needs: [typy, testy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Wynik
+        env:
+          TYPY: ${{ needs.typy.result }}
+          TESTY: ${{ needs.testy.result }}
+        run: |
+          echo "typy: $TYPY, testy: $TESTY"
+          [ "$TYPY" = success ] && [ "$TESTY" = success ]

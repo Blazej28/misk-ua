@@ -1,0 +1,69 @@
+# Aktualny schemat bazy (public, bez danych) zapisany w repo: db/schemat-public.sql (przegląd architektury J-02, X-17).
+# Po każdych migracjach i raz w tygodniu: pg_dump --schema-only; gdy schemat się zmienił, automat otwiera PR
+# z gałęzi automat/schemat-bazy. Plik służy do odtworzenia bazy (nowy kraj, awaria) i do testu migracji bez sekretu.
+name: Schemat bazy
+on:
+  workflow_run:
+    workflows: ['Migracje bazy']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+concurrency:
+  group: schemat-bazy
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  schemat:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - name: pg_dump 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Zrzut schematu
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGCONNECT_TIMEOUT: '20'
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "Brak sekretu SUPABASE_DB_URL" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          mkdir -p db
+          /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" --schema-only --schema=public --no-owner --no-comments \
+            --no-publications --no-subscriptions -f /tmp/schemat.sql
+          # Bez linii zmieniających się przy każdym zrzucie (losowy klucz \restrict, wersje pg_dump)
+          {
+            echo '-- Schemat bazy (public, bez danych) – plik generowany automatycznie przez .github/workflows/schemat-bazy.yml.'
+            echo '-- Nie edytuj ręcznie: zmiany w bazie robi się migracjami scripts/NNN-*.sql.'
+            grep -vE '^\\(un)?restrict |^-- Dumped (from|by) ' /tmp/schemat.sql
+          } > db/schemat-public.sql
+      - name: PR ze zmianą schematu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f db/schemat-public.sql ] || exit 0
+          if git diff --quiet -- db/schemat-public.sql && git ls-files --error-unmatch db/schemat-public.sql >/dev/null 2>&1; then
+            echo "Schemat bez zmian" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B automat/schemat-bazy
+          git add db/schemat-public.sql
+          git commit -qm "Schemat bazy: aktualizacja db/schemat-public.sql"
+          git push -f origin automat/schemat-bazy
+          open=$(gh api "repos/${{ github.repository }}/pulls?head=${{ github.repository_owner }}:automat/schemat-bazy&state=open" --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh api "repos/${{ github.repository }}/pulls" -f title='Schemat bazy: aktualizacja db/schemat-public.sql' \
+              -f head=automat/schemat-bazy -f base=main \
+              -f body='Automatyczny zrzut schematu public po migracjach (bez danych). Do scalenia bez przeglądu treści – plik tylko opisuje stan bazy.' \
+              || echo "Nie udało się otworzyć PR (ustawienie „Allow GitHub Actions to create pull requests”?) – zmiana jest na gałęzi automat/schemat-bazy" >> "$GITHUB_STEP_SUMMARY"
+          fi

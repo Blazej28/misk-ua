@@ -1,3 +1,4 @@
+import { TAX_ID_T, hasTaxIdLength } from '@/lib/country/ua/ids'
 /** Czyszczenie umowy leasingu z formularza (moduł Leasingi). */
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -22,7 +23,7 @@ export function cleanLeaseInput(b: Record<string, unknown>, partial: boolean): {
   }
   if (has('lessor_nip')) {
     const nip = String(b.lessor_nip ?? '').replace(/\D/g, '')
-    if (nip && nip.length !== 10) return { fields: out, error: 'NIP leasingodawcy ma 10 cyfr' }
+    if (nip && !hasTaxIdLength(nip)) return { fields: out, error: TAX_ID_T.format }
     out.lessor_nip = nip || null
   }
   if (has('contract_number')) out.contract_number = text(b.contract_number, 100)

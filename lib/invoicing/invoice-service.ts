@@ -9,7 +9,8 @@ import { lastInSequence, usedSeqFloor } from './ksef-numbering'
 
 const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
 import { numberingContext, resolveSeries } from './number-series'
-import { cleanNip, isValidNip, cleanAccount } from './validators'
+import { cleanNip, cleanAccount } from './validators'
+import { TAX_ID_T, isValidUaCompanyCode, isValidUaTaxId } from '@/lib/country/ua/ids'
 import { cleanInvoiceLanguage } from './bilingual'
 import { cleanThirdParties, thirdPartyErrors } from './third-parties'
 import { classifyTransaction, cleanTransactionType, isClassificationConfirmed, type ClassificationInput, type ItemKind } from './foreign-trade'
@@ -200,7 +201,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
   const buyerNip = idType === 'NIP' ? cleanNip(input.buyer_nip) : null
   if (forIssue) {
     if (!str(input.buyer_name)) errors.push('Podaj nazwę nabywcy')
-    if (idType === 'NIP' && !isValidNip(buyerNip)) errors.push('NIP nabywcy jest nieprawidłowy')
+    if (idType === 'NIP' && !isValidUaTaxId(buyerNip)) errors.push(TAX_ID_T.buyerInvalid)
     if (idType === 'UE' && (!str(input.buyer_eu_code) || !str(input.buyer_tax_id)))
       errors.push('Podaj kod kraju UE i numer VAT nabywcy')
     if (idType === 'OTHER' && !str(input.buyer_tax_id)) errors.push('Podaj identyfikator podatkowy nabywcy')
@@ -334,7 +335,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     buyer_address: str(input.buyer_address),
     buyer_postal_code: str(input.buyer_postal_code),
     buyer_city: str(input.buyer_city),
-    buyer_country: (str(input.buyer_country) ?? 'PL').toUpperCase().slice(0, 2),
+    buyer_country: (str(input.buyer_country) ?? 'UA').toUpperCase().slice(0, 2),
     buyer_email: str(input.buyer_email),
     net_total: net,
     vat_total: vat,
@@ -381,7 +382,7 @@ export async function sellerSnapshot(companyId: string) {
     address: co.street || co.address || '',
     postal_code: co.postal_code ?? '',
     city: co.city ?? '',
-    country: (s as Record<string, string> | null)?.seller_country ?? 'PL',
+    country: (s as Record<string, string> | null)?.seller_country ?? 'UA',
     email: (s as Record<string, string> | null)?.seller_email ?? null,
     phone: (s as Record<string, string> | null)?.seller_phone ?? null,
     regon: co.regon ?? null,
@@ -504,7 +505,7 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
   const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (!inv) return { error: 'Nie znaleziono faktury' }
   const seller = await sellerSnapshot(inv.company_id)
-  if (!seller.nip || !isValidNip(seller.nip)) return { error: 'Firma nie ma poprawnego NIP-u w karcie klienta' }
+  if (!seller.nip || !isValidUaCompanyCode(seller.nip)) return { error: TAX_ID_T.sellerInvalid }
   if (!seller.name) return { error: 'Firma nie ma nazwy w karcie klienta' }
 
   // Konto bankowe: zapisujemy numer na fakturze, żeby późniejsze zmiany kont jej nie zmieniły

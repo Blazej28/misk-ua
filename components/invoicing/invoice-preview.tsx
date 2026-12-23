@@ -683,7 +683,7 @@ function InvoiceSheet({
           {(inv.buyer_postal_code || inv.buyer_city) && (
             <p>
               {inv.buyer_postal_code} {inv.buyer_city}
-              {inv.buyer_country && inv.buyer_country !== 'PL' ? `, ${inv.buyer_country}` : ''}
+              {inv.buyer_country && inv.buyer_country !== 'UA' ? `, ${inv.buyer_country}` : ''}
             </p>
           )}
           {buyerId(inv, lang) && <p className={`mt-1 font-semibold ${INK}`}>{buyerId(inv, lang)}</p>}
@@ -703,7 +703,7 @@ function InvoiceSheet({
               {(p.postal_code || p.city) && (
                 <p>
                   {p.postal_code} {p.city}
-                  {p.country && p.country !== 'PL' ? `, ${p.country}` : ''}
+                  {p.country && p.country !== 'UA' ? `, ${p.country}` : ''}
                 </p>
               )}
               {thirdPartyIdText(p) && <p>{thirdPartyIdText(p)}</p>}

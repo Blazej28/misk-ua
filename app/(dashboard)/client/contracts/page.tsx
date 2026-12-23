@@ -1,5 +1,6 @@
 'use client'
 
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowUpRight, Download, FileSignature, Loader2, Paperclip, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
@@ -373,7 +374,7 @@ function ContractDialog({
 
   // Rachunki od kontrahenta (po NIP) – np. faktury za prąd przy umowie z dostawcą prądu
   useEffect(() => {
-    if (nip.length !== 10) {
+    if (!hasTaxIdLength(nip)) {
       setBills(null)
       return
     }

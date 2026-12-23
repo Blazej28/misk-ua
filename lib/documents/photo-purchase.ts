@@ -1,3 +1,4 @@
+import { TAX_ID_T, hasTaxIdLength } from '@/lib/country/ua/ids'
 import { get } from '@vercel/blob'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -524,7 +525,7 @@ export async function updatePhotoInvoice(
   if (input.issueDate !== undefined) base.issueDate = isoDate(input.issueDate) ?? inv.issue_date
   if (input.sellerName !== undefined) base.sellerName = input.sellerName?.trim() || null
   if (input.sellerNip !== undefined) base.sellerNip = (input.sellerNip ?? '').replace(/\D/g, '') || null
-  if (base.sellerNip && base.sellerNip.length !== 10) return { error: 'NIP sprzedawcy musi mieć 10 cyfr' }
+  if (base.sellerNip && !hasTaxIdLength(base.sellerNip)) return { error: TAX_ID_T.format }
   const r = readingFromEdit(base, input.lines)
   if (!r.lines.length || r.gross <= 0) return { error: 'Dodaj co najmniej jedną pozycję z kwotą' }
   const xml = buildPurchaseXml(r, { name: inv.buyer_name ?? '', nip: inv.buyer_nip })

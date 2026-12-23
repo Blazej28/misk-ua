@@ -109,7 +109,7 @@ async function officeBuyer(officeId: string) {
     buyer_address: s.address,
     buyer_postal_code: s.postal_code,
     buyer_city: s.city,
-    buyer_country: s.country || 'PL',
+    buyer_country: s.country || 'UA',
     buyer_email: s.email,
   }
 }

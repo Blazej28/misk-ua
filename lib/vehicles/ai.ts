@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -117,7 +118,7 @@ export function parseReading(text: string): FuelReading | null {
     currency: d.currency && /^[A-Z]{3}$/.test(d.currency.toUpperCase()) ? d.currency.toUpperCase() : 'UAH',
     date: isoDate(d.date),
     station: str(d.station),
-    sellerNip: nip.length === 10 ? nip : null,
+    sellerNip: hasTaxIdLength(nip) ? nip : null,
     invoiceNumber: str(d.invoice_number, 100),
     note: str(d.note, 300),
   }

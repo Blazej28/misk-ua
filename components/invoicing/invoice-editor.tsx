@@ -1,5 +1,6 @@
 'use client'
 
+import { COMPANY_REGISTRY_LOOKUP, TAX_ID_T, hasTaxIdLength } from '@/lib/country/ua/ids'
 import { createEditGuard, handleEditConflict, type EditGuard } from '@/lib/edit-conflict'
 import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -270,7 +271,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     buyer_address: '',
     buyer_postal_code: '',
     buyer_city: '',
-    buyer_country: 'PL',
+    buyer_country: 'UA',
     buyer_email: '',
     exemption_type: 'ustawa',
     exemption_basis: '',
@@ -370,7 +371,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
     const t = setTimeout(() => {
       const nip = f.buyer_id_type === 'NIP' ? f.buyer_nip.replace(/\D/g, '') : ''
       api<{ series: { pattern: string; main: boolean; next: string; last: string | null }[]; suggested: string | null }>(
-        `/api/invoicing/numbering?company_id=${companyId}&issue_date=${f.issue_date}${nip.length === 10 ? `&buyer_nip=${nip}` : ''}`,
+        `/api/invoicing/numbering?company_id=${companyId}&issue_date=${f.issue_date}${hasTaxIdLength(nip) ? `&buyer_nip=${nip}` : ''}`,
       )
         .then(r => {
           if (off) return
@@ -446,7 +447,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
           buyer_address: s(inv.buyer_address),
           buyer_postal_code: s(inv.buyer_postal_code),
           buyer_city: s(inv.buyer_city),
-          buyer_country: inv.buyer_country || 'PL',
+          buyer_country: inv.buyer_country || 'UA',
           buyer_email: s(inv.buyer_email),
           exemption_type: inv.exemption_type || 'ustawa',
           exemption_basis: s(inv.exemption_basis),
@@ -596,8 +597,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               ...p,
               calc_from: 'net',
               currency: of.currency || 'UAH',
-              buyer_id_type: nip.length === 10 ? 'NIP' : 'NONE',
-              buyer_nip: nip.length === 10 ? nip : '',
+              buyer_id_type: hasTaxIdLength(nip) ? 'NIP' : 'NONE',
+              buyer_nip: hasTaxIdLength(nip) ? nip : '',
               buyer_name: s(of.buyer_name),
               buyer_address: s(of.buyer_address),
               buyer_postal_code: s(of.buyer_postal_code),
@@ -635,8 +636,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             setF(p => ({
               ...p,
               calc_from: 'gross',
-              buyer_id_type: nip.length === 10 ? 'NIP' : 'NONE',
-              buyer_nip: nip.length === 10 ? nip : '',
+              buyer_id_type: hasTaxIdLength(nip) ? 'NIP' : 'NONE',
+              buyer_nip: hasTaxIdLength(nip) ? nip : '',
               buyer_name: s(t.buyer.name),
               buyer_address: s(t.buyer.address),
               buyer_postal_code: s(t.buyer.postal_code),
@@ -767,7 +768,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
       buyer_address: b.address ?? '',
       buyer_postal_code: b.postal_code ?? '',
       buyer_city: b.city ?? '',
-      buyer_country: b.country || 'PL',
+      buyer_country: b.country || 'UA',
       buyer_email: b.email ?? '',
     }))
     toast.success(`Wybrano: ${b.name}`)
@@ -779,7 +780,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
   const prefilledNip = useRef(false)
   useEffect(() => {
     const nip = (initialBuyerNip ?? '').replace(/\D/g, '')
-    if (loading || prefilledNip.current || invoiceId || correctId || nip.length !== 10) return
+    if (loading || prefilledNip.current || invoiceId || correctId || !hasTaxIdLength(nip)) return
     prefilledNip.current = true
     setF(p => ({ ...p, buyer_id_type: 'NIP', buyer_nip: nip }))
     void lookupNip(nip)
@@ -788,7 +789,8 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
 
   const lookupNip = async (nipArg?: string, onlyMissing = false) => {
     const nip = (nipArg ?? f.buyer_nip).replace(/\D/g, '')
-    if (nip.length !== 10) return toast.error('Wpisz 10 cyfr NIP')
+    if (!COMPANY_REGISTRY_LOOKUP) return
+    if (!hasTaxIdLength(nip)) return toast.error(TAX_ID_T.format)
     setNipLoading(true)
     try {
       const d = await api<{ name: string; street?: string; city?: string; postalCode?: string }>(
@@ -1339,7 +1341,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="NIP">NIP (firma z Polski)</SelectItem>
+                  <SelectItem value="NIP">Код ЄДРПОУ, РНОКПП або ІПН (Україна)</SelectItem>
                   <SelectItem value="UE">VAT UE (firma z UE)</SelectItem>
                   <SelectItem value="OTHER">inny numer (spoza UE)</SelectItem>
                   <SelectItem value="NONE">brak (osoba prywatna)</SelectItem>
@@ -1348,12 +1350,14 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
             </div>
             {f.buyer_id_type === 'NIP' && (
               <div className="space-y-1.5">
-                <Label>NIP</Label>
+                <Label>Код покупця</Label>
                 <div className="flex gap-2">
-                  <Input value={f.buyer_nip} onChange={e => set('buyer_nip', e.target.value)} />
-                  <Button type="button" variant="outline" size="icon" onClick={() => lookupNip()} disabled={nipLoading} title="Pobierz dane z rejestrów">
-                    {nipLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                  </Button>
+                  <Input value={f.buyer_nip} inputMode="numeric" placeholder="ЄДРПОУ, РНОКПП або ІПН" onChange={e => set('buyer_nip', e.target.value)} />
+                  {COMPANY_REGISTRY_LOOKUP && (
+                    <Button type="button" variant="outline" size="icon" onClick={() => lookupNip()} disabled={nipLoading} title="Pobierz dane z rejestrów">
+                      {nipLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                    </Button>
+                  )}
                 </div>
               </div>
             )}

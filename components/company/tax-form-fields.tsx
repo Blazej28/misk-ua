@@ -103,7 +103,7 @@ export function TaxFormFields({
         <Label htmlFor={`${idPrefix}-pkd`}>Główne PKD</Label>
         <Input
           id={`${idPrefix}-pkd`}
-          placeholder="np. 43.33.Z"
+          placeholder="напр. 43.33"
           value={value.pkd_main ?? ''}
           maxLength={9}
           onChange={(e) => onChange({ ...value, pkd_main: e.target.value || null })}

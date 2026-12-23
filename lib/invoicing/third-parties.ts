@@ -1,4 +1,5 @@
 import { cleanNip, isValidNip } from './validators'
+import { isValidUaTaxId } from '@/lib/country/ua/ids'
 
 /**
  * Podmiot trzeci na fakturze sprzedaży (FA(3) Podmiot3): odbiorca, oddział z
@@ -56,7 +57,7 @@ export interface ThirdParty {
 
 export const MAX_THIRD_PARTIES = 10
 
-export const emptyThirdParty = (): ThirdParty => ({ role: '2', id_type: 'NIP', country: 'PL' })
+export const emptyThirdParty = (): ThirdParty => ({ role: '2', id_type: 'NIP', country: 'UA' })
 
 const ROLE_CODES: string[] = THIRD_PARTY_ROLES.map(r => r.code)
 const ID_CODES: string[] = THIRD_PARTY_ID_TYPES.map(r => r.code)
@@ -98,7 +99,7 @@ export function cleanThirdParties(v: unknown): ThirdParty[] {
     p.address = txt(r.address, 512)
     p.postal_code = txt(r.postal_code, 20)
     p.city = txt(r.city, 200)
-    p.country = (txt(r.country, 2) || 'PL').toUpperCase()
+    p.country = (txt(r.country, 2) || 'UA').toUpperCase()
     if (id_type === 'OTHER') p.eu_code = txt(r.eu_code, 2).toUpperCase()
     p.email = txt(r.email, 255)
     p.phone = txt(r.phone, 16)
@@ -118,7 +119,7 @@ export function thirdPartyErrors(list: ThirdParty[] | null | undefined): string[
     const at = (list ?? []).length > 1 ? `Podmiot trzeci ${i + 1}` : 'Podmiot trzeci'
     if (!p.name) errors.push(`${at}: podaj nazwę`)
     if (p.role === 'other' && !p.role_other) errors.push(`${at}: opisz rolę`)
-    if (p.id_type === 'NIP' && !isValidNip(p.nip)) errors.push(`${at}: NIP jest nieprawidłowy`)
+    if (p.id_type === 'NIP' && !isValidUaTaxId(p.nip)) errors.push(`${at}: код ЄДРПОУ, РНОКПП або ІПН неправильний`)
     if (p.id_type === 'IDWEW' && (!IDWEW.test(p.nip ?? '') || !isValidNip((p.nip ?? '').slice(0, 10))))
       errors.push(`${at}: identyfikator wewnętrzny ma postać NIP-xxxxx, np. 1234567890-00001`)
     if (p.id_type === 'UE' && (!/^[A-Z]{2}$/.test(p.eu_code ?? '') || !p.tax_id)) errors.push(`${at}: podaj kod kraju UE i numer VAT`)

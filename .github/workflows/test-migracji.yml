@@ -1,0 +1,66 @@
+# Nowe migracje z PR uruchamiane na kopii schematu bazy (bez danych) przed scaleniem (przegląd architektury J-02, J-13).
+# Każda migracja: 2× (idempotentność) → ROLLBACK → ponownie. Do bazy produkcyjnej nic nie jest zapisywane –
+# schemat z pliku db/schemat-public.sql (bez sekretu bazy produkcyjnej – kod z PR go nie dostaje).
+# Skrypt: .github/scripts/test-migracji.sh
+name: Test migracji
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/test-migracji.yml'
+      - '.github/scripts/test-migracji.sh'
+concurrency:
+  group: test-migracji-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  test-migracji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: psql 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Test migracji
+        id: run
+        env:
+          # Bez sekretu bazy produkcyjnej: kod z PR (skrypty .sh) nie może dostać SUPABASE_DB_URL.
+          # Schemat z pliku db/schemat-public.sql (odświeża go workflow „Schemat bazy” po migracjach).
+          SCHEMA_FILE: db/schemat-public.sql
+          MIGRATIONS_DIR: scripts
+          TEST_DB_URL: postgresql://postgres:test@localhost:5432/postgres
+          BASE_REF: ${{ github.base_ref }}
+          REPORT_FILE: /tmp/test-migracji.md
+          PGCONNECT_TIMEOUT: '20'
+        run: bash .github/scripts/test-migracji.sh
+      - name: Raport
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          [ -s /tmp/test-migracji.md ] || echo "Brak raportu – zobacz log." > /tmp/test-migracji.md
+          cat /tmp/test-migracji.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" != success ]; then
+            printf '### Test migracji: ❌ BŁĄD\n\n%s\n\n[Log](%s)\n' "$(cat /tmp/test-migracji.md)" "$RUN_URL" > /tmp/komentarz.md
+            gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" -F body=@/tmp/komentarz.md >/dev/null || true
+          fi

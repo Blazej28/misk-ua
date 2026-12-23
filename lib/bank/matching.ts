@@ -1,3 +1,4 @@
+import { taxIdsInText } from '@/lib/country/ua/ids'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { paymentSummary, recalcPayments, refColumn, TARGET_COLUMNS, toTarget, type InvoiceSource, type PaymentTarget } from '@/lib/invoicing/payments'
 import { cleanNip } from '@/lib/invoicing/validators'
@@ -103,7 +104,7 @@ export function rankCandidates(tx: Pick<BankTx, 'amount' | 'currency' | 'title' 
   const amount = round2(tx.amount - (tx.matched_amount ?? 0))
   if (amount <= 0) return []
   const title = compact(tx.title)
-  const nipInTitle = new Set((`${tx.title ?? ''} ${tx.counterparty_name ?? ''}`.match(/\d[\d -]{8,12}\d/g) ?? []).map(cleanNip).filter(n => n.length === 10))
+  const nipInTitle = new Set(taxIdsInText(`${tx.title ?? ''} ${tx.counterparty_name ?? ''}`))
   const payer = words(`${tx.counterparty_name ?? ''} ${tx.title ?? ''}`)
   const out: Candidate[] = []
   for (const inv of invoices) {

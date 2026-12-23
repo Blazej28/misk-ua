@@ -1,5 +1,6 @@
 'use client'
 
+import { COMPANY_REGISTRY_LOOKUP, TAX_ID_T, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { createEditGuard, handleEditConflict, serverNowIso } from '@/lib/edit-conflict'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
@@ -315,8 +316,8 @@ export default function CompaniesPage() {
 
   // Pobierz dane firmy po NIP
   const handleLookupNip = async () => {
-    if (!newCompany.nip || newCompany.nip.replace(/[-\s]/g, '').length < 10) {
-      setNipError('Wprowadź pełny numer NIP (10 cyfr)')
+    if (!isValidUaCompanyCode(newCompany.nip)) {
+      setNipError(TAX_ID_T.format)
       return
     }
 
@@ -407,6 +408,10 @@ export default function CompaniesPage() {
   // Dodaj firmę
   const handleAddCompany = async () => {
     if (!newCompany.name || !newCompany.nip) return
+    if (!isValidUaCompanyCode(newCompany.nip)) {
+      setNipError(TAX_ID_T.invalid)
+      return
+    }
     if (!currentUser) {
       setSaveError('Musisz być zalogowany, aby dodać firmę')
       return
@@ -552,7 +557,7 @@ export default function CompaniesPage() {
   }
   
   const handleUpdateLookupNip = async () => {
-    if (!selectedCompany?.nip || selectedCompany.nip.replace(/[-\s]/g, '').length < 10) {
+    if (!selectedCompany || !isValidUaCompanyCode(selectedCompany.nip)) {
       setSaveError('Brak numeru NIP do pobrania danych')
       return
     }
@@ -670,29 +675,31 @@ export default function CompaniesPage() {
             <DialogTitle>{ownCompanyMode ? 'Dodaj własną firmę' : 'Dodaj nową firmę'}</DialogTitle>
             <DialogDescription>
               {ownCompanyMode
-                ? 'Twoja firma (nie klient biura): będziesz w niej Właścicielem i przełączysz się do niej w Trybie użytkownika na tym samym koncie. Wprowadź NIP, aby pobrać dane z CEIDG/GUS.'
-                : 'Wprowadź NIP, aby pobrać dane z CEIDG/GUS'}
+                ? 'Twoja firma (nie klient biura): będziesz w niej Właścicielem i przełączysz się do niej w Trybie użytkownika na tym samym koncie.'
+                : TAX_ID_T.manualHint}
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             {/* NIP z przyciskiem */}
             <div className="space-y-2">
-              <Label htmlFor="nip">NIP *</Label>
+              <Label htmlFor="nip">Код ЄДРПОУ або РНОКПП *</Label>
               <div className="flex gap-2">
                 <Input
                   id="nip"
                   value={newCompany.nip}
                   onChange={(e) => handleNipChange(e.target.value)}
-                  placeholder="10 cyfr"
+                  inputMode="numeric"
+                  placeholder="8 або 10 цифр"
                   className="font-mono"
                   maxLength={10}
                 />
+                {COMPANY_REGISTRY_LOOKUP && (
                 <Button 
                   type="button" 
                   variant="outline"
                   onClick={handleLookupNip}
-                  disabled={isLoadingNip || newCompany.nip.length < 10}
+                  disabled={isLoadingNip || !isValidUaCompanyCode(newCompany.nip)}
                 >
                   {isLoadingNip ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -701,6 +708,7 @@ export default function CompaniesPage() {
                   )}
                   <span className="ml-2">Pobierz dane</span>
                 </Button>
+                )}
               </div>
               {nipError && <p className="text-sm text-red-500">{nipError}</p>}
               {nipSuccess && <p className="text-sm text-emerald-600">{nipSuccess}</p>}
@@ -919,6 +927,7 @@ export default function CompaniesPage() {
             )}
             
             {/* Section: Update data from NIP */}
+            {COMPANY_REGISTRY_LOOKUP && (
             <div className="bg-muted p-4 rounded-lg space-y-3">
               <p className="text-sm font-medium">Zaktualizuj dane z rejestru</p>
               <p className="text-xs text-muted-foreground">
@@ -943,6 +952,7 @@ export default function CompaniesPage() {
                 )}
               </Button>
             </div>
+            )}
             
             <div className="space-y-4">
               <div className="space-y-2">

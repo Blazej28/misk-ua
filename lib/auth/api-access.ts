@@ -13,6 +13,7 @@ const PUBLIC_API: Rule[] = [
   { methods: ['POST'], pattern: /^\/api\/auth\/login$/, why: 'logowanie' },
   { methods: ['POST'], pattern: /^\/api\/auth\/logout$/, why: 'wylogowanie' },
   { methods: ['POST'], pattern: /^\/api\/auth\/register$/, why: 'rejestracja' },
+  { methods: ['POST'], pattern: /^\/api\/auth\/check-nip$/, why: 'rejestracja: czy firma o tym kodzie już jest (limit 20/h na IP, bez nazwy firmy)' },
   { methods: ['GET'], pattern: /^\/api\/auth\/session$/, why: 'sprawdzenie sesji (sama zwraca 401)' },
   { methods: ['POST'], pattern: /^\/api\/auth\/password-reset$/, why: '„Nie pamiętasz hasła?”: kod na e-mail konta (limity na adres i IP, 5 prób na kod)' },
   { methods: ['GET'], pattern: /^\/api\/company-by-nip$/, why: 'formularz rejestracji (dane z GUS/VAT)' },

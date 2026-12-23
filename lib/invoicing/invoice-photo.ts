@@ -105,7 +105,7 @@ export async function createPhotoSalesDraft(opts: {
     buyer_address: addr.address,
     buyer_postal_code: addr.postal_code,
     buyer_city: addr.city,
-    buyer_country: 'PL',
+    buyer_country: 'UA',
     // Bez „Uwag”: trafiłyby do stopki w KSeF i na PDF. Pochodzenie ze zdjęcia jest w source_protocol.kind = 'photo'.
     notes: null,
     items: p.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: i.vat_rate })),

@@ -1,3 +1,4 @@
+import { hasCompanyCodeLength, hasTaxIdLength, taxIdsInText } from '@/lib/country/ua/ids'
 import { cleanNip } from '@/lib/invoicing/validators'
 import { compact, containsToken, round2, words } from './text'
 
@@ -65,7 +66,7 @@ export function parseSplitPayment(title: string | null | undefined): SplitPaymen
   const vat = Number(m[1].replace(/\s/g, '').replace(',', '.'))
   if (!Number.isFinite(vat)) return null
   const nip = cleanNip(m[2])
-  return { vat: round2(vat), nip: nip.length === 10 ? nip : null, invoice: (m[3] ?? '').trim() || null }
+  return { vat: round2(vat), nip: hasTaxIdLength(nip) ? nip : null, invoice: (m[3] ?? '').trim() || null }
 }
 
 /** Numer faktury wskazany w komunikacie MPP, jeśli to konkretna faktura (nie proforma, zamówienie czy zestawienie). */
@@ -111,7 +112,7 @@ export function rankPurchaseCandidates(tx: TxLike, invoices: PurchaseInvoice[]):
   if (tx.amount >= 0 || amount <= 0) return []
   const mpp = parseSplitPayment(tx.title)
   const title = compact(`${tx.title ?? ''} ${mpp?.invoice ?? ''}`)
-  const nips = new Set((`${tx.title ?? ''} ${tx.counterparty_name ?? ''}`.match(/\d[\d -]{8,12}\d/g) ?? []).map(cleanNip).filter(n => n.length === 10))
+  const nips = new Set(taxIdsInText(`${tx.title ?? ''} ${tx.counterparty_name ?? ''}`))
   if (mpp?.nip) nips.add(mpp.nip)
   const payee = words(tx.counterparty_name || tx.title)
   const ref = referencedInvoice(mpp)
@@ -266,9 +267,9 @@ export function surePurchase(tx: TxLike, ranked: PurchaseCandidate[], invoices: 
   })
   if (hits.length !== 1) return null
   const inv = invoices.find(i => i.id === hits[0].id)
-  const nips = (`${tx.title ?? ''}`.match(/\d[\d -]{8,12}\d/g) ?? []).map(cleanNip).filter(n => n.length === 10)
+  const nips = taxIdsInText(tx.title)
   const sellerNip = cleanNip(inv?.seller_nip ?? '')
-  if (nips.length && sellerNip.length === 10 && !nips.includes(sellerNip)) return null
+  if (nips.length && hasCompanyCodeLength(sellerNip) && !nips.includes(sellerNip)) return null
   return hits[0]
 }
 

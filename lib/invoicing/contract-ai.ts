@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
@@ -126,7 +127,7 @@ export function toReading(ai: z.infer<typeof Ai>): ContractReading {
     ai_status: 'to_verify',
     ai_note: '',
     counterparty_name: str(ai.counterparty_name, 300),
-    counterparty_nip: nip.length === 10 ? nip : null,
+    counterparty_nip: hasTaxIdLength(nip) ? nip : null,
     contract_number: str(ai.contract_number, 100),
     contract_date: isoDate(ai.contract_date),
     subject: str(ai.subject, 500),

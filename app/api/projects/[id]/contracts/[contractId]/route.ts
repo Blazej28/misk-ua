@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -59,7 +60,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const update = {
     ...terms,
     counterparty_name: text(merged.counterparty_name, 300),
-    counterparty_nip: nip.length === 10 ? nip : null,
+    counterparty_nip: hasTaxIdLength(nip) ? nip : null,
     contract_number: text(merged.contract_number, 100),
     contract_date: date(merged.contract_date),
     subject: text(merged.subject, 500),

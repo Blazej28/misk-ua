@@ -1,3 +1,4 @@
+import { hasCompanyCodeLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
@@ -161,7 +162,7 @@ export async function readCashReport(opts: {
     if (ai.confidence < 0.8) notes.push(ai.note ? `Niepewny odczyt: ${ai.note}` : 'Niepewny odczyt: porównaj kwoty z wydrukiem')
     const nip = cleanNip(ai.seller_nip)
     const own = cleanNip(opts.companyNip)
-    if (nip.length === 10 && own.length === 10 && nip !== own) notes.push(`Na raporcie jest NIP ${nip}, inny niż NIP firmy`)
+    if (hasCompanyCodeLength(nip) && hasCompanyCodeLength(own) && nip !== own) notes.push(`Na raporcie jest NIP ${nip}, inny niż NIP firmy`)
     return { ok: true, reports, verifyNote: notes.length ? notes.join('. ') : null }
   } catch (e) {
     console.error('[cash-register/analyze] AI error', e instanceof Error ? e.message : e)

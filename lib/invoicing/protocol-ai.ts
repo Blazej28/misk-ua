@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -157,7 +158,7 @@ export function toProtocolReading(ai: AiRaw, ourNip?: string | null): ProtocolRe
     is_protocol: ai.is_protocol,
     is_invoice: ai.is_invoice === true,
     buyer_name: str(ai.buyer_name),
-    buyer_nip: nip.length === 10 && nip !== ours ? nip : null,
+    buyer_nip: hasTaxIdLength(nip) && nip !== ours ? nip : null,
     buyer_address: str(ai.buyer_address),
     contract_number: str(ai.contract_number, 100),
     site: str(ai.site, 200),

@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { z } from 'zod'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -83,7 +84,7 @@ export function normalizeContract(r: ContractReading): ContractReading {
   return {
     ...r,
     lessor_name: clip(r.lessor_name, 200),
-    lessor_nip: nip.length === 10 ? nip : null,
+    lessor_nip: hasTaxIdLength(nip) ? nip : null,
     contract_number: clip(r.contract_number, 100),
     subject_name: clip(r.subject_name, 200),
     vehicle: r.vehicle
