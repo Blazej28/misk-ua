@@ -544,6 +544,7 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       paid_amount: p.paid ? gross : 0,
       paid_at: paidAt,
       booking_type: 'cost',
+      booking_date: issue,
       notes: p.title,
       source: 'manual',
       category_id: catIds.get(p.category) ?? null,

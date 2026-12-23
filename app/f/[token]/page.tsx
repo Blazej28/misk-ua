@@ -54,7 +54,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
     fetch(`/api/public/invoices/${encodeURIComponent(token)}`)
       .then(async r => {
         const j = await r.json().catch(() => ({}))
-        if (!r.ok) throw new Error(j.error || 'Nie udało się wczytać faktury')
+        if (!r.ok) throw new Error(j.error || 'Не вдалося відкрити рахунок')
         setData(j)
       })
       .catch(e => setError((e as Error).message))
@@ -77,7 +77,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
   }
   const inv = data.invoice
   const protocol = (data.protocols ?? [])[0] ?? null
-  // Podpisany protokół (skan / PDF) ma pierwszeństwo: to on jest podkładką z podpisami
+  // Підписаний акт (skan / PDF) ma pierwszeństwo: to on jest podkładką z podpisami
   const scan = (data.attachments ?? [])[0] ?? null
   const hasProtocol = !!protocol || !!scan
   const fileUrl = (a: PublicAttachment, download: boolean) =>
@@ -95,7 +95,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
     try {
       await downloadElementPdf(el, name)
     } catch {
-      toast.error('Nie udało się przygotować PDF – użyj „Drukuj” i wybierz „Zapisz jako PDF”.')
+      toast.error('Не вдалося підготувати PDF: натисніть «Друк» і виберіть «Зберегти як PDF».')
     } finally {
       setBusy(null)
     }
@@ -134,16 +134,16 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
         {/* Przyciski: najpierw protokół (faktura jest też w KSeF), potem faktura */}
         <div className="space-y-2 print:hidden">
           <p className="text-sm text-muted-foreground">
-            {inv.seller?.name} · faktura {inv.number}
-            {hasProtocol && ' z protokołem odbioru'}
+            {inv.seller?.name} · рахунок {inv.number}
+            {hasProtocol && ' з актом приймання'}
           </p>
           <div className="flex flex-col gap-3 lg:flex-row">
             {hasProtocol && (
-              <ActionGroup icon={<ClipboardCheck className="h-5 w-5 shrink-0 text-primary" />} title={protocol ? `Protokół ${protocol.number}` : 'Protokół odbioru'}>
+              <ActionGroup icon={<ClipboardCheck className="h-5 w-5 shrink-0 text-primary" />} title={protocol ? `Акт ${protocol.number}` : 'Акт приймання'}>
                 {protocolButtons}
               </ActionGroup>
             )}
-            <ActionGroup icon={<FileText className="h-5 w-5 shrink-0 text-primary" />} title={`Faktura ${inv.number ?? ''}`}>
+            <ActionGroup icon={<FileText className="h-5 w-5 shrink-0 text-primary" />} title={`Рахунок ${inv.number ?? ''}`}>
               <Button variant="outline" size="sm" onClick={() => print('invoice', invoiceName)}>
                 <Printer className="mr-1.5 h-4 w-4" /> Drukuj
               </Button>
@@ -153,7 +153,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               {inv.payment_url && (
                 <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" asChild>
                   <a href={`/f/${encodeURIComponent(token)}/zaplac`}>
-                    <CreditCard className="mr-1.5 h-4 w-4" /> Zapłać
+                    <CreditCard className="mr-1.5 h-4 w-4" /> Сплатити
                   </a>
                 </Button>
               )}
@@ -172,19 +172,19 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
         <div className={`grid gap-6 ${hasProtocol ? '2xl:grid-cols-2' : ''} print:block`}>
           {hasProtocol && (
             <section className={`min-w-0 space-y-2 ${printOnly === 'invoice' ? 'print:hidden' : ''}`}>
-              <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Podgląd protokołu</h2>
+              <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Перегляд акта</h2>
               {scan ? (
                 <div className="overflow-hidden rounded-md border bg-white print:hidden">
                   {scanIsPdf ? (
-                    <iframe src={fileUrl(scan, false)} title="Podpisany protokół" className="h-[80vh] min-h-[500px] w-full" />
+                    <iframe src={fileUrl(scan, false)} title="Підписаний акт" className="h-[80vh] min-h-[500px] w-full" />
                   ) : scanIsImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={fileUrl(scan, false)} alt="Podpisany protokół" className="mx-auto w-full max-w-[210mm]" />
+                    <img src={fileUrl(scan, false)} alt="Підписаний акт" className="mx-auto w-full max-w-[210mm]" />
                   ) : null}
                   <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-neutral-600">
                     <span className="truncate">{scan.file_name}</span>
                     <a className="inline-flex shrink-0 items-center gap-1 hover:underline" href={fileUrl(scan, false)} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-3.5 w-3.5" /> Otwórz w nowej karcie
+                      <ExternalLink className="h-3.5 w-3.5" /> Відкрити в новій вкладці
                     </a>
                   </div>
                 </div>
@@ -197,7 +197,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             </section>
           )}
           <section className={`min-w-0 space-y-2 ${printOnly === 'protocol' ? 'print:hidden' : ''}`}>
-            {hasProtocol && <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Podgląd faktury</h2>}
+            {hasProtocol && <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Перегляд рахунку</h2>}
             <div ref={invoiceRef}>
               <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
             </div>
@@ -207,7 +207,7 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
 
       {/* MiSKA w rogu: odbiorca może zapytać o program (reklama); nie trafia na wydruk ani do PDF */}
       <div className="print:hidden">
-        <VisitorChatWidget nudgeText="Ta faktura powstała w programie Moja Super Księgowa. Jestem MiSKA – zapytaj mnie, jak to działa!" />
+        <VisitorChatWidget nudgeText="Цей рахунок створено в програмі MiSK. Я MiSKA – запитайте мене, як це працює!" />
       </div>
     </div>
   )
