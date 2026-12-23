@@ -1,3 +1,4 @@
+import { isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { calcInvoice, num, round2 } from './calc'
 import { COMMON_VAT_RATES, getVatRate } from './vat'
 import { customerNotes } from './internal-notes'
@@ -20,7 +21,7 @@ export type LiveField = (typeof LIVE_FIELDS)[number]
 
 /** Sumy faktury i pozycji przeliczone od razu po zmianie (tak samo jak przy zapisie na serwerze). */
 export function recalcDraft(inv: SalesInvoice, items: SalesInvoiceItem[]): { invoice: SalesInvoice; items: SalesInvoiceItem[] } {
-  const rate = inv.currency && inv.currency !== 'PLN' ? num(inv.exchange_rate as number | string | null) || null : null
+  const rate = !isHomeCurrency(inv.currency) ? num(inv.exchange_rate as number | string | null) || null : null
   const c = calcInvoice(items, inv.calc_from === 'gross' ? 'gross' : 'net', rate)
   return {
     invoice: {

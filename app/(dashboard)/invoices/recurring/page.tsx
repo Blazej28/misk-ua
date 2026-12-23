@@ -1,5 +1,6 @@
 'use client'
 
+import { HOME_CURRENCY_SHORT } from '@/lib/invoicing/home-currency'
 import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -188,7 +189,7 @@ function RecurringInvoices() {
                       <>
                         <span>Usługi biura</span>
                         <p className="text-xs text-muted-foreground">
-                          {s.buyer_company.name} · {(s.service_items ?? []).reduce((a, i) => a + i.quantity * i.unit_price, 0).toFixed(2)} PLN netto
+                          {s.buyer_company.name} · {(s.service_items ?? []).reduce((a, i) => a + i.quantity * i.unit_price, 0).toFixed(2)} {HOME_CURRENCY_SHORT} netto
                         </p>
                       </>
                     ) : s.template ? (

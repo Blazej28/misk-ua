@@ -94,40 +94,40 @@ export function purchasePrompt(opts: {
         .join('\n')}\n`
     : ''
   const hint = opts.hint ? `\nUżytkownik dopisał do dokumentu: "${opts.hint.slice(0, 500)}"\n` : ''
-  return `Przeczytaj załączony dokument zakupu (faktura, faktura uproszczona albo paragon – zdjęcie lub PDF). Dokument może być po polsku, niemiecku, czesku, angielsku albo w innym języku (Rechnung, Faktura – daňový doklad, Invoice): odczytaj go w oryginale, ale "summary" i "note" pisz po polsku. Kupującym (NABYWCĄ) jest nasza firma: "${opts.company.name}"${opts.company.nip ? `, NIP ${opts.company.nip}` : ''}. Sprzedawca to druga strona.
+  return `Przeczytaj załączony dokument zakupu (faktura, faktura uproszczona albo paragon – zdjęcie lub PDF). Dokument może być po ukraińsku, polsku, niemiecku, angielsku albo w innym języku (рахунок, видаткова накладна, фіскальний чек, Rechnung, Invoice): odczytaj go w oryginale, a "summary" i "note" pisz po ukraińsku. Kupującym (NABYWCĄ) jest nasza firma: "${opts.company.name}"${opts.company.nip ? `, код ЄДРПОУ/РНОКПП ${opts.company.nip}` : ''}. Sprzedawca to druga strona.
 ${hint}${cats}${projs}
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
  "is_purchase": czy to dokument zakupu przez naszą firmę (true/false),
- "doc_kind": "invoice" (faktura VAT), "simplified" (paragon z NIP nabywcy / faktura uproszczona do 450 zł), "receipt" (paragon bez NIP nabywcy),
+ "doc_kind": "invoice" (faktura VAT), "simplified" (paragon z kodem nabywcy), "receipt" (фіскальний чек bez kodu nabywcy),
  "number": numer faktury / paragonu dokładnie jak na dokumencie albo null,
  "wz": lista numerów dokumentów wydania (видаткова накладна, ТТН, WZ, dokument dostawy, Lieferschein, dodací list, delivery note), na podstawie których wystawiono fakturę – dokładnie jak na dokumencie; brak = [],
  "issue_date": data wystawienia "YYYY-MM-DD",
  "sale_date": data sprzedaży "YYYY-MM-DD" albo null,
  "due_date": termin płatności "YYYY-MM-DD" albo null,
  "seller_name": pełna nazwa sprzedawcy,
- "seller_nip": polski NIP sprzedawcy (tylko cyfry) albo null – dla sprzedawcy z zagranicy null,
+ "seller_nip": ukraiński kod sprzedawcy: код ЄДРПОУ (8 cyfr) albo РНОКПП (10 cyfr), a gdy go nie ma ІПН (12 cyfr); tylko cyfry albo null – dla sprzedawcy z zagranicy null,
  "seller_address": adres sprzedawcy w jednej linii albo null,
- "seller_country": kod kraju sprzedawcy (2 litery: "PL", "DE", "CZ", "GB", "US"…) albo null,
+ "seller_country": kod kraju sprzedawcy (2 litery: "UA", "PL", "DE", "CZ", "GB", "US"…) albo null,
  "seller_vat_id": numer VAT sprzedawcy z zagranicy z prefiksem kraju, np. "DE123456789", "CZ12345678" (USt-IdNr., DIČ, VAT No.) albo null,
  "reverse_charge": true, gdy na fakturze jest odwrotne obciążenie bez VAT sprzedawcy ("reverse charge", "Steuerschuldnerschaft des Leistungsempfängers", "přenesení daňové povinnosti", "VAT 0% – art. 196") – inaczej false,
  "buyer_name": nazwa nabywcy z dokumentu albo null,
- "buyer_nip": NIP nabywcy (tylko cyfry) albo null,
+ "buyer_nip": kod nabywcy (ЄДРПОУ / РНОКПП, tylko cyfry) albo null,
  "payment_method": "cash" (gotówka), "card" (karta, terminal), "mobile" (BLIK, płatność telefonem), "transfer" (przelew), "other" albo null,
  "paid": czy zapłacono przy zakupie (paragon, "zapłacono", wydruk terminala, do zapłaty 0) – true/false/null,
  "paid_date": data zapłaty "YYYY-MM-DD" albo null,
  "prices": "net", gdy ceny w pozycjach są netto, "gross", gdy brutto (paragony zawsze brutto),
- "items": [{ "name": nazwa towaru/usługi (pełna, bez skrótów kasowych, jeśli da się je rozwinąć; w języku dokumentu), "unit": jednostka ("szt.", "kg", "m2", "usł."…), "quantity": ilość, "unit_price": cena jednostkowa (netto albo brutto – zgodnie z "prices"), "vat_rate": stawka VAT z dokumentu jako liczba (polskie 23, 8, 5, 0; zagraniczne np. 19, 7, 21, 12, 20) albo "zw"; przy odwrotnym obciążeniu "np"; na polskim paragonie litera A=23, B=8, C=5, D=0, "value": wartość pozycji (netto albo brutto – zgodnie z "prices") }],
+ "items": [{ "name": nazwa towaru/usługi (pełna, bez skrótów kasowych, jeśli da się je rozwinąć; w języku dokumentu), "unit": jednostka ("szt.", "kg", "m2", "usł."…), "quantity": ilość, "unit_price": cena jednostkowa (netto albo brutto – zgodnie z "prices"), "vat_rate": stawka VAT z dokumentu jako liczba (ukraińskie 20, 14, 7, 0; zagraniczne np. 19, 21, 23) albo "zw" (без ПДВ, звільнено); przy odwrotnym obciążeniu "np"; na paragonie weź procent podany przy literze (np. "ПДВ А 20%"), "value": wartość pozycji (netto albo brutto – zgodnie z "prices") }],
  "net_total": razem netto albo null,
  "vat_total": razem VAT albo null,
  "gross_total": razem do zapłaty brutto,
  "currency": kod waluty dokumentu ("UAH", "EUR", "CZK", "USD", "GBP"…; "€" = "EUR", "Kč" = "CZK", "$" = "USD", "zł" = "PLN", "грн" = "UAH", "₴" = "UAH"),
- "summary": opis zakupu po polsku w jednym krótkim zdaniu (co kupiono i do czego, np. "Mycie samochodu firmowego", "Klej i płyty g-k na budowę"),
+ "summary": opis zakupu po ukraińsku w jednym krótkim zdaniu (co kupiono i do czego, np. "Миття службового автомобіля", "Клей і гіпсокартон на об’єкт"),
  "category": nazwa kategorii kosztów z listy albo null,
  "project": nazwa projektu z listy albo null,
  "project_reason": krótko, po czym rozpoznano projekt, albo null,
  "confidence": pewność odczytu numeru, sprzedawcy i kwot od 0 do 1,
- "note": jedno krótkie zdanie po polsku, co jest nieczytelne albo niepewne (albo null)
+ "note": jedno krótkie zdanie po ukraińsku, co jest nieczytelne albo niepewne (albo null)
 }
 Kwoty jako liczby z kropką ("1 005,29 zł" = 1005.29, "1.234,56 €" = 1234.56, "$1,234.56" = 1234.56). Daty zamień na "YYYY-MM-DD" (niemieckie i czeskie "15.12.2026", amerykańskie "12/15/2026" = miesiąc/dzień/rok, brytyjskie "15/12/2026" = dzień/miesiąc/rok). Nie zgaduj — brak danych to null.`
 }
@@ -136,7 +136,7 @@ export interface PurchaseLine {
   name: string
   unit: string
   quantity: number
-  /** Stawka VAT: "23", "8", "5", "0", "zw" */
+  /** Stawka ПДВ: "20", "14", "7", "0", "zw" */
   rate: string
   net: number
   vat: number
@@ -193,16 +193,14 @@ const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
 /** Stawka VAT z odczytu („5%”, 5, „zw”, litera z paragonu). */
 export function rateCode(v: number | string | null | undefined): string {
-  if (v === null || v === undefined || v === '') return '23'
+  if (v === null || v === undefined || v === '') return '20'
   const t = String(v).toLowerCase().replace('%', '').trim()
-  if (/^z/.test(t)) return 'zw'
+  if (/^(z|без|звільн)/.test(t)) return 'zw'
   if (t === 'np' || /^(np|n\.p|rc|reverse|oo)/.test(t)) return 'np'
-  if (t === 'a') return '23'
-  if (t === 'b') return '8'
-  if (t === 'c') return '5'
-  if (t === 'd') return '0'
+  // Litery na paragonach РРО każda kasa przypisuje sama; pewna jest tylko А = 20%
+  if (t === 'a' || t === 'а') return '20'
   const n = Number(t.replace(',', '.'))
-  return [23, 8, 5, 0].includes(n) ? String(n) : '23'
+  return [20, 14, 7, 0].includes(n) ? String(n) : '20'
 }
 export const rateValue = (rate: string) => (/^\d+$/.test(rate) ? Number(rate) / 100 : 0)
 
@@ -262,8 +260,8 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
   const vatId = (ai.seller_vat_id ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   const country = ((ai.seller_country ?? '').toUpperCase().match(/^[A-Z]{2}$/)?.[0] ?? (/^[A-Z]{2}\d/.test(vatId) ? vatId.slice(0, 2) : null)) || null
   const reverseCharge = ai.reverse_charge === true || ai.items.some(it => rateCode(it.vat_rate) === 'np')
-  // Faktura z zagranicy: obcy VAT (19%, 21%…) nie jest polskim VAT naliczonym – cała kwota brutto to koszt, stawka „np”
-  const foreign = (!!country && country !== 'PL') || (!!vatId && !vatId.startsWith('PL') && /^[A-Z]{2}/.test(vatId))
+  // Faktura z zagranicy: obcy VAT (19%, 21%…) nie jest податковим кредитом – cała kwota brutto to koszt, stawka „np”
+  const foreign = (!!country && country !== 'UA') || (!!vatId && !vatId.startsWith('UA') && /^[A-Z]{2}/.test(vatId))
   const lines: PurchaseLine[] = []
   for (const it of ai.items) {
     if (foreign) {
@@ -281,7 +279,7 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
   // Pozycje nie sumują się do kwoty z dokumentu (np. rabat, nieczytelna pozycja): jedna pozycja na całą kwotę
   if (gross !== null && gross > 0 && (!lines.length || Math.abs(sum.gross - gross) > Math.max(0.05, gross * 0.01))) {
     const vatTotal = money(ai.vat_total)
-    const rate = foreign ? 'np' : vatTotal !== null && gross > vatTotal ? guessRate(gross, vatTotal) : lines[0]?.rate ?? '23'
+    const rate = foreign ? 'np' : vatTotal !== null && gross > vatTotal ? guessRate(gross, vatTotal) : lines[0]?.rate ?? '20'
     const name = str(ai.summary, 200) ?? (lines.length === 1 ? lines[0].name : 'Zakup wg dokumentu')
     lines.splice(0, lines.length, makeLine({ name, quantity: 1, rate, value: gross, prices: 'gross' })!)
   }
@@ -329,18 +327,18 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
     projectReason: str(ai.project_reason, 200),
     confidence: ai.confidence,
     note: foreign
-      ? [str(ai.note), reverseCharge ? 'Faktura zagraniczna z odwrotnym obciążeniem: rozlicz VAT jako WNT albo import usług w JPK.' : 'Faktura zagraniczna: obcy VAT jest kosztem, nie odliczasz go w Polsce.'].filter(Boolean).join(' ')
+      ? [str(ai.note), reverseCharge ? 'Іноземний рахунок без ПДВ продавця: перевірте з бухгалтером, чи нарахувати ПДВ на послуги нерезидента (ст. 208 ПКУ).' : 'Іноземний рахунок: ПДВ іншої країни є витратою, до податкового кредиту він не входить.'].filter(Boolean).join(' ')
       : str(ai.note),
   }
 }
 
-/** Stawka z proporcji VAT do brutto (23 / 8 / 5 / 0). */
+/** Stawka z proporcji VAT do brutto (20 / 14 / 7 / 0). */
 export function guessRate(gross: number, vat: number): string {
   const net = gross - vat
-  if (net <= 0) return '23'
+  if (net <= 0) return '20'
   const r = vat / net
-  for (const [code, v] of [['23', 0.23], ['8', 0.08], ['5', 0.05]] as const) if (Math.abs(r - v) < 0.01) return code
-  return vat === 0 ? '0' : '23'
+  for (const [code, v] of [['20', 0.2], ['14', 0.14], ['7', 0.07]] as const) if (Math.abs(r - v) < 0.01) return code
+  return vat === 0 ? '0' : '20'
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -348,9 +346,9 @@ const el = (name: string, v: string | number | null | undefined) => (v === null 
 const amt = (n: number) => round2(n).toFixed(2)
 
 const P13: Record<string, [string, string | null]> = {
-  '23': ['P_13_1', 'P_14_1'],
-  '8': ['P_13_2', 'P_14_2'],
-  '5': ['P_13_3', 'P_14_3'],
+  '20': ['P_13_1', 'P_14_1'],
+  '14': ['P_13_2', 'P_14_2'],
+  '7': ['P_13_3', 'P_14_3'],
   '0': ['P_13_6_1', null],
   zw: ['P_13_7', null],
   np: ['P_13_8', null],
@@ -376,7 +374,7 @@ export function buildPurchaseXml(r: PurchaseReading, buyer: { name: string; nip:
   }
   const p13 = [...groups.entries()]
     .map(([rate, g]) => {
-      const [n, v] = P13[rate] ?? P13['23']
+      const [n, v] = P13[rate] ?? (/^np/.test(rate) ? P13.np : rateValue(rate) ? P13['20'] : /^0/.test(rate) ? P13['0'] : P13.zw)
       return el(n, amt(g.net)) + (v ? el(v, amt(round2(g.gross) - round2(g.net))) : '')
     })
     .join('')
@@ -399,7 +397,7 @@ export function buildPurchaseXml(r: PurchaseReading, buyer: { name: string; nip:
     `<Podmiot1><DaneIdentyfikacyjne>${el('NIP', r.sellerNip)}${
       r.sellerVatId && /^[A-Z]{2}/.test(r.sellerVatId) ? el('KodUE', r.sellerVatId.slice(0, 2)) + el('NrVatUE', r.sellerVatId.slice(2)) : ''
     }${el('Nazwa', r.sellerName ?? 'Sprzedawca')}</DaneIdentyfikacyjne>${
-      r.sellerAddress ? `<Adres><KodKraju>${r.sellerCountry ?? 'PL'}</KodKraju>${el('AdresL1', r.sellerAddress)}</Adres>` : ''
+      r.sellerAddress ? `<Adres><KodKraju>${r.sellerCountry ?? 'UA'}</KodKraju>${el('AdresL1', r.sellerAddress)}</Adres>` : ''
     }</Podmiot1>` +
     `<Podmiot2><DaneIdentyfikacyjne>${el('NIP', r.buyerNip ?? buyer.nip)}${el('Nazwa', r.buyerName ?? buyer.name)}</DaneIdentyfikacyjne></Podmiot2>` +
     `<Fa>${el('KodWaluty', r.currency)}${el('P_1', r.issueDate)}${el('P_2', r.number ?? 'bez numeru')}${el('P_6', r.saleDate)}${p13}${el('P_15', amt(r.gross))}${el('RodzajFaktury', kind)}${lines}${pay}${

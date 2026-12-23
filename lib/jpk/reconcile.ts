@@ -1,3 +1,4 @@
+import { HOME_CURRENCY, isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { defaultBookingDate } from '@/lib/ksef/booking-month'
 import { monthBounds } from './vat-register'
@@ -76,7 +77,7 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
   const rule = (company as { purchase_month_rule?: string | null } | null)?.purchase_month_rule
   const picked = pickUnbookedForMonth(rows ?? [], rule, year, month)
   const unbooked: UnbookedPurchase[] = picked.map(r => {
-    const pln = (r.currency ?? 'PLN') === 'PLN'
+    const pln = isHomeCurrency(r.currency)
     return {
       id: r.id,
       invoice_number: r.invoice_number,
@@ -86,7 +87,7 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
       net: num(pln ? r.net_amount : r.net_pln ?? r.net_amount),
       vat: num(pln ? r.vat_amount : r.vat_pln ?? r.vat_amount),
       gross: num(r.gross_amount),
-      currency: r.currency ?? 'PLN',
+      currency: r.currency ?? HOME_CURRENCY,
       photo_pending: r.photo_review_status === 'pending',
       to_describe: r.description_status === 'to_describe',
       vehicle: suggestVehicleBooking(r, vehicles),

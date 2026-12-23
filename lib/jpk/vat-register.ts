@@ -1,3 +1,4 @@
+import { isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { ensureKsefExchangeRatesQuietly } from '@/lib/ksef/exchange-rates'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getVatRate } from '@/lib/invoicing/vat'
@@ -87,7 +88,7 @@ function shift(iso: string, days: number) {
 function counterparty(idType: string | null, nip: string | null, euCode: string | null, taxId: string | null, country: string | null) {
   if (idType === 'NIP' && nip) return { id: cleanNip(nip), country: null as string | null }
   if (idType === 'UE' && taxId) return { id: taxId.replace(/\s/g, ''), country: (euCode || '').toUpperCase() || null }
-  if (idType === 'OTHER' && taxId) return { id: taxId.trim(), country: country && country !== 'PL' ? country.toUpperCase() : null }
+  if (idType === 'OTHER' && taxId) return { id: taxId.trim(), country: country && country !== 'UA' ? country.toUpperCase() : null }
   return { id: 'BRAK', country: null }
 }
 
@@ -133,7 +134,7 @@ export async function buildVatRegister(
     // Faktura w procedurze OSS: rozliczana w VIU-DO, nie w JPK_V7
     const br = (r.vat_breakdown ?? []) as { rate: string }[]
     if (br.length && br.every(b => getVatRate(b.rate).group === '5')) continue
-    const rate = r.currency !== 'PLN' ? Number(r.exchange_rate) || 0 : 1
+    const rate = !isHomeCurrency(r.currency) ? Number(r.exchange_rate) || 0 : 1
     const row: VatRow = {
       lp: 0,
       source: 'app',
@@ -153,7 +154,7 @@ export async function buildVatRegister(
       k: {},
       warnings: [],
     }
-    if (r.currency !== 'PLN' && !rate) row.warnings.push('Brak kursu waluty')
+    if (!isHomeCurrency(r.currency) && !rate) row.warnings.push('Немає курсу валюти')
     for (const b of (r.vat_breakdown ?? []) as { rate: string; net: number; vat: number; vat_pln?: number }[]) {
       const g = getVatRate(b.rate).group
       if (g === '11') {
@@ -164,11 +165,10 @@ export async function buildVatRegister(
       if (!map) continue
       if (map.warn) row.warnings.push(map.warn)
       const netPln = round2(Number(b.net) * rate)
-      const vatPln = r.currency !== 'PLN' ? round2(Number(b.vat_pln ?? Number(b.vat) * rate)) : Number(b.vat)
+      const vatPln = !isHomeCurrency(r.currency) ? round2(Number(b.vat_pln ?? Number(b.vat) * rate)) : Number(b.vat)
       for (const key of map.net) add(row.k, key, netPln)
       if (map.vat) add(row.k, map.vat, vatPln)
     }
-    if (r.ksef_status !== 'accepted') row.warnings.push('Faktura nie jest w KSeF (oznaczona BFK)')
     sales.push(row)
   }
 
@@ -222,15 +222,15 @@ export async function buildVatRegister(
       const net = Number(r.net_pln ?? r.net_amount ?? 0)
       const vat = Number(r.vat_pln ?? r.vat_amount ?? 0)
       const ratio = net ? vat / net : 0
-      const g = Math.abs(ratio - 0.23) < 0.01 ? '1' : Math.abs(ratio - 0.08) < 0.01 ? '2' : Math.abs(ratio - 0.05) < 0.01 ? '3' : vat === 0 ? '7' : '1'
+      const g = Math.abs(ratio - 0.2) < 0.01 ? '1' : Math.abs(ratio - 0.14) < 0.01 ? '2' : Math.abs(ratio - 0.07) < 0.01 ? '3' : vat === 0 ? '7' : '1'
       const map = GROUP_TO_K[g]
       for (const key of map.net) add(row.k, key, net)
       if (map.vat) add(row.k, map.vat, vat)
       row.warnings.push('Brak XML faktury — stawkę VAT ustalono z proporcji kwot; pobierz XML, żeby mieć pewność')
-      if ((r.currency ?? 'PLN') !== 'PLN' && !Number(r.exchange_rate)) row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
+      if (!isHomeCurrency(r.currency) && !Number(r.exchange_rate)) row.warnings.push('Рахунок у валюті без курсу НБУ: суми не перераховано в гривні')
     }
-    if (sum && sum.currency !== 'PLN' && !Number(r.exchange_rate) && !Object.values(sum.groups).some(g => g.net)) {
-      row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
+    if (sum && !isHomeCurrency(sum.currency) && !Number(r.exchange_rate) && !Object.values(sum.groups).some(g => g.net)) {
+      row.warnings.push('Рахунок у валюті без курсу НБУ: суми не перераховано в гривні')
     }
     sales.push(row)
   }
@@ -259,7 +259,7 @@ export async function buildVatRegister(
       k: {},
       warnings: [],
     }
-    const K: Record<CashRate, { net: string; vat?: string }> = { '23': { net: 'K_19', vat: 'K_20' }, '8': { net: 'K_17', vat: 'K_18' }, '5': { net: 'K_15', vat: 'K_16' }, '0': { net: 'K_13' }, zw: { net: 'K_10' } }
+    const K: Record<CashRate, { net: string; vat?: string }> = { '20': { net: 'K_19', vat: 'K_20' }, '14': { net: 'K_17', vat: 'K_18' }, '7': { net: 'K_15', vat: 'K_16' }, '0': { net: 'K_13' }, zw: { net: 'K_10' } }
     for (const l of c.vat_breakdown) {
       const map = K[l.rate]
       add(row.k, map.net, l.net)
@@ -307,7 +307,7 @@ export async function buildVatRegister(
       k: {},
       warnings: [],
     }
-    if ((r.currency ?? 'PLN') !== 'PLN') {
+    if (!isHomeCurrency(r.currency)) {
       const sum = r.xml_content ? faSummary(String(r.xml_content), Number(r.exchange_rate) || null) : null
       if (sum) {
         net = round2(Object.values(sum.groups).reduce((t, v) => t + v.net, 0))
@@ -315,7 +315,7 @@ export async function buildVatRegister(
       } else if (Number(r.exchange_rate)) {
         net = Number(r.net_pln ?? 0)
         vat = Number(r.vat_pln ?? 0)
-      } else row.warnings.push('Faktura walutowa bez kursu NBP — kwoty nie są przeliczone na PLN')
+      } else row.warnings.push('Рахунок у валюті без курсу НБУ: суми не перераховано в гривні')
     }
     const fixed = r.kpir_category === 'fixed_asset'
     add(row.k, fixed ? 'K_40' : 'K_42', net)

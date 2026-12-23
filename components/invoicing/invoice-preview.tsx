@@ -11,7 +11,8 @@ import { classifyTransaction } from '@/lib/invoicing/foreign-trade'
 import { FT_ANNOTATIONS, FT_HOME_CURRENCY, FT_RATE_SOURCE } from '@/lib/invoicing/foreign-trade-country'
 import { INVOICE_KIND_LABEL, type SalesInvoice, type SalesInvoiceItem } from './api'
 import { roleLabel, thirdPartyIdText } from '@/lib/invoicing/third-parties'
-import { transferTitle, zbpQrPayload } from '@/lib/invoicing/payment-link'
+import { nbuQrPayload, transferTitle } from '@/lib/invoicing/payment-link'
+import { NbuQr } from './nbu-qr'
 import { customerNotes } from '@/lib/invoicing/internal-notes'
 import { invoicePrintTemplate } from '@/lib/invoicing/print-template'
 import { A4Pages } from '@/components/print/a4-pages'
@@ -332,22 +333,23 @@ function KsefQr({ url, ksefNumber }: { url: string; ksefNumber: string }) {
 }
 
 /**
- * Link „Zapłać” na fakturze: kod QR do przelewu (standard ZBP – aplikacja banku wypełnia przelew sama)
+ * Link „Zapłać” na fakturze: kod QR do przelewu (wg zasad НБУ – aplikacja banku wypełnia przelew sama)
  * albo, gdy go nie da się zrobić (waluta, zagraniczne konto), kod QR z adresem strony płatności.
  */
 function PaymentBox({ inv, url, lang }: { inv: SalesInvoice; url: string; lang: Lang }) {
   const [src, setSrc] = useState<string | null | undefined>(undefined)
-  const bankQr = zbpQrPayload(inv)
+  const bankQr = nbuQrPayload(inv)
   useEffect(() => {
     import('qrcode')
-      .then(m => m.default.toDataURL(bankQr ?? url, { margin: 1, width: 116, errorCorrectionLevel: 'M', color: { dark: '#0b1f3a', light: '#ffffff' } }))
+      .then(m => m.default.toDataURL(bankQr ?? url, { margin: 1, width: bankQr ? 480 : 116, errorCorrectionLevel: 'M', color: { dark: '#0b1f3a', light: '#ffffff' } }))
       .then(setSrc)
       .catch(() => setSrc(null))
   }, [bankQr, url])
   return (
     <div className={`flex items-center gap-3 rounded-md border ${HAIR} ${PANEL} p-3 text-[11px]`} data-payment-link>
+      {src && bankQr && <NbuQr src={src} size={132} className="rounded bg-white" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src && <img src={src} alt="Kod QR do zapłaty" width={96} height={96} className="inv-qr shrink-0 rounded bg-white p-1" />}
+      {src && !bankQr && <img src={src} alt="Kod QR do zapłaty" width={96} height={96} className="inv-qr shrink-0 rounded bg-white p-1" />}
       {src === undefined && <span data-render-pending className="block h-[96px] w-[96px] shrink-0" />}
       <div className="min-w-0 space-y-1">
         <p className={`text-[12px] font-bold ${INK}`}>{docBi('Zapłać szybko', lang)}</p>

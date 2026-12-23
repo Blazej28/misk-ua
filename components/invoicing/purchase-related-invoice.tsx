@@ -1,5 +1,6 @@
 'use client'
 
+import { currencyShort } from '@/lib/invoicing/home-currency'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Link2, Loader2, Search, Unlink } from 'lucide-react'
@@ -30,7 +31,7 @@ interface Data {
 
 const PAY: Record<string, string> = { paid: 'zapłacona', unpaid: 'do zapłaty', partial: 'zapłacona częściowo', transfer_ordered: 'przelew zlecony' }
 const money = (v: number | null, c: string | null) =>
-  v === null || v === undefined ? '' : `${Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'PLN' ? 'zł' : c}`
+  v === null || v === undefined ? '' : `${Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currencyShort(c)}`
 const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
 /** Kwota z dokumentu (np. odsetki) i dni opóźnienia dla tej faktury. */
 const relInfo = (r: Rel) =>

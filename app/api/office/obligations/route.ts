@@ -1,3 +1,4 @@
+import { accountForPayment } from '@/lib/invoicing/validators'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
@@ -15,7 +16,6 @@ export const maxDuration = 60
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const round2 = (n: number) => Math.round(n * 100) / 100
-const cleanAccount = (v: unknown) => (v ? String(v).replace(/[^\d ]/g, '').trim().slice(0, 40) || null : null)
 const parseAmount = (v: unknown) => round2(Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')))
 
 /**
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
         if (!Number.isFinite(amount) || amount < 0) bad = `Nieprawidłowa kwota ${type}`
         const due = it.due_date ? String(it.due_date) : null
         if (due && !DATE_RE.test(due)) bad = `Nieprawidłowy termin ${type}`
-        items.push({ tax_type: type, amount, due_date: due, account_number: cleanAccount(it.account_number), notes: it.notes ? String(it.notes).slice(0, 1000) : null })
+        items.push({ tax_type: type, amount, due_date: due, account_number: accountForPayment(it.account_number), notes: it.notes ? String(it.notes).slice(0, 1000) : null })
       }
       if (bad) {
         results.push({ company_id: e.company_id, error: bad })
@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
         tax_type: type,
         cycle: t.cycle === 'quarterly' ? 'quarterly' : 'monthly',
         due_day: day,
-        account_number: cleanAccount(t.account_number),
+        account_number: accountForPayment(t.account_number),
         default_amount: amount,
         active: t.active !== false,
         updated_at: new Date().toISOString(),

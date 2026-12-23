@@ -5,6 +5,7 @@
  * Jeden PDF może zawierać jedną fakturę („Pobierz ZIP” w fakturowo: osobny plik na fakturę)
  * albo wiele faktur („Pobierz PDF”: wszystko w jednym pliku) — dzielimy wtedy po licznikach stron „1/2”.
  */
+import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 import type { PdfItem } from '@/lib/pdf/text'
 import type { ImportInvoice, ImportInvoiceItem, ImportPayment } from './types'
 import { normalizeNip, normalizeVatRate, parseAmount, parseDate } from './text'
@@ -274,7 +275,7 @@ export function parseInvoicePages(pages: PdfItem[][]): PdfInvoiceResult {
     net = gross
     vat = 0
   }
-  const currency = (all.match(/\b(EUR|USD|GBP|CHF)\b/) && !/\bPLN\b/.test(all) ? all.match(/\b(EUR|USD|GBP|CHF)\b/)![1] : 'PLN') as string
+  const currency = (all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/) && !/\bUAH\b|грн/.test(all) ? all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/)![1] : HOME_CURRENCY) as string
 
   // Pozycje
   const header = lines.find(l => l.items.some(i => /^lp\.?$/i.test(i.s.trim())))

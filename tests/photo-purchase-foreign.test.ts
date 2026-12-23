@@ -25,7 +25,7 @@ describe('faktury zagraniczne ze zdjęcia', () => {
     expect(r.sellerNip).toBeNull()
     expect(r.sellerVatId).toBe('DE287654321')
     expect(r.category).toBe('Hotele i noclegi')
-    expect(r.note).toMatch(/obcy VAT jest kosztem/)
+    expect(r.note).toMatch(/ПДВ іншої країни є витратою/)
     const fa = parseFaXml(buildPurchaseXml(r, { name: 'Budmax', nip: '5272000000' }))!
     expect(fa.seller.idOther).toBe('DE287654321')
     expect(fa.lines.map(l => l.rate)).toEqual(['np', 'np', 'np'])
@@ -45,7 +45,7 @@ describe('faktury zagraniczne ze zdjęcia', () => {
     expect(r.gross).toBe(12100)
   })
 
-  it('EN: reverse charge (import usług) – bez VAT, uwaga o rozliczeniu w JPK', () => {
+  it('EN: reverse charge (import usług) – bez VAT, uwaga o ПДВ od usług nierezydenta', () => {
     const r = read({
       number: 'INV-77812', issue_date: '2026-12-01', seller_name: 'Cloudsoft Ltd', seller_country: 'IE', seller_vat_id: 'IE6388047V', reverse_charge: true,
       prices: 'net', currency: 'USD',
@@ -55,14 +55,17 @@ describe('faktury zagraniczne ze zdjęcia', () => {
     expect(r.reverseCharge).toBe(true)
     expect([r.net, r.vat, r.gross]).toEqual([1234.56, 0, 1234.56])
     expect(r.currency).toBe('USD')
-    expect(r.note).toMatch(/WNT albo import usług/)
+    expect(r.note).toMatch(/послуги нерезидента/)
   })
 
-  it('polska faktura bez zmian: stawki 23% i NIP sprzedawcy', () => {
-    const r = read({ seller_nip: '526-025-02-74', seller_country: 'PL', prices: 'net', currency: 'PLN', items: [{ name: 'Klej', quantity: 1, vat_rate: 23, value: 100 }], gross_total: 123 })
+  it('ukraińska faktura: stawka 20% i kod ЄДРПОУ; polska jest zagraniczna', () => {
+    const r = read({ seller_nip: '41001236', seller_country: 'UA', prices: 'net', currency: 'UAH', items: [{ name: 'Клей', quantity: 1, vat_rate: 20, value: 100 }], gross_total: 120 })
     expect(r.foreign).toBe(false)
-    expect(r.sellerNip).toBe('5260250274')
-    expect(r.lines[0]).toMatchObject({ rate: '23', vat: 23 })
+    expect(r.sellerNip).toBe('41001236')
+    expect(r.lines[0]).toMatchObject({ rate: '20', vat: 20 })
+    const pl = read({ seller_country: 'PL', seller_vat_id: 'PL5260250274', prices: 'net', currency: 'PLN', items: [{ name: 'Klej', quantity: 1, vat_rate: 23, value: 100 }], gross_total: 123 })
+    expect(pl.foreign).toBe(true)
+    expect(pl.lines[0]).toMatchObject({ rate: 'np', vat: 0, gross: 123 })
   })
 
   it('kwoty w każdym zapisie i stawka „np”', () => {

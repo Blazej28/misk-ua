@@ -22,7 +22,7 @@ import { api } from './api'
 import { monthRange, type MonthValue } from './month-picker'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 
-const money = (v: number) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' PLN'
+const money = (v: number) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' грн'
 const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL')
 const period = (r: Pick<CashReport, 'date_from' | 'date_to'>) => (r.date_from === r.date_to ? fmtDate(r.date_from) : `${fmtDate(r.date_from)} – ${fmtDate(r.date_to)}`)
 const numIn = (s: string) => {
@@ -53,7 +53,7 @@ interface FormState {
   lines: Record<CashRate, string>
 }
 
-const emptyLines = (): Record<CashRate, string> => ({ '23': '', '8': '', '5': '', '0': '', zw: '' })
+const emptyLines = (): Record<CashRate, string> => ({ '20': '', '14': '', '7': '', '0': '', zw: '' })
 
 function emptyForm(month: MonthValue): FormState {
   const range = monthRange(month) ?? monthRange(new Date().toISOString().slice(0, 7))!

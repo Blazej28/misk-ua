@@ -1,3 +1,4 @@
+import { accountForPayment } from '@/lib/invoicing/validators'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireRowCompanyAccess } from '@/lib/auth/company-access'
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
       tax_type: it.tax_type,
       amount,
       due_date: it.due_date || null,
-      account_number: it.account_number ? String(it.account_number).replace(/[^\d ]/g, '').trim().slice(0, 40) || null : null,
+      account_number: accountForPayment(it.account_number),
       notes: it.notes ? String(it.notes).slice(0, 1000) : null,
     })
   }

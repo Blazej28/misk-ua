@@ -3,6 +3,7 @@
  * PDF czyta model AI (jak wyciągi w lib/bank/pdf.ts) i zwraca linie w stałym formacie,
  * które parsujemy tutaj deterministycznie (i testujemy bez AI).
  */
+import { accountForPayment } from '@/lib/invoicing/validators'
 import type { ObligationTaxType } from './match'
 
 export interface TaxInfoItem {
@@ -123,7 +124,7 @@ export function parseTaxInfoLines(text: string): TaxInfo {
         period,
         amount,
         due_date: normalizeDate(f[5]) ?? defaultDue(type, period),
-        account_number: (f[6] ?? '').replace(/[^\d ]/g, '').replace(/\s+/g, ' ').trim() || null,
+        account_number: accountForPayment(f[6]),
         title: f[7] || null,
       })
     }

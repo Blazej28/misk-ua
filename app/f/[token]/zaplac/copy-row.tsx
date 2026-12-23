@@ -25,7 +25,7 @@ export function CopyRow({ label, value, copyValue, mono }: { label: string; valu
         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-neutral-300 px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-100"
       >
         {done ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
-        {done ? 'Skopiowano' : 'Kopiuj'}
+        {done ? 'Скопійовано' : 'Копіювати'}
       </button>
     </div>
   )

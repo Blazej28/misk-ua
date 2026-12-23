@@ -1,5 +1,6 @@
 'use client'
 
+import { isHomeCurrency } from '@/lib/invoicing/home-currency'
 import { NIP_FIX_REASON } from '@/lib/invoicing/nip-fix'
 import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
@@ -658,7 +659,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
         </div>
       </div>
       {inv.status === 'issued' && <InvoicePaymentsPanel source="app" id={id} />}
-      {inv.status === 'issued' && inv.currency !== 'PLN' && <FxSettlementCard invoiceId={id} reloadKey={inv.paid_amount} />}
+      {inv.status === 'issued' && !isHomeCurrency(inv.currency) && <FxSettlementCard invoiceId={id} reloadKey={inv.paid_amount} />}
       {inv.status !== 'cancelled' && <InvoiceAttachmentsPanel source="app" id={id} />}
       <div className="print:hidden">
         <RecordComments type="sale" id={id} />
