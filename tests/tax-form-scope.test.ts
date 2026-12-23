@@ -42,7 +42,7 @@ describe('zakres księgowości wg formy firmy', () => {
     expect(accountingScope({ legal_form: 'spolka_zoo' }).pit).toBe(false)
   })
   it('opis formy', () => {
-    expect(companyFormSummary({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5.5 })).toBe('JDG · ryczałt 5,5%')
+    expect(companyFormSummary({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5 })).toBe('ФОП · єдиний податок 5%')
   })
 })
 

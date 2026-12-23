@@ -370,13 +370,13 @@ export function scopeForPath(pathname: string): ScopeKey | null {
   return null
 }
 
-/** Krótki opis formy firmy, np. „JDG · ryczałt 5,5%” albo „Spółka z o.o. · CIT 9%”. */
+/** Krótki opis formy firmy, np. „ФОП · єдиний податок 5%” albo „ТОВ · Податок на прибуток”. */
 export function companyFormSummary(c: { legal_form?: string | null; tax_form?: string | null; ryczalt_rate?: number | string | null }): string {
   const parts: string[] = []
-  if (isLegalForm(c.legal_form)) parts.push(c.legal_form === 'jdg' ? 'JDG' : LEGAL_FORM_LABELS[c.legal_form])
+  if (isLegalForm(c.legal_form)) parts.push(c.legal_form === 'jdg' ? 'ФОП' : LEGAL_FORM_LABELS[c.legal_form])
   const tax = normalizeTaxForm(c.tax_form)
   if (tax !== 'not_set') {
-    parts.push(tax === 'ryczalt' && c.ryczalt_rate != null ? `ryczałt ${String(Number(c.ryczalt_rate)).replace('.', ',')}%` : COMPANY_TAX_FORM_SHORT[tax])
+    parts.push(tax === 'ryczalt' && c.ryczalt_rate != null ? `єдиний податок ${String(Number(c.ryczalt_rate)).replace('.', ',')}%` : COMPANY_TAX_FORM_SHORT[tax])
   }
   return parts.join(' · ') || 'Forma nieustawiona'
 }
