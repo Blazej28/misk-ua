@@ -63,8 +63,8 @@ const GROUP_TO_K: Record<string, { net: string[]; vat?: string; warn?: string }>
   '8': { net: ['K_11'] },
   '9': { net: ['K_11', 'K_12'] },
   '10': { net: ['K_11'], warn: 'Odwrotne obciążenie: wykazano jako poza krajem (K_11) — sprawdź z księgową' },
-  '4': { net: [], warn: 'Stawka ryczałtu taxi (4%/3%) nie trafia do ewidencji JPK_V7 — pominięto' },
-  '5': { net: [], warn: 'Procedura OSS nie trafia do JPK_V7 (rozliczana w VIU-DO) — pominięto' },
+  '4': { net: [], warn: 'Ця ставка не входить до реєстру ПДВ, рядок пропущено' },
+  '5': { net: [], warn: 'Ця процедура не входить до реєстру ПДВ, рядок пропущено' },
 }
 
 const add = (k: Record<string, number>, key: string, v: number) => {
@@ -226,7 +226,7 @@ export async function buildVatRegister(
       const map = GROUP_TO_K[g]
       for (const key of map.net) add(row.k, key, net)
       if (map.vat) add(row.k, map.vat, vat)
-      row.warnings.push('Brak XML faktury — stawkę VAT ustalono z proporcji kwot; pobierz XML, żeby mieć pewność')
+      row.warnings.push('Немає файлу рахунку: ставку ПДВ визначено за сумами, перевірте її')
       if (!isHomeCurrency(r.currency) && !Number(r.exchange_rate)) row.warnings.push('Рахунок у валюті без курсу НБУ: суми не перераховано в гривні')
     }
     if (sum && !isHomeCurrency(sum.currency) && !Number(r.exchange_rate) && !Object.values(sum.groups).some(g => g.net)) {
@@ -265,11 +265,11 @@ export async function buildVatRegister(
       add(row.k, map.net, l.net)
       if (map.vat) add(row.k, map.vat, l.vat)
     }
-    if (c.status === 'to_verify') row.warnings.push(`Sprzedaż z kasy do sprawdzenia${c.verification_note ? `: ${c.verification_note}` : ''}`)
+    if (c.status === 'to_verify') row.warnings.push(`Продаж із каси на перевірку${c.verification_note ? `: ${c.verification_note}` : ''}`)
     sales.push(row)
   }
   if (cash.length && sales.some(r => r.source !== 'kasa' && r.counterparty_id === 'BRAK')) {
-    warnings.push('Jest sprzedaż z kasy i faktury dla osób bez NIP. Faktury wystawione do paragonów są już w raporcie z kasy: księgowa powinna je wykazać jako FP albo odjąć, żeby nie liczyć sprzedaży dwa razy.')
+    warnings.push('Є продаж із каси і рахунки для осіб без коду. Рахунки до чеків уже є у звіті каси: перевірте, щоб не врахувати продаж двічі.')
   }
 
   // ---------- Zakupy: faktury z KSeF zaksięgowane jako koszt ----------
@@ -320,7 +320,7 @@ export async function buildVatRegister(
     const fixed = r.kpir_category === 'fixed_asset'
     add(row.k, fixed ? 'K_40' : 'K_42', net)
     add(row.k, fixed ? 'K_41' : 'K_43', round2(vat * deduction))
-    if (deduction < 1) row.warnings.push('Odliczenie 50% VAT (pojazd mieszany)')
+    if (deduction < 1) row.warnings.push('Податковий кредит 50% (авто для бізнесу й особистих поїздок)')
     purchases.push(row)
   }
 
@@ -336,6 +336,6 @@ export async function buildVatRegister(
   const taxDue = round2(['K_16', 'K_18', 'K_20', 'K_24', 'K_26', 'K_28', 'K_30', 'K_32', 'K_33', 'K_34'].reduce((s, k) => s + (salesTotals[k] ?? 0), 0) - ['K_35', 'K_36', 'K_360'].reduce((s, k) => s + (salesTotals[k] ?? 0), 0))
   const taxDeductible = round2(['K_41', 'K_43', 'K_44', 'K_45', 'K_46', 'K_47'].reduce((s, k) => s + (purchaseTotals[k] ?? 0), 0))
   if (sales.some(r => r.warnings.length) || purchases.some(r => r.warnings.length))
-    warnings.push('Niektóre pozycje mają uwagi — sprawdź je przed wysłaniem JPK')
+    warnings.push('Деякі рядки мають зауваження: перевірте їх перед поданням декларації')
   return { year, month, sales, purchases, salesTotals, purchaseTotals, taxDue, taxDeductible, warnings }
 }

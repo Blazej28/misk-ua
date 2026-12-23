@@ -44,6 +44,7 @@ import { PT_T } from '@/lib/invoicing/payment-terms-texts'
 
 const daysFrom = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86_400_000)
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface Settings {
   default_payment_days: number
@@ -975,7 +976,7 @@ export function InvoiceEditor({ companyId, invoiceId, correctId, initialKind, fr
               Виставити і друкувати
             </Button>
           )}
-          {isCorrection && !issued && (
+          {KSEF_ENABLED && isCorrection && !issued && (
             <Button onClick={() => submit(true, true)} disabled={!!saving}>
               {saving === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
               Wystaw i wyślij do KSeF

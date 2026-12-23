@@ -187,7 +187,7 @@ export function BillSheet({
         <div>z dnia {contractDate}</div>
       </div>
       <div className="mt-3">
-        <b>Kwota: {fmtMoney(bill.toPay)}</b> (słownie: {amountToWords(bill.toPay)}) zł
+        <b>Kwota: {fmtMoney(bill.toPay)}</b> (słownie: {amountToWords(bill.toPay)}) грн
       </div>
       <div className="mt-10 flex justify-end">
         <div className="w-72 border-t border-dotted border-neutral-500 pt-1 text-center text-[10px] text-neutral-600">(podpis wystawcy)</div>
@@ -208,7 +208,7 @@ export function BillSheet({
       </table>
 
       <div className="mt-6">
-        Zapłacono gotówką: {fmtMoney(bill.toPay)} (słownie: {amountToWords(bill.toPay)}) zł
+        Zapłacono gotówką: {fmtMoney(bill.toPay)} (słownie: {amountToWords(bill.toPay)}) грн
       </div>
       <div className="mt-12 flex justify-end">
         <div className="w-72 border-t border-dotted border-neutral-500 pt-1 text-center text-[10px] text-neutral-600">

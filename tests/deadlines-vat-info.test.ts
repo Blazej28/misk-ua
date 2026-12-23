@@ -1,45 +1,48 @@
 import { describe, it, expect } from 'vitest'
-import { deadlinesFor, deadlinesIcs, holidays, nextWorkingDay, type DeadlineProfile } from '@/lib/tax/deadlines'
+import { deadlinesFor, deadlinesIcs, nextWorkingDay, type DeadlineProfile } from '@/lib/tax/deadlines'
 import { badDebts, splitVatId, vatUe, vat27 } from '@/lib/vat/informacje'
 import type { VatRegister, VatRow } from '@/lib/jpk/vat-register'
 
-describe('dni robocze', () => {
-  it('święta ruchome i Wigilia od 2025', () => {
-    const h = holidays(2026)
-    expect(h.has('2026-04-05')).toBe(true) // Wielkanoc
-    expect(h.has('2026-04-06')).toBe(true)
-    expect(h.has('2026-06-04')).toBe(true) // Boże Ciało
-    expect(h.has('2026-12-24')).toBe(true)
-  })
-  it('przesuwa termin z weekendu i święta', () => {
-    expect(nextWorkingDay('2026-04-25')).toBe('2026-04-27') // sobota
-    expect(nextWorkingDay('2026-12-24')).toBe('2026-12-28')
+describe('dni robocze (UA)', () => {
+  it('weekend przechodzi na poniedziałek, święta w stanie wojennym nie są wolne', () => {
+    expect(nextWorkingDay('2026-06-20')).toBe('2026-06-22') // sobota
+    expect(nextWorkingDay('2026-12-25')).toBe('2026-12-25') // piątek, Різдво
     expect(nextWorkingDay('2026-11-20')).toBe('2026-11-20')
   })
 })
 
-describe('kalendarz terminów', () => {
-  const jdg: DeadlineProfile = { id: 'a', name: 'JDG', legal_form: 'jdg', tax_form: 'liniowy', vat_payer: true, jpk_period: 'K', accounting_records: 'kpir', hasEmployees: false, pitQuarterly: true, citQuarterly: false }
-  const zoo: DeadlineProfile = { id: 'b', name: 'Spółka', legal_form: 'spolka_zoo', tax_form: 'cit_9', vat_payer: true, jpk_period: 'M', accounting_records: 'pelna_ksiegowosc', hasEmployees: true, pitQuarterly: false, citQuarterly: false }
-  it('JDG kwartalnie: zaliczka PIT tylko po kwartale, PIT-36L i JPK_PKPIR do 30 kwietnia', () => {
-    const d = deadlinesFor(jdg, '2026-01-01', '2026-12-31')
-    expect(d.filter(x => x.code === 'PIT').map(x => x.period)).toEqual(['4 kw. 2025', '1 kw. 2026', '2 kw. 2026', '3 kw. 2026'])
-    expect(d.find(x => x.code === 'PIT-36L')!.date).toBe('2026-04-30')
-    expect(d.some(x => x.code === 'JPK_PKPIR')).toBe(true)
-    expect(d.filter(x => x.code === 'JPK_V7K')).toHaveLength(12)
+describe('kalendarz terminów (UA)', () => {
+  const fop: DeadlineProfile = { id: 'a', name: 'ФОП', legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5, vat_payer: false, hasEmployees: false, citQuarterly: false }
+  const tov: DeadlineProfile = { id: 'b', name: 'ТОВ', legal_form: 'spolka_zoo', tax_form: 'cit_19', vat_payer: true, hasEmployees: true, citQuarterly: false }
+  const has = (d: ReturnType<typeof deadlinesFor>, label: string, date: string) => d.some(x => x.label === label && x.date === date)
+  it('ПДВ: deklaracja do 20., zapłata do 30. (za kwiecień przechodzi z soboty na 1.06), rejestracja ПН do 5. i 18.', () => {
+    const d = deadlinesFor(tov, '2026-06-01', '2026-06-30').filter(x => x.kind === 'vat')
+    expect(d.map(x => x.date)).toEqual(['2026-06-01', '2026-06-05', '2026-06-18', '2026-06-22', '2026-06-30'])
   })
-  it('spółka: CIT co miesiąc, CIT-8, PIT-4R, sprawozdanie', () => {
-    const d = deadlinesFor(zoo, '2026-01-01', '2026-07-31')
-    expect(d.filter(x => x.code === 'CIT').length).toBe(7)
-    expect(d.find(x => x.code === 'CIT-8')!.date).toBe('2026-03-31')
-    expect(d.find(x => x.code === 'PIT-4R')!.date).toBe('2026-02-02') // 31.01.2026 to sobota
-    expect(d.find(x => x.code === 'SF-KRS')!.date).toBe('2026-07-15')
-    expect(d.some(x => x.code === 'PIT')).toBe(false)
+  it('ФОП 3 група: deklaracja 40 dni, zapłata 50 dni po kwartale, ЄСВ do 20., bez podatku na прибуток', () => {
+    const d = deadlinesFor(fop, '2026-04-01', '2026-06-30')
+    expect(d.map(x => [x.code, x.date])).toEqual([['ЄСВ', '2026-04-20'], ['ЄП', '2026-05-11'], ['ЄП', '2026-05-20']])
+  })
+  it('ФОП bez znanej grupy: oba warianty z dopiskiem', () => {
+    const l = deadlinesFor({ ...fop, ryczalt_rate: null }, '2026-05-01', '2026-05-31').map(x => x.label)
+    expect(l.some(x => x.includes('якщо 1–2 група'))).toBe(true)
+    expect(l.some(x => x.includes('якщо 3 група'))).toBe(true)
+  })
+  it('ТОВ: податок на прибуток za rok, розрахунок za pracowników co miesiąc, ФОП co kwartał', () => {
+    const d = deadlinesFor(tov, '2026-01-01', '2026-03-31')
+    expect(has(d, 'Річна декларація з податку на прибуток і фінансова звітність', '2026-03-02')).toBe(true)
+    expect(has(d, 'Сплата податку на прибуток за рік', '2026-03-11')).toBe(true)
+    expect(d.filter(x => x.code === 'Розрахунок')).toHaveLength(3)
+    expect(deadlinesFor({ ...fop, hasEmployees: true }, '2026-04-01', '2026-06-30').filter(x => x.code === 'Розрахунок').map(x => x.date)).toEqual(['2026-05-11'])
+  })
+  it('nie ma polskich terminów', () => {
+    const codes = [fop, tov].flatMap(p => deadlinesFor(p, '2026-01-01', '2026-12-31')).map(x => `${x.code} ${x.label}`).join('|')
+    expect(codes).not.toMatch(/PIT|CIT|JPK|ZUS|PPK|VAT/)
   })
   it('eksport ICS', () => {
-    const ics = deadlinesIcs(deadlinesFor(zoo, '2026-03-01', '2026-03-31'))
+    const ics = deadlinesIcs(deadlinesFor(tov, '2026-03-01', '2026-03-31'))
     expect(ics).toContain('BEGIN:VCALENDAR')
-    expect(ics).toContain('SUMMARY:CIT-8: Spółka')
+    expect(ics).toContain('ТОВ')
   })
 })
 

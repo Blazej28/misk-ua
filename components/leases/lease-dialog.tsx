@@ -355,19 +355,19 @@ export function LeaseDialog({
             <Input inputMode="numeric" value={form.installments_count} onChange={set('installments_count')} placeholder="np. 48" />
           </div>
           <div className="space-y-1.5">
-            <Label>Rata netto (zł)</Label>
+            <Label>Rata netto (грн)</Label>
             <Input inputMode="decimal" value={form.installment_net} onChange={set('installment_net')} placeholder="np. 1850,00" />
           </div>
           <div className="space-y-1.5">
-            <Label>Opłata wstępna netto (zł)</Label>
+            <Label>Opłata wstępna netto (грн)</Label>
             <Input inputMode="decimal" value={form.initial_payment_net} onChange={set('initial_payment_net')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Wykup netto (zł)</Label>
+            <Label>Wykup netto (грн)</Label>
             <Input inputMode="decimal" value={form.buyout_net} onChange={set('buyout_net')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Wartość przedmiotu netto z umowy (zł)</Label>
+            <Label>Wartość przedmiotu netto z umowy (грн)</Label>
             <Input inputMode="decimal" value={form.subject_value_net} onChange={set('subject_value_net')} />
             {isVehicle && <p className="text-xs text-muted-foreground">Potrzebna do limitu kosztów osobówki.</p>}
           </div>

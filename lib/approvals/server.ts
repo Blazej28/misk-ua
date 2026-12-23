@@ -146,7 +146,7 @@ export async function notifyApprovers(
   const one = items.length === 1 ? items[0] : null
   const title = one ? `Faktura do akceptacji: ${one.number ?? 'bez numeru'}` : `Faktury do akceptacji: ${items.length}`
   const body = one
-    ? `${one.counterparty ?? ''} · ${one.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zł`.trim()
+    ? `${one.counterparty ?? ''} · ${one.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} грн`.trim()
     : items.slice(0, 5).map(i => `${i.number ?? 'bez numeru'} – ${i.counterparty ?? ''}`).join('\n')
   const url = one ? invoiceLink(one.target, one.id) : '/invoices?tab=' + (items[0].target === 'sale' ? 'sales' : 'purchases')
   const sb = createServiceRoleClient()

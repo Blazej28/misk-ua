@@ -114,7 +114,7 @@ export default function ProtocolistProtocolPage({ params }: { params: Promise<{ 
             <Button asChild>
               <Link href={`/protokolant/${id}/faktura`}>
                 <FileText className="mr-1.5 h-4 w-4" /> Faktura {data.invoice.number}
-                {data.invoice.gross_total !== null && <span className="ml-1 opacity-80">({fmtMoney(Number(data.invoice.gross_total))} zł brutto)</span>}
+                {data.invoice.gross_total !== null && <span className="ml-1 opacity-80">({fmtMoney(Number(data.invoice.gross_total))} грн brutto)</span>}
               </Link>
             </Button>
           )}

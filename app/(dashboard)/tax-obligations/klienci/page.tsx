@@ -174,7 +174,7 @@ export default function OfficeObligationsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Calculator className="h-6 w-6" />
             Składki i podatki klientów
-           <InfoTip icon="help" label="Co tu widać?">Kwoty ZUS, PIT-4, PPK, VAT-7, zaliczek i faktury za księgowość wszystkich klientów w jednym miejscu</InfoTip></h1>
+           <InfoTip icon="help" label="Co tu widać?">ЄСВ, ПДВ, податки та рахунки за бухгалтерію всіх клієнтів в одному місці</InfoTip></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={setPeriod}>

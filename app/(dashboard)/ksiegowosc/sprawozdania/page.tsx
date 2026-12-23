@@ -147,7 +147,7 @@ export default function StatementsPage() {
                   ))}
                 </div>
                 {Math.abs(s.assets - s.liabilities) >= 0.01 ? (
-                  <p className="mt-3 flex items-center gap-2 text-sm text-red-600"><AlertTriangle className="h-4 w-4" /> Bilans się nie zgadza: różnica {pln(s.assets - s.liabilities)} zł. Sprawdź konta bez pozycji i dowody w buforze.</p>
+                  <p className="mt-3 flex items-center gap-2 text-sm text-red-600"><AlertTriangle className="h-4 w-4" /> Bilans się nie zgadza: różnica {pln(s.assets - s.liabilities)} грн. Sprawdź konta bez pozycji i dowody w buforze.</p>
                 ) : <p className="mt-3 text-sm text-emerald-700">Suma aktywów równa sumie pasywów.</p>}
               </CardContent>
             </Card>
@@ -208,7 +208,7 @@ export default function StatementsPage() {
             {cit && (
               <>
                 <Card>
-                  <CardHeader className="pb-2"><CardTitle className="text-base">Zaliczki CIT {year} (narastająco)</CardTitle><CardDescription>Termin wpłaty: do 20. dnia następnego miesiąca (kwartalne: po kwartale). Wartości w zł, podstawa i podatek zaokrąglone do pełnych złotych.</CardDescription></CardHeader>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Zaliczki CIT {year} (narastająco)</CardTitle><CardDescription>Termin wpłaty: do 20. dnia następnego miesiąca (kwartalne: po kwartale). Wartości w грн, podstawa i podatek zaokrąglone do pełnych złotych.</CardDescription></CardHeader>
                   <CardContent className="overflow-x-auto p-0">
                     <Table>
                       <TableHeader><TableRow><TableHead>Miesiąc</TableHead><TableHead className="text-right">Przychody podatkowe</TableHead><TableHead className="text-right">KUP</TableHead><TableHead className="text-right">Dochód</TableHead><TableHead className="text-right">Podstawa</TableHead><TableHead className="text-right">Podatek narast.</TableHead><TableHead className="text-right">Zaliczka</TableHead></TableRow></TableHeader>
@@ -239,7 +239,7 @@ export default function StatementsPage() {
                             ['Strata', cit.result.annual.loss],
                             ['− odliczenie straty z lat ubiegłych', cit.result.annual.lossDeduction],
                             ['− darowizny (do 10% dochodu)', cit.result.annual.donations],
-                            ['Podstawa opodatkowania (zł)', cit.result.annual.base],
+                            ['Podstawa opodatkowania (грн)', cit.result.annual.base],
                             [`Podatek ${cit.settings.estonian ? '(estoński CIT — rozliczany przy wypłacie zysku)' : `${cit.settings.rate}%`}`, cit.result.annual.tax],
                             ['− zaliczki należne za rok', cit.result.annual.advances],
                             [cit.result.annual.toPay >= 0 ? 'Do zapłaty' : 'Nadpłata', Math.abs(cit.result.annual.toPay)],

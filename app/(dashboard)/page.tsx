@@ -63,7 +63,7 @@ interface Overview {
   }
 }
 
-const pln = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const pln = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 
 function Tile({
@@ -177,17 +177,17 @@ export default function AccountantDashboard() {
         <>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <Tile
-              title="Faktury z KSeF do przejrzenia"
+              title="Рахунки постачальників на перевірку"
               value={t.ksef_new}
               hint={t.ksef_to_clarify ? `${t.ksef_to_clarify} do wyjaśnienia` : undefined}
               icon={FileDown}
               tone="bg-blue-500/10 text-blue-600"
-              href="/ksef"
+              href="/invoices?tab=purchases"
             />
             <Tile
               title="Zmiany po zamknięciu miesiąca"
               value={t.open_changes}
-              hint="Nowe lub zmienione dokumenty wpływające na VAT i podatek"
+              hint="Нові або змінені документи, що впливають на ПДВ і податок"
               icon={BellRing}
               tone="bg-orange-500/10 text-orange-600"
               href="/rozliczenie"
@@ -201,25 +201,12 @@ export default function AccountantDashboard() {
               href={`/rozliczenie?month=${data.month}`}
             />
             <Tile
-              title="Podatki i ZUS do zapłaty (7 dni)"
+              title="Податки та ЄСВ до сплати (7 днів)"
               value={pln(t.due_amount)}
               hint={t.overdue_amount ? `po terminie: ${pln(t.overdue_amount)}` : undefined}
               icon={CreditCard}
               tone="bg-rose-500/10 text-rose-600"
               href="/tax-obligations"
-            />
-            <Tile
-              title="Zaległości w ZUS"
-              value={t.zus_arrears_companies ? `${t.zus_arrears_companies} ${t.zus_arrears_companies === 1 ? 'klient' : 'klientów'}` : 'brak'}
-              hint={[
-                t.zus_arrears_amount ? `razem ${pln(t.zus_arrears_amount)} wg ostatnich odczytów z eZUS` : 'Deklaracje, zapłata, saldo i PEL w ZUS klientów',
-                t.zus_registrations_pending ? `zgłoszenia ZUA / ZWUA do wysłania: ${t.zus_registrations_pending}` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              icon={Shield}
-              tone="bg-red-500/10 text-red-600"
-              href="/companies/zus"
             />
             <Tile
               title="Документи на перевірку"
@@ -308,7 +295,7 @@ export default function AccountantDashboard() {
                               className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-500/20"
                               onClick={e => {
                                 e.stopPropagation()
-                                openCompany(c.id, '/ksef')
+                                openCompany(c.id, '/invoices?tab=purchases')
                               }}
                             >
                               {c.ksef_new}

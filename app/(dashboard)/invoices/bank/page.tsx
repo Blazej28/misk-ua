@@ -421,7 +421,7 @@ function BankStatements() {
           <TabsTrigger value="uncovered" className={uncovered ? 'text-amber-700 dark:text-amber-400' : ''}>
             Bez pokrycia {uncovered ? `(${uncovered})` : ''}
           </TabsTrigger>
-          <TabsTrigger value="tax">Podatki i ZUS</TabsTrigger>
+          <TabsTrigger value="tax">Податки та ЄСВ</TabsTrigger>
           <TabsTrigger value="matched">Rozliczone</TabsTrigger>
           <TabsTrigger value="ignored">Pominięte</TabsTrigger>
           <TabsTrigger value="outgoing">Wydatki</TabsTrigger>
@@ -462,7 +462,7 @@ function BankStatements() {
       {filter === 'tax' && (
         <div className="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
-            Przelewy do urzędu skarbowego i ZUS porównujemy z kwotami, które wyliczyła i wysłała księgowa: czy zapłacono w całości, częściowo, czy z nadpłatą.
+            Платежі податків і ЄСВ порівнюємо із сумами, які порахував і надіслав бухгалтер: сплачено повністю, частково чи з переплатою.
             Gdy księgowa nie podała kwoty, przelew ma oznaczenie „brak informacji od księgowej”.
           </p>
           <Button size="sm" variant="outline" className="shrink-0" onClick={rematchTaxes} disabled={busy === 'tax'}>
@@ -486,7 +486,7 @@ function BankStatements() {
         </div>
       ) : rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-muted-foreground">
-          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Brak przelewów do urzędu skarbowego i ZUS.' : filter === 'transfers' ? 'Nie znaleziono przelewów między rachunkami firmy.' : filter === 'prepaid' ? 'Поповнень передоплат постачальникам немає.' : 'Brak operacji.'}
+          {filter === 'todo' ? 'Wszystkie operacje są rozliczone.' : filter === 'uncovered' ? 'Nie ma operacji bez pokrycia w fakturach.' : filter === 'tax' ? 'Платежів податків і ЄСВ немає.' : filter === 'transfers' ? 'Nie znaleziono przelewów między rachunkami firmy.' : filter === 'prepaid' ? 'Поповнень передоплат постачальникам немає.' : 'Brak operacji.'}
         </p>
       ) : (
         <div className="space-y-2">

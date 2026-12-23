@@ -255,7 +255,7 @@ export default function ProtocolistHome() {
                       {manyClients && <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>}
                       {data.companies.length > 1 && <div className="line-clamp-1 text-xs text-muted-foreground">dla: {r.company_name}</div>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} zł</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={!!r.invoice} />
                     </TableCell>

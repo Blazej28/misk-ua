@@ -478,7 +478,7 @@ export async function buildKpirBook(companyId: string, year: number): Promise<Kp
       description: 'Amortyzacja środków trwałych i WNiP',
       k13: d.taxCost,
       source: 'amortyzacja',
-      notes: d.amount !== d.taxCost ? `Odpis ${d.amount.toFixed(2)} zł, kosztem ${d.taxCost.toFixed(2)} zł (limit dla samochodu)` : `Plan amortyzacji: ${d.items.length} poz.`,
+      notes: d.amount !== d.taxCost ? `Odpis ${d.amount.toFixed(2)} грн, kosztem ${d.taxCost.toFixed(2)} грн (limit dla samochodu)` : `Plan amortyzacji: ${d.items.length} poz.`,
     }))
   }
 

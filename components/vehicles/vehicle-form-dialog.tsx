@@ -267,7 +267,7 @@ export function VehicleFormDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input inputMode="decimal" value={form.rate_per_km} onChange={set('rate_per_km')} placeholder="Własna stawka zł/km (opcjonalnie)" aria-label="Własna stawka za km" />
+                <Input inputMode="decimal" value={form.rate_per_km} onChange={set('rate_per_km')} placeholder="Własna stawka грн/km (opcjonalnie)" aria-label="Własna stawka za km" />
               </div>
             )}
           </div>

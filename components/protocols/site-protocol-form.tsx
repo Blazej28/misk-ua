@@ -401,7 +401,7 @@ export function SiteProtocolForm({
             <datalist id="site-protocol-works">
               {itemSuggestions.map(x => (
                 <option key={x.name} value={x.name}>
-                  {`${x.unit} · ${fmtMoney(x.unit_price)} zł`}
+                  {`${x.unit} · ${fmtMoney(x.unit_price)} грн`}
                 </option>
               ))}
             </datalist>
@@ -416,7 +416,7 @@ export function SiteProtocolForm({
               <Plus className="mr-1.5 h-4 w-4" /> Dodaj pracę
             </Button>
             <div className="text-sm">
-              Wartość netto: <span className="text-base font-semibold tabular-nums">{fmtMoney(total)} zł</span>
+              Wartość netto: <span className="text-base font-semibold tabular-nums">{fmtMoney(total)} грн</span>
             </div>
           </div>
         </CardContent>

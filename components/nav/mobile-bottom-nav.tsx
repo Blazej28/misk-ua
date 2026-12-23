@@ -55,7 +55,7 @@ const SHORT: Record<string, string> = {
   '/invoices/price-list': 'Cennik',
   '/invoices/bank': 'Wyciągi',
   '/invoices/bank/accounts': 'Rachunki',
-  '/invoices/vat': 'VAT i JPK',
+  '/invoices/vat': 'Реєстр ПДВ',
   '/invoices/vat/informacje': 'VAT-UE, złe długi',
   '/client/my-accountants': 'Dostępy',
   '/hr/contracts': 'Umowy prac.',

@@ -20,6 +20,7 @@ import { balanceConfirmationHtml, interestNoteHtml, paymentDemandHtml, type Lett
 import { elixirFile, toCp1250, validateTransfer, type ElixirTransfer } from '@/lib/bank/elixir'
 import { InfoTip } from '@/components/personal/info-tip'
 import { WHITELIST_LIMIT, type WhitelistStatus } from '@/lib/bank/whitelist'
+import { PL_TRANSFERS_ENABLED } from '@/lib/country/ua/pl-only'
 
 const RATE_KEY = 'sk-late-interest-rate'
 const pln = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -205,7 +206,7 @@ export default function SettlementsPage() {
     a.download = `przelewy-${payDate}.pli`
     a.click()
     URL.revokeObjectURL(a.href)
-    toast.success(`Zapisano paczkę ${transfers.length} przelewów na ${pln(r2(transfers.reduce((s, t) => s + t.amount, 0)))} zł`)
+    toast.success(`Zapisano paczkę ${transfers.length} przelewów na ${pln(r2(transfers.reduce((s, t) => s + t.amount, 0)))} грн`)
   }
 
   if (!cid) return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę.</p>
@@ -234,10 +235,10 @@ export default function SettlementsPage() {
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Saldo rozrachunków</CardTitle></CardHeader>
               <CardContent className="space-y-1 text-sm">
-                <div className="flex justify-between"><span>Należności</span><b>{pln(data.parties.reduce((s, p) => s + p.receivable, 0))} zł</b></div>
-                <div className="flex justify-between text-red-600"><span>w tym przeterminowane</span><span>{pln(data.parties.reduce((s, p) => s + p.overdueReceivable, 0))} zł</span></div>
-                <div className="flex justify-between pt-2"><span>Zobowiązania</span><b>{pln(data.parties.reduce((s, p) => s + p.payable, 0))} zł</b></div>
-                <div className="flex justify-between text-red-600"><span>w tym przeterminowane</span><span>{pln(data.parties.reduce((s, p) => s + p.overduePayable, 0))} zł</span></div>
+                <div className="flex justify-between"><span>Należności</span><b>{pln(data.parties.reduce((s, p) => s + p.receivable, 0))} грн</b></div>
+                <div className="flex justify-between text-red-600"><span>w tym przeterminowane</span><span>{pln(data.parties.reduce((s, p) => s + p.overdueReceivable, 0))} грн</span></div>
+                <div className="flex justify-between pt-2"><span>Zobowiązania</span><b>{pln(data.parties.reduce((s, p) => s + p.payable, 0))} грн</b></div>
+                <div className="flex justify-between text-red-600"><span>w tym przeterminowane</span><span>{pln(data.parties.reduce((s, p) => s + p.overduePayable, 0))} грн</span></div>
               </CardContent>
             </Card>
             <Card>
@@ -258,7 +259,7 @@ export default function SettlementsPage() {
             <TabsList>
               <TabsTrigger value="items">Nierozliczone dokumenty</TabsTrigger>
               <TabsTrigger value="parties">Kontrahenci i pisma</TabsTrigger>
-              <TabsTrigger value="transfers">Paczka przelewów</TabsTrigger>
+              {PL_TRANSFERS_ENABLED && <TabsTrigger value="transfers">Paczka przelewów</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="items" className="space-y-3">
@@ -336,7 +337,7 @@ export default function SettlementsPage() {
                   </div>
                   <div><Label className="text-xs">Data realizacji</Label><Input type="date" value={payDate} onChange={e => e.target.value && setPayDate(e.target.value)} className="w-40" /></div>
                   <Button variant="outline" onClick={checkWhitelist} disabled={wlChecking || !payables.length}>{wlChecking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />} Sprawdź na białej liście</Button>
-                  <Button onClick={() => exportElixir()} disabled={!chosen.length}><Download className="mr-2 h-4 w-4" /> Zapisz paczkę ({chosen.length}) · {pln(r2(chosen.reduce((s, i) => s + i.remaining, 0)))} zł</Button>
+                  <Button onClick={() => exportElixir()} disabled={!chosen.length}><Download className="mr-2 h-4 w-4" /> Zapisz paczkę ({chosen.length}) · {pln(r2(chosen.reduce((s, i) => s + i.remaining, 0)))} грн</Button>
                 </CardContent>
               </Card>
               <Card><CardContent className="overflow-x-auto p-0">
@@ -396,7 +397,7 @@ export default function SettlementsPage() {
             )}
           </div>
           {letter?.kind !== 'confirm' && interestPreview && (
-            <p className="text-sm">Odsetki na {dpl(date)}: <b>{pln(interestPreview.total)} zł</b> ({interestPreview.rows.length} poz.)</p>
+            <p className="text-sm">Odsetki na {dpl(date)}: <b>{pln(interestPreview.total)} грн</b> ({interestPreview.rows.length} poz.)</p>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setLetter(null)}>Anuluj</Button>

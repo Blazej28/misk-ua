@@ -110,9 +110,9 @@ describe('panel po zalogowaniu (każda rola)', () => {
     expect(landingPath(u, null)).toBe('/client')
     expect(landingPath(u, 'accountant')).toBe('/')
   })
-  it('konto bez firmy → dołączenie do firmy albo konto prywatne', () => {
+  it('konto bez firmy → dołączenie do firmy (UA: konto prywatne wyłączone)', () => {
     expect(landingPath({ role: 'client', has_companies: false }, null)).toBe('/join')
-    expect(landingPath({ role: 'client', has_companies: false, has_personal: true }, null)).toBe('/prywatne')
+    expect(landingPath({ role: 'client', has_companies: false, has_personal: true }, null)).toBe('/join')
     expect(landingPath({ role: 'client', has_companies: false, protocol_writer: true }, null)).toBe('/protokolant')
   })
 })

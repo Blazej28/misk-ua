@@ -81,7 +81,7 @@ interface ReportData {
 }
 
 const zl = (n: number | null | undefined, digits = 0) =>
-  n == null ? '—' : `${n.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits })} zł`
+  n == null ? '—' : `${n.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits })} грн`
 const SOURCE_LABEL: Record<Entry['source'], string> = { meeting: 'Spotkanie', phone: 'Telefon / rozmowa', manual: 'Inna praca', timer: 'Timer', activity: 'Z aktywności' }
 const KINDS: Entry['source'][] = ['meeting', 'phone', 'manual']
 const STATUS: Record<PricingStatus, { label: string; cls: string }> = {
@@ -245,14 +245,14 @@ export default function OfficeTimePage() {
   const exportClients = () => {
     if (!report) return
     csvDownload(`rentownosc-klientow-${month}.csv`, [
-      ['Klient', 'NIP', 'Godziny', 'W programie (h)', 'Spotkania i poza programem (h)', 'Opłata miesięczna (zł)', 'Stawka efektywna (zł/h)', 'Koszt pracy (zł)', 'Marża (zł)', 'Marża (%)', 'Ocena'],
+      ['Klient', 'NIP', 'Godziny', 'W programie (h)', 'Spotkania i poza programem (h)', 'Opłata miesięczna (грн)', 'Stawka efektywna (грн/год)', 'Koszt pracy (грн)', 'Marża (грн)', 'Marża (%)', 'Ocena'],
       ...report.clients.map(c => [c.name, c.nip, c.hours.toLocaleString('pl-PL'), (c.auto_minutes / 60).toLocaleString('pl-PL', { maximumFractionDigits: 2 }), (c.extra_minutes / 60).toLocaleString('pl-PL', { maximumFractionDigits: 2 }), c.fee, c.effective_rate, c.labor_cost, c.margin, c.margin_pct, STATUS[c.status].label]),
     ])
   }
   const exportStaff = () => {
     if (!report) return
     csvDownload(`czas-pracy-pracownikow-${month}.csv`, [
-      ['Osoba', 'Godziny', 'Klienci', 'Dni pracy', 'Koszt godziny (zł)', 'Koszt razem (zł)'],
+      ['Osoba', 'Godziny', 'Klienci', 'Dni pracy', 'Koszt godziny (грн)', 'Koszt razem (грн)'],
       ...report.staff.map(s => [s.name, (s.minutes / 60).toLocaleString('pl-PL', { maximumFractionDigits: 2 }), s.clients, s.days, s.hourly_cost, s.cost]),
     ])
   }
@@ -473,7 +473,7 @@ export default function OfficeTimePage() {
             </InfoTip>
           </CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Próg stawki (zł/h)</span>
+            <span className="text-muted-foreground">Próg stawki (грн/год)</span>
             <MoneyInput value={report.min_hourly_rate} onSave={saveMinRate} className="h-8 w-20 text-right" />
             <Button size="sm" variant="outline" onClick={exportClients}>
               <Download className="mr-1 h-4 w-4" /> CSV
@@ -503,7 +503,7 @@ export default function OfficeTimePage() {
                   </td>
                   <td className="p-2 text-right whitespace-nowrap">{c.minutes ? formatMinutes(c.minutes) : '—'}</td>
                   <td className="p-2 text-right">
-                    <MoneyInput value={c.fee} onSave={v => saveFee(c, v)} placeholder="zł / mies." className="ml-auto h-8 w-28 text-right" />
+                    <MoneyInput value={c.fee} onSave={v => saveFee(c, v)} placeholder="грн / mies." className="ml-auto h-8 w-28 text-right" />
                   </td>
                   <td className={`p-2 text-right whitespace-nowrap font-medium ${c.status === 'bad' ? 'text-red-700 dark:text-red-300' : ''}`}>{c.effective_rate == null ? '—' : `${zl(c.effective_rate)}/h`}</td>
                   <td className="p-2 text-right whitespace-nowrap">
@@ -551,7 +551,7 @@ export default function OfficeTimePage() {
               <th className="p-2 text-right font-medium">Godziny</th>
               <th className="p-2 text-right font-medium">Klienci</th>
               <th className="p-2 text-right font-medium">Dni pracy</th>
-              <th className="p-2 text-right font-medium">Koszt godziny (zł)</th>
+              <th className="p-2 text-right font-medium">Koszt godziny (грн)</th>
               <th className="p-2 text-right font-medium">Koszt razem</th>
             </tr>
           </thead>
@@ -564,7 +564,7 @@ export default function OfficeTimePage() {
                   <td className="p-2 text-right">{s.clients}</td>
                   <td className="p-2 text-right">{s.days}</td>
                   <td className="p-2 text-right">
-                    <MoneyInput value={s.hourly_cost} onSave={v => saveRate(s.user_id, v)} placeholder="zł/h" className="ml-auto h-8 w-24 text-right" />
+                    <MoneyInput value={s.hourly_cost} onSave={v => saveRate(s.user_id, v)} placeholder="грн/год" className="ml-auto h-8 w-24 text-right" />
                   </td>
                   <td className="p-2 text-right whitespace-nowrap">{s.hourly_cost == null ? '—' : zl(s.cost)}</td>
                 </tr>

@@ -71,7 +71,7 @@ export async function buildCompanyData(
   sections: SiSection[],
   now = new Date(),
 ): Promise<{ companyName: string; block: string; missing: string[] }> {
-  const { data: company } = await supabase.from('companies').select('name, nip, tax_form, legal_form, vat_payer, accounting_records, invoice_inbox_token').eq('id', companyId).maybeSingle()
+  const { data: company } = await supabase.from('companies').select('name, nip, tax_form, legal_form, vat_payer, ryczalt_rate, accounting_records, invoice_inbox_token').eq('id', companyId).maybeSingle()
   const companyName = (company?.name as string) || 'Firma'
   const today = todayInPoland(now)
   const monthStart = today.slice(0, 8) + '01'
@@ -226,14 +226,13 @@ export async function buildCompanyData(
       legal_form: (company?.legal_form as string) ?? null,
       vat_payer: (company?.vat_payer as boolean) ?? null,
       accounting_records: (company?.accounting_records as string) ?? null,
+      ryczalt_rate: (company?.ryczalt_rate as number) ?? null,
     }
     lines.push('', '## Profil podatkowy firmy', ...books.profileLines(profile))
-    let pitQuarterly = false
     let citQuarterly = false
     await safe('Księga przychodów i rozchodów / ryczałt i zaliczki PIT (jak w Księgowość → KPiR i ewidencja ryczałtu)', async () => {
       const r = await books.pitLines(companyId, today)
       if (!r) return ['Nie dotyczy tej firmy (forma opodatkowania inna niż skala, liniowy lub ryczałt)']
-      pitQuarterly = r.quarterly
       return r.lines
     })
     await safe('Pełna księgowość, rozrachunki i CIT (jak w Księgowość → Pełna księgowość / Rozrachunki / Sprawozdania)', async () => {
@@ -243,8 +242,8 @@ export async function buildCompanyData(
       return r.lines
     })
     await safe('Środki trwałe', async () => (await books.assetLines(today, companyId)) ?? [])
-    await safe('Najbliższe terminy podatkowe i ZUS tej firmy (jak w Kalendarzu terminów)', () =>
-      books.deadlineLines(supabase, companyId, companyName, profile, today, { pitQuarterly, citQuarterly }),
+    await safe('Najbliższe terminy podatkowe i ЄСВ tej firmy (jak w Kalendarzu terminów)', () =>
+      books.deadlineLines(supabase, companyId, companyName, profile, today, { citQuarterly }),
     )
   }
 

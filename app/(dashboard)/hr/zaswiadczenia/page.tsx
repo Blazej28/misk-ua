@@ -218,8 +218,8 @@ function CertificateInner() {
           {withPay && avg && avg.months.length > 0 && (
             <p className="mt-4 text-justify">
               Przeciętne miesięczne wynagrodzenie z ostatnich {avg.months.length} {avg.months.length === 1 ? 'miesiąca' : 'miesięcy'} (
-              {avg.months.map(m => m.month.split('-').reverse().join('.')).join(', ')}) wynosi brutto <b>{fmt(avg.avgGross)} zł</b> (słownie:{' '}
-              {amountInWords(avg.avgGross)}), netto <b>{fmt(avg.avgNet)} zł</b> (słownie: {amountInWords(avg.avgNet)}).
+              {avg.months.map(m => m.month.split('-').reverse().join('.')).join(', ')}) wynosi brutto <b>{fmt(avg.avgGross)} грн</b> (słownie:{' '}
+              {amountInWords(avg.avgGross)}), netto <b>{fmt(avg.avgNet)} грн</b> (słownie: {amountInWords(avg.avgNet)}).
             </p>
           )}
           <p className="mt-4">

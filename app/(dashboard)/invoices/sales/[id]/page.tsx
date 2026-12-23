@@ -36,6 +36,7 @@ import {
   type SalesInvoice,
   type SalesInvoiceItem,
 } from '@/components/invoicing/api'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 const LOCKED = ['queued', 'sending', 'processing', 'accepted']
 
@@ -345,7 +346,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             <h1 className="text-2xl font-bold">{inv.number ?? 'Szkic faktury'}</h1>
             <div className="mt-1 flex flex-wrap gap-2">
               <Badge variant={inv.status === 'issued' ? 'default' : 'outline'}>{INVOICE_STATUS[inv.status]}</Badge>
-              {inv.status === 'issued' && inv.kind !== 'PRO' && (
+              {KSEF_ENABLED && inv.status === 'issued' && inv.kind !== 'PRO' && (
                 <Badge variant={ks.tone === 'bad' ? 'destructive' : ks.tone === 'ok' ? 'default' : 'secondary'}>KSeF: {ks.label}</Badge>
               )}
               {inv.kind === 'KOR' && <Badge variant="secondary">korekta</Badge>}
@@ -417,7 +418,7 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
             <Button variant="outline" asChild>
               <Link
                 href={`/invoices/new?korekta=${id}&blad=nip`}
-                title="KSeF nie pozwala poprawić NIP nabywcy: korekta do zera, potem nowa faktura z prawidłowym NIP (obie w okresie tej faktury)"
+                title="Коригування до нуля, потім новий рахунок із правильним кодом покупця (обидва в періоді цього рахунку)"
               >
                 <FilePlus2 className="mr-2 h-4 w-4" /> Błędny NIP nabywcy
               </Link>
@@ -436,13 +437,13 @@ export default function SalesInvoicePage({ params }: { params: Promise<{ id: str
               {inv.converted_invoice_id ? 'Przejdź do faktury' : 'Zamień na fakturę VAT'}
             </Button>
           )}
-          {inv.status === 'issued' && inv.kind !== 'PRO' && !inv.oss_country && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
+          {KSEF_ENABLED && inv.status === 'issued' && inv.kind !== 'PRO' && !inv.oss_country && ['not_sent', 'rejected', 'error'].includes(inv.ksef_status) && (
             <Button onClick={sendToKsef} disabled={!!busy}>
               {busy === 'ksef' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}
               {inv.ksef_status === 'not_sent' ? 'Wyślij do KSeF' : 'Wyślij ponownie'}
             </Button>
           )}
-          {inv.kind !== 'PRO' && (['processing', 'sending'].includes(inv.ksef_status) || (inv.ksef_status === 'accepted' && !inv.has_upo)) && (
+          {KSEF_ENABLED && inv.kind !== 'PRO' && (['processing', 'sending'].includes(inv.ksef_status) || (inv.ksef_status === 'accepted' && !inv.has_upo)) && (
             <Button variant="outline" onClick={checkStatus} disabled={!!busy}>
               {busy === 'status' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
               {inv.ksef_status === 'accepted' ? 'Pobierz UPO' : 'Sprawdź status'}

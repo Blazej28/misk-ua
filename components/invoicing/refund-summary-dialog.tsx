@@ -144,7 +144,7 @@ export function RefundSummaryDialog({
       const err = validateTransfer(t)
       if (err) return toast.error(err)
       download([t], `zwrot-${slug(payee.name) || 'pracownik'}-${payDate}.pli`)
-      toast.success(`Paczka płatności: ${payee.name}, ${pln(t.amount)} zł. Wczytaj plik w bankowości firmowej, a po zapłacie kliknij „Zwrócono”.`)
+      toast.success(`Paczka płatności: ${payee.name}, ${pln(t.amount)} грн. Wczytaj plik w bankowości firmowej, a po zapłacie kliknij „Zwrócono”.`)
     } finally {
       setBusy(null)
     }
@@ -166,7 +166,7 @@ export function RefundSummaryDialog({
   const copyFor = async (g: RefundGroup) => {
     const f = g.key ? forms[g.key] : null
     if (!f) return
-    const text = [`Odbiorca: ${f.name}`, `Konto: ${f.bank_account ?? '—'}`, `Kwota: ${pln(sumOf(g))} zł`, `Tytuł: ${refundTitle(chosenOf(g), month === 'all' ? null : month)}`].join('\n')
+    const text = [`Odbiorca: ${f.name}`, `Konto: ${f.bank_account ?? '—'}`, `Kwota: ${pln(sumOf(g))} грн`, `Tytuł: ${refundTitle(chosenOf(g), month === 'all' ? null : month)}`].join('\n')
     try {
       await navigator.clipboard.writeText(text)
       toast.success('Skopiowano dane przelewu')
@@ -260,8 +260,8 @@ export function RefundSummaryDialog({
           <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
               <span>
-                Do zwrotu razem: <b>{pln(totalDue)} zł</b>
-                {totalPending > 0 && <span className="text-muted-foreground"> · czeka na wyciąg: {pln(totalPending)} zł</span>}
+                Do zwrotu razem: <b>{pln(totalDue)} грн</b>
+                {totalPending > 0 && <span className="text-muted-foreground"> · czeka na wyciąg: {pln(totalPending)} грн</span>}
               </span>
               <Button size="sm" variant="outline" onClick={packageAll}>
                 <Download className="mr-1.5 h-4 w-4" /> Paczka dla wszystkich
@@ -277,9 +277,9 @@ export function RefundSummaryDialog({
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">{g.name}</h3>
                     <div className="text-sm">
-                      {g.due > 0 && <span className="font-semibold text-rose-700 dark:text-rose-400">do zwrotu {pln(g.due)} zł</span>}
-                      {g.pending > 0 && <span className="ml-2 text-muted-foreground">czeka na wyciąg {pln(g.pending)} zł</span>}
-                      {g.refunded > 0 && <span className="ml-2 text-emerald-700 dark:text-emerald-400">zwrócono {pln(g.refunded)} zł</span>}
+                      {g.due > 0 && <span className="font-semibold text-rose-700 dark:text-rose-400">do zwrotu {pln(g.due)} грн</span>}
+                      {g.pending > 0 && <span className="ml-2 text-muted-foreground">czeka na wyciąg {pln(g.pending)} грн</span>}
+                      {g.refunded > 0 && <span className="ml-2 text-emerald-700 dark:text-emerald-400">zwrócono {pln(g.refunded)} грн</span>}
                     </div>
                   </div>
 
@@ -304,7 +304,7 @@ export function RefundSummaryDialog({
                                 ? 'przesłał(a)'
                                 : ''}
                         </span>
-                        <span className="ml-auto w-24 shrink-0 text-right tabular-nums">{pln(i.gross_amount)} zł</span>
+                        <span className="ml-auto w-24 shrink-0 text-right tabular-nums">{pln(i.gross_amount)} грн</span>
                         {i.refund_status === 'refunded' && (
                           <button
                             type="button"
@@ -342,7 +342,7 @@ export function RefundSummaryDialog({
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Button size="sm" onClick={() => packageFor(g)} disabled={!!busy || !chosen.length}>
                         {busy === `pkg:${g.key}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
-                        Przygotuj paczkę płatności · {pln(sumOf(g))} zł
+                        Przygotuj paczkę płatności · {pln(sumOf(g))} грн
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => mark(chosen.map(i => i.id), 'refunded', `done:${g.key}`)} disabled={!!busy || !chosen.length}>
                         {busy === `done:${g.key}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}

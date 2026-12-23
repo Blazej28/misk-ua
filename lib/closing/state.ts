@@ -165,7 +165,7 @@ export async function computeMonthState(companyId: string, month: string): Promi
     const vat = round2(unbooked.reduce((a, r) => a + Number(r.vat_pln ?? r.vat_amount ?? 0), 0))
     const few = [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
     const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    warnings.push(`${n} ${n === 1 ? 'faktura zakupowa' : few ? 'faktury zakupowe' : 'faktur zakupowych'} z KSeF z tego miesiąca ${few ? 'czekają' : 'czeka'} na zaksięgowanie (netto ${fmt(net)} zł, VAT ${fmt(vat)} zł). Dopóki nie są oznaczone jako koszt w Fakturach z KSeF, nie liczą się do kosztów ani VAT naliczonego.`)
+    warnings.push(`${n} ${n === 1 ? 'faktura zakupowa' : few ? 'faktury zakupowe' : 'faktur zakupowych'} z KSeF z tego miesiąca ${few ? 'czekają' : 'czeka'} na zaksięgowanie (netto ${fmt(net)} грн, VAT ${fmt(vat)} грн). Dopóki nie są oznaczone jako koszt w Fakturach z KSeF, nie liczą się do kosztów ani VAT naliczonego.`)
   }
   if (rule.note) warnings.push(rule.note)
   if ((company as { vat_payer?: boolean } | null)?.vat_payer === false) warnings.push('Firma nie jest czynnym podatnikiem VAT')

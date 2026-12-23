@@ -6,11 +6,16 @@
 export type TaxAuthority = 'zus' | 'us'
 
 export const TAX_AUTHORITY_LABEL: Record<TaxAuthority, string> = {
-  zus: 'ZUS',
-  us: 'Urząd skarbowy / podatki',
+  zus: 'ЄСВ',
+  us: 'Податки',
 }
 
 const ZUS_RE = /\bZUS\b|ZAK[ŁL]AD UBEZPIECZE[ŃN] SPO[ŁL]ECZNYCH|\bPUE\b.{0,10}ZUS|\bKRUS\b|SK[ŁL]ADK[AIE]?\s+(SPO[ŁL]ECZN|ZDROWOTN|EMERYTALN)/i
+// UA: єдиний соціальний внесок i ПФУ; \b nie działa z cyrylicą, więc granice liter sprawdzamy sami
+const ESV_RE = /(?<![а-яіїєґ])(ЄСВ|єдин\S*\s+(соціальн\S*\s+)?внес\S*|пенсійн\S*\s+фонд\S*)(?![а-яіїєґ])/i
+// „у т.ч. ПДВ” jest w tytule zwykłej płatności, dlatego sam ПДВ liczy się tylko przy „сплата / декларація”
+const UA_TAX_RE =
+  /(?<![а-яіїєґ])(ПДФО|військов\S*\s+зб[оі]р\S*|єдин\S*\s+подат\S*|подат\S*\s+на\s+прибуток|(сплата|декларац\S*|зобов.язання)\s+(з\s+|по\s+)?ПДВ|ГУ\s+ДПС|ДПС|податков\S*\s+(служб|інспекц|розрахунок|повідомлення)\S*|Держказначейств\S*|Казначейств\S*)(?![а-яіїєґ])/i
 // Skróty pisane wielkimi literami (bez /i, żeby nie łapać zwykłych słów)
 const ZUS_UPPER = /\b(DRA|RCA|RSA)\b/
 const US_UPPER = /\bUS\s+[A-ZŁŚŻŹĆŃÓ]/
@@ -21,6 +26,8 @@ const US_RE =
 export function taxAuthorityFromText(...parts: (string | null | undefined)[]): TaxAuthority | null {
   const text = parts.filter(Boolean).join(' ')
   if (!text.trim()) return null
+  if (ESV_RE.test(text)) return 'zus'
+  if (UA_TAX_RE.test(text)) return 'us'
   if (ZUS_RE.test(text) || ZUS_UPPER.test(text)) return 'zus'
   if (US_RE.test(text) || US_UPPER.test(text)) return 'us'
   return null

@@ -118,7 +118,7 @@ export default function TimesheetsPage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat title="Osoby z godzinami" value={String(items.length)} />
         <Stat title="Godziny łącznie" value={`${fmtHours(sum.hours)} h`} />
-        <Stat title="Do wypłaty (brutto / netto)" value={`${fmtMoney(sum.gross)} / ${fmtMoney(sum.net)} zł`} />
+        <Stat title="Do wypłaty (brutto / netto)" value={`${fmtMoney(sum.gross)} / ${fmtMoney(sum.net)} грн`} />
       </div>
 
       <Card>
@@ -155,9 +155,9 @@ export default function TimesheetsPage() {
                       </TableCell>
                       <TableCell className="text-right">{x.days}</TableCell>
                       <TableCell className="text-right">{fmtHours(x.hours)}</TableCell>
-                      <TableCell className="text-right">{fmtMoney(x.rate)} zł</TableCell>
-                      <TableCell className="text-right">{fmtMoney(x.bill.gross)} zł</TableCell>
-                      <TableCell className="text-right">{fmtMoney(x.bill.net)} zł</TableCell>
+                      <TableCell className="text-right">{fmtMoney(x.rate)} грн</TableCell>
+                      <TableCell className="text-right">{fmtMoney(x.bill.gross)} грн</TableCell>
+                      <TableCell className="text-right">{fmtMoney(x.bill.net)} грн</TableCell>
                       <TableCell className="text-right">
                         <a
                           className="inline-flex items-center gap-1 text-sm underline"
@@ -177,8 +177,8 @@ export default function TimesheetsPage() {
                     <TableCell />
                     <TableCell className="text-right">{fmtHours(sum.hours)}</TableCell>
                     <TableCell />
-                    <TableCell className="text-right">{fmtMoney(sum.gross)} zł</TableCell>
-                    <TableCell className="text-right">{fmtMoney(sum.net)} zł</TableCell>
+                    <TableCell className="text-right">{fmtMoney(sum.gross)} грн</TableCell>
+                    <TableCell className="text-right">{fmtMoney(sum.net)} грн</TableCell>
                     <TableCell />
                   </TableRow>
                 </TableFooter>

@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
+import { PL_SICK_PAY_ENABLED } from '@/lib/country/ua/pl-only'
 import { BREAK_CODES } from '@/lib/hr/sickness'
 
 /**
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
     created_by: user.id,
   }
   const rows: Record<string, unknown>[] = []
-  if (Array.isArray(body.parts) && body.parts.length) {
+  if (PL_SICK_PAY_ENABLED && Array.isArray(body.parts) && body.parts.length) {
     for (const p of body.parts.slice(0, 10)) {
       if (!DATE.test(p.from) || !DATE.test(p.to) || p.to < p.from) return jsonError(400, 'Nieprawidłowe daty części zwolnienia')
       if (!/^\d{3}$/.test(String(p.code ?? ''))) return jsonError(400, 'Nieprawidłowy kod świadczenia')
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     const to = String(body.end_date ?? '')
     if (!DATE.test(from) || !DATE.test(to) || to < from) return jsonError(400, 'Podaj poprawne daty od–do')
     // przerwy w opłacaniu składek do raportu RSA
-    const rsa = BREAK_CODES[type] ?? null
+    const rsa = PL_SICK_PAY_ENABLED ? BREAK_CODES[type] ?? null : null
     rows.push({ ...common, start_date: from, end_date: to, days_count: daysOf(from, to), rsa_code: rsa })
   }
   const { data, error } = await supabase.from('absences').insert(rows).select()

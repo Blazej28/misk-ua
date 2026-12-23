@@ -27,7 +27,7 @@ export interface ClosingRow {
 
 export const CHANGE_NOTIFICATION_TYPE = 'closed_month_change'
 
-const fmt = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const fmt = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 
 export async function closeMonth(companyId: string, month: string, userId: string) {

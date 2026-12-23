@@ -46,7 +46,7 @@ type Bill = {
 }
 
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'
+  n === null || n === undefined ? '' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' грн'
 const d = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '')
 const localToday = () => {
   const n = new Date()

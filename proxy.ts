@@ -5,6 +5,7 @@ import { crossSiteBlocked } from '@/lib/security/same-origin'
 import { demoBlockedApi } from '@/lib/demo/api-block'
 import { METHOD_HEADER } from '@/lib/auth/write-request'
 import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/kinds'
+import { isPlOnlyApi, isPlOnlyPath, PL_ONLY_MESSAGE } from '@/lib/country/ua/pl-only'
 
 /**
  * Pierwsza linia obrony API: każde żądanie do /api/* (poza listą w lib/auth/api-access.ts)
@@ -13,6 +14,10 @@ import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/kinds'
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // MiSK Україна: strony i API modułów tylko dla Polski są wyłączone, także przy wpisaniu adresu
+  if (isPlOnlyApi(pathname))
+    return NextResponse.json({ success: false, error: PL_ONLY_MESSAGE }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+  if (!pathname.startsWith('/api') && isPlOnlyPath(pathname)) return NextResponse.redirect(new URL('/', request.url))
   // Strona główna: gość bez sesji widzi publiczną stronę (/welcome) pod adresem głównym,
   // zamiast przekierowania na logowanie. Zalogowany idzie do aplikacji jak dotąd.
   if (!pathname.startsWith('/api')) {
@@ -57,5 +62,24 @@ function nextWithMethod(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/api/:path*'],
+  // Next czyta listę statycznie, więc strony tylko-PL są tu wypisane (test tests/country-ua.test.ts pilnuje zgodności z pl-only.ts)
+  matcher: [
+    '/',
+    '/api/:path*',
+    '/ksef',
+    '/integrations/ksef/:path*',
+    '/ksef-auth/:path*',
+    '/companies/zus/:path*',
+    '/invoices/vat/informacje/:path*',
+    '/pit-roczne/:path*',
+    '/hr/deklaracje/:path*',
+    '/hr/ppk-autozapis/:path*',
+    '/hr/legalizacja/:path*',
+    '/hr/payroll/:path*',
+    '/hr/stanowiska/:path*',
+    '/hr/urlopy/:path*',
+    '/prywatne/:path*',
+    '/invoices/offers/przetargi/:path*',
+    '/checklists/:path*',
+  ],
 }

@@ -115,7 +115,7 @@ export function VehicleEventDialog({
             <Input inputMode="numeric" value={f.odometer} onChange={set('odometer')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Kwota brutto (zł)</Label>
+            <Label>Kwota brutto (грн)</Label>
             <Input inputMode="decimal" value={f.amount} onChange={set('amount')} />
           </div>
           {f.kind === 'fuel' && (

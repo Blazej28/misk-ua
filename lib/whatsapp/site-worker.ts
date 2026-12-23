@@ -148,7 +148,7 @@ export async function prepareSiteWorker(opts: { phone: string; text: string; med
               whatsapp_message_id: messageId,
             })
             const label = ENTRY_KIND_LABEL[entry.kind]
-            const money = amount !== null ? `: ${counterparty ? `${counterparty} ` : ''}${amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zł` : ''
+            const money = amount !== null ? `: ${counterparty ? `${counterparty} ` : ''}${amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} грн` : ''
             if (!match.project) return `${label} zapisany${money}, ale ${match.ambiguous.length ? ambiguousReply(match).slice(2) : noProjectReply(m).slice(2)}`
             if (kind === 'receipt') return `🧾 Rachunek do budowy ${match.project.name}${money}. Biuro go przejrzy.`
             if (kind === 'problem') return `⚠️ Problem zgłoszony na budowie ${match.project.name}. Biuro go zobaczy w dzienniku budowy.`

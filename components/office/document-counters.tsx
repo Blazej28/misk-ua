@@ -30,7 +30,7 @@ interface CountersData {
   clients: ClientCounts[]
 }
 
-const zl = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`)
+const zl = (n: number | null) => (n == null ? '—' : `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`)
 const num = (n: number) => (n ? n.toLocaleString('pl-PL') : '—')
 
 function csvDownload(name: string, rows: (string | number | null)[][]) {
@@ -94,7 +94,7 @@ export function DocumentCounters({ month, officeId = '' }: { month: string; offi
   const exportCsv = () => {
     if (!data) return
     csvDownload(`liczniki-dokumentow-${month}.csv`, [
-      ['Klient', 'NIP', 'Forma opodatkowania', ...visible.map(c => c.label), 'Dokumenty razem', ...(showFee ? ['Opłata miesięczna (zł)', 'Opłata na dokument (zł)'] : [])],
+      ['Klient', 'NIP', 'Forma opodatkowania', ...visible.map(c => c.label), 'Dokumenty razem', ...(showFee ? ['Opłata miesięczna (грн)', 'Opłata na dokument (грн)'] : [])],
       ...clients.map(c => [
         c.name,
         c.nip,

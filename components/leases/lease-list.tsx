@@ -145,7 +145,7 @@ export function LeaseList({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div className="text-xs text-muted-foreground">Rata netto</div>
-                  <div className="font-semibold">{money(l.installment_net)} zł</div>
+                  <div className="font-semibold">{money(l.installment_net)} грн</div>
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Raty</div>
@@ -156,12 +156,12 @@ export function LeaseList({
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Wykup netto</div>
-                  <div className="font-semibold">{money(l.buyout_net)} zł</div>
+                  <div className="font-semibold">{money(l.buyout_net)} грн</div>
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Zostało do zapłaty netto</div>
-                  <div className="font-semibold">{p.remainingNet !== null ? `${money(p.remainingNet)} zł` : '—'}</div>
-                  {p.totalNet !== null && <div className="text-xs text-muted-foreground">cała umowa {money(p.totalNet)} zł</div>}
+                  <div className="font-semibold">{p.remainingNet !== null ? `${money(p.remainingNet)} грн` : '—'}</div>
+                  {p.totalNet !== null && <div className="text-xs text-muted-foreground">cała umowa {money(p.totalNet)} грн</div>}
                 </div>
               </div>
               {pct !== null && <Progress value={pct} className="h-2" />}
@@ -176,11 +176,11 @@ export function LeaseList({
                 </div>
                 {l.lease_type === 'operating' && (t.year.capital > 0 || t.year.interest > 0 || t.year.other > 0) && (
                   <p>
-                    Faktury z {taxYear}: kapitał {money(t.year.capital)} zł, odsetki {money(t.year.interest)} zł{t.year.other ? `, inne opłaty ${money(t.year.other)} zł` : ''}.
+                    Faktury z {taxYear}: kapitał {money(t.year.capital)} грн, odsetki {money(t.year.interest)} грн{t.year.other ? `, inne opłaty ${money(t.year.other)} грн` : ''}.
                     {t.year.deductible !== null ? (
                       <>
                         {' '}
-                        W kosztach ok. <span className="font-semibold">{money(t.year.deductible)} zł netto</span>.
+                        W kosztach ok. <span className="font-semibold">{money(t.year.deductible)} грн netto</span>.
                       </>
                     ) : null}
                   </p>
@@ -225,7 +225,7 @@ export function LeaseList({
                           {LEASE_INVOICE_KIND_LABEL[i.kind]}
                           {i.number !== null ? ` ${i.number}` : ''}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{money(i.net_amount)} zł</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{money(i.net_amount)} грн</TableCell>
                         <TableCell className="whitespace-nowrap text-right text-muted-foreground">{i.capital !== null ? `${money(i.capital)} / ${money(i.interest)}` : '—'}</TableCell>
                         <TableCell className="whitespace-nowrap">{i.payment_status === 'paid' ? <Badge variant="secondary">zapłacona</Badge> : <Badge variant="outline">do zapłaty</Badge>}</TableCell>
                       </TableRow>

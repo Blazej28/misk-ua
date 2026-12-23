@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { buildSystemPrompt } from '@/lib/si-msk/scope'
 import { APP_GUIDE } from '@/lib/si-msk/app-guide'
+import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
 import { profileLines } from '@/lib/si-msk/books'
 
 describe('SI MSK: wiedza o aplikacji i dane księgowe', () => {
@@ -9,13 +10,13 @@ describe('SI MSK: wiedza o aplikacji i dane księgowe', () => {
     const p = buildSystemPrompt({ companyName: 'X', role: 'hr', isSuperAdmin: false, sections: ['hr', 'messages'], dataBlock: 'D', today: '2026-11-24' })
     expect(p).toContain('<wiedza_o_aplikacji>')
     expect(p.indexOf('</wiedza_o_aplikacji>')).toBeLessThan(p.lastIndexOf('<dane_firmy>'))
-    for (const s of ['/ksiegowosc/rozrachunki', '/ksiegowosc/sprawozdania', '/kalendarz', '/pit-roczne', '/hr/deklaracje', '/invoices/vat/informacje', '/ksiegi/srodki-trwale'])
+    for (const s of ['/ksiegowosc/rozrachunki', '/ksiegowosc/sprawozdania', '/kalendarz', '/invoices/vat', '/ksiegi/srodki-trwale'])
       expect(APP_GUIDE).toContain(s)
   })
 
   it('przewodnik wymienia każdą pozycję menu księgowości z paska bocznego', () => {
     const sidebar = readFileSync('components/nav/use-nav-model.tsx', 'utf8')
-    const hrefs = [...sidebar.matchAll(/href: '(\/(?:ksiegi|ksiegowosc|pit-roczne|kalendarz|hr\/deklaracje|invoices\/vat)[^']*)'/g)].map(m => m[1])
+    const hrefs = [...sidebar.matchAll(/href: '(\/(?:ksiegi|ksiegowosc|pit-roczne|kalendarz|hr\/deklaracje|invoices\/vat)[^']*)'/g)].map(m => m[1]).filter(h => !isPlOnlyPath(h))
     expect(hrefs.length).toBeGreaterThan(5)
     for (const h of hrefs) expect(APP_GUIDE).toContain(`(${h}`)
   })

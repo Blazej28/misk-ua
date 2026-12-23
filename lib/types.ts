@@ -159,15 +159,15 @@ export type TaxType =
 export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_paid'
 
 export const TAX_TYPE_LABELS: Record<TaxType, string> = {
-  VAT: 'VAT',
-  PIT: 'PIT',
-  PIT4: 'PIT-4 (wynagrodzenia)',
-  CIT: 'CIT',
-  ZUS: 'ZUS',
-  ZUS_SPOLKA: 'ZUS Wspólnicy',
-  PPK: 'PPK',
-  PPE: 'PPE',
-  PFRON: 'PFRON',
+  VAT: 'ПДВ',
+  PIT: 'Єдиний податок / ПДФО',
+  PIT4: 'ПДФО і ВЗ із зарплати',
+  CIT: 'Податок на прибуток',
+  ZUS: 'ЄСВ',
+  ZUS_SPOLKA: 'ЄСВ учасників',
+  PPK: 'Інші внески',
+  PPE: 'Інші внески',
+  PFRON: 'Інші внески',
   FEE: 'Faktura za księgowość',
   OTHER: 'Inne',
 }

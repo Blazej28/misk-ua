@@ -36,7 +36,7 @@ interface BookData {
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
 const pln = (v: number | null | undefined) => (v ? v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
-const plnz = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const plnz = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const num = (s: string) => {
   const n = Number(String(s).replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(n) ? n : 0
@@ -519,7 +519,7 @@ export default function BooksPage() {
                               <TableCell className="text-right tabular-nums">{p.baseCum.toLocaleString('pl-PL')}</TableCell>
                               <TableCell className="text-right tabular-nums">{p.taxCum.toLocaleString('pl-PL')}</TableCell>
                               <TableCell className="text-right tabular-nums">{p.paidBefore.toLocaleString('pl-PL')}</TableCell>
-                              <TableCell className="text-right font-semibold tabular-nums">{p.advance.toLocaleString('pl-PL')} zł</TableCell>
+                              <TableCell className="text-right font-semibold tabular-nums">{p.advance.toLocaleString('pl-PL')} грн</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>

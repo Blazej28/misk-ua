@@ -17,6 +17,7 @@ export interface BooksCompany {
   legal_form: string | null
   vat_payer: boolean | null
   accounting_records: string | null
+  ryczalt_rate?: number | string | null
 }
 
 const TAX_FORM_LABELS: Record<string, string> = {
@@ -170,20 +171,17 @@ export async function assetLines(today: string, companyId: string): Promise<stri
   ]
 }
 
-/** Najbliższe terminy podatkowe i ZUS tej firmy (45 dni). */
+/** Najbliższe terminy podatkowe i ЄСВ tej firmy (45 dni). */
 export async function deadlineLines(
   supabase: SupabaseClient,
   companyId: string,
   companyName: string,
   c: BooksCompany,
   today: string,
-  opts: { pitQuarterly: boolean; citQuarterly: boolean },
+  opts: { citQuarterly: boolean },
 ): Promise<string[]> {
   const { deadlinesFor } = await import('@/lib/tax/deadlines')
-  const [{ data: inv }, { count: staff }] = await Promise.all([
-    supabase.from('invoice_settings').select('jpk_period').eq('company_id', companyId).maybeSingle(),
-    supabase.from('employees').select('id', { count: 'exact', head: true }).eq('company_id', companyId),
-  ])
+  const { count: staff } = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
   const to = new Date(Date.parse(today) + 45 * 86400000).toISOString().slice(0, 10)
   const items = deadlinesFor(
     {
@@ -191,11 +189,9 @@ export async function deadlineLines(
       name: companyName,
       legal_form: c.legal_form,
       tax_form: c.tax_form,
+      ryczalt_rate: c.ryczalt_rate,
       vat_payer: c.vat_payer !== false,
-      jpk_period: inv?.jpk_period === 'K' ? 'K' : 'M',
-      accounting_records: c.accounting_records,
       hasEmployees: (staff ?? 0) > 0,
-      pitQuarterly: opts.pitQuarterly,
       citQuarterly: opts.citQuarterly,
     },
     today,

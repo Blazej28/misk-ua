@@ -706,9 +706,9 @@ export default function ClientDocumentsPage() {
   }
 
   // Filter by search query and filters
-  // Dokumenty ZUS i urzędów są w „Podatki i ZUS”
+  // Dokumenty ZUS i urzędów są w «Податки та ЄСВ»
   const toVerifyCount = records.filter(d => d.record?.verification === 'to_verify' && !d.record?.taxAuthority).length
-  // Dokumenty ZUS i urzędów są też w „Podatki i ZUS”, ale zostają na liście (z oznaczeniem)
+  // Dokumenty ZUS i urzędów są też w «Податки та ЄСВ», ale zostają na liście (z oznaczeniem)
   const allDocuments = [...documents, ...records, ...statements]
   const folderOf = (d: Document) =>
     effectiveFolder({
@@ -1028,12 +1028,12 @@ export default function ClientDocumentsPage() {
     }
     if (ti?.items?.length) {
       toast.success(
-        `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej, jest w „Moje dokumenty” i w „Podatki i ZUS”. Do zapłaty: ${ti.items
+        `${d?.file_name ?? 'Dokument'}: informacja podatkowa od księgowej, jest w „Moje dokumenty” i w «Податки та ЄСВ». Do zapłaty: ${ti.items
           .map(i => `${i.tax_type === 'PIT4' ? 'PIT-4' : i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`)
           .join(', ')}.${ti.matched ? ` Przypisano przelewy z wyciągu: ${ti.matched}.` : ''}`,
         { duration: 10000 },
       )
-    } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ZUS' : 'urzędu'}, jest na liście z oznaczeniem „Podatki” i w sekcji „Podatki i ZUS”`)
+    } else if (d?.tax_authority) toast.info(`${d.file_name}: dokument ${d.tax_authority === 'zus' ? 'ЄСВ' : 'податкової'}, jest na liście z oznaczeniem „Podatki” i w sekcji «Податки та ЄСВ»`)
     if (d?.verification_status === 'to_verify') toast.warning(`${d.file_name}: do weryfikacji. ${d.verification_note ?? ''}`)
     // Rodzaj rozpoznany przez AI: mówimy jaki i gdzie go poprawić
     if (docKind === 'auto' && d?.document_type) {
@@ -1432,7 +1432,7 @@ export default function ClientDocumentsPage() {
                             {doc.record.taxAuthority && (
                               <Badge
                                 className="cursor-pointer gap-1 bg-violet-100 font-normal text-violet-800 hover:bg-violet-200 dark:bg-violet-500/15 dark:text-violet-300"
-                                title="Otwórz „Podatki i ZUS”"
+                                title="Otwórz «Податки та ЄСВ»"
                                 onClick={e => {
                                   e.stopPropagation()
                                   router.push('/client/taxes')
@@ -1637,7 +1637,7 @@ export default function ClientDocumentsPage() {
                           )}
                           {doc.record &&
                             (['zus', 'us'] as const).map(a => (
-                              <DropdownMenuItem key={a} onClick={() => patchRecord(doc.record!.id, { tax_authority: a }, 'Przeniesiono do „Podatki i ZUS”')}>
+                              <DropdownMenuItem key={a} onClick={() => patchRecord(doc.record!.id, { tax_authority: a }, 'Przeniesiono do «Податки та ЄСВ»')}>
                                 <Calculator className="h-4 w-4 mr-2" />
                                 {a === 'zus' ? 'Przenieś do Podatki: ZUS' : 'Przenieś do Podatki: urząd'}
                               </DropdownMenuItem>

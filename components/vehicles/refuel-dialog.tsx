@@ -137,7 +137,7 @@ export function RefuelDialog({
                 <Input inputMode="decimal" value={manual.liters} onChange={e => setManual(m => ({ ...m, liters: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>Kwota brutto (zł)</Label>
+                <Label>Kwota brutto (грн)</Label>
                 <Input inputMode="decimal" value={manual.amount} onChange={e => setManual(m => ({ ...m, amount: e.target.value }))} />
               </div>
               <div className="space-y-1.5">

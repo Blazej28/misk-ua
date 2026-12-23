@@ -3,6 +3,7 @@ import { jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { safeErrorText } from '@/lib/security/safe-error'
 import { addDays, cleanKey, isIsoDate, normalizeLayout, todayIn, type CalItem } from '@/lib/cal-panel/core'
+import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
 import { CT } from '@/lib/cal-panel/texts'
 import { deadlinesFor } from '@/lib/tax/deadlines'
 import { profileOf } from '@/lib/si-msk/assistant-agenda'
@@ -103,7 +104,7 @@ export async function GET(request: NextRequest) {
           items.push({
             key,
             date: String(t.due_date),
-            title: CT.taxFromAccountant(String(t.tax_type ?? ''), String(t.month ?? '')),
+            title: CT.taxFromAccountant(TAX_TYPE_LABELS[t.tax_type as TaxType] ?? String(t.tax_type ?? ''), String(t.month ?? '')),
             kind: 'tax',
             href: '/tax-obligations',
             done: done.has(key) || t.status === 'paid',

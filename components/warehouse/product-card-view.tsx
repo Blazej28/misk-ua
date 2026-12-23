@@ -17,8 +17,8 @@ export function ProductCardView({ moves, unit, aliases }: { moves: WarehouseMove
     <div className="space-y-4 text-sm">
       <div className="grid gap-2 sm:grid-cols-4">
         {[
-          ['Cena min / max', c.minPrice != null ? `${money(c.minPrice)} – ${money(c.maxPrice ?? c.minPrice)} zł` : '—'],
-          ['Średnia cena', c.avgPrice != null ? `${money(c.avgPrice)} zł/${unit}` : '—'],
+          ['Cena min / max', c.minPrice != null ? `${money(c.minPrice)} – ${money(c.maxPrice ?? c.minPrice)} грн` : '—'],
+          ['Średnia cena', c.avgPrice != null ? `${money(c.avgPrice)} грн/${unit}` : '—'],
           ['Zmiana ceny', c.priceChangePct != null ? `${c.priceChangePct > 0 ? '+' : ''}${c.priceChangePct.toLocaleString('pl-PL')}%` : '—'],
           ['Zużycie / mies.', c.monthlyAvg != null ? `${qty(c.monthlyAvg)} ${unit}` : '—'],
         ].map(([k, v]) => (
@@ -37,7 +37,7 @@ export function ProductCardView({ moves, unit, aliases }: { moves: WarehouseMove
               <div key={i} className="flex flex-wrap items-baseline gap-x-3 px-2 py-1.5">
                 <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{p.date}</span>
                 <span className="w-28 shrink-0 font-medium tabular-nums">
-                  {money(p.price)} zł/{unit}
+                  {money(p.price)} грн/{unit}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">
                   {qty(p.qty)} {unit} · {p.seller ?? 'dostawca nieznany'}
@@ -65,8 +65,8 @@ export function ProductCardView({ moves, unit, aliases }: { moves: WarehouseMove
                 <span className="min-w-0 flex-1 truncate font-medium">{s.seller}</span>
                 <span className="text-muted-foreground tabular-nums">
                   {s.purchases}× · {qty(s.qty)} {unit}
-                  {s.avg_price != null && ` · śr. ${money(s.avg_price)} zł`}
-                  {s.last_price != null && ` · ostatnio ${money(s.last_price)} zł`} · {s.last_date}
+                  {s.avg_price != null && ` · śr. ${money(s.avg_price)} грн`}
+                  {s.last_price != null && ` · ostatnio ${money(s.last_price)} грн`} · {s.last_date}
                 </span>
               </div>
             ))}

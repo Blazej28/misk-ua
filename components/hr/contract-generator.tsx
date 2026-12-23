@@ -545,7 +545,7 @@ export function ContractGenerator({
                   <Label>Wynagrodzenie zasadnicze</Label>
                   <div className="flex items-center gap-2">
                     <Input className="w-36" inputMode="decimal" value={form.salary} onChange={set('salary')} />
-                    <span className="text-sm text-muted-foreground">zł brutto / miesiąc</span>
+                    <span className="text-sm text-muted-foreground">грн brutto / miesiąc</span>
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -582,7 +582,7 @@ export function ContractGenerator({
                     {form.rate_mode === 'amount' && (
                       <div className="flex items-center gap-2">
                         <Input className="w-28" inputMode="decimal" value={form.hourly_rate} onChange={set('hourly_rate')} />
-                        <span className="text-sm text-muted-foreground">zł brutto / h</span>
+                        <span className="text-sm text-muted-foreground">грн brutto / h</span>
                       </div>
                     )}
                   </div>

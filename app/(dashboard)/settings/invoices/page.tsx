@@ -37,6 +37,7 @@ import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { bdoRegistryUrl } from '@/lib/invoicing/bdo'
 import { INVOICE_LANGUAGES, cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface Settings {
   number_pattern: string
@@ -148,7 +149,7 @@ export default function InvoiceSettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
-      <InvoicingModeNotice companyId={activeCompany.id} />
+      {KSEF_ENABLED && <InvoicingModeNotice companyId={activeCompany.id} />}
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
           <Link href="/settings" title="Wróć do Ustawień">

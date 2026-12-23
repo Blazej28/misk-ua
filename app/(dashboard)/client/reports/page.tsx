@@ -69,7 +69,7 @@ interface ReportData {
 const ExpenseBarChart = dynamic(() => import('@/components/client/report-charts').then(m => ({ default: m.ExpenseBarChart })), { ssr: false })
 const OverheadBarChart = dynamic(() => import('@/components/client/report-charts').then(m => ({ default: m.OverheadBarChart })), { ssr: false })
 
-const money = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const money = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru']
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const STATUS: Record<string, string> = { active: 'W toku', finished: 'Zakończony', settled: 'Rozliczony' }

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const reg = await buildVatRegister(companyId!, year, month, basis)
     if (p.get('format') === 'csv') {
       const kind = p.get('kind') === 'purchases' ? 'purchases' : 'sales'
-      const name = `rejestr_${kind === 'sales' ? 'sprzedazy' : 'zakupow'}_${year}-${String(month).padStart(2, '0')}.csv`
+      const name = `reiestr-pdv_${kind === 'sales' ? 'prodazhi' : 'pokupky'}_${year}-${String(month).padStart(2, '0')}.csv`
       return new NextResponse(registerCsv(reg, kind), {
         headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
       })

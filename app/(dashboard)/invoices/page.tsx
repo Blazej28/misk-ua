@@ -19,6 +19,7 @@ import { PurchaseNoticesCard } from '@/components/purchases/purchase-notices'
 import { OtherSubjectInvoicesCard } from '@/components/invoicing/other-subject-invoices'
 import { MyApprovalsCard } from '@/components/approvals/my-approvals-card'
 import { NumberingCheckCard } from '@/components/invoicing/numbering-check-card'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 /** Faktury firmy: sprzedaż (wystawione w aplikacji + pobrane z KSeF) i zakupy (z KSeF). */
 export default function InvoicesPage() {
@@ -127,13 +128,13 @@ function InvoicesTabs() {
                     <MyApprovalsCard key={`a-${activeCompany.id}`} companyId={activeCompany.id} kind="ksef" />
                     <PurchasesToDescribeCard key={`d-${activeCompany.id}`} companyId={activeCompany.id} />
                     <PurchaseNoticesCard key={`n-${activeCompany.id}`} companyId={activeCompany.id} />
-                    <OtherSubjectInvoicesCard key={`o-${activeCompany.id}`} companyId={activeCompany.id} />
+                    {KSEF_ENABLED && <OtherSubjectInvoicesCard key={`o-${activeCompany.id}`} companyId={activeCompany.id} />}
                     <PhotoInvoicesCard key={`c-${activeCompany.id}`} companyId={activeCompany.id} kind="cost" />
                   </>
                 ),
               )}
             >
-              <InvoiceListView fixedSubjectType="Subject2" title="Faktury zakupowe" subtitle="Faktury kosztowe pobrane z KSeF" />
+              <InvoiceListView fixedSubjectType="Subject2" title="Faktury zakupowe" subtitle="Рахунки від постачальників" />
             </FolderTabsContext.Provider>
           </TabsContent>
         </Tabs>

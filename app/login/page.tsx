@@ -81,10 +81,10 @@ const REMEMBER_OPTIONS: { value: RememberOption; label: string; hint: string }[]
   { value: '30d', label: '30 dni', hint: 'tylko na prywatnym komputerze' },
 ]
 
-const TRUST = ['Integracja z KSeF 2.0', 'JPK_V7', 'Szyfrowane połączenie']
+const TRUST = ['ЄДРПОУ, РНОКПП та ІПН', 'ПДВ 20 / 14 / 7 / 0%', 'Szyfrowane połączenie']
 
 const FEATURES = [
-  { icon: FileDown, title: 'Faktury z KSeF same trafiają do biura', text: 'Pobieramy sprzedaż i zakupy codziennie, bez wysyłania plików.' },
+  { icon: FileDown, title: 'Рахунки з пошти та WhatsApp потрапляють до бюро', text: 'Програма читає файл або фото і готує запис на перевірку.' },
   { icon: FolderCheck, title: 'Dokumenty i rozliczenia w jednym miejscu', text: 'Widzisz, czego brakuje w danym miesiącu i co jest już zaksięgowane.' },
   { icon: MessageCircle, title: 'Kontakt z księgową bez maili', text: 'Zdjęcia paragonów, polisy, dokumenty kadrowe, sprawy pracowników i protokoły wysłane na WhatsApp lądują od razu w systemie.' },
 ]

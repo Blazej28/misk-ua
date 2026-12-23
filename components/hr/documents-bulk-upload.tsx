@@ -342,7 +342,7 @@ export function DocumentsBulkUpload({
                             <Input className="h-8" type="date" title="Data zawarcia" value={r.fields.contract_date} onChange={setField(r.key, 'contract_date')} />
                             <Input className="h-8" type="date" title="Obowiązuje od" value={r.fields.contract_start} onChange={setField(r.key, 'contract_start')} />
                             <Input className="h-8" type="date" title="Obowiązuje do" value={r.fields.contract_end} onChange={setField(r.key, 'contract_end')} />
-                            <Input className="h-8" inputMode="decimal" placeholder="zł/h" title="Stawka za godzinę" value={r.fields.hourly_rate} onChange={setField(r.key, 'hourly_rate')} />
+                            <Input className="h-8" inputMode="decimal" placeholder="грн/год" title="Stawka za godzinę" value={r.fields.hourly_rate} onChange={setField(r.key, 'hourly_rate')} />
                           </>
                         )}
                       </div>

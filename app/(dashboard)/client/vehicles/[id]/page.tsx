@@ -206,7 +206,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
         <Card>
           <CardContent className="pt-5">
             <div className="text-xs text-muted-foreground">Koszty {d.year === 'all' ? 'łącznie' : d.year} (brutto)</div>
-            <div className="text-2xl font-bold">{money(d.costs.total)} zł</div>
+            <div className="text-2xl font-bold">{money(d.costs.total)} грн</div>
           </CardContent>
         </Card>
         <Card>
@@ -338,7 +338,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
               <Card key={g}>
                 <CardContent className="pt-5">
                   <div className="text-xs text-muted-foreground">{COST_GROUP_LABEL[g]}</div>
-                  <div className="text-lg font-semibold">{money(d.costs.totals[g])} zł</div>
+                  <div className="text-lg font-semibold">{money(d.costs.totals[g])} грн</div>
                 </CardContent>
               </Card>
             ))}
@@ -402,7 +402,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                       <Badge variant={active ? 'default' : 'secondary'}>{active ? 'aktywna' : 'wygasła'}</Badge>
                     </div>
                     <div className="text-muted-foreground">
-                      {pl(p.start_date)}–{pl(p.end_date)} · składka {money(p.premium_amount)} zł
+                      {pl(p.start_date)}–{pl(p.end_date)} · składka {money(p.premium_amount)} грн
                     </div>
                     <div className="flex flex-wrap gap-3 pt-1">
                       {p.document_url ? (
@@ -469,7 +469,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                         </Link>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">Faktura KSeF</TableCell>
-                      <TableCell className="whitespace-nowrap text-right">{money(r.gross_amount)} zł</TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{money(r.gross_amount)} грн</TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="icon" className="h-8 w-8" title="Odepnij od auta" onClick={() => detach('ksef_invoice_id', r.id)}>
                           <Unlink className="h-4 w-4" />
@@ -491,7 +491,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                         {r.counterparty && <div className="text-xs text-muted-foreground">{r.counterparty}</div>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">Moje dokumenty</TableCell>
-                      <TableCell className="whitespace-nowrap text-right">{r.amount !== null ? `${money(r.amount)} zł` : '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right">{r.amount !== null ? `${money(r.amount)} грн` : '—'}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="icon" className="h-8 w-8" title="Odepnij od auta" onClick={() => detach('document_id', r.id)}>
                           <Unlink className="h-4 w-4" />
@@ -517,7 +517,7 @@ export default function VehicleDetailPage({ params }: { params: Promise<{ id: st
                           )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap">Wpis: {EVENT_LABEL[e.kind]}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{e.amount !== null ? `${money(e.amount)} zł` : '—'}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{e.amount !== null ? `${money(e.amount)} грн` : '—'}</TableCell>
                         <TableCell />
                       </TableRow>
                     ))}

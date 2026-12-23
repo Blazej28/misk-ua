@@ -1,10 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, CheckCircle2, Download, Loader2, RefreshCw } from 'lucide-react'
+import { CalendarClock, Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -13,17 +12,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Deadline } from '@/lib/tax/deadlines'
 import { InfoTip } from '@/components/personal/info-tip'
 
-type Item = Deadline & { done: boolean }
+type Item = Deadline
 const KIND: Record<Deadline['kind'], { label: string; cls: string }> = {
-  vat: { label: 'VAT', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
-  pit: { label: 'PIT', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
-  cit: { label: 'CIT', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200' },
-  zus: { label: 'ZUS', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' },
-  payer: { label: 'Płatnik', cls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200' },
-  annual: { label: 'Roczne', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200' },
+  vat: { label: 'ПДВ', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
+  pit: { label: 'Єдиний податок / ПДФО', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
+  cit: { label: 'Податок на прибуток', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200' },
+  zus: { label: 'ЄСВ', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' },
+  payer: { label: 'Працівники', cls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200' },
+  annual: { label: 'Річні', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200' },
   report: { label: 'Sprawozdanie', cls: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200' },
 }
-const WEEKDAYS = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota']
+const WEEKDAYS = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', 'п’ятниця', 'субота']
 const plus = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
 const dpl = (iso: string) => iso.split('-').reverse().join('.')
 
@@ -41,7 +40,7 @@ export default function DeadlinesCalendarPage() {
     try {
       const res = await fetch(`/api/kalendarz?from=${from}&to=${to}`, { cache: 'no-store' })
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error || 'Nie udało się wczytać')
+      if (!res.ok) throw new Error(json.error || 'Не вдалося завантажити')
       setItems(json.items ?? [])
     } catch (e) {
       toast.error((e as Error).message)
@@ -69,47 +68,46 @@ export default function DeadlinesCalendarPage() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><CalendarClock className="h-6 w-6" /> Kalendarz terminów <InfoTip icon="help" label="Co tu widać?">Terminy VAT, PIT, CIT, ZUS, deklaracji płatnika, zeznań rocznych i sprawozdań wszystkich Twoich klientów. Terminy w weekend lub święto przesunięte na najbliższy dzień roboczy.</InfoTip></h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><CalendarClock className="h-6 w-6" /> Календар термінів <InfoTip icon="help" label="Що тут видно?">Терміни ПДВ, реєстрації податкових накладних, єдиного податку, військового збору, ПДФО, податку на прибуток, ЄСВ і звітів за працівників для всіх ваших клієнтів. Термін, що припадає на суботу або неділю, перенесено на понеділок (крім реєстрації податкових накладних).</InfoTip></h1>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <div><Label className="text-xs">Od</Label><Input type="date" className="w-40" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
-          <div><Label className="text-xs">Do</Label><Input type="date" className="w-40" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
+          <div><Label className="text-xs">Від</Label><Input type="date" className="w-40" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
+          <div><Label className="text-xs">До</Label><Input type="date" className="w-40" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}</Button>
-          <Button variant="outline" asChild><a href={`/api/kalendarz?from=${from}&to=${to}&format=ics`}><Download className="mr-2 h-4 w-4" /> Do kalendarza (.ics)</a></Button>
+          <Button variant="outline" asChild><a href={`/api/kalendarz?from=${from}&to=${to}&format=ics`}><Download className="mr-2 h-4 w-4" /> До календаря (.ics)</a></Button>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Szukaj firmy lub obowiązku" value={q} onChange={e => setQ(e.target.value)} className="w-64" />
+        <Input placeholder="Пошук компанії або обов’язку" value={q} onChange={e => setQ(e.target.value)} className="w-64" />
         {Object.entries(KIND).map(([k, v]) => (
           <button key={k} type="button" onClick={() => setKinds(s => ({ ...s, [k]: !s[k] }))} className={`rounded-full px-3 py-1 text-xs font-medium transition hover:opacity-100 hover:ring-2 hover:ring-primary/40 ${v.cls} ${kinds[k] ? 'ring-2 ring-primary' : 'opacity-80'}`}>{v.label}</button>
         ))}
-        <label className="ml-2 flex items-center gap-2 text-sm"><Switch checked={hideZus} onCheckedChange={setHideZus} /> ukryj ZUS</label>
+        <label className="ml-2 flex items-center gap-2 text-sm"><Switch checked={hideZus} onCheckedChange={setHideZus} /> сховати ЄСВ</label>
       </div>
 
       <Card><CardContent className="overflow-x-auto p-0">
         <Table>
-          <TableHeader><TableRow><TableHead className="w-36">Termin</TableHead><TableHead>Firma</TableHead><TableHead>Obowiązek</TableHead><TableHead>Okres</TableHead><TableHead /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-36">Термін</TableHead><TableHead>Компанія</TableHead><TableHead>Обов’язок</TableHead><TableHead>Період</TableHead></TableRow></TableHeader>
           <TableBody>
             {byDate.map(([date, list]) => list.map((i, idx) => (
-              <TableRow key={`${i.companyId}-${i.code}-${i.period}`} className={date < today ? 'opacity-60' : ''}>
+              <TableRow key={`${i.companyId}-${i.code}-${i.label}-${i.period}`} className={date < today ? 'opacity-60' : ''}>
                 {idx === 0 && (
                   <TableCell rowSpan={list.length} className="align-top">
                     <div className={`font-semibold ${date === today ? 'text-red-600' : ''}`}>{dpl(date)}</div>
-                    <div className="text-xs text-muted-foreground">{WEEKDAYS[new Date(date + 'T12:00:00Z').getUTCDay()]}{i.nominal !== date ? ` (z ${dpl(i.nominal)})` : ''}</div>
+                    <div className="text-xs text-muted-foreground">{WEEKDAYS[new Date(date + 'T12:00:00Z').getUTCDay()]}{i.nominal !== date ? ` (з ${dpl(i.nominal)})` : ''}</div>
                   </TableCell>
                 )}
                 <TableCell className="font-medium">{i.company}</TableCell>
                 <TableCell><span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${KIND[i.kind].cls}`}>{i.code}</span>{i.label}</TableCell>
                 <TableCell className="whitespace-nowrap">{i.period}</TableCell>
-                <TableCell>{i.done && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-3 w-3" /> JPK wygenerowany</Badge>}</TableCell>
               </TableRow>
             )))}
-            {!byDate.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">{loading ? 'Wczytywanie…' : 'Brak terminów w tym okresie.'}</TableCell></TableRow>}
+            {!byDate.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">{loading ? 'Завантаження…' : 'Немає термінів у цьому періоді.'}</TableCell></TableRow>}
           </TableBody>
         </Table>
       </CardContent></Card>
-      <p className="text-xs text-muted-foreground">Terminy wyliczamy z ustawień firm: forma prawna i opodatkowania, czynny VAT, okres JPK (M/K), pracownicy w kadrach, kwartalne zaliczki PIT (Księgi → Ustawienia PIT) i CIT (Sprawozdania → CIT). Uzupełnij je w danych firmy, żeby kalendarz był kompletny. VAT-UE (25. dnia) pojawia się w module Rejestry VAT → Informacje VAT-UE, VAT-27, ulga na złe długi.</p>
+      <p className="text-xs text-muted-foreground">Терміни рахуємо з даних компанії: форма, система оподаткування, ставка єдиного податку, платник ПДВ і працівники в кадрах. Доповніть їх у даних компанії, щоб календар був повним. Якщо група єдиного податку невідома, показуємо терміни для 1–2 та 3 групи з приміткою. Перевіряйте важливі дати на сайті ДПС.</p>
     </div>
   )
 }

@@ -40,7 +40,7 @@ const KIND_TONE: Record<EntryKind, string> = {
   progress: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-100',
   note: 'bg-muted text-foreground',
 }
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const plDay = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 const time = (iso: string) => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Warsaw' })
 
@@ -396,7 +396,7 @@ function EditForm({ row, busy, onSave }: { row: JournalEntryRow; busy: boolean; 
       )}
       {row.kind === 'receipt' && (
         <div className="space-y-1">
-          <Label htmlFor="sj-amount">Kwota brutto (zł)</Label>
+          <Label htmlFor="sj-amount">Kwota brutto (грн)</Label>
           <Input id="sj-amount" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
         </div>
       )}

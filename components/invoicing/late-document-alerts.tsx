@@ -24,7 +24,7 @@ interface LateAlert {
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 const zl = (v: number | string) => {
   const n = Number(v)
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 }
 
 /**

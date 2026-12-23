@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
       const value = money(body.value)
-      if (value === null || value === 'bad') return err(400, 'Podaj próg stawki w zł za godzinę')
+      if (value === null || value === 'bad') return err(400, 'Podaj próg stawki w грн za godzinę')
       const { error } = await supabase.from('office_time_settings').upsert({ user_id: u.user.id, min_hourly_rate: value, updated_at: now.toISOString() }, { onConflict: 'user_id' })
       if (error) return err(500, error.message)
       return NextResponse.json({ ok: true })

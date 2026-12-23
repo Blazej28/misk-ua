@@ -103,7 +103,7 @@ export function buildPanelV2(scope: AccountingScope, messageBadge?: number | nul
       id: 'podatki', title: 'Podatki', short: 'Podatki', icon: Calculator,
       items: [
         { title: incomeTitle, icon: Calculator, href: '/rozliczenie' },
-        { title: 'Rejestry VAT i JPK', icon: FileSpreadsheet, href: '/invoices/vat' },
+        { title: 'Реєстр ПДВ', icon: FileSpreadsheet, href: '/invoices/vat' },
         ...(!ewidencjaInSales ? [{ title: kpirTitle, icon: BookOpen, href: '/ksiegi' }] : []),
         { title: 'VAT-UE, VAT-27, złe długi', icon: FileCheck2, href: '/invoices/vat/informacje' },
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },

@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { dueDateFor } from '@/lib/office/core'
 import { useApp } from '@/lib/context'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower, recentMonths } from '@/lib/months'
 import { api } from '@/components/invoicing/api'
@@ -47,14 +48,14 @@ interface Obligation {
 
 /** Pozycje rozliczenia miesiąca: typ, nazwa i dzień terminu w kolejnym miesiącu. */
 const ROWS: { type: string; label: string; hint: string; day: number }[] = [
-  { type: 'ZUS', label: 'ZUS', hint: 'Składki społeczne i zdrowotne', day: 20 },
-  { type: 'VAT', label: 'VAT', hint: 'VAT-7 / JPK_V7', day: 25 },
-  { type: 'CIT', label: 'CIT', hint: 'Zaliczka CIT-8', day: 20 },
-  { type: 'PIT', label: 'PIT', hint: 'Zaliczka właściciela (PIT-5L, PIT-36, ryczałt)', day: 20 },
-  { type: 'PIT4', label: 'PIT-4', hint: 'Zaliczki od wynagrodzeń (PIT-4R)', day: 20 },
+  { type: 'ZUS', label: 'ЄСВ', hint: 'За себе щокварталу, із зарплати щомісяця', day: 20 },
+  { type: 'VAT', label: 'ПДВ', hint: 'За декларацією з ПДВ', day: 30 },
+  { type: 'CIT', label: 'Податок на прибуток', hint: 'За рік або квартал', day: 20 },
+  { type: 'PIT', label: 'Єдиний податок / ПДФО', hint: 'Податок власника, 3 група після кварталу', day: 20 },
+  { type: 'PIT4', label: 'ПДФО і ВЗ із зарплати', hint: 'Сплата в день виплати зарплати', day: 20 },
   { type: 'FEE', label: 'Faktura za księgowość', hint: 'Opłata za usługi biura', day: 10 },
 ]
-const LABEL: Record<string, string> = { ...Object.fromEntries(ROWS.map(r => [r.type, r.label])), ZUS_SPOLKA: 'ZUS wspólnicy', PPK: 'PPK', OTHER: 'Inne' }
+const LABEL: Record<string, string> = { ...Object.fromEntries(ROWS.map(r => [r.type, r.label])), ZUS_SPOLKA: 'ЄСВ учасників', PPK: 'Інші внески', OTHER: 'Inne' }
 
 const STATE: Record<State, { text: string; cls: string }> = {
   paid: { text: 'Zapłacone w całości', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
@@ -66,7 +67,7 @@ const STATE: Record<State, { text: string; cls: string }> = {
 const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
 const plDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
 const r2 = (n: number) => Math.round(n * 100) / 100
-const dueFor = (period: string, day: number) => `${shiftMonth(period, 1)}-${String(day).padStart(2, '0')}`
+const dueFor = (period: string, day: number) => dueDateFor(period, day)
 
 type Draft = Record<string, { amount: string; due_date: string; account_number: string }>
 
@@ -221,7 +222,7 @@ export default function TaxObligationsPage() {
           </Button>
           <Button variant="outline" asChild>
             <Link href="/invoices/bank?filter=tax">
-              <Landmark className="mr-2 h-4 w-4" /> Przelewy US/ZUS
+              <Landmark className="mr-2 h-4 w-4" /> Платежі податків і ЄСВ
             </Link>
           </Button>
         </div>
@@ -295,7 +296,7 @@ export default function TaxObligationsPage() {
                       )}
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Kwota do zapłaty (PLN)</Label>
+                      <Label className="text-xs">Сума до сплати (грн)</Label>
                       <Input
                         inputMode="decimal"
                         placeholder="np. 1 234,00"
@@ -316,7 +317,7 @@ export default function TaxObligationsPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Rachunek (opcjonalnie)</Label>
                       <Input
-                        placeholder={row.type.startsWith('ZUS') ? 'rachunek składkowy' : 'mikrorachunek podatkowy'}
+                        placeholder={row.type.startsWith('ZUS') ? 'рахунок для ЄСВ' : 'рахунок для податку'}
                         value={d.account_number}
                         disabled={!canEdit}
                         onChange={e => setDraft(v => ({ ...v, [row.type]: { ...v[row.type], account_number: e.target.value } }))}
@@ -367,7 +368,7 @@ export default function TaxObligationsPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Zapłata zobowiązań</CardTitle>
-          <CardDescription>Przelewy do urzędu skarbowego i ZUS z wyciągów, przypisane do kwot od księgowej</CardDescription>
+          <CardDescription>Платежі податків і ЄСВ із виписок, прив’язані до сум від бухгалтера</CardDescription>
         </CardHeader>
         <CardContent>
           {(all ?? []).filter(o => o.sent_at).length === 0 ? (

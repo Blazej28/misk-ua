@@ -1,3 +1,4 @@
+import { PRIVATE_ACCOUNT_ENABLED } from '@/lib/country/ua/pl-only'
 import { canUseAccountantMode, type ViewMode } from '@/lib/view-mode'
 
 /**
@@ -57,7 +58,7 @@ export function landingPath(u: LandingUser, preferred: ViewMode | null): string 
   // Inwestor bez własnej roli w żadnej firmie: od razu Panel inwestora
   if (u.investor && u.has_companies === false && !superAdmin) return '/inwestor'
   if (u.is_demo && u.has_companies === false) return '/demo'
-  if (!superAdmin && u.has_companies === false) return u.has_personal ? '/prywatne' : '/join'
+  if (!superAdmin && u.has_companies === false) return PRIVATE_ACCOUNT_ENABLED && u.has_personal ? '/prywatne' : '/join'
   if (superAdmin) return '/nimda'
   return defaultViewMode(u, preferred) === 'accountant' ? '/' : '/client'
 }

@@ -310,7 +310,7 @@ export interface LeaseTax {
   hints: string[]
 }
 
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { maximumFractionDigits: 0 })} zł`
+const zl = (n: number) => `${n.toLocaleString('pl-PL', { maximumFractionDigits: 0 })} грн`
 const pct = (r: number) => `${(Math.round(r * 1000) / 10).toLocaleString('pl-PL')}%`
 
 export function leaseTax(l: Lease, invoices: LeaseInvoiceRow[], year: string): LeaseTax {
