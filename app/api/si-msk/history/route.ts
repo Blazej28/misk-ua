@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
  */
 
 async function guard(companyId: string | null) {
-  const g = await requireCompanyAccess(companyId, { module: 'si_msk' })
+  const g = await requireCompanyAccess(companyId, { module: 'si_msk', write: false })
   if (g.error) return g
   if (!canUseSiMsk(g.access.role, g.access.isSuperAdmin)) return { error: jsonError(403, SI_MSK_FORBIDDEN) }
   return g

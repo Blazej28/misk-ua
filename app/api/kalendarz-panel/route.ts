@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
   let sections: string[] = []
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (a.error) return a.error
     sections = siSectionsFor(a.access.role, a.access.permissions, a.access.isSuperAdmin)
   }
@@ -284,7 +284,7 @@ export async function POST(request: NextRequest) {
   if (u.error) return u.error
   if (u.user.previewBy) return jsonError(403, 'Podgląd – bez zmian')
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (a.error) return a.error
   }
   const text = cleanReminderText(body?.text)

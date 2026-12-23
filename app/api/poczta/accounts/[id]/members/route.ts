@@ -13,7 +13,7 @@ async function guard(id: string, companyId: string | null) {
   if (g.error) return g
   if (g.access.role !== 'owner') return { error: mailErrorResponse(new MailError(MT.errShareOwner, 403)) }
   if (g.account.is_private) return { error: mailErrorResponse(new MailError(MT.errSharePrivate, 400)) }
-  const ca = await requireCompanyAccess(companyId)
+  const ca = await requireCompanyAccess(companyId, { write: false })
   if (ca.error) return ca
   return { ...g, companyId: companyId! }
 }

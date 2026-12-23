@@ -85,8 +85,7 @@ export async function GET(request: NextRequest) {
       .or(saleOrIssueFilter(from, to))
       .neq('status', 'cancelled')
       .neq('kind', 'PRO')
-      .order('issue_date', { ascending: false })
-      .limit(200),
+      .order('issue_date', { ascending: false }),
     supabase
       .from('ksef_imported_invoices')
       .select('id, invoice_number, issue_date, seller_name, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, currency, origin, payment_status')
@@ -98,8 +97,7 @@ export async function GET(request: NextRequest) {
       .is('private_status', null)
       .gte('issue_date', from)
       .lte('issue_date', to)
-      .order('issue_date', { ascending: false })
-      .limit(200),
+      .order('issue_date', { ascending: false }),
     // Sprzedaż wystawiona poza aplikacją i pobrana z KSeF
     supabase
       .from('ksef_imported_invoices')
@@ -108,8 +106,7 @@ export async function GET(request: NextRequest) {
       .eq('subject_type', 'Subject1')
       .neq('review_status', 'hidden')
       .or(saleOrIssueFilter(from, to, ksefSale))
-      .order('issue_date', { ascending: false })
-      .limit(500),
+      .order('issue_date', { ascending: false }),
   ])
 
   let due: unknown[] = []
@@ -151,7 +148,7 @@ export async function GET(request: NextRequest) {
 
   const empty = { count: 0, net: 0, vat: 0, gross: 0, recent: [], list: [] }
   const issuedSales = sales.filter(s => s.status === 'issued')
-  // Podsumowanie faktur w oknie „Sprzedaż” (bez wersji roboczych, w PLN), osobno dla obu dat
+  // Podsumowanie faktur w oknie „Sprzedaż” (bez wersji roboczych, w UAH), osobno dla obu dat
   const totals = (rows: typeof allSales) => {
     const issued = rows.filter(s => s.status === 'issued')
     return { count: issued.length, net: sum(issued.map(s => s.net_pln)), vat: sum(issued.map(s => s.vat_pln)), gross: sum(issued.map(s => s.gross_pln)) }

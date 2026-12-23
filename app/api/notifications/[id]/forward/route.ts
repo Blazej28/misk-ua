@@ -10,7 +10,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: __id } = await params
-  const __g = await requireRowCompanyAccess('client_notifications', __id)
+  const __g = await requireRowCompanyAccess('client_notifications', __id, { write: false })
   if (__g.error) return __g.error
   const { id } = await params
   const supabase = createServiceRoleClient()

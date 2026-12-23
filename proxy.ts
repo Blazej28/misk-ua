@@ -3,6 +3,7 @@ import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { isPublicApi } from '@/lib/auth/api-access'
 import { crossSiteBlocked } from '@/lib/security/same-origin'
 import { demoBlockedApi } from '@/lib/demo/api-block'
+import { METHOD_HEADER } from '@/lib/auth/write-request'
 import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/kinds'
 
 /**
@@ -29,7 +30,7 @@ export function proxy(request: NextRequest) {
     )
   }
   if (request.method === 'OPTIONS' || isPublicApi(request.method, pathname)) {
-    return NextResponse.next()
+    return nextWithMethod(request)
   }
   const session = verifySession(request.cookies.get(SESSION_COOKIE)?.value)
   if (!session) {
@@ -45,7 +46,14 @@ export function proxy(request: NextRequest) {
       { status: 403, headers: { 'Cache-Control': 'no-store' } },
     )
   }
-  return NextResponse.next()
+  return nextWithMethod(request)
+}
+
+/** Przepuszcza żądanie z nagłówkiem metody dla strażników (rola „Tylko podgląd” nie zapisuje – lib/auth/write-request.ts). */
+function nextWithMethod(request: NextRequest) {
+  const headers = new Headers(request.headers)
+  headers.set(METHOD_HEADER, request.method)
+  return NextResponse.next({ request: { headers } })
 }
 
 export const config = {

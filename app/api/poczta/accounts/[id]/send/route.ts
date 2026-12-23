@@ -76,7 +76,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (g.access.signature?.trim()) sig = { html: '', text: `-- \n${g.access.signature.trim()}` }
     } else if (sigChoice && sigChoice !== 'none') {
       const sigCompany = typeof b.signatureCompanyId === 'string' ? b.signatureCompanyId : null
-      const ca = await requireCompanyAccess(sigCompany, { ownOnly: true })
+      const ca = await requireCompanyAccess(sigCompany, { ownOnly: true, write: false })
       if (ca.error) return ca.error
       if (sigChoice !== ca.access.user.id && !ca.access.isSuperAdmin && !isTeamAdminRole(ca.access.role)) throw new MailError(MT.errSignatureOther, 403)
       sig = await loadEmailSignature(sigCompany!, sigChoice)

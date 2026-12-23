@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   }
   let inboxAddress: string | null = null
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (!a.error) inboxAddress = await companyInboxAddress(companyId).catch(() => null)
   }
   let events: { id: string | null; title: string; when: string; location: string | null; link: string | null }[] = []
@@ -69,7 +69,7 @@ export async function PATCH(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { company_id?: unknown; auto?: unknown }
   const companyId = typeof body.company_id === 'string' && body.company_id ? body.company_id : null
   if (companyId) {
-    const a = await requireCompanyAccess(companyId)
+    const a = await requireCompanyAccess(companyId, { write: false })
     if (a.error) return a.error
   }
   const c = await getConnection(g.user.id)

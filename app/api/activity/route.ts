@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   if (catalog.length) jobs.push(supabase.from('activity_tab_catalog').upsert(catalog, { onConflict: 'path,tab' }))
 
   if (u.user.role !== 'super_admin') {
-    const allowed = new Set((await companyIdsForUser(u.user)) ?? [])
+    const allowed = new Set((await companyIdsForUser(u.user, { write: false })) ?? [])
     const day = warsawDay()
     const companyOf = (v: unknown) => (typeof v === 'string' && allowed.has(v) ? v : null)
 

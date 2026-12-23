@@ -3,6 +3,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies, headers } from 'next/headers'
 import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { piiFetch } from '@/lib/security/pii-at-rest'
+import { pagedFetch } from '@/lib/supabase/paged-fetch'
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -46,8 +47,9 @@ export function createServiceRoleClient() {
   if (!url || !key) {
     throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
   }
-  // piiFetch: PESEL w bazie tylko zaszyfrowany (lib/security/pii-at-rest.ts), activityFetch: historia działań
-  return createSupabaseClient(url, key, { global: { fetch: (input, init) => piiFetch(input, init, activityFetch as typeof fetch) } })
+  // piiFetch: PESEL w bazie tylko zaszyfrowany (lib/security/pii-at-rest.ts), activityFetch: historia działań,
+  // pagedFetch: wynik ponad 1000 wierszy w całości (limit PostgREST ucinał go po cichu)
+  return createSupabaseClient(url, key, { global: { fetch: (input, init) => piiFetch(input, init, ((i, o) => pagedFetch(i, o, activityFetch as typeof fetch)) as typeof fetch) } })
 }
 
 /** Nagłówki przekazywane z przeglądarki do bazy (ostrzeżenie „Ktoś zmienił to w międzyczasie”). */

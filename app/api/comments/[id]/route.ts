@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 /** DELETE /api/comments/[id] – usuwa własny komentarz (superadmin każdy). */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('record_comments', id)
+  const g = await requireRowCompanyAccess('record_comments', id, { write: false })
   if (g.error) return g.error
   const sb = createServiceRoleClient()
   const { data: c } = await sb.from('record_comments').select('author_id').eq('id', id).maybeSingle()

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, false)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   // UA: Ukraina nie jest w UE – zapytanie VIES bez numeru wnioskodawcy (bez numeru konsultacji); tylko nabywcy z UE
