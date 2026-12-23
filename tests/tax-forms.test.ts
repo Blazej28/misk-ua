@@ -48,10 +48,11 @@ describe('formy opodatkowania', () => {
 })
 
 describe('parseTaxFields', () => {
-  it('przyjmuje poprawny ryczałt ze stawką', () => {
-    const r = parseTaxFields({ legalForm: 'jdg', taxForm: 'ryczalt', ryczaltRate: 8.5, accountingRecords: 'ewidencja_przychodow' })
+  it('przyjmuje єдиний податок 5%, a polską stawkę 8,5% odrzuca', () => {
+    const r = parseTaxFields({ legalForm: 'jdg', taxForm: 'ryczalt', ryczaltRate: 5, accountingRecords: 'ewidencja_przychodow' })
     expect(r.error).toBeUndefined()
-    expect(r.fields).toEqual({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 8.5, accounting_records: 'ewidencja_przychodow' })
+    expect(r.fields).toEqual({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5, accounting_records: 'ewidencja_przychodow' })
+    expect(parseTaxFields({ legalForm: 'jdg', taxForm: 'ryczalt', ryczaltRate: 8.5 }).error).toBeTruthy()
   })
   it('odrzuca CIT dla JDG i nieznane wartości', () => {
     expect(parseTaxFields({ legalForm: 'jdg', taxForm: 'cit_19' }).error).toBeTruthy()

@@ -14,16 +14,16 @@ export type LegalForm =
   | 'inna'
 
 export const LEGAL_FORM_LABELS: Record<LegalForm, string> = {
-  jdg: 'Jednoosobowa działalność gospodarcza (JDG)',
-  spolka_cywilna: 'Spółka cywilna',
-  spolka_jawna: 'Spółka jawna',
-  spolka_partnerska: 'Spółka partnerska',
-  spolka_komandytowa: 'Spółka komandytowa',
-  spolka_komandytowo_akcyjna: 'Spółka komandytowo-akcyjna',
-  spolka_zoo: 'Spółka z o.o.',
-  spolka_akcyjna: 'Spółka akcyjna',
-  prosta_spolka_akcyjna: 'Prosta spółka akcyjna',
-  inna: 'Inna (fundacja, stowarzyszenie, spółdzielnia…)',
+  jdg: 'ФОП (фізична особа – підприємець)',
+  spolka_cywilna: 'Просте товариство',
+  spolka_jawna: 'Повне товариство',
+  spolka_partnerska: 'Партнерське товариство',
+  spolka_komandytowa: 'Командитне товариство',
+  spolka_komandytowo_akcyjna: 'Командитне товариство з акціями',
+  spolka_zoo: 'ТОВ',
+  spolka_akcyjna: 'АТ',
+  prosta_spolka_akcyjna: 'АТ (спрощене)',
+  inna: 'Інша (ПП, фонд, громадська спілка, кооператив…)',
 }
 
 export const LEGAL_FORMS = Object.keys(LEGAL_FORM_LABELS) as LegalForm[]
@@ -39,25 +39,25 @@ export type CompanyTaxForm =
   | 'not_set'
 
 export const COMPANY_TAX_FORM_LABELS: Record<CompanyTaxForm, string> = {
-  skala: 'Skala podatkowa (12% / 32%)',
-  liniowy: 'Podatek liniowy 19%',
-  ryczalt: 'Ryczałt od przychodów ewidencjonowanych',
-  karta_podatkowa: 'Karta podatkowa (tylko kontynuacja)',
-  cit_19: 'CIT 19%',
-  cit_9: 'CIT 9% (mały podatnik)',
-  estonski_cit: 'Estoński CIT (ryczałt od dochodów spółek)',
-  not_set: 'Nie ustawiono',
+  skala: 'Загальна система (ПДФО 18% + ВЗ 5%)',
+  liniowy: 'Загальна система (ПДФО 18% + ВЗ 5%)',
+  ryczalt: 'Спрощена система (єдиний податок)',
+  karta_podatkowa: 'Єдиний податок, фіксована сума',
+  cit_19: 'Податок на прибуток 18%',
+  cit_9: 'Податок на прибуток 18%',
+  estonski_cit: 'Податок на розподілений прибуток',
+  not_set: 'Не вказано',
 }
 
 export const COMPANY_TAX_FORM_SHORT: Record<CompanyTaxForm, string> = {
-  skala: 'Skala',
-  liniowy: 'Liniowy 19%',
-  ryczalt: 'Ryczałt',
-  karta_podatkowa: 'Karta podatkowa',
-  cit_19: 'CIT 19%',
-  cit_9: 'CIT 9%',
-  estonski_cit: 'Estoński CIT',
-  not_set: 'Nie ustawiono',
+  skala: 'Загальна система',
+  liniowy: 'Загальна система',
+  ryczalt: 'Єдиний податок',
+  karta_podatkowa: 'Єдиний податок',
+  cit_19: 'Податок на прибуток',
+  cit_9: 'Податок на прибуток',
+  estonski_cit: 'Податок на прибуток',
+  not_set: 'Не вказано',
 }
 
 export const COMPANY_TAX_FORMS = Object.keys(COMPANY_TAX_FORM_LABELS) as CompanyTaxForm[]
@@ -102,10 +102,10 @@ export function isPartnerTaxed(legalForm: LegalForm | null | undefined, taxForm:
 export type AccountingRecords = 'kpir' | 'ewidencja_przychodow' | 'pelna_ksiegowosc' | 'brak'
 
 export const ACCOUNTING_RECORDS_LABELS: Record<AccountingRecords, string> = {
-  kpir: 'KPiR (podatkowa księga przychodów i rozchodów)',
-  ewidencja_przychodow: 'Ewidencja przychodów (ryczałt)',
-  pelna_ksiegowosc: 'Pełna księgowość (księgi rachunkowe)',
-  brak: 'Brak ewidencji (karta podatkowa)',
+  kpir: 'Книга обліку доходів і витрат',
+  ewidencja_przychodow: 'Облік доходів (єдиний податок)',
+  pelna_ksiegowosc: 'Повний бухгалтерський облік',
+  brak: 'Без обліку',
 }
 
 export const ACCOUNTING_RECORDS = Object.keys(ACCOUNTING_RECORDS_LABELS) as AccountingRecords[]
@@ -135,7 +135,12 @@ export function defaultRecordsFor(legalForm: LegalForm | null | undefined, taxFo
 }
 
 /** Stawki ryczałtu od przychodów ewidencjonowanych (art. 12 ustawy o ryczałcie). */
-export const RYCZALT_RATES = [2, 3, 5.5, 8.5, 10, 12, 12.5, 14, 15, 17] as const
+/** Ставка єдиного податку 3 групи: 5% (без ПДВ) або 3% (з ПДВ). Grupy 1–2 płacą stałą kwotę, bez stawki. */
+export const RYCZALT_RATES = [5, 3] as const
+
+/** Formy pokazywane do wyboru w UA; pozostałe zostają w typach dla kodu wspólnego z PL. */
+export const UA_LEGAL_FORMS: LegalForm[] = ['jdg', 'spolka_zoo', 'spolka_akcyjna', 'spolka_jawna', 'spolka_komandytowa', 'inna']
+export const UA_TAX_FORMS: CompanyTaxForm[] = ['ryczalt', 'skala', 'cit_19']
 
 export function isLegalForm(v: unknown): v is LegalForm {
   return typeof v === 'string' && v in LEGAL_FORM_LABELS
@@ -224,7 +229,7 @@ export function parseTaxFields(input: {
 
   if (input.ryczaltRate !== undefined && fields.ryczalt_rate === undefined) {
     const rate = input.ryczaltRate === null || input.ryczaltRate === '' ? null : Number(input.ryczaltRate)
-    if (rate !== null && !isRyczaltRate(rate)) return { fields, error: 'Nieprawidłowa stawka ryczałtu' }
+    if (rate !== null && !isRyczaltRate(rate)) return { fields, error: 'Ставка єдиного податку може бути 5% або 3%' }
     fields.ryczalt_rate = rate
   }
 

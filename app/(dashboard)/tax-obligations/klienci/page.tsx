@@ -219,7 +219,7 @@ export default function OfficeObligationsPage() {
             </Button>
             <Button onClick={() => (toSend.length ? setConfirmOpen(true) : toast.error('Zaznacz klientów z wpisanymi kwotami'))} disabled={!!busy}>
               <Send className="mr-2 h-4 w-4" />
-              Wyślij ZUS / podatki ({toSend.length})
+              Надіслати податки ({toSend.length})
             </Button>
           </div>
         </CardContent>

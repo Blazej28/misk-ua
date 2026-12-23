@@ -199,7 +199,7 @@ export function useNavModel() {
         { title: 'Roczne PIT', icon: FileSignature, href: '/pit-roczne' },
         { title: 'Pełna księgowość: plan kont, dziennik', icon: BookCopy, href: '/ksiegowosc' },
         { title: 'Rozrachunki i windykacja', icon: Scale, href: '/ksiegowosc/rozrachunki' },
-        { title: scope.known && !scope.cit ? 'Sprawozdania i zamknięcie roku' : 'Sprawozdania, CIT, zamknięcie roku', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
+        { title: scope.known && !scope.cit ? 'Звітність і закриття року' : 'Звітність, прибуток, закриття року', icon: FileBarChart, href: '/ksiegowosc/sprawozdania' },
       ],
     },
     {

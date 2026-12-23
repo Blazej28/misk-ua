@@ -149,3 +149,29 @@ IBAN у рахунках і для зіставлення оплат.	IBAN on in
 Рахунки з пошти та WhatsApp потрапляють до бюро	Invoices from e-mail and WhatsApp reach the office	Rechnungen aus E-Mail und WhatsApp landen im Büro	Счета из почты и WhatsApp попадают в бюро	Рахунки з пошти та WhatsApp потрапляють до бюро
 Програма читає файл або фото і готує запис на перевірку.	The app reads the file or photo and prepares an entry for review.	Das Programm liest Datei oder Foto und bereitet einen Eintrag zur Prüfung vor.	Программа читает файл или фото и готовит запись на проверку.	Програма читає файл або фото і готує запис на перевірку.
 Податок і ВЗ	Tax and levy	Steuer und Abgabe	Налог и ВС	Податок і ВЗ
+ФОП (фізична особа – підприємець)	Sole trader (ФОП)	Einzelunternehmer (ФОП)	ФЛП (физлицо – предприниматель)	ФОП (фізична особа – підприємець)
+ТОВ	LLC (ТОВ)	GmbH (ТОВ)	ООО	ТОВ
+АТ	Joint-stock company (АТ)	Aktiengesellschaft (АТ)	АО	АТ
+Інша (ПП, фонд, громадська спілка, кооператив…)	Other (private enterprise, foundation, association, cooperative…)	Andere (Privatunternehmen, Stiftung, Verein, Genossenschaft…)	Другая (ЧП, фонд, общественный союз, кооператив…)	Інша (ПП, фонд, громадська спілка, кооператив…)
+Загальна система (ПДФО 18% + ВЗ 5%)	General system (income tax 18% + levy 5%)	Allgemeines System (ESt. 18 % + Abgabe 5 %)	Общая система (НДФЛ 18% + ВС 5%)	Загальна система (ПДФО 18% + ВЗ 5%)
+Спрощена система (єдиний податок)	Simplified system (single tax)	Vereinfachtes System (Einheitssteuer)	Упрощённая система (единый налог)	Спрощена система (єдиний податок)
+Податок на прибуток 18%	Corporate income tax 18%	Gewinnsteuer 18 %	Налог на прибыль 18%	Податок на прибуток 18%
+Загальна система	General system	Allgemeines System	Общая система	Загальна система
+Єдиний податок	Single tax	Einheitssteuer	Единый налог	Єдиний податок
+Не вказано	Not set	Nicht angegeben	Не указано	Не вказано
+Книга обліку доходів і витрат	Income and expense book	Einnahmen- und Ausgabenbuch	Книга учёта доходов и расходов	Книга обліку доходів і витрат
+Облік доходів (єдиний податок)	Income record (single tax)	Einnahmenaufzeichnung (Einheitssteuer)	Учёт доходов (единый налог)	Облік доходів (єдиний податок)
+Повний бухгалтерський облік	Full accounting	Doppelte Buchführung	Полный бухгалтерский учёт	Повний бухгалтерський облік
+Без обліку	No records	Keine Aufzeichnungen	Без учёта	Без обліку
+ПДВ і прибуток за місяць	VAT and profit tax for the month	USt. und Gewinnsteuer des Monats	НДС и прибыль за месяц	ПДВ і прибуток за місяць
+Єдиний податок і ПДВ	Single tax and VAT	Einheitssteuer und USt.	Единый налог и НДС	Єдиний податок і ПДВ
+Єдиний податок за місяць	Single tax for the month	Einheitssteuer des Monats	Единый налог за месяц	Єдиний податок за місяць
+ПДФО і ПДВ за місяць	Income tax and VAT for the month	ESt. und USt. des Monats	НДФЛ и НДС за месяц	ПДФО і ПДВ за місяць
+Податок і ПДВ за місяць	Tax and VAT for the month	Steuer und USt. des Monats	Налог и НДС за месяц	Податок і ПДВ за місяць
+Книга доходів і витрат	Income and expense book	Einnahmen- und Ausgabenbuch	Книга доходов и расходов	Книга доходів і витрат
+Облік доходів	Income record	Einnahmenaufzeichnung	Учёт доходов	Облік доходів
+Звітність і закриття року	Reports and year-end closing	Berichte und Jahresabschluss	Отчётность и закрытие года	Звітність і закриття року
+Звітність, прибуток, закриття року	Reports, profit tax, year-end closing	Berichte, Gewinnsteuer, Jahresabschluss	Отчётность, прибыль, закрытие года	Звітність, прибуток, закриття року
+Основний КВЕД	Main activity code (КВЕД)	Haupttätigkeit (КВЕД)	Основной КВЭД	Основний КВЕД
+Ставка єдиного податку	Single tax rate	Einheitssteuersatz	Ставка единого налога	Ставка єдиного податку
+1–2 група (фіксована сума)	Group 1–2 (fixed amount)	Gruppe 1–2 (fester Betrag)	1–2 группа (фиксированная сумма)	1–2 група (фіксована сума)

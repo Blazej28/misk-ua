@@ -1159,12 +1159,11 @@ export default function AttendancePage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Rachunki liczone jak w programie kadrowym: składki emerytalna i rentowa
-        11,26% (z chorobową 13,71%), zdrowotna 9%, koszty 20%, podatek 12%
-        pomniejszony o ulgę z PIT-2 (300 zł), osoby przed 26. rokiem życia bez
-        podatku. Wróć do{" "}
+        Години та брутто рахуються правильно. Утримання і сума «до виплати»
+        поки що за польськими правилами: ПДФО 18%, військовий збір 5% і ЄСВ
+        порахуйте окремо. Повернутися до розділу{" "}
         <Link href="/hr" className="underline hover:text-primary">
-          Kadr
+          Кадри
         </Link>
         .
       </p>

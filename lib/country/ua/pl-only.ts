@@ -49,6 +49,7 @@ export const PL_ONLY_API = [
   '/api/pit-prywatny',
   '/api/konto-prywatne',
   '/api/tenders',
+  '/api/tax-form-analysis',
   '/api/whitelist',
   '/api/hr/payroll',
   '/api/hr/declarations',
@@ -76,6 +77,8 @@ export const PRIVATE_ACCOUNT_ENABLED: boolean = false
 export const PL_SICK_PAY_ENABLED: boolean = false
 /** Paczka przelewów Elixir i biała lista VAT */
 export const PL_TRANSFERS_ENABLED: boolean = false
+/** Porównanie polskich form opodatkowania (skala, liniowy, ryczałt, CIT) */
+export const PL_TAX_ANALYSIS_ENABLED: boolean = false
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 
