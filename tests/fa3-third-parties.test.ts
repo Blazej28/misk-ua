@@ -65,7 +65,7 @@ describe('FA(3): podmiot trzeci (Podmiot3)', () => {
       { role: '2', id_type: 'IDWEW', nip: '123', name: 'C' },
     ])
     const e = thirdPartyErrors(list)
-    expect(e).toContain('Podmiot trzeci 1: NIP jest nieprawidłowy')
+    expect(e).toContain('Podmiot trzeci 1: код ЄДРПОУ, РНОКПП або ІПН неправильний')
     expect(e).toContain('Podmiot trzeci 2: podaj nazwę')
     expect(e).toContain('Podmiot trzeci 2: opisz rolę')
     expect(e.some(m => m.startsWith('Podmiot trzeci 3: identyfikator wewnętrzny'))).toBe(true)

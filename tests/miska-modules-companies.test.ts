@@ -26,7 +26,7 @@ describe('firma wymieniona w wiadomości (z odmianą)', () => {
 
 describe('moduły MiSKI według uprawnień', () => {
   it('właściciel widzi wszystkie moduły', () => {
-    expect(siModulesFor('company_owner', effectivePermissions('company_owner'))).toEqual(['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank', 'licencje'])
+    expect(siModulesFor('company_owner', effectivePermissions('company_owner'))).toEqual(['polisy', 'pojazdy', 'projekty', 'naleznosci', 'zobowiazania', 'magazyn', 'sprzedaz', 'oferty', 'zuzycie', 'kaucje', 'cykliczne', 'bank', 'licencje', 'badania_sprzetu'])
   })
   it('kadry nie widzą polis ani należności', () => {
     expect(siModulesFor('hr', ['hr'])).toEqual([])

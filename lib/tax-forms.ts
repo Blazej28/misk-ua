@@ -196,7 +196,7 @@ export function parseTaxFields(input: {
   if (input.pkdMain !== undefined) {
     const pkd = normalizePkd(input.pkdMain)
     if (input.pkdMain !== null && input.pkdMain !== '' && !pkd) {
-      return { fields, error: 'Nieprawidłowy kod PKD (np. 43.33.Z)' }
+      return { fields, error: 'Неправильний код КВЕД (наприклад, 43.33)' }
     }
     fields.pkd_main = pkd
   }
@@ -242,11 +242,11 @@ export function parseTaxFields(input: {
 // PKD i podpowiedź stawki ryczałtu
 // ---------------------------------------------------------------------------
 
-/** Kod PKD w formacie 43.33.Z (przyjmuje też 4333Z, 43.33 Z itp.). null, gdy nie da się odczytać. */
+/** Kod КВЕД w formacie 43.33 (przyjmuje też 4333 i stary zapis z literą, np. 43.33.Z). null, gdy nie da się odczytać. */
 export function normalizePkd(v: unknown): string | null {
   if (typeof v !== 'string') return null
-  const m = v.toUpperCase().replace(/[\s.]/g, '').match(/^(\d{2})(\d{2})([A-Z])$/)
-  return m ? `${m[1]}.${m[2]}.${m[3]}` : null
+  const m = v.toUpperCase().replace(/[\s.]/g, '').match(/^(\d{2})(\d{2})[A-Z]?$/)
+  return m ? `${m[1]}.${m[2]}` : null
 }
 
 /**

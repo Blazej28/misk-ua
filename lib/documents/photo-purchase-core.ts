@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { z } from 'zod'
 
 /**
@@ -306,14 +307,14 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
     saleDate: isoDate(ai.sale_date),
     dueDate: isoDate(ai.due_date),
     sellerName: str(ai.seller_name),
-    sellerNip: !foreign && sellerNip.length === 10 && sellerNip !== ours ? sellerNip : null,
+    sellerNip: !foreign && hasTaxIdLength(sellerNip) && sellerNip !== ours ? sellerNip : null,
     sellerAddress: str(ai.seller_address),
     sellerCountry: country,
     sellerVatId: foreign && vatId ? vatId.slice(0, 20) : null,
     foreign,
     reverseCharge: foreign && reverseCharge,
     buyerName: str(ai.buyer_name),
-    buyerNip: buyerNip.length === 10 ? buyerNip : null,
+    buyerNip: hasTaxIdLength(buyerNip) ? buyerNip : null,
     paymentMethod: ai.payment_method ?? null,
     paid: ai.paid === true || (ai.paid !== false && (kind !== 'invoice' || ai.payment_method === 'cash' || ai.payment_method === 'card' || ai.payment_method === 'mobile')),
     paidDate: isoDate(ai.paid_date),

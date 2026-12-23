@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { detectSeriesFromKsef, patternOfNumber, previewNextNumber, type DetectedNumbering } from './ksef-numbering'
 import { DEFAULT_CORRECTION_PATTERN, DEFAULT_NUMBER_PATTERN, validateNumberPattern, type NumberReset } from './numbering'
@@ -84,7 +85,7 @@ export async function seriesOptions(companyId: string, issueDate: string, ctx?: 
 /** Seria ostatniej faktury dla tego nabywcy (z aplikacji albo z KSeF), jeśli to jedna z serii firmy. */
 export async function suggestedSeries(companyId: string, buyerNip: string | null | undefined, ctx?: NumberingContext): Promise<string | null> {
   const nip = cleanNip(buyerNip)
-  if (nip.length !== 10) return null
+  if (!hasTaxIdLength(nip)) return null
   const c = ctx ?? (await numberingContext(companyId))
   const supabase = createServiceRoleClient()
   const [{ data: app }, { data: ksef }] = await Promise.all([

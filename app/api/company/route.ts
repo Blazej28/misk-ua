@@ -1,3 +1,4 @@
+import { TAX_ID_T, cleanUaTaxId, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { refreshCompanyPkd } from '@/lib/registry/pkd'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
@@ -42,8 +43,8 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
 
-    // Usuń formatowanie z NIP
-    const cleanNip = body.nip.replace(/[-\s]/g, '')
+    if (!isValidUaCompanyCode(body.nip)) return NextResponse.json({ error: TAX_ID_T.invalid }, { status: 400 })
+    const cleanNip = cleanUaTaxId(body.nip)
 
     const tax = parseTaxFields({
       legalForm: body.legalForm ?? null,

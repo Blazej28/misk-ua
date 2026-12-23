@@ -1,3 +1,4 @@
+import { hasCompanyCodeLength, hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
@@ -192,11 +193,11 @@ const partyId = (s: string | null | undefined) => {
 
 export function decide(ai: AiResult, companyNip: string | null): Pick<DocumentAnalysis, 'verification' | 'note'> {
   const nip = cleanNip(companyNip)
-  const nips = [ai.buyer_nip, ai.seller_nip, ai.other_party_nip].map(cleanNip).filter(n => n.length === 10)
-  if (nip.length === 10 && nips.includes(nip)) return { verification: 'ok', note: 'NIP firmy jest na dokumencie' }
+  const nips = [ai.buyer_nip, ai.seller_nip, ai.other_party_nip].map(cleanNip).filter(n => hasTaxIdLength(n))
+  if (hasCompanyCodeLength(nip) && nips.includes(nip)) return { verification: 'ok', note: 'NIP firmy jest na dokumencie' }
   const buyer = cleanNip(ai.buyer_nip)
   // NIP firmy nie występuje, a nabywcą jest ktoś inny
-  if (nip.length === 10 && buyer.length === 10) {
+  if (hasCompanyCodeLength(nip) && hasCompanyCodeLength(buyer)) {
     return { verification: 'to_verify', note: `Na dokumencie jest NIP nabywcy ${buyer}, inny niż NIP firmy` }
   }
   if (ai.company_role === 'none') return { verification: 'to_verify', note: ai.reason ? `Wygląda na dokument innego podmiotu: ${str(ai.reason, 200)}` : 'Wygląda na dokument innego podmiotu' }
@@ -294,7 +295,7 @@ async function analyzeOnce(opts: {
       currency,
       date: isoDate(ai.date),
       counterparty,
-      counterpartyNip: counterpartyNip.length === 10 ? counterpartyNip : null,
+      counterpartyNip: hasTaxIdLength(counterpartyNip) ? counterpartyNip : null,
       partyNips: { buyer: partyId(ai.buyer_nip), seller: partyId(ai.seller_nip), other: partyId(ai.other_party_nip) },
       number: str(ai.number, 100),
       confidence: ai.confidence,

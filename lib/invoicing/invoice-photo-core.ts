@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { z } from 'zod'
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
@@ -151,7 +152,7 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
     saleDate: isoDate(ai.sale_date),
     dueDate: isoDate(ai.due_date),
     buyerName: str(ai.buyer_name),
-    buyerNip: nip.length === 10 && nip !== ours ? nip : null,
+    buyerNip: hasTaxIdLength(nip) && nip !== ours ? nip : null,
     buyerAddress: str(ai.buyer_address),
     paymentMethod: ai.payment_method ?? null,
     // Gotówka na fakturze wystawionej na miejscu = zapłacona tego dnia (tak pracują firmy z dostawą i gotówką)

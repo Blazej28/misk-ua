@@ -1,5 +1,6 @@
 'use client'
 
+import { COMPANY_REGISTRY_LOOKUP } from '@/lib/country/ua/ids'
 import { useState } from 'react'
 import { Loader2, Plus, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -95,16 +96,18 @@ export function ThirdPartiesEditor({ value, onChange }: { value: ThirdParty[]; o
           </div>
           {(p.id_type === 'NIP' || p.id_type === 'IDWEW') && (
             <div className="space-y-1.5">
-              <Label>{p.id_type === 'NIP' ? 'NIP' : 'Identyfikator wewnętrzny'}</Label>
+              <Label>{p.id_type === 'NIP' ? 'Код ЄДРПОУ, РНОКПП або ІПН' : 'Identyfikator wewnętrzny'}</Label>
               <div className="flex gap-2">
                 <Input
                   value={p.nip ?? ''}
                   placeholder={p.id_type === 'IDWEW' ? '1234567890-00001' : ''}
                   onChange={e => update(i, { nip: e.target.value })}
                 />
-                <Button type="button" variant="outline" size="icon" title="Pobierz dane z rejestru" onClick={() => lookup(i)}>
-                  {loading === i ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                </Button>
+                {COMPANY_REGISTRY_LOOKUP && (
+                  <Button type="button" variant="outline" size="icon" title="Pobierz dane z rejestru" onClick={() => lookup(i)}>
+                    {loading === i ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -131,7 +134,7 @@ export function ThirdPartiesEditor({ value, onChange }: { value: ThirdParty[]; o
           <div className="grid grid-cols-[7rem_1fr_4rem] gap-2 sm:col-span-2">
             <Input value={p.postal_code ?? ''} placeholder="kod" onChange={e => update(i, { postal_code: e.target.value })} />
             <Input value={p.city ?? ''} placeholder="miejscowość" onChange={e => update(i, { city: e.target.value })} />
-            <Input value={p.country ?? 'PL'} maxLength={2} onChange={e => update(i, { country: e.target.value.toUpperCase() })} />
+            <Input value={p.country ?? 'UA'} maxLength={2} onChange={e => update(i, { country: e.target.value.toUpperCase() })} />
           </div>
           <div className="space-y-1.5">
             <Label>E-mail</Label>

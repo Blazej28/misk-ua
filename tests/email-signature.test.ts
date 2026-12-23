@@ -16,7 +16,7 @@ describe('stopki maili', () => {
     expect(shortCompanyName('FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ')).toBe('FACHOWCY Sp. z o.o.')
     expect(
       defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', postal_code: '80-283', city: 'Gdańsk', street: 'Potokowa 2', nip: '6040226558', krs: '0000926966' }),
-    ).toBe('FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\nNIP: 604-022-65-58\nKRS: 0000926966')
+    ).toBe('FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\nКод: 6040226558\nKRS: 0000926966')
     // Dane z GUS wielkimi literami, adres z miastem i kodem po przecinku
     expect(defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', address: 'POTOKOWA 2, GDAŃSK, 80-283', city: 'GDAŃSK', postal_code: '80-283' })).toBe(
       'FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2',

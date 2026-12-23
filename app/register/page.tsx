@@ -1,5 +1,6 @@
 'use client'
 
+import { COMPANY_REGISTRY_LOOKUP, TAX_ID_T, hasCompanyCodeLength, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { REF_TEXTS } from '@/lib/referral-program/texts'
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -175,7 +176,11 @@ function RegisterForm() {
     setPasswordError(null)
 
     if (isOffice && (!formData.nip.replace(/\D/g, '') || !formData.companyName.trim())) {
-      setError('Podaj NIP i nazwę biura rachunkowego')
+      setError('Введіть код ЄДРПОУ або РНОКПП і назву бухгалтерської компанії')
+      return
+    }
+    if (!joining && formData.nip.trim() && !isValidUaCompanyCode(formData.nip)) {
+      setError(TAX_ID_T.invalid)
       return
     }
 
@@ -302,7 +307,7 @@ function RegisterForm() {
    */
   const checkNipTaken = async (raw: string): Promise<boolean> => {
     const nip = raw.replace(/\D/g, '')
-    if (nip.length !== 10 || joining) return false
+    if (!hasCompanyCodeLength(nip) || joining) return false
     if (checkedNip === nip) return false
     try {
       const res = await fetch('/api/auth/check-nip', {
@@ -327,8 +332,8 @@ function RegisterForm() {
   const fetchFromGUS = async () => {
     const nip = formData.nip.replace(/[\s-]/g, '')
     
-    if (!nip || nip.length !== 10) {
-      toast.error('Wprowadź poprawny NIP (10 cyfr)')
+    if (!isValidUaCompanyCode(nip)) {
+      toast.error(TAX_ID_T.format)
       return
     }
 
@@ -405,9 +410,8 @@ function RegisterForm() {
             <Alert className="border-amber-200 bg-amber-50">
               <Building2 className="h-4 w-4 text-amber-700" />
               <AlertDescription className="text-amber-900">
-                Firma o NIP {joinRequestNip} jest już w systemie. Administrator tej firmy dostał prośbę o dołączenie
-                Twojego konta z firmą. Dopóki jej nie zaakceptuje, nie widzisz danych tej firmy, a Twoje konto działa
-                osobno.
+                Компанія з кодом {joinRequestNip} уже є в системі. Адміністратор компанії отримав запит на приєднання
+                вашого облікового запису. Поки він його не підтвердить, ви не бачите даних цієї компанії.
               </AlertDescription>
             </Alert>
             <p className="text-sm text-muted-foreground">
@@ -554,7 +558,7 @@ function RegisterForm() {
                   <Input
                     id="name"
                     name="name"
-                    placeholder="Jan Kowalski"
+                    placeholder="Олена Коваленко"
                     value={formData.name}
                     onChange={handleChange}
                     className="pl-10"
@@ -571,7 +575,7 @@ function RegisterForm() {
                     id="email"
                     name="email"
                     type="email"
-                    placeholder="jan@example.com"
+                    placeholder="olena@example.com"
                     value={formData.email}
                     onChange={handleChange}
                     readOnly={!!invite}
@@ -594,7 +598,7 @@ function RegisterForm() {
                   <Input
                     id="phone"
                     name="phone"
-                    placeholder="+48 600 000 000"
+                    placeholder="+380 50 123 45 67"
                     value={formData.phone}
                     onChange={handleChange}
                     className="pl-10"
@@ -606,17 +610,19 @@ function RegisterForm() {
               <>
               {/* Company Info - NIP z przyciskiem GUS */}
               <div className="grid gap-2">
-                <Label htmlFor="nip">{isOffice ? 'NIP biura rachunkowego' : 'NIP firmy'}</Label>
+                <Label htmlFor="nip">{isOffice ? 'Код бухгалтерської компанії (ЄДРПОУ або РНОКПП)' : 'Код компанії (ЄДРПОУ або РНОКПП)'}</Label>
                 <div className="flex gap-2">
                   <Input
                     id="nip"
                     name="nip"
-                    placeholder="0000000000"
+                    inputMode="numeric"
+                    placeholder="12345678"
                     value={formData.nip}
                     onChange={handleChange}
                     onBlur={() => void checkNipTaken(formData.nip)}
                     className="flex-1"
                   />
+                  {COMPANY_REGISTRY_LOOKUP && (
                   <Button 
                     type="button" 
                     variant="outline"
@@ -631,15 +637,16 @@ function RegisterForm() {
                     )}
                     Pobierz dane
                   </Button>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Wpisz NIP i kliknij przycisk, aby pobrać dane firmy
+                  {COMPANY_REGISTRY_LOOKUP ? 'Wpisz NIP i kliknij przycisk, aby pobrać dane firmy' : TAX_ID_T.manualHint}
                 </p>
                 {nipExists && (
                   <Alert className="border-amber-200 bg-amber-50">
                     <Building2 className="h-4 w-4 text-amber-700" />
                     <AlertDescription className="text-amber-900 space-y-2">
-                      <p className="font-medium">Firma o NIP {nipExists.nip} jest już zarejestrowana.</p>
+                      <p className="font-medium">Компанія з кодом {nipExists.nip} уже зареєстрована.</p>
                       {nipExists.notified ? (
                         <p className="text-sm">
                           Twoje dane zostały wysłane do właściciela firmy z prośbą o dołączenie. Gdy ją zatwierdzi,
@@ -688,7 +695,7 @@ function RegisterForm() {
                       {joinDetails.sent && (
                         <p className="text-sm">Właściciel zobaczy przy Twojej prośbie, kim jesteś w firmie.</p>
                       )}
-                      <p className="text-sm font-medium">Podaj NIP innej firmy, którą chcesz prowadzić.</p>
+                      <p className="text-sm font-medium">Введіть код іншої компанії, яку хочете вести.</p>
                     </AlertDescription>
                   </Alert>
                 )}
@@ -712,38 +719,12 @@ function RegisterForm() {
                   <Input
                     id="companyName"
                     name="companyName"
-                    placeholder={isOffice ? 'Biuro Rachunkowe Kowalska' : 'Moja Firma Sp. z o.o.'}
+                    placeholder={isOffice ? 'Бухгалтерія Коваленко' : 'ТОВ «Моя компанія»'}
                     value={formData.companyName}
                     onChange={handleChange}
                     className="pl-10"
                   />
                 </div>
-              </div>
-
-              {/* REGON i KRS (KRS tylko dla spółek – JDG i s.c. go nie mają) */}
-              <div className={noKrs(taxForm.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
-                <div className="grid gap-2">
-                  <Label htmlFor="regon">REGON</Label>
-                  <Input
-                    id="regon"
-                    name="regon"
-                    placeholder="000000000"
-                    value={formData.regon}
-                    onChange={handleChange}
-                  />
-                </div>
-                {!noKrs(taxForm.legal_form) && (
-                <div className="grid gap-2">
-                  <Label htmlFor="krs">KRS (dla spółek)</Label>
-                  <Input
-                    id="krs"
-                    name="krs"
-                    placeholder="0000000000"
-                    value={formData.krs}
-                    onChange={handleChange}
-                  />
-                </div>
-                )}
               </div>
 
               {/* Adres */}
@@ -752,7 +733,7 @@ function RegisterForm() {
                 <Input
                   id="address"
                   name="address"
-                  placeholder="ul. Przykładowa 1/2"
+                  placeholder="вул. Хрещатик, 1"
                   value={formData.address}
                   onChange={handleChange}
                 />

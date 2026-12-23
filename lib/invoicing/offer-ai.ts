@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
 import { unzipSync, strFromU8 } from 'fflate'
 import { z } from 'zod'
@@ -337,7 +338,7 @@ export function toInquiryReading(
     title: str(ai.title, 200),
     buyer: {
       name: str(b.name),
-      nip: nip.length === 10 && nip !== cleanNip(ourNip) ? nip : null,
+      nip: hasTaxIdLength(nip) && nip !== cleanNip(ourNip) ? nip : null,
       address: str(b.address),
       postal_code: str(b.postal_code, 10),
       city: str(b.city, 100),

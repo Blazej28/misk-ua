@@ -1,5 +1,6 @@
 'use client'
 
+import { isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -224,17 +225,17 @@ export default function JoinPage() {
               <Building2 className="h-5 w-5" /> Poproś o dostęp do firmy
             </CardTitle>
             <CardDescription>
-              Wpisz NIP firmy. Właściciel dostanie prośbę i nada Ci uprawnienia.
+              Введіть код ЄДРПОУ або РНОКПП компанії. Власник отримає запит і надасть вам доступ.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={sendRequest} className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="join-nip">NIP firmy</Label>
+                <Label htmlFor="join-nip">Код компанії (ЄДРПОУ або РНОКПП)</Label>
                 <Input
                   id="join-nip"
                   inputMode="numeric"
-                  placeholder="np. 1234567890"
+                  placeholder="12345678"
                   value={nip}
                   onChange={e => setNip(e.target.value.replace(/[^\d-\s]/g, '').slice(0, 13))}
                 />
@@ -265,7 +266,7 @@ export default function JoinPage() {
                   onChange={e => setMessage(e.target.value)}
                 />
               </div>
-              <Button type="submit" disabled={busy === 'request' || nip.replace(/\D/g, '').length !== 10}>
+              <Button type="submit" disabled={busy === 'request' || !isValidUaCompanyCode(nip)}>
                 {busy === 'request' ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
                 Wyślij prośbę
               </Button>

@@ -4,7 +4,8 @@ import { buildInvoice, issueInvoice, saveItems, type InvoiceInput } from './invo
 import { applyInvoiceProject, projectFields } from './projects'
 import { lastInSequence, previewNextNumber } from './ksef-numbering'
 import { numberingContext, resolveSeries, suggestedSeries } from './number-series'
-import { cleanNip, isValidNip } from './validators'
+import { cleanNip } from './validators'
+import { isValidUaTaxId } from '@/lib/country/ua/ids'
 import { IW_COUNTRY, IW_CURRENCY, IW_DEFAULT_VAT, IW_KSEF, IW_T, IW_ZERO_CODE } from './invoice-wa-texts'
 import { buyerIdFields, buyerIdWarning, cleanBuyerId, isValidBuyerId, lookupBuyerRegistry, sendIssuedInvoice } from './invoice-wa-country'
 import { ensureShareToken } from './invoice-email'
@@ -98,7 +99,7 @@ async function findBuyer(companyId: string, reading: ProtocolReading): Promise<B
       vat: Number(r.vat_total),
       issue: r.issue_date,
       due: r.due_date,
-      addr: { address: r.buyer_address, postal_code: r.buyer_postal_code, city: r.buyer_city, country: r.buyer_country || 'PL', email: r.buyer_email },
+      addr: { address: r.buyer_address, postal_code: r.buyer_postal_code, city: r.buyer_city, country: r.buyer_country || 'UA', email: r.buyer_email },
     })),
     ...(ksef.data ?? []).map(r => ({
       name: String(r.buyer_name),
@@ -750,7 +751,7 @@ export async function issueProtocolInvoice(invoiceId: string, opts: { ksef: bool
     true,
   )
   if ('errors' in check) return { ok: false, message: IW_T.cannotIssue(check.errors.join('; ')) }
-  if (d.inv.buyer_id_type === 'NIP' && !isValidNip(d.inv.buyer_nip)) return { ok: false, message: IW_T.invalidBuyerId }
+  if (d.inv.buyer_id_type === 'NIP' && !isValidUaTaxId(d.inv.buyer_nip)) return { ok: false, message: IW_T.invalidBuyerId }
 
   const r = await issueInvoice(invoiceId, opts.userId)
   if ('error' in r) {

@@ -1,3 +1,4 @@
+import { TAX_ID_T, hasCompanyCodeLength } from '@/lib/country/ua/ids'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
@@ -117,8 +118,8 @@ export async function POST(request: NextRequest) {
   }
 
   const nip = (body.nip ?? '').replace(/\D/g, '')
-  if (nip.length !== 10) {
-    return NextResponse.json({ success: false, error: 'NIP musi mieć 10 cyfr' }, { status: 400 })
+  if (!hasCompanyCodeLength(nip)) {
+    return NextResponse.json({ success: false, error: TAX_ID_T.format }, { status: 400 })
   }
   const { data: companies } = await supabase
     .from('companies')
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Nie ma jeszcze firmy z tym NIP. Poproś właściciela o zaproszenie albo dodaj firmę samodzielnie.',
+        error: 'Компанії з таким кодом ще немає. Попросіть власника про запрошення або додайте компанію самостійно.',
       },
       { status: 404 },
     )

@@ -1,3 +1,4 @@
+import { TAX_ID_T, cleanUaTaxId, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSelf, strongestMembership } from '@/lib/auth/company-access'
@@ -140,6 +141,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    if (!isValidUaCompanyCode(String(nip))) return NextResponse.json({ success: false, error: TAX_ID_T.invalid }, { status: 400 })
 
     if (!userId) {
       return NextResponse.json(

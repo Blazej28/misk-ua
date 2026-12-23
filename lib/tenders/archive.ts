@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 /** Przetargi: archiwum ofert firmy (wynik, nasza cena, statystyki skuteczności i eksport CSV). */
 
 export type TenderOutcome = 'won' | 'lost' | 'cancelled' | 'pending'
@@ -22,7 +23,7 @@ const norm = (s: string) =>
 export function isOurCompany(winner: string | null | undefined, company: { name?: string | null; nip?: string | null }): boolean {
   if (!winner) return false
   const nip = (company.nip ?? '').replace(/\D/g, '')
-  if (nip.length === 10 && winner.replace(/\D/g, '').includes(nip)) return true
+  if (hasTaxIdLength(nip) && winner.replace(/\D/g, '').includes(nip)) return true
   const core = norm(company.name ?? '')
   if (core.length < 4) return false
   return ` ${norm(winner)} `.includes(` ${core} `)

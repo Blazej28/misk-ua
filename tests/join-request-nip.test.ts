@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server'
 // Atrapa bazy: firma o NIP 1234567890 należy do „own”; zapisujemy wszystkie inserty
 const inserts: { table: string; row: Record<string, unknown> }[] = []
 let me: { id: string; role: string; email: string; name: string } | null = null
-const companies = [{ id: 'B', name: 'TASK sp. z o.o.', nip: '1234567890', created_at: '2026-01-01', deleted_at: null }]
+const companies = [{ id: 'B', name: 'TASK sp. z o.o.', nip: '41001236', created_at: '2026-01-01', deleted_at: null }]
 const memberships = [{ id: 'cu-1', user_id: 'own', company_id: 'B', role: 'company_owner', users: { id: 'own', email: 'own@x.pl', phone: null } }]
 
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => me }))
@@ -53,7 +53,7 @@ describe('NIP firmy, która już jest w systemie', () => {
   it('dodanie firmy z cudzym NIP: informacja + wpis dla superadmina, bez prośby i bez dostępu', async () => {
     me = { id: 'emp', role: 'client', email: 'emp@x.pl', name: 'Pracownik' }
     const { POST } = await import('@/app/api/company/route')
-    const res = await POST(post('/api/company', { name: 'TASK', nip: '123-456-78-90', userId: 'emp' }))
+    const res = await POST(post('/api/company', { name: 'TASK', nip: '4100 1236', userId: 'emp' }))
     const json = await res.json()
     expect(res.status).toBe(409)
     expect(json.nipExists).toBe(true)
@@ -67,7 +67,7 @@ describe('NIP firmy, która już jest w systemie', () => {
     me = null
     const { POST } = await import('@/app/api/auth/register/route')
     const res = await POST(
-      post('/api/auth/register', { name: 'Wspólnik', email: 'w@x.pl', password: 'haslo12345', companyName: 'TASK', nip: '1234567890', role: 'owner' }),
+      post('/api/auth/register', { name: 'Wspólnik', email: 'w@x.pl', password: 'haslo12345', companyName: 'TASK', nip: '41001236', role: 'owner' }),
     )
     const json = await res.json()
     expect(res.status).toBe(200)
@@ -83,7 +83,7 @@ describe('NIP firmy, która już jest w systemie', () => {
       user_id: null,
       requester_name: 'Wspólnik',
     })
-    expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_nip: '1234567890' })
+    expect(inserts.find(i => i.table === 'company_admin_events')?.row).toMatchObject({ action: 'nip_attempt', company_nip: '41001236' })
     expect(json.notified).toBe(true)
     expect(inserts.some(i => i.table === 'client_notifications' && i.row.company_id === 'B')).toBe(true)
   })
@@ -92,7 +92,7 @@ describe('NIP firmy, która już jest w systemie', () => {
     const { POST } = await import('@/app/api/auth/check-nip/route')
     const req = new NextRequest(new URL('/api/auth/check-nip', 'https://x'), {
       method: 'POST',
-      body: JSON.stringify({ nip: '1234567890', name: 'Pracownik', email: 'p@x.pl', phone: '+48500100200' }),
+      body: JSON.stringify({ nip: '41001236', name: 'Pracownik', email: 'p@x.pl', phone: '+48500100200' }),
       headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7, 10.0.0.1', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0' },
     })
     const res = await POST(req)
@@ -106,7 +106,7 @@ describe('NIP firmy, która już jest w systemie', () => {
 
   it('sprawdzenie wolnego NIP: exists=false i nic nie zapisuje', async () => {
     const { POST } = await import('@/app/api/auth/check-nip/route')
-    const res = await POST(post('/api/auth/check-nip', { nip: '9999999999' }))
+    const res = await POST(post('/api/auth/check-nip', { nip: '3123456789' }))
     expect(await res.json()).toMatchObject({ exists: false })
     expect(inserts).toHaveLength(0)
   })
@@ -116,7 +116,7 @@ describe('NIP firmy, która już jest w systemie', () => {
     const { POST } = await import('@/app/api/auth/register/route')
     const res = await POST(
       post('/api/auth/register', {
-        name: 'Wspólnik', email: 'w@x.pl', password: 'haslo12345', companyName: 'TASK', nip: '1234567890', role: 'owner',
+        name: 'Wspólnik', email: 'w@x.pl', password: 'haslo12345', companyName: 'TASK', nip: '41001236', role: 'owner',
         existingNipAction: 'request',
       }),
     )
@@ -134,7 +134,7 @@ describe('NIP firmy, która już jest w systemie', () => {
   it('„Kim jesteś w tej firmie?”: funkcja i wiadomość trafiają do prośby i do dziennika', async () => {
     const { POST } = await import('@/app/api/auth/check-nip/route')
     const res = await POST(
-      post('/api/auth/check-nip', { nip: '1234567890', name: 'Jan Zarząd', email: 'z@x.pl', position: 'Członek zarządu', message: 'Proszę o dostęp' }),
+      post('/api/auth/check-nip', { nip: '41001236', name: 'Jan Zarząd', email: 'z@x.pl', position: 'Członek zarządu', message: 'Proszę o dostęp' }),
     )
     expect(await res.json()).toMatchObject({ exists: true, notified: true })
     expect(inserts.find(i => i.table === 'company_invitations')?.row).toMatchObject({

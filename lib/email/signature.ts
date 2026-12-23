@@ -48,8 +48,8 @@ export function shortCompanyName(name: string): string {
 }
 
 function formatNip(nip: string): string {
-  const d = nip.replace(/\D/g, '')
-  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8)}` : nip
+  // ЄДРПОУ i РНОКПП pisze się bez kresek
+  return nip.replace(/[\s-]/g, '')
 }
 
 /** „GDAŃSK” → „Gdańsk”, „PIOTRKÓW TRYBUNALSKI” → „Piotrków Trybunalski” (tylko gdy całość wielkimi literami). */
@@ -78,7 +78,7 @@ export function defaultCompanyLines(c: CompanyForSignature): string {
   if (city) lines.push(city)
   const street = streetLine(c)
   if (street) lines.push(street)
-  if (c.nip) lines.push(`NIP: ${formatNip(c.nip)}`)
+  if (c.nip) lines.push(`Код: ${formatNip(c.nip)}`)
   if (c.krs) lines.push(`KRS: ${c.krs}`)
   return lines.join('\n')
 }

@@ -135,7 +135,7 @@ async function serviceTemplate(s: Schedule): Promise<{ tpl: Record<string, unkno
       buyer_address: buyer.street || buyer.address || null,
       buyer_postal_code: buyer.postal_code,
       buyer_city: buyer.city,
-      buyer_country: 'PL',
+      buyer_country: 'UA',
       buyer_email: s.buyer_email ?? null,
       exemption_basis: s.service_exemption_basis ?? null,
     },

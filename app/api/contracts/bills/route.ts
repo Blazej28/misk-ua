@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { cleanNip } from '@/lib/invoicing/validators'
@@ -12,6 +13,6 @@ export async function GET(request: NextRequest) {
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
   const nip = cleanNip(sp.get('nip'))
-  if (nip.length !== 10) return NextResponse.json({ bills: [] })
+  if (!hasTaxIdLength(nip)) return NextResponse.json({ bills: [] })
   return NextResponse.json({ bills: await billsForNip(companyId!, nip) })
 }

@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
 import { fleetEmails, todayInPoland } from '@/lib/insurance/reminders'
@@ -24,7 +25,7 @@ export async function linkLeaseInvoices(companyId: string): Promise<{ checked: n
   const leases = ls.data ?? []
   const cars = cs.data ?? []
   if (!cars.length && !leases.length) return { checked: 0, linked: 0 }
-  const nips = [...new Set(leases.map(l => (l.lessor_nip ?? '').replace(/\D/g, '')).filter(n => n.length === 10))]
+  const nips = [...new Set(leases.map(l => (l.lessor_nip ?? '').replace(/\D/g, '')).filter(n => hasTaxIdLength(n)))]
   let q = supabase
     .from('ksef_imported_invoices')
     .select('id, seller_nip, seller_name, vehicle_id, xml_content')

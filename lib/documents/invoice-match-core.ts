@@ -1,3 +1,4 @@
+import { hasCompanyCodeLength } from '@/lib/country/ua/ids'
 /**
  * Dopasowanie faktury ze zdjęcia (WhatsApp, „Moje dokumenty”) do faktury w aplikacji albo w KSeF – bez zależności serwerowych.
  *
@@ -42,7 +43,7 @@ export function sameInvoice(a: InvoiceKey, b: InvoiceKey): boolean {
   if (!na || !nb || na !== nb) return false
   const nipA = cleanNip(a.nip)
   const nipB = cleanNip(b.nip)
-  const nipKnown = nipA.length === 10 && nipB.length === 10
+  const nipKnown = hasCompanyCodeLength(nipA) && hasCompanyCodeLength(nipB)
   if (nipKnown && nipA !== nipB) return false
   const ga = a.gross === null || a.gross === undefined || a.gross === '' ? null : Number(a.gross)
   const gb = b.gross === null || b.gross === undefined || b.gross === '' ? null : Number(b.gross)

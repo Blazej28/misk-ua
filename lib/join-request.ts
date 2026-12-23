@@ -1,3 +1,4 @@
+import { hasCompanyCodeLength } from '@/lib/country/ua/ids'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, exactILike, teamManagerEmails, trySendEmail } from '@/lib/team-server'
 import { normalizePhone } from '@/lib/phone'
@@ -27,10 +28,10 @@ export type JoinRequestResult =
   | { status: 'not_found' }
   | { status: 'error'; error: string }
 
-/** Firma (nieusunięta) o tym NIP; NIP bez kresek i spacji. */
+/** Firma (nieusunięta) o tym kodzie: ЄДРПОУ (8 cyfr) albo РНОКПП (10), bez kresek i spacji. */
 export async function findCompanyByNip(nip: string): Promise<{ id: string; name: string } | null> {
   const clean = nip.replace(/\D/g, '')
-  if (clean.length !== 10) return null
+  if (!hasCompanyCodeLength(clean)) return null
   const { data } = await createServiceRoleClient()
     .from('companies')
     .select('id, name, created_at')

@@ -1,5 +1,6 @@
 'use client'
 
+import { COMPANY_REGISTRY_LOOKUP, TAX_ID_T, isValidUaCompanyCode } from '@/lib/country/ua/ids'
 import { useState, useEffect, useMemo } from 'react'
 import { 
   Building2, Search, Loader2, User as UserIcon, Mail, Phone, MapPin,
@@ -170,8 +171,8 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
   const handleFetchNip = async () => {
     const cleanNip = formData.nip.replace(/[\s-]/g, '')
     
-    if (!cleanNip || cleanNip.length !== 10) {
-      toast.error('Wprowadź poprawny NIP (10 cyfr)')
+    if (!isValidUaCompanyCode(cleanNip)) {
+      toast.error(TAX_ID_T.format)
       return
     }
     
@@ -287,7 +288,12 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
   const handleSave = async () => {
     // Validation
     if (!formData.nip) {
-      toast.error('NIP jest wymagany')
+      toast.error(TAX_ID_T.format)
+      setCurrentStep(1)
+      return
+    }
+    if (!isValidUaCompanyCode(formData.nip)) {
+      toast.error(TAX_ID_T.invalid)
       setCurrentStep(1)
       return
     }
@@ -470,7 +476,7 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
           {currentStep === 1 && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label className="text-zinc-300">NIP firmy *</Label>
+                <Label className="text-zinc-300">Код ЄДРПОУ або РНОКПП *</Label>
                 <div className="flex gap-2">
                   <Input
                     value={formData.nip}
@@ -478,6 +484,7 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
                     placeholder="0000000000"
                     className="bg-zinc-800 border-zinc-700 text-white placeholder:text-zinc-500"
                   />
+                  {COMPANY_REGISTRY_LOOKUP && (
                   <Button 
                     onClick={handleFetchNip}
                     disabled={isFetchingNip || !formData.nip}
@@ -490,9 +497,10 @@ export function AddCompanyDialog({ open, onOpenChange, accountants, onSuccess }:
                     )}
                     Pobierz dane
                   </Button>
+                  )}
                 </div>
                 <p className="text-xs text-zinc-500">
-                  Wpisz NIP i kliknij przycisk, aby automatycznie pobrać dane firmy z rejestru
+                  {COMPANY_REGISTRY_LOOKUP ? 'Wpisz NIP i kliknij przycisk, aby automatycznie pobrać dane firmy z rejestru' : TAX_ID_T.manualHint}
                 </p>
               </div>
               
