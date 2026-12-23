@@ -1,0 +1,35 @@
+# PR z migracją bazy (scripts/**) nie scala się automatycznie: po scaleniu migracja rusza w bazie produkcyjnej,
+# więc scalenie wymaga decyzji człowieka. Workflow dodaje etykietę „migracja” i wyłącza auto-merge (także gdy ktoś
+# włączy go później). Scalenie ręczne działa jak dotąd, po zielonych wymaganych checkach.
+name: Migracja – scalanie ręczne
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, auto_merge_enabled]
+    paths:
+      - 'scripts/**'
+concurrency:
+  group: migracja-reczna-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  migracja-reczna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Etykieta „migracja” i wyłączenie auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create migracja -R "$REPO" --color B60205 \
+            --description 'PR z migracją bazy – scalanie tylko ręczne' 2>/dev/null || true
+          gh pr edit "$PR" -R "$REPO" --add-label migracja
+          if [ "$(gh pr view "$PR" -R "$REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge "$PR" -R "$REPO" --disable-auto
+            gh pr comment "$PR" -R "$REPO" --body 'Auto-merge wyłączony: PR zawiera migrację bazy (uruchomi się na produkcji po scaleniu) – scalenie tylko ręczne, po decyzji.'
+          fi

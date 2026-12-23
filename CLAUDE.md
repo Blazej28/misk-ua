@@ -24,6 +24,16 @@ Workflow `.github/workflows/migracje-bazy.yml` po scaleniu do `main` uruchamia w
 - Plik, który ma iść ręcznie (np. duży import danych), oznacz linią `-- misk:recznie` – automat go pominie.
 - Plik wklejony już ręcznie: Actions → „Migracje bazy” → Run workflow → „Oznacz jako wykonane” = nazwa pliku.
 - Błąd w pliku: zmiany z niego są wycofane, kolejne pliki czekają; popraw plik w nowym PR.
+- Przed scaleniem workflow „Test migracji” uruchamia nowe pliki z PR na kopii schematu bazy (bez danych): 2× (idempotentność), `-ROLLBACK`, ponownie. Czerwony test = popraw migrację przed scaleniem.
+- Aktualny schemat bazy jest w `db/schemat-public.sql` (generuje go workflow „Schemat bazy” po migracjach – nie edytuj ręcznie).
+
+## Scalanie PR
+
+Przed scaleniem musi być zielone „Sprawdzenie PR” (numery migracji, typy, testy vitest) i build Vercel. PR z migracją (`scripts/NNN-*.sql`) dostaje etykietę `migracja` i scala go człowiek.
+
+## Kody firm i kraj
+
+Kod firmy to ЄДРПОУ (8 cyfr) albo РНОКПП (10), kontrahent może mieć też ІПН (12). Sprawdzaj funkcjami z `lib/country/ua/ids.ts`, nie polskim `isValidNip` ani długością 10. Rejestrów PL (GUS, CEIDG, KRS) nie wywołujemy: przyciski ukrywa `COMPANY_REGISTRY_LOOKUP`. Główna działalność to КВЕД `43.33`, bez litery.
 
 ## Nowości i opis programu do wysyłania (lib/marketing/features.ts)
 
