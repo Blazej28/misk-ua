@@ -9,6 +9,7 @@
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -1071,6 +1072,16 @@ begin
   delete from public.whatsapp_pending_invoices where invoice_id = old.id and kind <> 'company_move';
   return old;
 end $$;
+
+
+--
+-- Name: _tmp_ddl; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public._tmp_ddl (
+    id integer NOT NULL,
+    body text
+);
 
 
 --
@@ -2613,7 +2624,7 @@ CREATE TABLE public.companies (
     CONSTRAINT companies_legal_form_check CHECK (((legal_form IS NULL) OR (legal_form = ANY (ARRAY['jdg'::text, 'spolka_cywilna'::text, 'spolka_jawna'::text, 'spolka_partnerska'::text, 'spolka_komandytowa'::text, 'spolka_komandytowo_akcyjna'::text, 'spolka_zoo'::text, 'spolka_akcyjna'::text, 'prosta_spolka_akcyjna'::text, 'inna'::text])))),
     CONSTRAINT companies_pkd_main_check CHECK (((pkd_main IS NULL) OR (pkd_main ~ '^[0-9]{2}\.[0-9]{2}$'::text))),
     CONSTRAINT companies_purchase_month_rule_check CHECK (((purchase_month_rule IS NULL) OR (purchase_month_rule = ANY (ARRAY['issue'::text, 'receipt'::text])))),
-    CONSTRAINT companies_ryczalt_rate_check CHECK (((ryczalt_rate IS NULL) OR (ryczalt_rate = ANY (ARRAY[(2)::numeric, (3)::numeric, 5.5, 8.5, (10)::numeric, (12)::numeric, 12.5, (14)::numeric, (15)::numeric, (17)::numeric])))),
+    CONSTRAINT companies_ryczalt_rate_check CHECK (((ryczalt_rate IS NULL) OR (ryczalt_rate = ANY (ARRAY[(2)::numeric, (3)::numeric, (5)::numeric, 5.5, 8.5, (10)::numeric, (12)::numeric, 12.5, (14)::numeric, (15)::numeric, (17)::numeric])))),
     CONSTRAINT companies_status_check CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text, 'suspended'::text, 'pending'::text]))),
     CONSTRAINT companies_tax_form_check CHECK (((tax_form IS NULL) OR (tax_form = ANY (ARRAY['skala'::text, 'liniowy'::text, 'ryczalt'::text, 'karta_podatkowa'::text, 'cit_19'::text, 'cit_9'::text, 'estonski_cit'::text, 'not_set'::text, 'vat'::text, 'kpir'::text]))))
 );
@@ -2802,6 +2813,20 @@ CREATE TABLE public.company_custom_roles (
     CONSTRAINT company_custom_roles_base_role_check CHECK ((base_role = ANY (ARRAY['company_admin'::text, 'hr'::text, 'invoicer'::text, 'viewer'::text, 'employee'::text]))),
     CONSTRAINT company_custom_roles_description_check CHECK (((description IS NULL) OR (char_length(description) <= 300))),
     CONSTRAINT company_custom_roles_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 60)))
+);
+
+
+--
+-- Name: company_doc_folders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.company_doc_folders (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id text NOT NULL,
+    name text NOT NULL,
+    created_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT company_doc_folders_name_check CHECK (((char_length(btrim(name)) >= 1) AND (char_length(btrim(name)) <= 80)))
 );
 
 
@@ -3556,6 +3581,8 @@ CREATE TABLE public.documents (
     e_signed_mime text,
     unsigned_file_path text,
     unsigned_file_url text,
+    folder_key text,
+    company_contract_id uuid,
     CONSTRAINT documents_lease_doc_type_check CHECK (((lease_doc_type IS NULL) OR (lease_doc_type = ANY (ARRAY['contract'::text, 'schedule'::text, 'annex'::text, 'other'::text])))),
     CONSTRAINT documents_tax_authority_check CHECK ((tax_authority = ANY (ARRAY['zus'::text, 'us'::text]))),
     CONSTRAINT documents_verification_status_check CHECK ((verification_status = ANY (ARRAY['ok'::text, 'to_verify'::text])))
@@ -5036,22 +5063,6 @@ CREATE TABLE public.ksef_imported_invoices (
     exchange_rate_table text,
     exchange_rate_source text,
     vat_in_pln boolean DEFAULT false NOT NULL,
-    net_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN (COALESCE(currency, 'PLN'::text) = 'PLN'::text) THEN net_amount
-    ELSE round((COALESCE(net_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
-END) STORED,
-    vat_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN ((COALESCE(currency, 'PLN'::text) = 'PLN'::text) OR vat_in_pln) THEN vat_amount
-    ELSE round((COALESCE(vat_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
-END) STORED,
-    gross_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN (COALESCE(currency, 'PLN'::text) = 'PLN'::text) THEN gross_amount
-    WHEN vat_in_pln THEN (round((COALESCE(net_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2) + COALESCE(vat_amount, (0)::numeric))
-    ELSE round((COALESCE(gross_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
-END) STORED,
     origin text DEFAULT 'ksef'::text NOT NULL,
     document_id uuid,
     project_ai boolean DEFAULT false NOT NULL,
@@ -5087,6 +5098,22 @@ END) STORED,
     private_marked_at timestamp with time zone,
     private_marked_by text,
     private_settled_at date,
+    net_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN (COALESCE(currency, 'UAH'::text) = 'UAH'::text) THEN net_amount
+    ELSE round((COALESCE(net_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
+END) STORED,
+    vat_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN ((COALESCE(currency, 'UAH'::text) = 'UAH'::text) OR vat_in_pln) THEN vat_amount
+    ELSE round((COALESCE(vat_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
+END) STORED,
+    gross_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN (COALESCE(currency, 'UAH'::text) = 'UAH'::text) THEN gross_amount
+    WHEN vat_in_pln THEN (round((COALESCE(net_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2) + COALESCE(vat_amount, (0)::numeric))
+    ELSE round((COALESCE(gross_amount, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
+END) STORED,
     CONSTRAINT ksef_imported_invoices_booking_type_check CHECK ((booking_type = ANY (ARRAY['none'::text, 'cost'::text, 'revenue'::text]))),
     CONSTRAINT ksef_imported_invoices_cost_spread_check CHECK (((cost_spread IS NULL) OR (cost_spread = ANY (ARRAY['one_time'::text, 'monthly'::text, 'spread'::text])))),
     CONSTRAINT ksef_imported_invoices_description_status_check CHECK (((description_status IS NULL) OR (description_status = ANY (ARRAY['to_describe'::text, 'described'::text])))),
@@ -5545,6 +5572,20 @@ CREATE TABLE public.mf_submissions (
 
 
 --
+-- Name: misk_applied_migrations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.misk_applied_migrations (
+    filename text NOT NULL,
+    applied_at timestamp with time zone DEFAULT now() NOT NULL,
+    how text NOT NULL,
+    git_sha text,
+    checksum text,
+    CONSTRAINT misk_applied_migrations_how_check CHECK ((how = ANY (ARRAY['baseline'::text, 'auto'::text, 'marked'::text])))
+);
+
+
+--
 -- Name: misk_invoice_deliveries; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5977,7 +6018,7 @@ CREATE TABLE public.office_commissions (
     base_net numeric(14,2) NOT NULL,
     pct numeric(5,2) NOT NULL,
     amount numeric(14,2) NOT NULL,
-    currency text DEFAULT 'PLN'::text NOT NULL,
+    currency text DEFAULT 'UAH'::text NOT NULL,
     commission_invoice_id uuid,
     corrects_commission_id uuid,
     reason text DEFAULT 'invoice'::text NOT NULL,
@@ -7315,21 +7356,6 @@ CREATE TABLE public.sales_invoices (
     doc_language text DEFAULT 'pl'::text NOT NULL,
     issued_by text,
     created_via text,
-    net_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN (COALESCE(currency, 'PLN'::text) = 'PLN'::text) THEN net_total
-    ELSE round((COALESCE(net_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
-END) STORED,
-    vat_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN (COALESCE(currency, 'PLN'::text) = 'PLN'::text) THEN vat_total
-    ELSE COALESCE(vat_total_pln, round((COALESCE(vat_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2))
-END) STORED,
-    gross_pln numeric GENERATED ALWAYS AS (
-CASE
-    WHEN (COALESCE(currency, 'PLN'::text) = 'PLN'::text) THEN gross_total
-    ELSE (round((COALESCE(net_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2) + COALESCE(vat_total_pln, round((COALESCE(vat_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)))
-END) STORED,
     approval_path_id uuid,
     approval_step integer,
     approval_status text,
@@ -7356,6 +7382,21 @@ END) STORED,
     classification_fingerprint text,
     classification_requested_at timestamp with time zone,
     offset_amount numeric(15,2) DEFAULT 0 NOT NULL,
+    net_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN (COALESCE(currency, 'UAH'::text) = 'UAH'::text) THEN net_total
+    ELSE round((COALESCE(net_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)
+END) STORED,
+    vat_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN (COALESCE(currency, 'UAH'::text) = 'UAH'::text) THEN vat_total
+    ELSE COALESCE(vat_total_pln, round((COALESCE(vat_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2))
+END) STORED,
+    gross_pln numeric GENERATED ALWAYS AS (
+CASE
+    WHEN (COALESCE(currency, 'UAH'::text) = 'UAH'::text) THEN gross_total
+    ELSE (round((COALESCE(net_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2) + COALESCE(vat_total_pln, round((COALESCE(vat_total, (0)::numeric) * COALESCE(exchange_rate, (1)::numeric)), 2)))
+END) STORED,
     CONSTRAINT sales_invoices_buyer_id_type_check CHECK ((buyer_id_type = ANY (ARRAY['NIP'::text, 'UE'::text, 'OTHER'::text, 'NONE'::text]))),
     CONSTRAINT sales_invoices_calc_from_check CHECK ((calc_from = ANY (ARRAY['net'::text, 'gross'::text]))),
     CONSTRAINT sales_invoices_correction_type_check CHECK (((correction_type IS NULL) OR (correction_type = ANY (ARRAY['amount'::text, 'non_amount'::text])))),
@@ -7465,7 +7506,7 @@ CREATE TABLE public.shop_orders (
     paid_amount numeric(15,2),
     total numeric(15,2) DEFAULT 0 NOT NULL,
     delivery_cost numeric(15,2) DEFAULT 0 NOT NULL,
-    currency text DEFAULT 'PLN'::text NOT NULL,
+    currency text DEFAULT 'UAH'::text NOT NULL,
     marketplace text,
     lines jsonb DEFAULT '[]'::jsonb NOT NULL,
     invoice_source text,
@@ -7495,7 +7536,7 @@ CREATE TABLE public.shop_settlement_ops (
     occurred_at timestamp with time zone NOT NULL,
     op_date date NOT NULL,
     amount numeric(15,2) NOT NULL,
-    currency text DEFAULT 'PLN'::text NOT NULL,
+    currency text DEFAULT 'UAH'::text NOT NULL,
     fee numeric(15,2),
     external_id text,
     payment_id text,
@@ -8965,6 +9006,14 @@ ALTER TABLE ONLY public.value_survey_ai_groups ALTER COLUMN id SET DEFAULT nextv
 
 
 --
+-- Name: _tmp_ddl _tmp_ddl_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public._tmp_ddl
+    ADD CONSTRAINT _tmp_ddl_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: absences absences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9586,6 +9635,14 @@ ALTER TABLE ONLY public.company_contracts
 
 ALTER TABLE ONLY public.company_custom_roles
     ADD CONSTRAINT company_custom_roles_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: company_doc_folders company_doc_folders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.company_doc_folders
+    ADD CONSTRAINT company_doc_folders_pkey PRIMARY KEY (id);
 
 
 --
@@ -10610,6 +10667,14 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.mf_submissions
     ADD CONSTRAINT mf_submissions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: misk_applied_migrations misk_applied_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.misk_applied_migrations
+    ADD CONSTRAINT misk_applied_migrations_pkey PRIMARY KEY (filename);
 
 
 --
@@ -13156,6 +13221,13 @@ CREATE INDEX idx_documents_bank_transaction_id ON public.documents USING btree (
 
 
 --
+-- Name: idx_documents_company_contract; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_documents_company_contract ON public.documents USING btree (company_contract_id) WHERE (company_contract_id IS NOT NULL);
+
+
+--
 -- Name: idx_documents_company_created; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13174,6 +13246,13 @@ CREATE INDEX idx_documents_company_month ON public.documents USING btree (compan
 --
 
 CREATE INDEX idx_documents_company_status ON public.documents USING btree (company_id, status);
+
+
+--
+-- Name: idx_documents_folder; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_documents_folder ON public.documents USING btree (company_id, folder_key) WHERE (folder_key IS NOT NULL);
 
 
 --
@@ -15522,6 +15601,13 @@ CREATE UNIQUE INDEX uq_company_cash_entries_ref_live ON public.company_cash_entr
 
 
 --
+-- Name: uq_company_doc_folders_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_company_doc_folders_name ON public.company_doc_folders USING btree (company_id, lower(btrim(name)));
+
+
+--
 -- Name: uq_customer_comm_provider_ref; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16030,6 +16116,13 @@ CREATE TRIGGER trg_misk_activity AFTER INSERT OR DELETE OR UPDATE ON public.comp
 --
 
 CREATE TRIGGER trg_misk_activity AFTER INSERT OR DELETE OR UPDATE ON public.company_contracts FOR EACH ROW EXECUTE FUNCTION public.misk_activity_capture();
+
+
+--
+-- Name: company_doc_folders trg_misk_activity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_misk_activity AFTER INSERT OR DELETE OR UPDATE ON public.company_doc_folders FOR EACH ROW EXECUTE FUNCTION public.misk_activity_capture();
 
 
 --
@@ -16955,6 +17048,14 @@ ALTER TABLE ONLY public.company_custom_roles
 
 
 --
+-- Name: company_doc_folders company_doc_folders_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.company_doc_folders
+    ADD CONSTRAINT company_doc_folders_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+
+--
 -- Name: company_financing company_financing_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17216,6 +17317,14 @@ ALTER TABLE ONLY public.document_status_history
 
 ALTER TABLE ONLY public.documents
     ADD CONSTRAINT documents_bank_transaction_id_fkey FOREIGN KEY (bank_transaction_id) REFERENCES public.bank_transactions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: documents documents_company_contract_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.documents
+    ADD CONSTRAINT documents_company_contract_id_fkey FOREIGN KEY (company_contract_id) REFERENCES public.company_contracts(id) ON DELETE SET NULL;
 
 
 --
@@ -20560,6 +20669,13 @@ CREATE POLICY "Service role full access on company_contracts" ON public.company_
 
 
 --
+-- Name: company_doc_folders Service role full access on company_doc_folders; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "Service role full access on company_doc_folders" ON public.company_doc_folders TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: company_phones Service role full access on company_phones; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -21380,6 +21496,12 @@ CREATE POLICY "Users can view integration requests from their company" ON public
 
 
 --
+-- Name: _tmp_ddl; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public._tmp_ddl ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: absences; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -21802,6 +21924,12 @@ ALTER TABLE public.company_contracts ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.company_custom_roles ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: company_doc_folders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.company_doc_folders ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: company_file_transfer; Type: ROW SECURITY; Schema: public; Owner: -
@@ -22450,6 +22578,12 @@ ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.mf_submissions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: misk_applied_migrations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.misk_applied_migrations ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: misk_invoice_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
@@ -23328,6 +23462,7 @@ ALTER TABLE public.zus_registrations ENABLE ROW LEVEL SECURITY;
 -- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
 --
 
+GRANT USAGE ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO service_role;
@@ -23604,6 +23739,13 @@ GRANT ALL ON FUNCTION public.whatsapp_pending_cleanup_document() TO service_role
 
 REVOKE ALL ON FUNCTION public.whatsapp_pending_cleanup_sales_invoice() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.whatsapp_pending_cleanup_sales_invoice() TO service_role;
+
+
+--
+-- Name: TABLE _tmp_ddl; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public._tmp_ddl TO service_role;
 
 
 --
@@ -24087,6 +24229,13 @@ GRANT ALL ON TABLE public.company_contracts TO service_role;
 --
 
 GRANT ALL ON TABLE public.company_custom_roles TO service_role;
+
+
+--
+-- Name: TABLE company_doc_folders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.company_doc_folders TO service_role;
 
 
 --
@@ -24857,6 +25006,13 @@ GRANT ALL ON TABLE public.messages TO service_role;
 --
 
 GRANT ALL ON TABLE public.mf_submissions TO service_role;
+
+
+--
+-- Name: TABLE misk_applied_migrations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.misk_applied_migrations TO service_role;
 
 
 --
@@ -25892,23 +26048,56 @@ GRANT ALL ON TABLE public.zus_registrations TO service_role;
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
 
 
 --
 -- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
 
 
 --
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
+
+
+--
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 
 
 --
