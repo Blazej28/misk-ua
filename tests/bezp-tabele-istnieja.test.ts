@@ -1,7 +1,6 @@
 /**
  * kod odwoływał się do 10 tabel, których nie ma w bazie (martwe trasy i funkcje – zawsze błąd 42P01).
- * Strażnik: każda tabela z `.from('…')` w app/, lib/, components/ jest w db/schemat-public.sql, w migracji scripts/*.sql
- * albo w schemacie bazy wiedzy db/wiedza/*.sql.
+ * Strażnik: każda tabela z `.from('…')` w app/, lib/, components/ jest w db/schemat-public.sql, w migracji scripts/*.sql.
  */
 import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'fs'
@@ -37,14 +36,6 @@ function knownTables(): Set<string> {
     const re =
       /CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|VIEW|MATERIALIZED VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([A-Za-z_0-9]+)/gi
     for (const m of sql.matchAll(re)) known.add(m[1].toLowerCase())
-  }
-  // baza wiedzy (kompendium, osobny projekt Supabase) – schemat w db/wiedza/*.sql
-  const wiedza = path.join(root, 'db/wiedza')
-  for (const f of readdirSync(wiedza)) {
-    if (!f.endsWith('.sql') || /ROLLBACK/i.test(f)) continue
-    const sql = readFileSync(path.join(wiedza, f), 'utf8')
-    for (const m of sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([A-Za-z_0-9]+)/gi))
-      known.add(m[1].toLowerCase())
   }
   return known
 }
