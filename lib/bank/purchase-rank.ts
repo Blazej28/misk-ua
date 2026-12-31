@@ -20,7 +20,7 @@ export interface PurchaseInvoice {
   net: number
   vat: number
   gross: number
-  /** brutto w PLN (kurs NBP) — dla faktur w walutach obcych */
+  /** brutto w PLN (kurs НБУ) — dla faktur w walutach obcych */
   gross_pln?: number | null
   paid_amount: number
   payment_status: string
@@ -172,7 +172,7 @@ export const looseNumber = remember(s =>
     .replace(/^\/|\/$/g, ''),
 )
 
-/** Kurs z banku (karta) zwykle trochę gorszy niż NBP: akceptujemy od -3% do +7% kwoty w PLN wg NBP. */
+/** Kurs z banku (karta) zwykle trochę gorszy niż НБУ: akceptujemy od -3% do +7% kwoty w PLN wg НБУ. */
 const FX_LOW = 0.97
 const FX_HIGH = 1.07
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)

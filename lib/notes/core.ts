@@ -9,26 +9,30 @@ import { amountInWordsUa } from '@/lib/country/ua/words-uah'
 export type NoteKind = 'debit' | 'credit'
 
 export const NOTE_KINDS: Record<NoteKind, { label: string; title: string; prefix: string }> = {
-  debit: { label: 'Nota obciążeniowa', title: 'NOTA OBCIĄŻENIOWA', prefix: 'NO' },
-  credit: { label: 'Nota uznaniowa', title: 'NOTA UZNANIOWA', prefix: 'NU' },
+  debit: { label: 'Дебет-нота', title: 'ДЕБЕТ-НОТА', prefix: 'NO' },
+  credit: { label: 'Кредит-нота', title: 'КРЕДИТ-НОТА', prefix: 'NU' },
 }
 
 export const NOTE_REASONS = [
   {
     key: 'penalty',
-    label: 'Kara umowna',
-    hint: 'np. za opóźnienie w dostawie lub wykonaniu prac – podaj umowę i paragraf',
+    label: 'Штраф або пеня за договором',
+    hint: 'напр. за прострочення поставки або робіт – вкажіть договір і пункт',
   },
-  { key: 'damages', label: 'Odszkodowanie', hint: 'naprawienie szkody (np. uszkodzone mienie)' },
+  { key: 'damages', label: 'Відшкодування збитків', hint: 'напр. пошкоджене майно' },
   {
     key: 'recharge',
-    label: 'Zwrot kosztów (refaktura bez VAT)',
-    hint: 'koszty poniesione za kontrahenta, które nie są usługą (np. opłaty, mandat, cło)',
+    label: 'Відшкодування витрат (без ПДВ)',
+    hint: 'витрати, сплачені за контрагента, які не є послугою (напр. збори, штраф, мито)',
   },
-  { key: 'deposit', label: 'Kaucja / zabezpieczenie', hint: 'pobranie albo zwrot kaucji' },
-  { key: 'interest', label: 'Odsetki', hint: 'odsetki za opóźnienie (szczegółowo: nota odsetkowa w Rozrachunkach)' },
-  { key: 'claim', label: 'Uznanie reklamacji / roszczenia', hint: 'kwota uznana kontrahentowi poza fakturą' },
-  { key: 'other', label: 'Inne', hint: 'opisz podstawę w tytule' },
+  { key: 'deposit', label: 'Застава / забезпечення', hint: 'отримання або повернення застави' },
+  {
+    key: 'interest',
+    label: 'Проценти за прострочення',
+    hint: '3% річних (ст. 625 ЦКУ; розрахунок по рахунках – в розділі розрахунків)',
+  },
+  { key: 'claim', label: 'Визнання претензії', hint: 'сума, визнана контрагенту поза рахунком' },
+  { key: 'other', label: 'Інше', hint: 'опишіть підставу в назві' },
 ] as const
 export type NoteReason = (typeof NOTE_REASONS)[number]['key']
 
@@ -72,7 +76,7 @@ export function nextNoteNumber(existing: string[], kind: NoteKind, year: number)
   return `${prefix}/${max + 1}/${year}`
 }
 
-/** Porządkuje dane z formularza; zwraca błędy po polsku. */
+/** Porządkuje dane z formularza; zwraca błędy po ukraińsku. */
 export function cleanNote(
   raw: Record<string, unknown>,
 ): { note: NoteInput & { total: number } } | { errors: string[] } {
@@ -80,7 +84,7 @@ export function cleanNote(
   const errors: string[] = []
   const kind = raw.kind === 'credit' ? 'credit' : 'debit'
   const issue_date = str(raw.issue_date, 10)
-  if (!DATE.test(issue_date)) errors.push('Podaj datę wystawienia')
+  if (!DATE.test(issue_date)) errors.push('Вкажіть дату виписки')
   const due = str(raw.due_date, 10)
   const reason = (NOTE_REASONS.find(r => r.key === raw.reason)?.key ?? 'other') as NoteReason
   const items = (Array.isArray(raw.items) ? raw.items : [])
@@ -96,13 +100,13 @@ export function cleanNote(
       ),
     }))
     .filter(i => i.description || i.amount)
-  if (!items.length) errors.push('Dodaj co najmniej jedną pozycję z kwotą')
-  if (items.some(i => !i.description)) errors.push('Każda pozycja potrzebuje opisu')
-  if (items.some(i => i.amount <= 0)) errors.push('Kwoty pozycji muszą być większe od zera')
+  if (!items.length) errors.push('Додайте хоча б одну позицію із сумою')
+  if (items.some(i => !i.description)) errors.push('Кожна позиція потребує опису')
+  if (items.some(i => i.amount <= 0)) errors.push('Суми позицій мають бути більші за нуль')
   const counterparty_name = str(raw.counterparty_name, 300)
-  if (!counterparty_name) errors.push('Podaj kontrahenta')
+  if (!counterparty_name) errors.push('Вкажіть контрагента')
   const title = str(raw.title, 300)
-  if (!title) errors.push('Podaj tytuł noty (za co)')
+  if (!title) errors.push('Вкажіть назву ноти (за що)')
   const nip = str(raw.counterparty_nip, 20).replace(/[^0-9A-Za-z]/g, '')
   if (errors.length) return { errors }
   return {

@@ -20,7 +20,7 @@ interface Data {
   canEdit: boolean
 }
 
-/** Sprawozdania → Zamknięcie roku: wycena bilansowa rozrachunków walutowych po kursie NBP z 31.12. */
+/** Sprawozdania → Zamknięcie roku: wycena bilansowa rozrachunków walutowych po kursie НБУ z 31.12. */
 export function FxValuationPanel({ companyId, year }: { companyId: string; year: number }) {
   const [data, setData] = useState<Data | null>(null)
   const [loading, setLoading] = useState(false)
@@ -75,7 +75,7 @@ export function FxValuationPanel({ companyId, year }: { companyId: string; year:
         </CardTitle>
         <CardDescription>
           Niezapłacone na koniec roku faktury w walutach obcych (należności 201, zobowiązania 202) wyceniane po kursie
-          średnim NBP z dnia bilansowego. Różnice idą na 750-WYC (przychody) i 751-WYC (koszty) ze znacznikami NPNP /
+          średnim НБУ z dnia bilansowego. Różnice idą na 750-WYC (przychody) i 751-WYC (koszty) ze znacznikami NPNP /
           NKUP, bo nie są podatkowe. Dowód odwrotny z datą 1 stycznia {year + 1} cofa wycenę, żeby zapłata dała właściwą
           różnicę kursową zrealizowaną.
         </CardDescription>
@@ -107,7 +107,7 @@ export function FxValuationPanel({ companyId, year }: { companyId: string; year:
                   <TableHead>Kontrahent</TableHead>
                   <TableHead className="text-right">Do zapłaty</TableHead>
                   <TableHead className="text-right">W księgach</TableHead>
-                  <TableHead className="text-right">Po kursie NBP</TableHead>
+                  <TableHead className="text-right">Po kursie НБУ</TableHead>
                   <TableHead className="text-right">Różnica</TableHead>
                 </TableRow>
               </TableHeader>
@@ -150,7 +150,7 @@ export function FxValuationPanel({ companyId, year }: { companyId: string; year:
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Środki na rachunkach walutowych i kasie walutowej wyceń dowodem PK w Dzienniku (saldo w walucie × kurs NBP z
+          Środki na rachunkach walutowych i kasie walutowej wyceń dowodem PK w Dzienniku (saldo w walucie × kurs НБУ z
           31.12).
         </p>
       </CardContent>

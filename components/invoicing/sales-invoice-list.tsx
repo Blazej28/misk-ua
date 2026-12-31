@@ -806,7 +806,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         {(r.currency || 'UAH') !== 'UAH' && r.gross_pln != null && (
                           <div
                             className="text-xs text-muted-foreground"
-                            title="Po średnim kursie NBP z dnia roboczego przed wystawieniem"
+                            title="Po średnim kursie НБУ z dnia roboczego przed wystawieniem"
                           >
                             ≈ {money(Number(r.gross_pln), 'UAH')}
                           </div>
@@ -814,7 +814,7 @@ export function SalesInvoiceList({ companyId }: { companyId: string }) {
                         {(r.currency || 'UAH') !== 'UAH' && r.gross_pln == null && (
                           <div
                             className="text-xs text-amber-700 dark:text-amber-400"
-                            title="Pobierz kurs NBP w fakturze"
+                            title="Pobierz kurs НБУ w fakturze"
                           >
                             kurs nieustalony
                           </div>

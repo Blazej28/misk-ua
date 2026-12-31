@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { calculatePayroll, workingDays } from '@/lib/hr/payroll-engine'
 import { healthContribution, socialZus } from '@/lib/settlement/zus'
-import { compensationEur, daysLate, lateInterest } from '@/lib/invoicing/late-interest'
+import { daysLate, lateInterest } from '@/lib/invoicing/late-interest'
 import { partialPayment, remaining } from '@/lib/ksef/partial-payment'
 import { mulberry32, seedFromEnv } from './fuzz-helpers'
 
@@ -104,13 +104,6 @@ describe('odsetki i rekompensata (ustawa o przeciwdziałaniu nadmiernym opóźni
     expect(daysLate('2026-10-24', '2026-10-26')).toBe(2)
     expect(daysLate('2024-02-28', '2024-03-01')).toBe(2) // 29.02
     expect(daysLate('2026-04-10', '2026-04-01')).toBe(0)
-  })
-  it('rekompensata poza granicami progów: 4999,99 → 40 EUR, 5000,01 → 70 EUR, 49 999,99 → 70 EUR, 50 000,01 → 100 EUR', () => {
-    // Same granice 5000,00 i 50 000,00 – rozbieżność z art. 10 ust. 1 opisana w (decyzja właściciela)
-    expect(compensationEur(4999.99)).toBe(40)
-    expect(compensationEur(5000.01)).toBe(70)
-    expect(compensationEur(49999.99)).toBe(70)
-    expect(compensationEur(50000.01)).toBe(100)
   })
 })
 

@@ -686,8 +686,7 @@ export default function SettlementsPage() {
               </Card>
               <p className="mt-2 text-xs text-muted-foreground">
                 Nota odsetkowa liczy odsetki od zapłat po terminie widocznych w tym roku obrotowym i od kwot nadal
-                niezapłaconych. Stopę odsetek za opóźnienie w transakcjach handlowych wpisujesz w oknie pisma
-                (zapamiętujemy ją).
+                niezapłaconych. Stopę (zwykle 3% rocznie, ст. 625 ЦКУ) wpisujesz w oknie pisma (zapamiętujemy ją).
               </p>
             </TabsContent>
 
@@ -927,7 +926,7 @@ export default function SettlementsPage() {
                   aria-label="Odsetki (% rocznie)"
                   value={opts.rate}
                   onChange={e => setOpts({ ...opts, rate: e.target.value })}
-                  placeholder="np. stopa referencyjna NBP + 10 pp"
+                  placeholder="напр. 3 (ст. 625 ЦКУ)"
                 />
               </div>
             )}

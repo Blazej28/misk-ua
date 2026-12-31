@@ -1,7 +1,7 @@
 /**
  * Wycena bilansowa rozrachunków walutowych (art. 30 ust. 1 ustawy o rachunkowości):
  * nierozliczone na dzień bilansowy należności (201) i zobowiązania (202) w walutach obcych wycenia się
- * po kursie średnim NBP z tego dnia (ostatni ogłoszony do 31.12 włącznie).
+ * po kursie średnim НБУ z tego dnia (ostatni ogłoszony do 31.12 włącznie).
  * Różnica do wartości w księgach (kurs z faktury):
  *  - należność zyskała / zobowiązanie straciło na wartości → przychody finansowe (750-WYC),
  *  - należność straciła / zobowiązanie zyskało → koszty finansowe (751-WYC).
@@ -117,7 +117,7 @@ export function fxValuationEntries(rows: FxValuationRow[], year: number): GlEntr
     doc_number: `WYC-WAL/${year}`,
     doc_date: `${year}-12-31`,
     booking_date: `${year}-12-31`,
-    description: 'Wycena bilansowa rozrachunków walutowych (kurs średni NBP z dnia bilansowego)',
+    description: 'Wycena bilansowa rozrachunków walutowych (kurs średni НБУ z dnia bilansowego)',
     source_key: `fx-val:${year}`,
     lines,
   }

@@ -14,7 +14,7 @@ describe('noty księgowe', () => {
       ]),
     ).toBe(100.3)
     const bad = cleanNote({ kind: 'debit', issue_date: '2026-12-04', items: [] })
-    expect('errors' in bad && bad.errors).toContain('Dodaj co najmniej jedną pozycję z kwotą')
+    expect('errors' in bad && bad.errors).toContain('Додайте хоча б одну позицію із сумою')
     const ok = cleanNote({
       kind: 'debit',
       issue_date: '2026-12-04',

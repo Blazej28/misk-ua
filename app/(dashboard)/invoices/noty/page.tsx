@@ -105,7 +105,7 @@ export default function NotesPage() {
         method: 'POST',
         body: JSON.stringify({ ...f, company_id: companyId }),
       })
-      toast.success(`Wystawiono ${NOTE_KINDS[f.kind].label.toLowerCase()} ${r.number}`)
+      toast.success(`Створено: ${NOTE_KINDS[f.kind].label.toLowerCase()} ${r.number}`)
       setF(emptyForm())
       setOpen(false)
       router.push(`/invoices/noty/${r.id}`)
@@ -126,8 +126,8 @@ export default function NotesPage() {
           Noty obciążeniowe i uznaniowe
           <InfoTip icon="help" label="Co tu widać?">
             Nota księgowa obciąża albo uznaje kontrahenta kwotą, która nie jest sprzedażą z VAT: kara umowna,
-            odszkodowanie, zwrot kosztów poniesionych za kontrahenta, kaucja. Noty nie idą do KSeF ani do JPK_V7. Zmiana
-            ceny, rabat albo zwrot towaru to nie nota, tylko faktura korygująca.
+            odszkodowanie, zwrot kosztów poniesionych za kontrahenta, kaucja. Noty to nie податкова накладна i nie idą
+            do ЄРПН. Zmiana ceny, rabat albo zwrot towaru to nie nota, tylko faktura korygująca.
           </InfoTip>
         </h1>
         <Button onClick={() => setOpen(o => !o)} disabled={!!missing}>
@@ -255,7 +255,7 @@ export default function NotesPage() {
                 <Label>Dotyczy dokumentu / umowy</Label>
                 <Input
                   aria-label="Dotyczy dokumentu / umowy"
-                  placeholder="np. umowa nr 12/2026 z 3.03.2026, § 8"
+                  placeholder="напр. договір № 12/2026 від 03.03.2026, п. 8"
                   value={f.related_document}
                   onChange={e => set('related_document', e.target.value)}
                 />
@@ -265,7 +265,7 @@ export default function NotesPage() {
               <Label>Tytuł noty (za co)</Label>
               <Input
                 aria-label="Tytuł noty (za co)"
-                placeholder="np. Kara umowna za opóźnienie w wykonaniu prac"
+                placeholder="напр. Пеня за прострочення виконання робіт"
                 value={f.title}
                 onChange={e => set('title', e.target.value)}
               />
@@ -276,7 +276,7 @@ export default function NotesPage() {
                 <div key={i} className="flex gap-2">
                   <Input
                     className="flex-1"
-                    placeholder="Opis, np. 5 dni opóźnienia × 0,2% wartości umowy"
+                    placeholder="Опис, напр. 5 днів прострочення × 0,1% вартості договору"
                     value={it.description}
                     onChange={e =>
                       set(

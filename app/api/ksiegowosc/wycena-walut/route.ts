@@ -28,7 +28,7 @@ async function booked(companyId: string, year: number) {
   return data ?? []
 }
 
-/** GET ?company_id&year — nierozliczone faktury walutowe na 31.12 i różnice z wyceny po kursie NBP. */
+/** GET ?company_id&year — nierozliczone faktury walutowe na 31.12 i różnice z wyceny po kursie НБУ. */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')

@@ -13,7 +13,7 @@ const foreign = (c: unknown) => !!c && String(c).toUpperCase() !== 'UAH'
 
 /**
  * Nierozliczone na 31.12 faktury w walutach obcych (sprzedaż z programu i z KSeF, zakupy z KSeF)
- * i ich wycena po kursie średnim NBP z dnia bilansowego.
+ * i ich wycena po kursie średnim НБУ z dnia bilansowego.
  */
 export async function loadFxValuation(
   companyId: string,

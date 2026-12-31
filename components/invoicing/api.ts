@@ -39,7 +39,7 @@ export interface SalesInvoiceListRow {
   vat_total: number
   gross_total: number
   corrections_total?: number | null
-  /** Kwoty w PLN (faktury walutowe po kursie NBP); null, gdy nie da się przeliczyć */
+  /** Kwoty w PLN (faktury walutowe po kursie НБУ); null, gdy nie da się przeliczyć */
   net_pln?: number | null
   vat_pln?: number | null
   gross_pln?: number | null
