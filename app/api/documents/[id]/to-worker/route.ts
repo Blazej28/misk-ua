@@ -7,16 +7,12 @@ import { documentFileBytes } from '@/lib/documents/photo-purchase'
 import { KINDS } from '@/lib/hr/documents/kinds'
 import { DOC_COLUMNS, HR_BUCKET, analyzeStored } from '@/lib/hr/documents/analyze-stored'
 import { TW } from '@/lib/hr/documents/to-worker-texts'
+import { safeFileName } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 const MAX_BYTES = 20 * 1024 * 1024
-
-function safeName(name: string) {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
-  return base.slice(-120) || 'dokument.pdf'
-}
 
 /**
  * POST /api/documents/:id/to-worker – Moje dokumenty → ⋯ → „Dodaj do kartoteki pracownika”.
@@ -27,12 +23,12 @@ function safeName(name: string) {
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true, write: true })
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, TW.errNoCompany)
   // kartoteka pracowników: tylko z uprawnieniem do Kadr
-  const hr = await requireHrAccess(companyId)
+  const hr = await requireHrAccess(companyId, { write: true })
   if (hr.error) return hr.error
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -40,8 +36,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!workerId) return jsonError(400, TW.errNoWorker)
   const supabase = createServiceRoleClient()
   const [{ data: doc }, { data: worker }] = await Promise.all([
-    supabase.from('documents').select('id, file_name, original_file_name, file_path, file_url, mime_type, uploaded_by, description').eq('id', id).maybeSingle(),
-    supabase.from('attendance_workers').select('id, company_id, first_name, last_name').eq('id', workerId).maybeSingle(),
+    supabase
+      .from('documents')
+      .select('id, file_name, original_file_name, file_path, file_url, mime_type, uploaded_by, description')
+      .eq('id', id)
+      .maybeSingle(),
+    supabase
+      .from('attendance_workers')
+      .select('id, company_id, first_name, last_name')
+      .eq('id', workerId)
+      .maybeSingle(),
   ])
   if (!doc || !ownsRecord(g.access, doc.uploaded_by)) return jsonError(404, TW.errNotFound)
   if (!worker || worker.company_id !== companyId) return jsonError(404, TW.errWorkerNotFound)
@@ -61,7 +65,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!file) return jsonError(502, TW.errDownload)
   if (file.bytes.byteLength > MAX_BYTES) return jsonError(400, TW.errTooBig)
   const mime = (doc.mime_type as string | null) || file.mime || 'application/octet-stream'
-  const path = `hr/${companyId}/${workerId}/${crypto.randomUUID().slice(0, 8)}/${safeName(name)}`
+  const path = `hr/${companyId}/${workerId}/${crypto.randomUUID().slice(0, 8)}/${safeFileName(name, 'dokument.pdf')}`
   const up = await supabase.storage.from(HR_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })
   if (up.error) return jsonError(500, TW.errSave)
 

@@ -2,7 +2,9 @@
 
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Camera, Loader2, Printer, QrCode, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, Printer, QrCode, Send, Trash2 } from 'lucide-react'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -10,36 +12,78 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { uploadSetPhotos } from '@/components/przechowalnia/shrink'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime, money } from '@/lib/przechowalnia/country'
 import { CONDITIONS, dotAgeYears, minTread, type Channel, type Condition } from '@/lib/przechowalnia/core'
-import { Field, Page, SeasonBadge, StatusBadge, TiresHeader, selectCls, type SetListRow } from '@/components/przechowalnia/ui'
+import {
+  Field,
+  Page,
+  SeasonBadge,
+  StatusBadge,
+  TiresHeader,
+  selectCls,
+  type SetListRow,
+} from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
-import { LocationSelect, SetFields, formToBody, setToForm, type SetFormValue } from '@/components/przechowalnia/set-fields'
+import {
+  LocationSelect,
+  SetFields,
+  formToBody,
+  setToForm,
+  type SetFormValue,
+} from '@/components/przechowalnia/set-fields'
 
 interface Card_ {
-  set: SetListRow & { damages: string | null; rims_info: string | null; tpms_info: string | null; price_season: number | null; notes: string | null; customer_id: string }
+  set: SetListRow & {
+    damages: string | null
+    rims_info: string | null
+    tpms_info: string | null
+    price_season: number | null
+    notes: string | null
+    customer_id: string
+  }
   customer: { id: string; name: string; phone: string | null; email: string | null; preferred_channel: Channel } | null
   vehicle: { id: string; plate: string; make: string | null; model: string | null } | null
   location: { id: string; code: string } | null
-  stays: { id: string; season_label: string | null; received_at: string; received_by_name: string | null; released_at: string | null; released_by_name: string | null; tread_in: number[]; tread_out: number[] | null; location_code: string; condition_in: string | null; condition_out: string | null }[]
+  stays: {
+    id: string
+    season_label: string | null
+    received_at: string
+    received_by_name: string | null
+    released_at: string | null
+    released_by_name: string | null
+    tread_in: number[]
+    tread_out: number[] | null
+    location_code: string
+    condition_in: string | null
+    condition_out: string | null
+  }[]
   photos: { id: string; caption: string | null; created_at: string }[]
   events: { id: string; kind: string; label: string; user_name: string | null; at: string }[]
-  charges: { id: string; description: string; amount: number; status: 'unpaid' | 'paid' | 'cancelled'; due_date: string | null; invoice_id: string | null }[]
+  charges: {
+    id: string
+    description: string
+    amount: number
+    status: 'unpaid' | 'paid' | 'cancelled'
+    due_date: string | null
+    invoice_id: string | null
+  }[]
   threshold: number
   bookingPath: string | null
 }
 
 type Mode = null | 'edit' | 'release' | 'receive' | 'move' | 'condition' | 'service' | 'note'
-const treadStr = (t: number[] | null | undefined) => (t?.length ? t.map(n => String(n).replace('.', ',')).join(' / ') + ' mm' : '—')
+const treadStr = (t: number[] | null | undefined) =>
+  t?.length ? t.map(n => String(n).replace('.', ',')).join(' / ') + ' mm' : '—'
 
 export default function SetCardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const { activeCompany } = useApp()
   const overview = useOverview(activeCompany?.id)
   const [card, setCard] = useState<Card_ | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<SetFormValue | null>(null)
@@ -50,11 +94,16 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
   const [price, setPrice] = useState('')
   const [until, setUntil] = useState('')
   const [channel, setChannel] = useState<Channel | ''>('')
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(card?.set), '/przechowalnia/komplety')
 
   const load = useCallback(() => {
     api<Card_>(`/api/przechowalnia/sets/${id}`)
       .then(setCard)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        toast.error((e as Error).message)
+        setLoadError((e as Error).message)
+      })
   }, [id])
   useEffect(load, [load])
 
@@ -63,7 +112,11 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
     setMode(m)
     setForm(setToForm(card.set as unknown as Record<string, unknown>))
     setLocationId(card.set.location_id ?? '')
-    setTread(Array.from({ length: card.set.quantity }, (_, i) => (card.set.tread_mm[i] !== undefined ? String(card.set.tread_mm[i]).replace('.', ',') : '')))
+    setTread(
+      Array.from({ length: card.set.quantity }, (_, i) =>
+        card.set.tread_mm[i] !== undefined ? String(card.set.tread_mm[i]).replace('.', ',') : '',
+      ),
+    )
     setCondition(card.set.condition as Condition)
     setText('')
     setPrice('')
@@ -84,13 +137,17 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
       setBusy(false)
     }
   }
-  const action = (body: Record<string, unknown>) => run(() => api(`/api/przechowalnia/sets/${id}`, { method: 'POST', body: JSON.stringify(body) }))
+  const action = (body: Record<string, unknown>) =>
+    run(() => api(`/api/przechowalnia/sets/${id}`, { method: 'POST', body: JSON.stringify(body) }))
   const treadBody = () => tread.filter(t => t.trim() !== '')
 
   const sendMessage = async (kind: 'receipt' | 'release' | 'replacement') => {
     setBusy(true)
     try {
-      const r = await api<{ sent: boolean; open_url?: string | null; channel: Channel }>(`/api/przechowalnia/sets/${id}/message`, { method: 'POST', body: JSON.stringify({ kind, channel: channel || null }) })
+      const r = await api<{ sent: boolean; open_url?: string | null; channel: Channel }>(
+        `/api/przechowalnia/sets/${id}/message`,
+        { method: 'POST', body: JSON.stringify({ kind, channel: channel || null }) },
+      )
       if (r.open_url) window.open(r.open_url, '_blank')
       else toast.success(`${T.saved} (${T.channel[r.channel]})`)
       load()
@@ -110,7 +167,8 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
     load()
   }
 
-  if (!card) return <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-muted-foreground" />
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (!card) return <RecordLoading error={loadError} backHref="/przechowalnia/komplety" />
   const s = card.set
   const stored = s.status === 'stored'
   const age = dotAgeYears(s.dot)
@@ -135,7 +193,10 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
           </>
         }
       />
-      <Link href="/przechowalnia/komplety" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link
+        href="/przechowalnia/komplety"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+      >
         <ArrowLeft className="h-4 w-4" /> {T.tabs.sets}
       </Link>
 
@@ -154,10 +215,18 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
                   {card.customer.name}
                 </Link>
               )}
-              <span className="block text-xs text-muted-foreground">{[card.customer?.phone, card.customer?.email].filter(Boolean).join(' · ')}</span>
+              <span className="block text-xs text-muted-foreground">
+                {[card.customer?.phone, card.customer?.email].filter(Boolean).join(' · ')}
+              </span>
             </Info>
-            <Info label={T.sets.vehicle}>{card.vehicle ? `${card.vehicle.plate} ${[card.vehicle.make, card.vehicle.model].filter(Boolean).join(' ')}` : '—'}</Info>
-            <Info label={T.sets.tires}>{[`${s.quantity} ${T.print.pieces}`, s.brand, s.model, s.size].filter(Boolean).join(' · ')}</Info>
+            <Info label={T.sets.vehicle}>
+              {card.vehicle
+                ? `${card.vehicle.plate} ${[card.vehicle.make, card.vehicle.model].filter(Boolean).join(' ')}`
+                : '—'}
+            </Info>
+            <Info label={T.sets.tires}>
+              {[`${s.quantity} ${T.print.pieces}`, s.brand, s.model, s.size].filter(Boolean).join(' · ')}
+            </Info>
             <Info label={T.form.dot}>
               {s.dot || '—'}
               {age !== null && <span className="text-muted-foreground"> ({T.form.dotAge(age)})</span>}
@@ -175,7 +244,9 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
             </Info>
             <Info label={T.form.tpms}>{s.tpms ? `${T.yes}${s.tpms_info ? ` – ${s.tpms_info}` : ''}` : T.no}</Info>
             <Info label={T.card.location}>
-              <span className="font-mono text-base font-semibold">{stored ? card.location?.code || T.sets.noPlace : '—'}</span>
+              <span className="font-mono text-base font-semibold">
+                {stored ? card.location?.code || T.sets.noPlace : '—'}
+              </span>
             </Info>
             <Info label={T.form.storageUntil}>{stored ? fmtDate(s.storage_until) : '—'}</Info>
             {s.notes && (
@@ -224,17 +295,31 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
                   </option>
                 ))}
               </select>
-              <Button className="w-full" variant="secondary" disabled={busy} onClick={() => sendMessage(stored ? 'receipt' : 'release')}>
+              <Button
+                className="w-full"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => sendMessage(stored ? 'receipt' : 'release')}
+              >
                 <Send className="mr-1.5 h-4 w-4" /> {T.card.sendConfirmation}
               </Button>
               {s.needs_replacement && (
-                <Button className="w-full" variant="secondary" disabled={busy} onClick={() => sendMessage('replacement')}>
+                <Button
+                  className="w-full"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => sendMessage('replacement')}
+                >
                   {T.card.notifyReplace}
                 </Button>
               )}
             </div>
             {s.status !== 'disposed' && (
-              <Button variant="ghost" className="text-red-600" onClick={() => window.confirm(T.card.disposeConfirm) && action({ action: 'dispose' })}>
+              <Button
+                variant="ghost"
+                className="text-red-600"
+                onClick={() => window.confirm(T.card.disposeConfirm) && action({ action: 'dispose' })}
+              >
                 {T.card.dispose}
               </Button>
             )}
@@ -246,7 +331,17 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
         <Card className="border-primary">
           <CardHeader>
             <CardTitle className="text-base">
-              {{ edit: T.form.editTitle, release: T.card.releaseTitle, receive: T.card.receiveAgainTitle, move: T.card.moveTitle, condition: T.card.conditionTitle, service: T.card.serviceTitle, note: T.card.note }[mode]}
+              {
+                {
+                  edit: T.form.editTitle,
+                  release: T.card.releaseTitle,
+                  receive: T.card.receiveAgainTitle,
+                  move: T.card.moveTitle,
+                  condition: T.card.conditionTitle,
+                  service: T.card.serviceTitle,
+                  note: T.card.note,
+                }[mode]
+              }
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -256,12 +351,22 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
                 <Field label={T.form.tread}>
                   <div className="flex flex-wrap gap-2">
                     {tread.map((t, i) => (
-                      <Input key={i} className="w-20" inputMode="decimal" value={t} onChange={e => setTread(p => p.map((x, j) => (j === i ? e.target.value : x)))} />
+                      <Input
+                        key={i}
+                        className="w-20"
+                        inputMode="decimal"
+                        value={t}
+                        onChange={e => setTread(p => p.map((x, j) => (j === i ? e.target.value : x)))}
+                      />
                     ))}
                   </div>
                 </Field>
                 <Field label={T.form.condition}>
-                  <select className={selectCls} value={condition} onChange={e => setCondition(e.target.value as Condition)}>
+                  <select
+                    className={selectCls}
+                    value={condition}
+                    onChange={e => setCondition(e.target.value as Condition)}
+                  >
                     {CONDITIONS.map(c => (
                       <option key={c} value={c}>
                         {T.condition[c]}
@@ -281,7 +386,13 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
             {(mode === 'move' || mode === 'receive') && overview.data && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={T.form.place}>
-                  <LocationSelect locations={overview.data.locations} sets={overview.data.sets} value={locationId} onChange={setLocationId} exceptSetId={id} />
+                  <LocationSelect
+                    locations={overview.data.locations}
+                    sets={overview.data.sets}
+                    value={locationId}
+                    onChange={setLocationId}
+                    exceptSetId={id}
+                  />
                 </Field>
                 {mode === 'receive' && (
                   <Field label={T.form.storageUntil}>
@@ -305,11 +416,28 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
               <Button
                 disabled={busy}
                 onClick={() => {
-                  if (mode === 'edit' && form) return run(() => api(`/api/przechowalnia/sets/${id}`, { method: 'PATCH', body: JSON.stringify(formToBody(form)) }))
-                  if (mode === 'release') return action({ action: 'release', tread_mm: treadBody(), condition, notes: text })
-                  if (mode === 'receive') return action({ action: 'receive', tread_mm: treadBody(), condition, location_id: locationId || null, ...(until ? { storage_until: until } : {}) })
+                  if (mode === 'edit' && form)
+                    return run(() =>
+                      api(`/api/przechowalnia/sets/${id}`, { method: 'PATCH', body: JSON.stringify(formToBody(form)) }),
+                    )
+                  if (mode === 'release')
+                    return action({ action: 'release', tread_mm: treadBody(), condition, notes: text })
+                  if (mode === 'receive')
+                    return action({
+                      action: 'receive',
+                      tread_mm: treadBody(),
+                      condition,
+                      location_id: locationId || null,
+                      ...(until ? { storage_until: until } : {}),
+                    })
                   if (mode === 'move') return action({ action: 'move', location_id: locationId || null })
-                  if (mode === 'condition') return action({ action: 'condition', tread_mm: treadBody(), condition, ...(text ? { damages: text } : {}) })
+                  if (mode === 'condition')
+                    return action({
+                      action: 'condition',
+                      tread_mm: treadBody(),
+                      condition,
+                      ...(text ? { damages: text } : {}),
+                    })
                   if (mode === 'service') return action({ action: 'service', name: text, price })
                   if (mode === 'note') return action({ action: 'note', text })
                 }}
@@ -329,7 +457,14 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
           <CardTitle className="text-base">{T.form.photos}</CardTitle>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
             <Camera className="h-4 w-4" /> {T.card.photosAdd}
-            <input type="file" accept="image/*" multiple capture="environment" className="hidden" onChange={e => upload(e.target.files)} />
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              capture="environment"
+              className="hidden"
+              onChange={e => upload(e.target.files)}
+            />
           </label>
         </CardHeader>
         <CardContent>
@@ -341,12 +476,19 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
                 <div key={p.id} className="group relative">
                   <a href={`/api/przechowalnia/photos/${p.id}`} target="_blank" rel="noreferrer">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/przechowalnia/photos/${p.id}`} alt={fmtDateTime(p.created_at)} className="aspect-square w-full rounded-md border object-cover" />
+                    <img
+                      src={`/api/przechowalnia/photos/${p.id}`}
+                      alt={fmtDateTime(p.created_at)}
+                      className="aspect-square w-full rounded-md border object-cover"
+                    />
                   </a>
                   <button
                     type="button"
                     className="absolute right-1 top-1 hidden rounded bg-white/90 p-1 text-red-600 group-hover:block"
-                    onClick={() => window.confirm(T.confirmDelete) && run(() => api(`/api/przechowalnia/photos/${p.id}`, { method: 'DELETE' }))}
+                    onClick={() =>
+                      window.confirm(T.confirmDelete) &&
+                      run(() => api(`/api/przechowalnia/photos/${p.id}`, { method: 'DELETE' }))
+                    }
                     aria-label={T.delete}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -382,7 +524,11 @@ export default function SetCardPage({ params }: { params: Promise<{ id: string }
                     <span className="block text-xs text-muted-foreground">{st.received_by_name}</span>
                   </TableCell>
                   <TableCell className="text-sm">
-                    {st.released_at ? fmtDateTime(st.released_at) : <span className="text-emerald-700">{T.card.stillStored}</span>}
+                    {st.released_at ? (
+                      fmtDateTime(st.released_at)
+                    ) : (
+                      <span className="text-emerald-700">{T.card.stillStored}</span>
+                    )}
                     <span className="block text-xs text-muted-foreground">{st.released_by_name}</span>
                   </TableCell>
                   <TableCell className="font-mono">{st.location_code}</TableCell>

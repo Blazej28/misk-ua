@@ -5,8 +5,16 @@ import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { KT, RT } from '@/lib/hr/contracts/register-texts'
 import { nextContractParams, rowEmploymentKind, shownStatus } from '@/lib/hr/contracts/register'
-import { createAnnex, createDraft, loadRow, loadWorker, todayLocal, type RegisterRow } from '@/lib/hr/contracts/register-server'
+import {
+  createAnnex,
+  createDraft,
+  loadRow,
+  loadWorker,
+  todayLocal,
+  type RegisterRow,
+} from '@/lib/hr/contracts/register-server'
 import { paramsSchema } from '@/lib/hr/contracts/register-schema'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,12 +31,13 @@ export async function GET(request: NextRequest) {
   const auth = await requireHrAccess(companyId)
   if (auth.error) return auth.error
   const db = createServiceRoleClient()
-  const { data, error } = await db
-    .from('hr_contract_register')
-    .select('*, worker:attendance_workers(first_name, last_name, active)')
-    .eq('company_id', companyId!)
-    .order('created_at', { ascending: false })
-    .limit(1000)
+  const { data, error } = await allRows(
+    db
+      .from('hr_contract_register')
+      .select('*, worker:attendance_workers(first_name, last_name, active)')
+      .eq('company_id', companyId!)
+      .order('created_at', { ascending: false }),
+  )
   // bez migracji tabeli jeszcze nie ma – strona działa jak dotąd
   if (error) return NextResponse.json({ rows: [], missingTable: true })
   const today = todayLocal()
@@ -83,7 +92,7 @@ export async function POST(request: NextRequest) {
   const parsed = annexSchema.safeParse(body)
   if (!parsed.success) return jsonError(400, RT.errors.annexEmpty)
   const b = parsed.data
-  const auth = await requireHrAccess(b.company_id)
+  const auth = await requireHrAccess(b.company_id, { write: true })
   if (auth.error) return auth.error
   const db = createServiceRoleClient()
   const contract = await loadRow(db, b.company_id, b.contract_id)
@@ -91,7 +100,13 @@ export async function POST(request: NextRequest) {
   if (contract.status !== 'signed') return jsonError(400, RT.errors.notSigned)
   if (!b.params.effective) return jsonError(400, RT.errors.annexEmpty)
   try {
-    const row = await createAnnex(db, { companyId: b.company_id, userId: auth.access.user.id, contract, params: b.params, source: 'web' })
+    const row = await createAnnex(db, {
+      companyId: b.company_id,
+      userId: auth.access.user.id,
+      contract,
+      params: b.params,
+      source: 'web',
+    })
     return NextResponse.json({ row })
   } catch {
     return jsonError(500, RT.errors.save)

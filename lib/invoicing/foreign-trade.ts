@@ -13,7 +13,14 @@
  * Plik bez zależności serwerowych i identyczny w PL, SK i UA; kraj jest w foreign-trade-country.ts.
  */
 
-import { FT_ANNOTATIONS, FT_HOME_COUNTRY, FT_HOME_IN_EU, FT_SPECIAL_RATES, FT_T, FT_ZERO_LIKE } from './foreign-trade-country'
+import {
+  FT_ANNOTATIONS,
+  FT_HOME_COUNTRY,
+  FT_HOME_IN_EU,
+  FT_SPECIAL_RATES,
+  FT_T,
+  FT_ZERO_LIKE,
+} from './foreign-trade-country'
 
 export const TRANSACTION_TYPES = ['domestic', 'wdt', 'export', 'services_eu', 'services_non_eu', 'domestic_rc'] as const
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
@@ -26,12 +33,40 @@ export const transactionLabel = (t: TransactionType) => FT_T.types[t]
 
 /** Kraje UE (kody ISO; Grecja w VIES ma prefiks EL). */
 export const EU_COUNTRIES = [
-  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'GR', 'ES', 'NL', 'IE', 'LT', 'LU', 'LV', 'MT', 'DE', 'PL', 'PT', 'RO', 'SK', 'SI', 'SE', 'HU', 'IT',
+  'AT',
+  'BE',
+  'BG',
+  'HR',
+  'CY',
+  'CZ',
+  'DK',
+  'EE',
+  'FI',
+  'FR',
+  'GR',
+  'ES',
+  'NL',
+  'IE',
+  'LT',
+  'LU',
+  'LV',
+  'MT',
+  'DE',
+  'PL',
+  'PT',
+  'RO',
+  'SK',
+  'SI',
+  'SE',
+  'HU',
+  'IT',
 ]
 
 /** Kod kraju ISO (EL → GR, XI = Irlandia Północna dla towarów traktujemy jak UE). */
 export function isoCountry(c: string | null | undefined): string {
-  const u = String(c ?? '').trim().toUpperCase()
+  const u = String(c ?? '')
+    .trim()
+    .toUpperCase()
   return u === 'EL' ? 'GR' : u
 }
 
@@ -83,7 +118,8 @@ const special = (code: string) => FT_ZERO_LIKE.includes(code)
 
 /** Dla jakiego rodzaju transakcji przeznaczona jest stawka (null = stawka ogólna). */
 export function typeForRate(code: string): TransactionType | null {
-  for (const [t, codes] of Object.entries(FT_SPECIAL_RATES) as [TransactionType, readonly string[]][]) if (codes.includes(code)) return t
+  for (const [t, codes] of Object.entries(FT_SPECIAL_RATES) as [TransactionType, readonly string[]][])
+    if (codes.includes(code)) return t
   return null
 }
 
@@ -157,7 +193,8 @@ export function classifyTransaction(i: ClassificationInput): Classification {
     if (need !== type) errors.push(FT_T.rateNeedsType(r, FT_T.types[need]))
   }
 
-  const zeroForType = (t: TransactionType) => rates.some(r => (FT_SPECIAL_RATES as Record<string, readonly string[]>)[t]?.includes(r))
+  const zeroForType = (t: TransactionType) =>
+    rates.some(r => (FT_SPECIAL_RATES as Record<string, readonly string[]>)[t]?.includes(r))
   const euOther = isEuCountry(country) && country !== FT_HOME_COUNTRY
   const viesOk = i.vies_status === 'valid'
 
@@ -199,7 +236,12 @@ export function classifyTransaction(i: ClassificationInput): Classification {
   // Potwierdzenie potrzebne, gdy coś jest niejednoznaczne. Dokumenty WDT / eksportu / charakter usługi
   // to warunki, które zawsze trzeba spełnić – przypominamy o nich (ostrzeżenie), ale same w sobie nie są
   // niejednoznacznością, gdy reszta danych jest spójna (rodzaj zgodny z danymi, VIES potwierdzony).
-  const conditionReasons = new Set<string>([FT_T.reasonWdtDocs, FT_T.reasonExportDocs, FT_T.reasonServicesEu, FT_T.reasonServicesNonEu])
+  const conditionReasons = new Set<string>([
+    FT_T.reasonWdtDocs,
+    FT_T.reasonExportDocs,
+    FT_T.reasonServicesEu,
+    FT_T.reasonServicesNonEu,
+  ])
   const ambiguous = [...new Set(reasons.filter(r => !conditionReasons.has(r)))]
   for (const r of reasons) if (conditionReasons.has(r)) warnings.push(r)
 
@@ -233,7 +275,9 @@ export function classificationFingerprint(i: ClassificationInput): string {
     cleanTransactionType(i.transaction_type) ?? '',
     isoCountry(i.buyer_country),
     i.buyer_id_type ?? '',
-    `${String(i.buyer_eu_code ?? '').toUpperCase()}${String(i.buyer_tax_id ?? '').replace(/[\s-]/g, '').toUpperCase()}`,
+    `${String(i.buyer_eu_code ?? '').toUpperCase()}${String(i.buyer_tax_id ?? '')
+      .replace(/[\s-]/g, '')
+      .toUpperCase()}`,
     [...new Set(i.items.map(it => `${it.vat_rate}:${it.kind ?? ''}`))].sort().join(','),
     i.vies_status ?? '',
   ]
@@ -247,6 +291,12 @@ export function classificationFingerprint(i: ClassificationInput): string {
 }
 
 /** Czy zapisane potwierdzenie obejmuje bieżące dane. */
-export function isClassificationConfirmed(i: ClassificationInput & { classification_fingerprint?: string | null; classification_confirmed_at?: string | null }): boolean {
-  return !!i.classification_confirmed_at && !!i.classification_fingerprint && i.classification_fingerprint === classificationFingerprint(i)
+export function isClassificationConfirmed(
+  i: ClassificationInput & { classification_fingerprint?: string | null; classification_confirmed_at?: string | null },
+): boolean {
+  return (
+    !!i.classification_confirmed_at &&
+    !!i.classification_fingerprint &&
+    i.classification_fingerprint === classificationFingerprint(i)
+  )
 }

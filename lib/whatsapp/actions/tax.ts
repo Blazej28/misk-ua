@@ -11,6 +11,7 @@ import { qualityFields } from '@/lib/si-msk/answer-quality-core'
  */
 export const taxAction: WhatsAppAction = {
   key: 'tax',
+  whenSuspended: 'read',
   priority: 42,
   match: ctx => ctx.media.length === 0 && !!ctx.user && !!taxIntentOf(ctx.text),
   handle: async ctx => {
@@ -18,12 +19,17 @@ export const taxAction: WhatsAppAction = {
     const res = await answerTaxQuestion({
       question: ctx.text,
       channel: 'whatsapp',
-      companies: ctx.companies.map(c => ({ id: c.id, name: c.name, role: c.role ?? 'viewer', permissions: c.permissions ?? [] })),
+      companies: ctx.companies.map(c => ({
+        id: c.id,
+        name: c.name,
+        role: c.role ?? 'viewer',
+        permissions: c.permissions ?? [],
+      })),
       currentCompanyId: ctx.company?.id ?? null,
       senderName: ctx.user.name,
     })
     if (!res) return null
-    // Rejestr odpowiedzi MiSKI (statystyki skuteczności i weryfikacja księgowej) – błąd zapisu nie psuje odpowiedzi
+    // Rejestr odpowiedzi MiSKi (statystyki skuteczności i weryfikacja księgowej) – błąd zapisu nie psuje odpowiedzi
     if (ctx.company) {
       await insertAiAnswer(
         createServiceRoleClient(),

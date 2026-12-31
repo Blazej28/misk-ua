@@ -52,8 +52,13 @@ export function iwaDeadline(year: number): string {
 export function iwaRequired(monthly: number[]): { required: boolean; reason: string } {
   const avg = iwaAverage(monthly)
   const empty = monthly.length < 12 ? 12 - monthly.length : monthly.filter(n => !(n > 0)).length
-  if (empty) return { required: false, reason: `W ${empty} ${empty === 1 ? 'miesiącu' : 'miesiącach'} nie było nikogo z ubezpieczeniem wypadkowym – IWA nie trzeba składać.` }
-  if (avg < 10) return { required: false, reason: `Przeciętnie ${avg} ubezpieczonych (mniej niż 10) – IWA nie trzeba składać.` }
+  if (empty)
+    return {
+      required: false,
+      reason: `W ${empty} ${empty === 1 ? 'miesiącu' : 'miesiącach'} nie było nikogo z ubezpieczeniem wypadkowym – IWA nie trzeba składać.`,
+    }
+  if (avg < 10)
+    return { required: false, reason: `Przeciętnie ${avg} ubezpieczonych (mniej niż 10) – IWA nie trzeba składać.` }
   return { required: true, reason: `Przeciętnie ${avg} ubezpieczonych – IWA trzeba złożyć.` }
 }
 
@@ -63,7 +68,8 @@ export function validateIwa(i: IwaInput): string[] {
   if (!i.payer.shortName.trim()) err.push('Brak nazwy firmy')
   if (!iwaPkd(i.pkd)) err.push('Wpisz kod PKD przeważającej działalności z REGON (np. 6201Z)')
   if (!(i.averageInsured > 0)) err.push('Przeciętna liczba ubezpieczonych musi być większa od zera')
-  if (Number(i.seriousInjured) > Number(i.injured)) err.push('Poszkodowanych w wypadkach ciężkich i śmiertelnych nie może być więcej niż wszystkich poszkodowanych')
+  if (Number(i.seriousInjured) > Number(i.injured))
+    err.push('Poszkodowanych w wypadkach ciężkich i śmiertelnych nie może być więcej niż wszystkich poszkodowanych')
   if (!(i.year >= 2003 && i.year <= 2100)) err.push('Nieprawidłowy rok')
   return err
 }

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -10,9 +11,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const supabase = createServiceRoleClient()
   const { data: p } = await supabase.from('projects').select('*').eq('id', id).maybeSingle()
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  if (!p) return apiError(404, 'project_not_found')
   const project = p as Project
-  const g = await guardCompany(project.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(project.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = expenseFields(body)

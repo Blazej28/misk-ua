@@ -1,3 +1,4 @@
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -14,7 +15,9 @@ import {
   sanitizeList,
   type Invalid,
 } from '@/lib/import/sanitize'
-import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { round2 } from '@/lib/utils'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -23,7 +26,7 @@ const MAX_ROWS = 1000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type Supa = ReturnType<typeof createServiceRoleClient>
 
-const chunks = <T,>(list: T[], size = 200): T[][] => {
+const chunks = <T>(list: T[], size = 200): T[][] => {
   const out: T[][] = []
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
   return out
@@ -39,15 +42,18 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Niepoprawne żądanie' }, { status: 400 })
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const items: unknown[] = Array.isArray(body.items) ? body.items : []
   if (!items.length) return NextResponse.json({ error: 'Brak danych do importu' }, { status: 400 })
-  if (items.length > MAX_ROWS) return NextResponse.json({ error: `Maksymalnie ${MAX_ROWS} pozycji w jednym żądaniu` }, { status: 400 })
+  if (items.length > MAX_ROWS)
+    return NextResponse.json({ error: `Maksymalnie ${MAX_ROWS} pozycji w jednym żądaniu` }, { status: 400 })
   const dryRun = body.dry_run === true
   const batchId = typeof body.batch_id === 'string' && UUID.test(body.batch_id) ? body.batch_id : randomUUID()
   const fileName = typeof body.file_name === 'string' ? body.file_name.slice(0, 200) : null
-  const format = ['jpk_fa', 'jpk_v7', 'csv', 'xlsx', 'pdf', 'ksef_xml'].includes(body.source_format) ? body.source_format : 'csv'
+  const format = ['jpk_fa', 'jpk_v7', 'csv', 'xlsx', 'pdf', 'ksef_xml'].includes(body.source_format)
+    ? body.source_format
+    : 'csv'
   const supabase = createServiceRoleClient()
   const ctx = { supabase, companyId: companyId!, userId: g.user.id, dryRun, batchId, fileName, format }
 
@@ -57,14 +63,24 @@ export async function POST(request: NextRequest) {
       // Korekty in minus z innego programu zmniejszają kwotę do zapłaty faktur pierwotnych (każda paczka – korekta może być w innej)
       if (!dryRun) {
         const { settleSalesCorrections } = await import('@/lib/invoicing/sales-corrections')
-        await settleSalesCorrections(companyId!).catch(e => console.error('[import] korekty sprzedaży:', (e as Error).message))
+        await settleSalesCorrections(companyId!).catch(e =>
+          console.error('[import] korekty sprzedaży:', (e as Error).message),
+        )
       }
       // Po imporcie faktur (ostatnia paczka z pliku): kontrola ciągłości numeracji z powiadomieniem właściciela i księgowej
       if (!dryRun && body.check_numbering === true) {
         const { runNumberingCheckQuietly } = await import('@/lib/invoicing/numbering-check-server')
         const { missingCount } = await import('@/lib/invoicing/numbering-check')
         const check = await runNumberingCheckQuietly({ companyId: companyId!, trigger: 'import', actorId: g.user.id })
-        if (check) return NextResponse.json({ ...result, numbering: { gaps: missingCount(check), duplicates: check.duplicates.length, possible: check.possible.length } })
+        if (check)
+          return NextResponse.json({
+            ...result,
+            numbering: {
+              gaps: missingCount(check),
+              duplicates: check.duplicates.length,
+              possible: check.possible.length,
+            },
+          })
       }
       return NextResponse.json(result)
     }
@@ -72,7 +88,7 @@ export async function POST(request: NextRequest) {
     if (body.dataset === 'products') return NextResponse.json(await importProducts(ctx, items))
     return NextResponse.json({ error: 'Nieznany rodzaj danych' }, { status: 400 })
   } catch (e) {
-    return dbError(e instanceof Error ? e.message : String(e))
+    return dbError(e instanceof Error ? safeErrorText(e.message) : String(e))
   }
 }
 
@@ -105,8 +121,6 @@ interface Result {
 
 type Inv = ReturnType<typeof sanitizeList<import('@/lib/import/sanitize').ImportInvoice>>['ok'][number]
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
 /** Płatność z faktury gotowa do zapisu: zapłacono (max brutto), kaucja (max reszta). Korekty bez płatności. */
 function paymentOf(inv: Inv) {
   const p = inv.payment
@@ -117,21 +131,44 @@ function paymentOf(inv: Inv) {
 }
 
 async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
-  const { ok, invalid } = sanitizeList(raw, invoiceSchema, (r, i) => String((r as { number?: unknown })?.number ?? `pozycja ${i + 1}`))
+  const { ok, invalid } = sanitizeList(raw, invoiceSchema, (r, i) =>
+    String((r as { number?: unknown })?.number ?? `pozycja ${i + 1}`),
+  )
   const { supabase, companyId } = ctx
   const numbers = [...new Set(ok.map(i => i.number))]
   const ksefNumbers = [...new Set(ok.map(i => i.ksef_number).filter((v): v is string => !!v))]
   const inApp = new Set<string>()
-  type KsefRow = { id: string; invoice_number: string | null; ksef_number: string | null; gross_amount: number | null; paid_amount: number | null; retention_amount: number | null }
+  type KsefRow = {
+    id: string
+    invoice_number: string | null
+    ksef_number: string | null
+    gross_amount: number | null
+    paid_amount: number | null
+    retention_amount: number | null
+  }
   const ksefByKey = new Map<string, KsefRow>()
   type ArchRow = { id: string; number: string; issue_date: string; payment_status: string | null }
   const archived = new Map<string, ArchRow>() // numer|data
   const ksefCols = 'id, invoice_number, ksef_number, gross_amount, paid_amount, retention_amount'
   for (const part of chunks(numbers)) {
     const [a, s, k] = await Promise.all([
-      supabase.from('archived_invoices').select('id, number, issue_date, payment_status').eq('company_id', companyId).eq('kind', 'sale').in('number', part),
-      supabase.from('sales_invoices').select('number').eq('company_id', companyId).in('number', part),
-      supabase.from('ksef_imported_invoices').select(ksefCols).eq('company_id', companyId).eq('subject_type', 'Subject1').in('invoice_number', part),
+      allRows(
+        supabase
+          .from('archived_invoices')
+          .select('id, number, issue_date, payment_status')
+          .eq('company_id', companyId)
+          .eq('kind', 'sale')
+          .in('number', part),
+      ),
+      allRows(supabase.from('sales_invoices').select('number').eq('company_id', companyId).in('number', part)),
+      allRows(
+        supabase
+          .from('ksef_imported_invoices')
+          .select(ksefCols)
+          .eq('company_id', companyId)
+          .eq('subject_type', 'Subject1')
+          .in('invoice_number', part),
+      ),
     ])
     for (const r of [a, s, k]) if (r.error) throw new Error(r.error.message)
     for (const r of (a.data ?? []) as ArchRow[]) archived.set(`${invoiceKey(r.number)}|${r.issue_date}`, r)
@@ -139,7 +176,14 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
     for (const r of (k.data ?? []) as KsefRow[]) if (r.invoice_number) ksefByKey.set(invoiceKey(r.invoice_number), r)
   }
   for (const part of chunks(ksefNumbers)) {
-    const { data, error } = await supabase.from('ksef_imported_invoices').select(ksefCols).eq('company_id', companyId).eq('subject_type', 'Subject1').in('ksef_number', part)
+    const { data, error } = await allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select(ksefCols)
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject1')
+        .in('ksef_number', part),
+    )
     if (error) throw new Error(error.message)
     for (const r of (data ?? []) as KsefRow[]) if (r.ksef_number) ksefByKey.set(`ksef:${r.ksef_number}`, r)
   }
@@ -183,7 +227,11 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
       const gross = Number(ks.gross_amount ?? inv.gross_amount)
       if (p && p.paid > 0 && Number(ks.paid_amount ?? 0) === 0) {
         paymentRows.push(payRow('ksef_invoice_id', ks.id, p, inv.number))
-        Object.assign(patch, { paid_amount: p.paid, payment_status: paymentStatusFor(gross, p.paid), paid_at: paymentStatusFor(gross, p.paid) === 'paid' ? p.date : null })
+        Object.assign(patch, {
+          paid_amount: p.paid,
+          payment_status: paymentStatusFor(gross, p.paid),
+          paid_at: paymentStatusFor(gross, p.paid) === 'paid' ? p.date : null,
+        })
         what.push('zapłata')
       }
       if (p && p.retention > 0 && Number(ks.retention_amount ?? 0) === 0) {
@@ -228,7 +276,13 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
     const statusCols = (inv: Inv) => {
       const p = paymentOf(inv)
       // Zawsze te same kolumny: w jednym zapytaniu wiele wierszy, a brak kolumny w wierszu to NULL
-      if (!p) return { paid_amount: 0, payment_status: inv.payment && inv.gross_amount > 0 ? 'unpaid' : null, paid_at: null, retention_amount: 0 }
+      if (!p)
+        return {
+          paid_amount: 0,
+          payment_status: inv.payment && inv.gross_amount > 0 ? 'unpaid' : null,
+          paid_at: null,
+          retention_amount: 0,
+        }
       const st = paymentStatusFor(inv.gross_amount, p.paid)
       return {
         paid_amount: p.paid,
@@ -263,7 +317,11 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
       }
     }
     for (const u of archUpdates) {
-      const { error } = await supabase.from('archived_invoices').update(statusCols(u.inv)).eq('id', u.id).eq('company_id', companyId)
+      const { error } = await supabase
+        .from('archived_invoices')
+        .update(statusCols(u.inv))
+        .eq('id', u.id)
+        .eq('company_id', companyId)
       if (error) throw new Error(error.message)
     }
     const rows = paymentRows.filter(r => Number(r.amount) > 0).map(({ _ref: _r, ...r }) => r)
@@ -272,7 +330,11 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
       if (error) throw new Error(error.message)
     }
     for (const part of chunks(ksefUpdates, 10)) {
-      const res = await Promise.all(part.map(u => supabase.from('ksef_imported_invoices').update(u.patch).eq('id', u.id).eq('company_id', companyId)))
+      const res = await Promise.all(
+        part.map(u =>
+          supabase.from('ksef_imported_invoices').update(u.patch).eq('id', u.id).eq('company_id', companyId),
+        ),
+      )
       for (const r of res) if (r.error) throw new Error(r.error.message)
     }
   }
@@ -292,13 +354,16 @@ async function importInvoices(ctx: Ctx, raw: unknown[]): Promise<Result> {
 }
 
 async function importContractors(ctx: Ctx, raw: unknown[]): Promise<Result> {
-  const { ok, invalid } = sanitizeList(raw, contractorSchema, (r, i) => String((r as { name?: unknown })?.name ?? `pozycja ${i + 1}`))
+  const { ok, invalid } = sanitizeList(raw, contractorSchema, (r, i) =>
+    String((r as { name?: unknown })?.name ?? `pozycja ${i + 1}`),
+  )
   const { supabase, companyId } = ctx
-  const { data: existing, error } = await supabase
-    .from('invoice_contractors')
-    .select('id, name, nip, address, postal_code, city, email, phone, tax_id')
-    .eq('company_id', companyId)
-    .limit(20000)
+  const { data: existing, error } = await allRows(
+    supabase
+      .from('invoice_contractors')
+      .select('id, name, nip, address, postal_code, city, email, phone, tax_id')
+      .eq('company_id', companyId),
+  )
   if (error) throw new Error(error.message)
   const byKey = new Map((existing ?? []).map(c => [contractorKey(c), c]))
   const duplicates: Invalid[] = []
@@ -334,13 +399,25 @@ async function importContractors(ctx: Ctx, raw: unknown[]): Promise<Result> {
       if (e) throw new Error(e.message)
     }
   }
-  return { batch_id: ctx.batchId, dry_run: ctx.dryRun, total: raw.length, added: fresh.length, updated: patches.length, duplicates, invalid }
+  return {
+    batch_id: ctx.batchId,
+    dry_run: ctx.dryRun,
+    total: raw.length,
+    added: fresh.length,
+    updated: patches.length,
+    duplicates,
+    invalid,
+  }
 }
 
 async function importProducts(ctx: Ctx, raw: unknown[]): Promise<Result> {
-  const { ok, invalid } = sanitizeList(raw, productSchema, (r, i) => String((r as { name?: unknown })?.name ?? `pozycja ${i + 1}`))
+  const { ok, invalid } = sanitizeList(raw, productSchema, (r, i) =>
+    String((r as { name?: unknown })?.name ?? `pozycja ${i + 1}`),
+  )
   const { supabase, companyId } = ctx
-  const { data: existing, error } = await supabase.from('invoice_products').select('name').eq('company_id', companyId).limit(20000)
+  const { data: existing, error } = await allRows(
+    supabase.from('invoice_products').select('name').eq('company_id', companyId),
+  )
   if (error) throw new Error(error.message)
   const names = new Set((existing ?? []).map(p => productKey(p.name)))
   const duplicates: Invalid[] = []
@@ -370,14 +447,22 @@ async function importProducts(ctx: Ctx, raw: unknown[]): Promise<Result> {
       if (e) throw new Error(e.message)
     }
   }
-  return { batch_id: ctx.batchId, dry_run: ctx.dryRun, total: raw.length, added: fresh.length, updated: 0, duplicates, invalid }
+  return {
+    batch_id: ctx.batchId,
+    dry_run: ctx.dryRun,
+    total: raw.length,
+    added: fresh.length,
+    updated: 0,
+    duplicates,
+    invalid,
+  }
 }
 
 /** DELETE /api/invoicing/import?company_id=…&batch_id=… — cofnięcie importu faktur archiwalnych i kontrahentów. */
 export async function DELETE(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const batchId = sp.get('batch_id') ?? ''
   if (!UUID.test(batchId)) return NextResponse.json({ error: 'Brak identyfikatora importu' }, { status: 400 })
@@ -394,7 +479,11 @@ export async function DELETE(request: NextRequest) {
     .select('id')
     .eq('company_id', companyId!)
     .eq('import_batch_id', batchId)
-  const p = await supabase.from('sales_invoice_payments').delete().eq('company_id', companyId!).eq('import_batch_id', batchId)
+  const p = await supabase
+    .from('sales_invoice_payments')
+    .delete()
+    .eq('company_id', companyId!)
+    .eq('import_batch_id', batchId)
   if (p.error) return dbError(p.error.message)
   if (withRetention?.length) {
     const r = await supabase
@@ -404,11 +493,18 @@ export async function DELETE(request: NextRequest) {
       .eq('import_batch_id', batchId)
     if (r.error) return dbError(r.error.message)
   }
-  const ksefIds = new Set([...(touched ?? []).map(t => t.ksef_invoice_id as string), ...(withRetention ?? []).map(t => t.id as string)])
+  const ksefIds = new Set([
+    ...(touched ?? []).map(t => t.ksef_invoice_id as string),
+    ...(withRetention ?? []).map(t => t.id as string),
+  ])
   for (const id of ksefIds) await recalcPayments({ source: 'ksef', id }).catch(() => null)
   const [a, c] = await Promise.all([
     supabase.from('archived_invoices').delete({ count: 'exact' }).eq('company_id', companyId!).eq('batch_id', batchId),
-    supabase.from('invoice_contractors').delete({ count: 'exact' }).eq('company_id', companyId!).eq('batch_id', batchId),
+    supabase
+      .from('invoice_contractors')
+      .delete({ count: 'exact' })
+      .eq('company_id', companyId!)
+      .eq('batch_id', batchId),
   ])
   if (a.error) return dbError(a.error.message)
   if (c.error) return dbError(c.error.message)

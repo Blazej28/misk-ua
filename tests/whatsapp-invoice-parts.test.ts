@@ -2,9 +2,21 @@ import { describe, it, expect } from 'vitest'
 import { normalizeText } from '@/lib/whatsapp/router'
 import { invoiceIssuerCompany } from '@/lib/whatsapp/invoice-issuer'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
-import { findSimilarInvoice, formatDraftForWhatsApp, nameScore, parseProtocolReply, type DraftSummary } from '@/lib/invoicing/protocol-core'
+import {
+  findSimilarInvoice,
+  formatDraftForWhatsApp,
+  nameScore,
+  parseProtocolReply,
+  type DraftSummary,
+} from '@/lib/invoicing/protocol-core'
 import { IW_KSEF, IW_T } from '@/lib/invoicing/invoice-wa-texts'
-import { buyerIdFields, cleanBuyerId, isValidBuyerId, lookupBuyerRegistry, sendIssuedInvoice } from '@/lib/invoicing/invoice-wa-country'
+import {
+  buyerIdFields,
+  cleanBuyerId,
+  isValidBuyerId,
+  lookupBuyerRegistry,
+  sendIssuedInvoice,
+} from '@/lib/invoicing/invoice-wa-country'
 
 const companies = [
   { id: 'a', name: 'ТОВ Майстри' },
@@ -15,7 +27,11 @@ const issuer = (t: string) => invoiceIssuerCompany(normalizeText(t), companies, 
 
 describe('UA – компанія-продавець із прохання', () => {
   it('прохання українською', () => {
-    expect(isInvoiceRequest(normalizeText('Виставити від Goldfish рахунок для ТОВ Х за консультації, 5000 нетто, термін оплати 14 днів'))).toBe(true)
+    expect(
+      isInvoiceRequest(
+        normalizeText('Виставити від Goldfish рахунок для ТОВ Х за консультації, 5000 нетто, термін оплати 14 днів'),
+      ),
+    ).toBe(true)
   })
   it.each([
     ['Виставити від Goldfish рахунок для ТОВ Х за консультації, 5000 нетто', 'g'],
@@ -46,7 +62,19 @@ describe('UA – код покупця', () => {
 
 describe('UA – можливий дубль і кирилиця', () => {
   it('за назвою (код не в колонці NIP)', () => {
-    const rows = [{ id: '1', number: 'ФВ/1/12/2026', status: 'issued', buyer_name: 'ТОВ «Ромашка»', buyer_nip: null, net_total: 5000, gross_total: 6150, issue_date: '2026-12-05', created_at: '2026-12-05T10:00:00Z' }]
+    const rows = [
+      {
+        id: '1',
+        number: 'ФВ/1/12/2026',
+        status: 'issued',
+        buyer_name: 'ТОВ «Ромашка»',
+        buyer_nip: null,
+        net_total: 5000,
+        gross_total: 6150,
+        issue_date: '2026-12-05',
+        created_at: '2026-12-05T10:00:00Z',
+      },
+    ]
     expect(findSimilarInvoice(rows, { nip: null, name: 'Ромашка' }, 5000)?.id).toBe('1')
     expect(nameScore('ТОВ Ромашка', 'Ромашка')).toBe(1)
     expect(IW_T.duplicate('ФВ/1/12/2026', '05.12.2026', '6 000,00 грн')).toContain('Можливий дубль')

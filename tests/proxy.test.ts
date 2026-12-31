@@ -2,9 +2,16 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { NextRequest } from 'next/server'
-import { proxy } from '@/proxy'
+import { proxy as proxyAny } from '@/proxy'
 import { signSession, SESSION_COOKIE } from '@/lib/auth/session-token'
 import { isPublicApi } from '@/lib/auth/api-access'
+
+/** Te testy sprawdzają strażników bez dziennika superadmina – odpowiedź jest synchroniczna. */
+function proxy(r: NextRequest) {
+  const res = proxyAny(r)
+  if (res instanceof Promise) throw new Error('proxy: nieoczekiwana odpowiedź asynchroniczna (dziennik superadmina)')
+  return res
+}
 
 beforeAll(() => {
   process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret'
@@ -51,7 +58,9 @@ describe('proxy: API wymaga sesji', () => {
     const t = validToken()
     const [body] = t.split('.')
     expect(isBlocked(proxy(req('GET', '/api/team', `${body}.AAAA`)))).toBe(true)
-    const forged = Buffer.from(JSON.stringify({ uid: 'admin', role: 'super_admin', exp: Date.now() + 1e6 })).toString('base64url')
+    const forged = Buffer.from(JSON.stringify({ uid: 'admin', role: 'super_admin', exp: Date.now() + 1e6 })).toString(
+      'base64url',
+    )
     expect(isBlocked(proxy(req('GET', '/api/team', `${forged}.${t.split('.')[1]}`)))).toBe(true)
   })
 
@@ -69,6 +78,7 @@ describe('proxy: trasy publiczne', () => {
     ['GET', '/api/auth/session'],
     ['GET', '/api/company-by-nip?nip=1234567890'],
     ['GET', '/api/referral/ABC123'],
+    ['GET', '/api/polecenie/DWPOLECA'],
     ['GET', '/api/join/token123'],
     ['GET', '/api/public/invoices/tok'],
     ['GET', '/api/public/invoices/tok/xml'],
@@ -90,6 +100,8 @@ describe('proxy: trasy publiczne', () => {
     expect(isPublicApi('GET', new URL('https://x/api/cron/../nimda').pathname)).toBe(false)
     expect(isPublicApi('GET', '/api/public/invoices/a/b/c')).toBe(false)
     expect(isPublicApi('POST', '/api/whatsapp/meta-webhook/extra')).toBe(false)
+    // przypięcie firmy do biura z linku polecającego tylko po zalogowaniu
+    expect(isPublicApi('POST', '/api/polecenie/DWPOLECA')).toBe(false)
   })
 })
 
@@ -104,8 +116,14 @@ describe('lista publicznych tras odpowiada istniejącym plikom', () => {
         else if (e.name === 'route.ts') files.push(p)
       })
     walk(root)
-    const routes = files.map(f =>
-      '/api/' + path.relative(root, path.dirname(f)).split(path.sep).map(s => (s.startsWith('[') ? 'x' : s)).join('/'),
+    const routes = files.map(
+      f =>
+        '/api/' +
+        path
+          .relative(root, path.dirname(f))
+          .split(path.sep)
+          .map(s => (s.startsWith('[') ? 'x' : s))
+          .join('/'),
     )
     for (const r of ['/api/auth/login', '/api/whatsapp/meta-webhook', '/api/cron/daily', '/api/public/invoices/x']) {
       expect(routes).toContain(r)
@@ -126,7 +144,15 @@ describe('proxy: strona główna', () => {
     expect(rewrittenTo(proxy(req('GET', '/', validToken())))).toBeNull()
   })
   it('publiczne strony nie wymagają sesji', () => {
-    for (const u of ['/o-nas', '/welcome', '/polityka-prywatnosci', '/regulamin', '/umowa-powierzenia', '/login', '/register']) {
+    for (const u of [
+      '/o-nas',
+      '/welcome',
+      '/polityka-prywatnosci',
+      '/regulamin',
+      '/umowa-powierzenia',
+      '/login',
+      '/register',
+    ]) {
       const res = proxy(req('GET', u))
       expect(res.status).toBe(200)
       expect(rewrittenTo(res)).toBeNull()

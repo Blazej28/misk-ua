@@ -1,12 +1,12 @@
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
-import fs from 'fs/promises'
-import path from 'path'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { buildContractPdf } from '@/lib/hr/contracts/generator'
+import { companyAddress, contractFonts, safeFileName } from '@/lib/hr/contracts/pdf-fonts'
 import { createDraft, loadWorker, templateStatus } from '@/lib/hr/contracts/register-server'
 import { RT } from '@/lib/hr/contracts/register-texts'
 import {
@@ -22,6 +22,7 @@ import {
   trialTooLong,
   withStatement,
 } from '@/lib/hr/contracts/templates'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -33,7 +34,10 @@ const yesNo = z.enum(['yes', 'no']).nullable().optional()
 /** Oświadczenie zleceniobiorcy do celów ZUS (tylko umowa zlecenie), doklejane od nowej strony. */
 const statementSchema = z.object({
   mode: z.enum(['new', 'unchanged', 'none']),
-  previous_date: date.nullable().optional().or(z.literal('').transform(() => null)),
+  previous_date: date
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
   other_employment: yesNo,
   other_employer: z.string().trim().max(200).optional(),
   other_employment_min: yesNo,
@@ -71,7 +75,10 @@ const schema = z.object({
   place: z.string().trim().min(1).max(100),
   representative: z.string().trim().max(150).default(''),
   start: date,
-  end: date.nullable().optional().or(z.literal('').transform(() => null)),
+  end: date
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
   payment: z.enum(['cash', 'transfer']).default('cash'),
   // umowa zlecenie
   subject: z.string().trim().max(1500).default(''),
@@ -86,24 +93,8 @@ const schema = z.object({
   statement: statementSchema.nullable().optional(),
 })
 
-/** Dane firmy do umowy: nazwa, adres w jednej linii, NIP. */
-function companyAddress(c: Record<string, unknown>) {
-  return (
-    formatAddress(c.address as string | null) ||
-    [c.street, [c.postal_code, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  ) as string
-}
-
-let fontCache: { regular: Uint8Array; bold: Uint8Array } | null = null
-async function fonts() {
-  if (fontCache) return fontCache
-  const dir = path.join(process.cwd(), 'lib/hr/contracts/fonts')
-  const [regular, bold] = await Promise.all([fs.readFile(path.join(dir, 'LiberationSans-Regular.ttf')), fs.readFile(path.join(dir, 'LiberationSans-Bold.ttf'))])
-  fontCache = { regular, bold }
-  return fontCache
-}
-
-const safe = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_')
+const fonts = contractFonts
+const safe = safeFileName
 
 /** GET ?companyId=… → podpowiedzi do generatora: kolejne numery, miejscowość, dane firmy, wzór przedmiotu umowy, szablony firmy. */
 export async function GET(request: NextRequest) {
@@ -112,19 +103,37 @@ export async function GET(request: NextRequest) {
   if (auth.error) return auth.error
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: workers }, { data: templates }] = await Promise.all([
-    supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', companyId!).maybeSingle(),
+    supabase
+      .from('companies')
+      .select('name, nip, regon, address, street, city, postal_code')
+      .eq('id', companyId!)
+      .maybeSingle(),
     supabase.from('attendance_workers').select('contract_number').eq('company_id', companyId!),
-    supabase.from('hr_contract_templates').select('id, name, kind, body, updated_at, approved_at').eq('company_id', companyId!).order('name'),
+    supabase
+      .from('hr_contract_templates')
+      .select('id, name, kind, body, updated_at, approved_at')
+      .eq('company_id', companyId!)
+      .order('name'),
   ])
-  const year = Number(new Date().toISOString().slice(0, 4))
+  const year = Number(todayInCountry().slice(0, 4))
   const numbers = (workers ?? []).map(w => w.contract_number as string | null)
   return NextResponse.json({
     number: nextContractNumber(numbers, year, 'civil_law'),
-    numbers: { civil_law: nextContractNumber(numbers, year, 'civil_law'), employment_contract: nextContractNumber(numbers, year, 'employment_contract') },
+    numbers: {
+      civil_law: nextContractNumber(numbers, year, 'civil_law'),
+      employment_contract: nextContractNumber(numbers, year, 'employment_contract'),
+    },
     place: (company?.city as string) ?? '',
     subject: DEFAULT_SUBJECT,
     work_time: DEFAULT_WORK_TIME,
-    company: company ? { name: company.name as string, address: companyAddress(company), nip: (company.nip as string) || null } : null,
+    company: company
+      ? {
+          name: company.name as string,
+          address: companyAddress(company),
+          nip: (company.nip as string) || null,
+          regon: (company.regon as string) || null,
+        }
+      : null,
     templates: templates ?? [],
   })
 }
@@ -139,12 +148,14 @@ export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(raw)
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane umowy')
   const b = parsed.data
-  const auth = await requireHrAccess(b.company_id)
+  const auth = await requireHrAccess(b.company_id, { write: true })
   if (auth.error) return auth.error
   if (b.end && b.end < b.start) return jsonError(400, 'Koniec umowy jest przed jej początkiem')
   const employment = b.kind === 'employment_contract'
-  if (employment && b.employment_kind !== 'indefinite' && !b.end) return jsonError(400, 'Wpisz, do kiedy obowiązuje umowa')
-  if (employment && b.employment_kind === 'trial' && b.end && trialTooLong(b.start, b.end)) return jsonError(400, 'Okres próbny może trwać najwyżej 3 miesiące')
+  if (employment && b.employment_kind !== 'indefinite' && !b.end)
+    return jsonError(400, 'Wpisz, do kiedy obowiązuje umowa')
+  if (employment && b.employment_kind === 'trial' && b.end && trialTooLong(b.start, b.end))
+    return jsonError(400, 'Okres próbny może trwać najwyżej 3 miesiące')
   const supabase = createServiceRoleClient()
   const tpl = await templateStatus(supabase, b.company_id, b.template_id)
   if (b.action === 'save' && !tpl.ok) return jsonError(400, RT.templateNeedsApproval)
@@ -195,10 +206,19 @@ export async function POST(request: NextRequest) {
   }
 
   const [{ data: company }, { data: w }] = await Promise.all([
-    supabase.from('companies').select('name, nip, address, street, city, postal_code').eq('id', b.company_id).maybeSingle(),
-    supabase.from('attendance_workers').select('id, first_name, last_name, address, pesel').eq('id', b.worker_id).eq('company_id', b.company_id).maybeSingle(),
+    supabase
+      .from('companies')
+      .select('name, nip, regon, address, street, city, postal_code')
+      .eq('id', b.company_id)
+      .maybeSingle(),
+    supabase
+      .from('attendance_workers')
+      .select('id, first_name, last_name, address, pesel')
+      .eq('id', b.worker_id)
+      .eq('company_id', b.company_id)
+      .maybeSingle(),
   ])
-  if (!company) return jsonError(404, 'Nie znaleziono firmy')
+  if (!company) return apiError(404, 'company_not_found')
   if (!w) return jsonError(404, 'Nie znaleziono osoby w kartotece')
 
   const address = companyAddress(company)
@@ -208,8 +228,19 @@ export async function POST(request: NextRequest) {
     number: b.number,
     contract_date: b.contract_date,
     place: b.place,
-    company: { name: company.name as string, address, nip: (company.nip as string) || null, representative: b.representative },
-    worker: { first_name: w.first_name as string, last_name: w.last_name as string, address: (w.address as string) || null, pesel: (w.pesel as string) || null },
+    company: {
+      name: company.name as string,
+      address,
+      nip: (company.nip as string) || null,
+      regon: (company.regon as string) || null,
+      representative: b.representative,
+    },
+    worker: {
+      first_name: w.first_name as string,
+      last_name: w.last_name as string,
+      address: (w.address as string) || null,
+      pesel: (w.pesel as string) || null,
+    },
     start: b.start,
     end,
     payment: b.payment,
@@ -223,18 +254,33 @@ export async function POST(request: NextRequest) {
     salary: b.salary || null,
   }
   const label = TEMPLATE_KIND_LABELS[b.kind]
-  const text = fillTemplate(b.filled ? b.text : withStatement(b.text, b.kind, b.statement), contractValues(data), isFemale(data.worker.pesel))
-  const { bytes } = await buildContractPdf(text, { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` }, await fonts(), { watermark: b.action === 'preview' ? RT.draftWatermark : null })
+  const text = fillTemplate(
+    b.filled ? b.text : withStatement(b.text, b.kind, b.statement),
+    contractValues(data),
+    isFemale(data.worker.pesel),
+  )
+  const { bytes } = await buildContractPdf(
+    text,
+    { name: data.company.name, address, nip: data.company.nip, title: `${label} nr ${b.number}` },
+    await fonts(),
+    { watermark: b.action === 'preview' ? RT.draftWatermark : null },
+  )
   const fileName = `${safe(label.replace(/ /g, '_'))}_${safe(b.number)}_${safe(`${w.last_name}_${w.first_name}`)}.pdf`
 
   if (b.action === 'preview') {
     return new NextResponse(Buffer.from(bytes), {
-      headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fileName}"`, 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="${fileName}"`,
+        'Cache-Control': 'no-store',
+      },
     })
   }
 
   const storagePath = `hr/${b.company_id}/${w.id}/${crypto.randomUUID().slice(0, 8)}/${fileName}`
-  const { error: upErr } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, { contentType: 'application/pdf' })
+  const { error: upErr } = await supabase.storage
+    .from(BUCKET)
+    .upload(storagePath, bytes, { contentType: 'application/pdf' })
   if (upErr) return jsonError(500, 'Nie udało się zapisać pliku umowy')
   const { data: doc, error: docErr } = await supabase
     .from('attendance_worker_documents')
@@ -274,8 +320,12 @@ export async function POST(request: NextRequest) {
       ...(!employment && b.hourly_rate ? { hourly_rate: b.hourly_rate } : {}),
       ...(employment && b.position ? { position: b.position } : {}),
       // odpowiedzi z nowego oświadczenia zleceniobiorcy uzupełniają kartotekę (liczenie rachunków)
-      ...(!employment && b.statement?.mode === 'new' && b.statement.student ? { student: b.statement.student === 'yes' } : {}),
-      ...(!employment && b.statement?.mode === 'new' && b.statement.sickness ? { sickness_insurance: b.statement.sickness === 'yes' } : {}),
+      ...(!employment && b.statement?.mode === 'new' && b.statement.student
+        ? { student: b.statement.student === 'yes' }
+        : {}),
+      ...(!employment && b.statement?.mode === 'new' && b.statement.sickness
+        ? { sickness_insurance: b.statement.sickness === 'yes' }
+        : {}),
       contract_reminder_month_sent_at: null,
       contract_reminder_week_sent_at: null,
       contract_sign_status: 'to_sign',

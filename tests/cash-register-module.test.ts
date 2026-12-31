@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectivePermissions } from '@/lib/team'
 import { moduleFlags } from '@/lib/modules'
-import { canWriteCash, cashScope } from '@/app/api/invoicing/cash-reports/shared'
+import { canWriteCash, cashScope } from '@/lib/cash-register/access'
 import type { CompanyAccess } from '@/lib/auth/company-access'
 
 const acc = (role: string, saved?: string[]): CompanyAccess => ({

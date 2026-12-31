@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
+import { NotMinePanel, type NotMineMeta } from '@/components/ksef-inbox/not-mine-panel'
 import { PersonOverlapBanner } from '@/components/hr/person-overlaps'
 import { ApprovalPanel } from '@/components/approvals/approval-panel'
 import { RecordComments } from '@/components/comments/record-comments'
@@ -7,7 +9,7 @@ import { use, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useBackLabel } from '@/components/nav/back-nav'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Camera, Copy, Download, FileText, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Camera, Copy, Download, FilePlus2, Printer, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InvoicePaymentsPanel } from '@/components/invoicing/invoice-payments-panel'
 import { InvoiceAttachmentsPanel } from '@/components/invoicing/invoice-attachments-panel'
@@ -24,12 +26,17 @@ import { useModuleEnabled } from '@/lib/use-company-access'
 import { invoiceFileName, printWithFileName } from '@/lib/invoicing/print-name'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
+import { CorrectionLinks } from '@/components/invoicing/correction-links'
+import type { CorrectionInfo } from '@/lib/invoicing/correction-links'
+import { DocThumb } from '@/components/documents/doc-thumb'
+import { DocHoverPreview } from '@/components/documents/doc-hover-preview'
 import { faToPreview } from '@/lib/ksef/fa-preview'
 import { useFollowCompany } from '@/lib/use-follow-company'
 import { parseFaXml, kindLabel, ksefVerificationUrl, type FaInvoice, type FaParty } from '@/lib/ksef/fa-xml'
 import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
+import { isForeignCurrency, plnNote } from '@/lib/ksef/fx-display'
 
-interface Meta {
+interface Meta extends Omit<NotMineMeta, 'id' | 'ksef_number' | 'invoice_number' | 'issue_date' | 'seller_nip'> {
   id: string
   ksef_number: string
   invoice_number: string
@@ -50,9 +57,20 @@ interface Meta {
   spread_start?: string | null
   /** 'photo' = faktura / paragon dodany zdjęciem (poza KSeF), opisany przez AI */
   origin?: string | null
+  /** „Nie znam tej faktury → zapytaj klienta” (skrypt 422) */
+  client_question?: string | null
+  client_question_at?: string | null
+  client_question_by?: string | null
+  client_answer?: string | null
+  client_answer_known?: boolean | null
+  client_answer_at?: string | null
+  client_answer_by?: string | null
   seller_name?: string | null
   gross_amount?: number | string | null
   currency?: string | null
+  gross_pln?: number | string | null
+  exchange_rate?: number | string | null
+  exchange_rate_date?: string | null
   payment_status?: string | null
   paid_amount?: number | string | null
   payment_method?: string | null
@@ -68,7 +86,7 @@ const fmt = (v: number | string | undefined, cur?: string) => {
   if (v === undefined || v === '') return ''
   const n = Number(v)
   if (!Number.isFinite(n)) return String(v)
-  return new Intl.NumberFormat('pl-PL', {
+  return new Intl.NumberFormat(APP_LOCALE, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
     ...(cur ? { style: 'currency', currency: cur } : {}),
@@ -84,7 +102,9 @@ function Party({ title, p }: { title: string; p: FaParty }) {
       {p.address2 && <p className="text-sm">{p.address2}</p>}
       {p.nip && <p className="text-sm">NIP: {p.nip}</p>}
       {!p.nip && p.idOther && <p className="text-sm">ID: {p.idOther}</p>}
-      {(p.email || p.phone) && <p className="text-xs text-muted-foreground">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>}
+      {(p.email || p.phone) && (
+        <p className="text-xs text-muted-foreground">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>
+      )}
       {p.role && <p className="text-xs text-muted-foreground">Rola: {p.role}</p>}
     </div>
   )
@@ -142,6 +162,7 @@ export default function KsefInvoicePreviewPage({
   const [error, setError] = useState<string | null>(null)
   const [appInvoiceId, setAppInvoiceId] = useState<string | null>(null)
   const [sellerLogo, setSellerLogo] = useState<string | null>(null)
+  const [links, setLinks] = useState<CorrectionInfo>({})
   const docRef = useRef<HTMLDivElement>(null)
   const showAppFooter = useModuleEnabled(meta?.company_id, 'app_footer')
 
@@ -152,7 +173,13 @@ export default function KsefInvoicePreviewPage({
         const m = await fetch(`/api/ksef/inbox/${id}`, { cache: 'no-store' }).then(async r => {
           const j = await r.json()
           if (!r.ok) throw new Error(j.error)
-          return j as { invoice: Meta; photo?: PhotoFile | null; describe?: DescribeInfo | null; app_invoice_id?: string | null; seller_logo?: string | null }
+          return j as {
+            invoice: Meta
+            photo?: PhotoFile | null
+            describe?: DescribeInfo | null
+            app_invoice_id?: string | null
+            seller_logo?: string | null
+          } & CorrectionInfo
         })
         if (cancelled) return
         // Faktura wystawiona w aplikacji (wróciła z KSeF): pokazujemy oryginał z aplikacji, ten sam wygląd i PDF
@@ -162,6 +189,7 @@ export default function KsefInvoicePreviewPage({
           return
         }
         setMeta(m.invoice)
+        setLinks({ corrections: m.corrections, corrected_to_zero: m.corrected_to_zero })
         setSellerLogo(m.seller_logo ?? null)
         setPhoto(m.photo ?? null)
         setDescribeInfo(m.describe ?? null)
@@ -190,7 +218,10 @@ export default function KsefInvoicePreviewPage({
   const fromPhoto = meta?.origin === 'photo'
   // Faktura wystawiona przez sprzedawcę w MiSK i dostarczona od razu (poza KSeF)
   const fromMisk = meta?.origin === 'misk'
-  const verifyUrl = meta && !fromPhoto && !fromMisk ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash) : null
+  const verifyUrl =
+    meta && !fromPhoto && !fromMisk
+      ? ksefVerificationUrl(meta.seller_nip, fa?.issueDate ?? meta.issue_date, meta.invoice_hash)
+      : null
   // Faktura sprzedaży firmy (wystawiona poza aplikacją): ten sam szablon premium co faktury z aplikacji
   // (podgląd, druk, „Pobierz PDF”) z kodem QR KSeF. Faktury zakupowe zostają w widoku KSeF.
   const preview = useMemo(
@@ -204,12 +235,11 @@ export default function KsefInvoicePreviewPage({
             issue_date: meta.issue_date,
             payment_status: meta.payment_status,
             paid_amount: meta.paid_amount,
-            // Kod QR KSeF tylko w wersji polskiej (KSeF to system PL)
-            ksef_qr_url: null,
+            ksef_qr_url: verifyUrl,
             seller_logo: sellerLogo,
           })
         : null,
-    [fa, meta, sellerLogo],
+    [fa, meta, verifyUrl, sellerLogo],
   )
 
   // Dokument innej firmy niż aktywna (przełączanie w toku albo firma zmieniona w nagłówku): nie pokazujemy go
@@ -227,8 +257,18 @@ export default function KsefInvoicePreviewPage({
         <div className="flex flex-wrap gap-2">
           {meta?.subject_type === 'Subject1' && !(fa?.kind ?? '').startsWith('KOR') && (
             <Button variant="outline" asChild>
-              <Link href={`/invoices/new?kopia=${id}&zrodlo=ksef`} title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą">
+              <Link
+                href={`/invoices/new?kopia=${id}&zrodlo=ksef`}
+                title="Nowa faktura z tym samym nabywcą i pozycjami, z dzisiejszą datą"
+              >
                 <Copy className="mr-2 h-4 w-4" /> Wystaw ponownie
+              </Link>
+            </Button>
+          )}
+          {meta?.subject_type === 'Subject1' && !fromPhoto && ['VAT', 'UPR'].includes(fa?.kind ?? '') && (
+            <Button variant="outline" asChild>
+              <Link href={`/invoices/new?korekta=${id}&zrodlo=ksef`}>
+                <FilePlus2 className="mr-2 h-4 w-4" /> Wystaw korektę
               </Link>
             </Button>
           )}
@@ -240,14 +280,52 @@ export default function KsefInvoicePreviewPage({
             </Button>
           )}
           {preview ? (
-            <PrintPdfButtons target={docRef} fileName={invoiceFileName(fa?.number ?? meta?.invoice_number, fa?.buyer.name)} primary="print" />
+            <PrintPdfButtons
+              target={docRef}
+              fileName={invoiceFileName(fa?.number ?? meta?.invoice_number, fa?.buyer.name)}
+              primary="print"
+            />
           ) : (
-            <Button onClick={() => printWithFileName(invoiceFileName(fa?.number ?? meta?.invoice_number, meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name))} disabled={!fa}>
+            <Button
+              onClick={() =>
+                printWithFileName(
+                  invoiceFileName(
+                    fa?.number ?? meta?.invoice_number,
+                    meta?.subject_type === 'Subject1' ? fa?.buyer.name : fa?.seller.name,
+                  ),
+                )
+              }
+              disabled={!fa}
+            >
               <Printer className="mr-2 h-4 w-4" /> Drukuj / zapisz PDF
             </Button>
           )}
         </div>
       </div>
+
+      {meta?.client_question_at && (
+        <div className="mx-auto max-w-4xl space-y-1 rounded-lg border border-rose-300/70 bg-rose-50/40 p-3 text-sm dark:border-rose-500/30 dark:bg-rose-500/5 print:hidden">
+          <p className="font-medium text-rose-700 dark:text-rose-300">
+            Księgowa pyta o tę fakturę{meta.client_question_by ? ` (${meta.client_question_by})` : ''}
+          </p>
+          <p>{meta.client_question}</p>
+          {meta.client_answer_at ? (
+            <p className="text-emerald-700 dark:text-emerald-300">
+              Odpowiedź klienta{meta.client_answer_by ? ` (${meta.client_answer_by})` : ''}:{' '}
+              {meta.client_answer_known ? 'to nasz zakup' : 'dokument odrzucony, to nie nasz zakup'}
+              {meta.client_answer ? ` – ${meta.client_answer}` : ''}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Czeka na odpowiedź klienta (Panel klienta → karta „Księgowa pyta o fakturę z KSeF”).
+            </p>
+          )}
+        </div>
+      )}
+
+      {meta && (
+        <NotMinePanel meta={meta} sellerEmail={fa?.seller.email ?? null} onChange={() => setReload(n => n + 1)} />
+      )}
 
       {meta?.subject_type === 'Subject2' && <PersonOverlapBanner companyId={meta.company_id} invoiceId={meta.id} />}
 
@@ -262,7 +340,9 @@ export default function KsefInvoicePreviewPage({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </div>
       )}
-      {!error && !fa && <p className="text-sm text-muted-foreground">{fromMisk ? 'Wczytuję fakturę…' : 'Pobieram fakturę z KSeF…'}</p>}
+      {!error && !fa && (
+        <p className="text-sm text-muted-foreground">{fromMisk ? 'Wczytuję fakturę…' : 'Pobieram fakturę z KSeF…'}</p>
+      )}
       {xml && !fa && !error && <p className="text-sm text-destructive">Nie udało się odczytać pliku XML.</p>}
 
       {fa && meta && preview && (
@@ -270,10 +350,10 @@ export default function KsefInvoicePreviewPage({
           <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-3 text-xs text-muted-foreground print:hidden">
             <p className="flex items-center gap-1">
               <ShieldCheck className="h-3.5 w-3.5" />
-              {fromPhoto
-                ? 'Рахунок, доданий фото, показано в шаблоні MiSK.'
-                : 'Рахунок продажу в шаблоні MiSK.'}
+              {fromPhoto ? 'Рахунок, доданий фото, показано в шаблоні MiSK.' : 'Рахунок продажу в шаблоні MiSK.'}
             </p>
+            <CorrectionLinks info={links} className="text-xs" />
+            {links.corrected_to_zero && <p>Skorygowana do zera, nic do zapłaty</p>}
             {fa.correction && (
               <p>
                 Korekta faktury {fa.correction.originalNumbers.join(', ') || '—'}
@@ -294,32 +374,40 @@ export default function KsefInvoicePreviewPage({
           <header className="flex flex-col justify-between gap-4 border-b pb-6 sm:flex-row">
             <div className="flex items-start gap-4">
               {fromPhoto && photo?.file_url && (
-                // Podgląd zdjęcia przy numerze faktury – kliknięcie otwiera oryginał w nowej karcie
-                <a
-                  href={photo.file_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Otwórz zdjęcie faktury"
-                  className="group relative block h-20 w-16 shrink-0 overflow-hidden rounded-md border bg-muted shadow-sm transition hover:ring-2 hover:ring-primary print:hidden"
+                // Miniaturka zdjęcia / PDF przy numerze faktury. Najechanie = duży, czytelny podgląd,
+                // kliknięcie otwiera oryginał w nowej karcie.
+                <DocHoverPreview
+                  className="shrink-0 print:hidden"
+                  doc={{ name: photo.file_url.split('?')[0], mime: photo.mime_type ?? '', fileUrl: photo.file_url }}
+                  label="Oryginał faktury – kliknij, żeby otworzyć"
                 >
-                  {photo.mime_type?.startsWith('image/') ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={photo.file_url} alt="Zdjęcie faktury" className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center text-muted-foreground">
-                      <FileText className="h-7 w-7" />
+                  <a
+                    href={photo.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Otwórz zdjęcie faktury"
+                    className="group relative block h-20 w-16 overflow-hidden rounded-md border bg-muted shadow-sm transition hover:ring-2 hover:ring-primary"
+                  >
+                    <DocThumb
+                      doc={{ name: photo.file_url.split('?')[0], mime: photo.mime_type ?? '', fileUrl: photo.file_url }}
+                      width={64}
+                      className="h-full w-full rounded-none border-0"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-black/60 py-0.5 text-[10px] font-medium text-white">
+                      <Camera className="h-3 w-3" /> Zdjęcie
                     </span>
-                  )}
-                  <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-black/60 py-0.5 text-[10px] font-medium text-white">
-                    <Camera className="h-3 w-3" /> Zdjęcie
-                  </span>
-                </a>
+                  </a>
+                </DocHoverPreview>
               )}
               <div>
                 <p className="text-sm text-muted-foreground">{kindLabel(fa.kind)}</p>
                 <h1 className="text-2xl font-semibold tracking-tight">{fa.number ?? meta.invoice_number}</h1>
                 <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {fromPhoto ? 'Dodana zdjęciem – poza KSeF' : fromMisk ? MD_T.detailNumber : `Numer KSeF: ${meta.ksef_number}`}
+                  {fromPhoto
+                    ? 'Dodana zdjęciem – poza KSeF'
+                    : fromMisk
+                      ? MD_T.detailNumber
+                      : `Numer KSeF: ${meta.ksef_number}`}
                 </p>
               </div>
             </div>
@@ -366,9 +454,13 @@ export default function KsefInvoicePreviewPage({
                   <th className="px-2 py-2 font-medium">Nazwa</th>
                   <th className="px-2 py-2 text-right font-medium">Ilość</th>
                   <th className="px-2 py-2 font-medium">J.m.</th>
-                  <th className="px-2 py-2 text-right font-medium">Cena {fa.lines.some(l => l.unitGross) && !fa.lines.some(l => l.unitNet) ? 'brutto' : 'netto'}</th>
+                  <th className="px-2 py-2 text-right font-medium">
+                    Cena {fa.lines.some(l => l.unitGross) && !fa.lines.some(l => l.unitNet) ? 'brutto' : 'netto'}
+                  </th>
                   <th className="px-2 py-2 text-right font-medium">VAT</th>
-                  <th className="px-2 py-2 text-right font-medium">Wartość {fa.lines.some(l => l.net) ? 'netto' : 'brutto'}</th>
+                  <th className="px-2 py-2 text-right font-medium">
+                    Wartość {fa.lines.some(l => l.net) ? 'netto' : 'brutto'}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -434,6 +526,11 @@ export default function KsefInvoicePreviewPage({
                 <span className="font-medium">Do zapłaty</span>
                 <span className="text-xl font-semibold tabular-nums">{fmt(fa.totalGross, fa.currency)}</span>
               </div>
+              {meta && isForeignCurrency(meta) && (
+                <p className="mt-1 text-right text-xs text-muted-foreground print:hidden">
+                  W księgach i VAT: {plnNote(meta)}
+                </p>
+              )}
             </div>
           </section>
 
@@ -445,7 +542,11 @@ export default function KsefInvoicePreviewPage({
               {fa.footer && <p>{fa.footer}</p>}
               {fa.registries && (
                 <p>
-                  {[fa.registries.krs && `KRS ${fa.registries.krs}`, fa.registries.regon && `REGON ${fa.registries.regon}`, fa.registries.bdo && `BDO ${fa.registries.bdo}`]
+                  {[
+                    fa.registries.krs && `KRS ${fa.registries.krs}`,
+                    fa.registries.regon && `REGON ${fa.registries.regon}`,
+                    fa.registries.bdo && `BDO ${fa.registries.bdo}`,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
@@ -456,7 +557,8 @@ export default function KsefInvoicePreviewPage({
           <footer className="mt-6 flex flex-col gap-1 border-t pt-4 text-xs text-muted-foreground">
             {fromPhoto ? (
               <p className="flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5" /> Odczyt zdjęcia faktury / paragonu (poza KSeF). Dokumentem jest oryginał ze zdjęcia.
+                <ShieldCheck className="h-3.5 w-3.5" /> Odczyt zdjęcia faktury / paragonu (poza KSeF). Dokumentem jest
+                oryginał ze zdjęcia.
               </p>
             ) : fromMisk ? (
               <p className="flex items-center gap-1">
@@ -464,13 +566,16 @@ export default function KsefInvoicePreviewPage({
               </p>
             ) : (
               <p className="flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5" /> Wizualizacja faktury z Krajowego Systemu e-Faktur. Dokumentem jest
-                plik XML w KSeF.
+                <ShieldCheck className="h-3.5 w-3.5" /> Wizualizacja faktury z Krajowego Systemu e-Faktur. Dokumentem
+                jest plik XML w KSeF.
               </p>
             )}
             {verifyUrl && (
               <p className="break-all">
-                Weryfikacja: <a href={verifyUrl} className="underline">{verifyUrl}</a>
+                Weryfikacja:{' '}
+                <a href={verifyUrl} className="underline">
+                  {verifyUrl}
+                </a>
               </p>
             )}
           </footer>
@@ -479,9 +584,19 @@ export default function KsefInvoicePreviewPage({
 
       {meta?.subject_type === 'Subject2' && (
         <div className="mx-auto max-w-4xl space-y-3 print:hidden">
-          <PurchaseNoticeBanner key={`notice-${reload}`} invoiceId={id} onLoaded={setNoticeStatus} onDone={() => setReload(n => n + 1)} />
+          <PurchaseNoticeBanner
+            key={`notice-${reload}`}
+            invoiceId={id}
+            onLoaded={setNoticeStatus}
+            onDone={() => setReload(n => n + 1)}
+          />
           {meta.description_status === 'to_describe' && describeInfo && noticeStatus !== 'suggested' && (
-            <DescribeBanner invoiceId={id} info={describeInfo} projectId={meta.project_id ?? null} onDone={() => setReload(n => n + 1)} />
+            <DescribeBanner
+              invoiceId={id}
+              info={describeInfo}
+              projectId={meta.project_id ?? null}
+              onDone={() => setReload(n => n + 1)}
+            />
           )}
           {fromPhoto && (
             <PhotoPurchasePanel
@@ -501,10 +616,25 @@ export default function KsefInvoicePreviewPage({
             />
           )}
           {projectsOn && !meta.cost_split && (
-            <InvoiceCategoryPicker kind="scopes" invoiceId={id} companyId={meta.company_id} initial={meta.scope_id ?? null} />
+            <InvoiceCategoryPicker
+              kind="scopes"
+              invoiceId={id}
+              companyId={meta.company_id}
+              initial={meta.scope_id ?? null}
+            />
           )}
-          <InvoiceCategoryPicker kind="stores" invoiceId={id} companyId={meta.company_id} initial={meta.store_id ?? null} />
-          <InvoiceCategoryPicker kind="vehicles" invoiceId={id} companyId={meta.company_id} initial={meta.vehicle_id ?? null} />
+          <InvoiceCategoryPicker
+            kind="stores"
+            invoiceId={id}
+            companyId={meta.company_id}
+            initial={meta.store_id ?? null}
+          />
+          <InvoiceCategoryPicker
+            kind="vehicles"
+            invoiceId={id}
+            companyId={meta.company_id}
+            initial={meta.vehicle_id ?? null}
+          />
           <InvoiceCostSpreadPicker
             invoiceId={id}
             companyId={meta.company_id}
@@ -520,10 +650,13 @@ export default function KsefInvoicePreviewPage({
               initial={meta.project_id ?? null}
               split={!!meta.cost_split}
               onSplitChange={v => setMeta(m => (m ? { ...m, cost_split: v, ...(v ? { project_id: null } : {}) } : m))}
+              onServiceSplit={() => setReload(n => n + 1)}
               onProjectChange={() => meta.description_status === 'to_describe' && setReload(n => n + 1)}
             />
           )}
-          {projectsOn && <PurchaseWzPanel key={`wz-${reload}`} invoiceId={id} onApplied={() => setReload(n => n + 1)} />}
+          {projectsOn && (
+            <PurchaseWzPanel key={`wz-${reload}`} invoiceId={id} onApplied={() => setReload(n => n + 1)} />
+          )}
           <PurchaseRelatedInvoice key={`rel-${reload}`} id={id} />
           <PurchaseBankPanel id={id} />
           <RecordComments type="ksef" id={id} />

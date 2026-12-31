@@ -11,6 +11,8 @@
 
 import { synthetic } from './chart'
 import { JPK_PD_MARKERS, JPK_POZ_MARKERS } from './jpk-kr-markers'
+import { round2 } from '@/lib/utils'
+import { xmlEscape } from '@/lib/xml-text'
 
 export const JPK_KR_PD_NS = 'http://jpk.mf.gov.pl/wzor/2024/09/04/09041/'
 export const JPK_KR_PD_ETD = 'http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/'
@@ -92,14 +94,16 @@ export interface JpkKrInput {
   now?: Date
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const tok = (v: unknown, n = 256) => {
-  const s = String(v ?? '').replace(/\s+/g, ' ').trim()
+export const esc = xmlEscape
+export const tok = (v: unknown, n = 256) => {
+  const s = String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
   return s.length > n ? s.slice(0, n) : s
 }
-const amt = (n: number) => r2(n).toFixed(2)
-const el = (name: string, v: unknown) => (v === null || v === undefined || v === '' ? '' : `<${name}>${esc(v)}</${name}>`)
+const amt = (n: number) => round2(n).toFixed(2)
+export const el = (name: string, v: unknown) =>
+  v === null || v === undefined || v === '' ? '' : `<${name}>${esc(v)}</${name}>`
 
 /** Domyślne znaczniki dla kont wzorcowego planu kont (S_12_1 i dla kont dwustronnych S_12_2). */
 export const DEFAULT_POZ_BY_ACCOUNT: Record<string, [string, string?]> = {
@@ -147,6 +151,19 @@ export const DEFAULT_POZ_BY_ACCOUNT: Record<string, [string, string?]> = {
   '840': ['BPBIV2_K'],
   '860': ['BPAVI'],
   '870': ['RPJ_RKM_B'],
+  // konta wyceny bilansowej walut (lib/gl/fx-valuation.ts): różnice kursowe, nie „pozostałe”
+  '750-WYC': ['RPGV_RKJV_RK'],
+  '751-WYC': ['RPHIV_RKKIV_RK'],
+  // zrealizowane różnice kursowe (lib/gl/fx-accounts.ts)
+  '750-RK': ['RPGV_RKJV_RK'],
+  '751-RK': ['RPHIV_RKKIV_RK'],
+}
+
+/** Domyślny znacznik PD dla kont dodawanych przez program (pierwszeństwo przed NKUP/NPNP konta). */
+const DEFAULT_PD_BY_ACCOUNT: Record<string, string> = {
+  // niezrealizowane różnice kursowe z wyceny to różnice przejściowe: przychód / koszt podatkowy w roku zapłaty
+  '750-WYC': 'PD2',
+  '751-WYC': 'PD5',
 }
 
 /** Znacznik z pozycji bilansu / RZiS, gdy konto nie jest z wzorcowego planu. */
@@ -199,16 +216,23 @@ export function accountMarkers(a: JpkKrAccount, parent?: JpkKrAccount): AccountM
   const valid = (m?: string | null) => (m && JPK_POZ_MARKERS[m] ? m : null)
   const validPd = (m?: string | null) => (m && JPK_PD_MARKERS[m] ? m : null)
   const manualPoz = valid(a.jpk_marker) ?? valid(parent?.jpk_marker)
-  const def = DEFAULT_POZ_BY_ACCOUNT[synthetic(a.number)]
+  const def = DEFAULT_POZ_BY_ACCOUNT[a.number] ?? DEFAULT_POZ_BY_ACCOUNT[synthetic(a.number)]
   const bs = a.bs_position ?? parent?.bs_position
   const bsC = a.bs_position_credit ?? parent?.bs_position_credit
   const pl = a.pl_position ?? parent?.pl_position
   const fromPos = (pl && BY_PL[pl]) || (bs && BY_BS[bs]) || null
   const poz = manualPoz ?? def?.[0] ?? fromPos ?? 'INNE'
-  let poz2 = valid(a.jpk_marker2) ?? valid(parent?.jpk_marker2) ?? (manualPoz ? null : def ? def[1] ?? null : bsC && bsC !== bs ? BY_BS[bsC] ?? null : null)
+  let poz2 =
+    valid(a.jpk_marker2) ??
+    valid(parent?.jpk_marker2) ??
+    (manualPoz ? null : def ? (def[1] ?? null) : bsC && bsC !== bs ? (BY_BS[bsC] ?? null) : null)
   if (poz2 === poz) poz2 = null
   const flag = a.tax_flag ?? parent?.tax_flag
-  const pd = validPd(a.jpk_pd) ?? validPd(parent?.jpk_pd) ?? (flag === 'nkup' ? 'PD4' : flag === 'npnp' ? 'PD2' : null)
+  const pd =
+    validPd(a.jpk_pd) ??
+    validPd(parent?.jpk_pd) ??
+    DEFAULT_PD_BY_ACCOUNT[a.number] ??
+    (flag === 'nkup' ? 'PD4' : flag === 'npnp' ? 'PD2' : null)
   return { poz, poz2, pd, manual: !!(manualPoz || a.jpk_marker2 || a.jpk_pd) }
 }
 
@@ -224,9 +248,13 @@ const JOURNAL_NAMES: Record<string, [string, string]> = {
   ZAM: ['Zamknięcie roku', 'PK'],
 }
 
-const KSEF_RE = /^([1-9]((\d[1-9])|([1-9]\d))\d{7}|M\d{9}|[A-Z]{3}\d{7})-(20[2-9][0-9]|2[1-9][0-9]{2}|[3-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|[1-2][0-9]|3[0-1])-([0-9A-F]{6})-?([0-9A-F]{6})-([0-9A-F]{2})$/
+const KSEF_RE =
+  /^([1-9]((\d[1-9])|([1-9]\d))\d{7}|M\d{9}|[A-Z]{3}\d{7})-(20[2-9][0-9]|2[1-9][0-9]{2}|[3-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|[1-2][0-9]|3[0-1])-([0-9A-F]{6})-?([0-9A-F]{6})-([0-9A-F]{2})$/
 const NIP_RE = /^[1-9]((\d[1-9])|([1-9]\d))\d{7}$/
-const cleanNip = (v?: string | null) => String(v ?? '').replace(/[\s-]/g, '').replace(/^PL/i, '')
+export const cleanNip = (v?: string | null) =>
+  String(v ?? '')
+    .replace(/[\s-]/g, '')
+    .replace(/^PL/i, '')
 
 /** Kod kontrahenta: NIP albo skrót nazwy. */
 function partyCode(nip?: string | null, name?: string | null): string | null {
@@ -270,9 +298,12 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
   const entries = input.entries
     .filter(e => e.lines.length && e.booking_date >= from && e.booking_date <= to)
     .sort((a, b) => (a.entry_no ?? 0) - (b.entry_no ?? 0) || a.booking_date.localeCompare(b.booking_date))
-  if (!entries.length) throw new Error(`Brak zaksięgowanych dowodów w roku ${year}. JPK_KR_PD tworzy się z zamkniętych ksiąg (bez bufora).`)
+  if (!entries.length)
+    throw new Error(
+      `Brak zaksięgowanych dowodów w roku ${year}. JPK_KR_PD tworzy się z zamkniętych ksiąg (bez bufora).`,
+    )
 
-  // ---------- konta i obroty ----------
+  // konta i obroty
   const byNumber = new Map(input.accounts.map(a => [a.number, a]))
   type Acc = { number: string; boWn: number; boMa: number; wn: number; ma: number }
   const acc = new Map<string, Acc>()
@@ -283,7 +314,7 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
   for (const e of entries) {
     for (const l of e.lines) {
       const a = touch(l.account_number)
-      const v = r2(Math.abs(l.amount))
+      const v = round2(Math.abs(l.amount))
       const wn = (l.side === 'Wn') === l.amount >= 0
       if (e.journal === 'BO') wn ? (a.boWn += v) : (a.boMa += v)
       else wn ? (a.wn += v) : (a.ma += v)
@@ -298,9 +329,13 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
       const syn = synthetic(a.number)
       const parent = own && syn === a.number ? undefined : byNumber.get(syn)
       if (!own && !parent) unknown.push(a.number)
-      const info: JpkKrAccount = own ?? { number: a.number, name: parent?.name ?? a.number, type: parent?.type ?? 'aktywno-pasywne' }
+      const info: JpkKrAccount = own ?? {
+        number: a.number,
+        name: parent?.name ?? a.number,
+        type: parent?.type ?? 'aktywno-pasywne',
+      }
       const m = accountMarkers(info, parent)
-      const saldo = r2(a.boWn + a.wn - a.boMa - a.ma)
+      const saldo = round2(a.boWn + a.wn - a.boMa - a.ma)
       const parentId = syn === a.number ? a.number.charAt(0) : syn
       return (
         '<ZOiS7>' +
@@ -322,15 +357,24 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
       )
     })
     .join('')
-  if (unknown.length) warnings.push(`Konta spoza planu kont: ${unknown.slice(0, 10).join(', ')}${unknown.length > 10 ? '…' : ''}. Dodaj je do planu kont.`)
+  if (unknown.length)
+    warnings.push(
+      `Konta spoza planu kont: ${unknown.slice(0, 10).join(', ')}${unknown.length > 10 ? '…' : ''}. Dodaj je do planu kont.`,
+    )
   const inne = sortedAcc.filter(a => {
     const own = byNumber.get(a.number)
     const parent = byNumber.get(synthetic(a.number))
     return accountMarkers(own ?? { number: a.number, name: '', type: '' }, parent).poz === 'INNE'
   })
-  if (inne.length) warnings.push(`Konta ze znacznikiem INNE (bez dopasowania): ${inne.slice(0, 10).map(a => a.number).join(', ')}. Ustaw znacznik w tabeli znaczników kont.`)
+  if (inne.length)
+    warnings.push(
+      `Konta ze znacznikiem INNE (bez dopasowania): ${inne
+        .slice(0, 10)
+        .map(a => a.number)
+        .join(', ')}. Ustaw znacznik w tabeli znaczników kont.`,
+    )
 
-  // ---------- kontrahenci ----------
+  // kontrahenci
   const parties = new Map<string, { name: string; nip: string }>()
   const addParty = (nip?: string | null, name?: string | null) => {
     const code = partyCode(nip, name)
@@ -339,7 +383,7 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
     return code
   }
 
-  // ---------- dziennik ----------
+  // dziennik
   let z = 0
   let sumD = 0
   let sumWn = 0
@@ -350,14 +394,16 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
       const code = addParty(e.counterparty_nip, e.counterparty_name)
       for (const l of e.lines) addParty(l.counterparty_nip, l.counterparty_name)
       const [jName, docType] = JOURNAL_NAMES[e.journal] ?? [e.journal, 'Dowód księgowy']
-      const value = r2(e.lines.reduce((t, l) => t + ((l.side === 'Wn') === l.amount >= 0 ? Math.abs(l.amount) : 0), 0))
+      const value = round2(
+        e.lines.reduce((t, l) => t + ((l.side === 'Wn') === l.amount >= 0 ? Math.abs(l.amount) : 0), 0),
+      )
       sumD += value
       const ksef = e.ksef_number && KSEF_RE.test(e.ksef_number) ? e.ksef_number : null
       if (e.journal === 'SPR' && !ksef) noKsef++
       const lines = e.lines
         .map(l => {
           z++
-          const v = r2(Math.abs(l.amount))
+          const v = round2(Math.abs(l.amount))
           const wn = (l.side === 'Wn') === l.amount >= 0
           if (wn) sumWn += v
           else sumMa += v
@@ -390,34 +436,26 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
       )
     })
     .join('')
-  if (noKsef) warnings.push(`${noKsef} dowodów sprzedaży bez numeru KSeF (D_12). Jeśli faktura była wystawiona w KSeF, numer jest wymagany.`)
+  if (noKsef)
+    warnings.push(
+      `${noKsef} dowodów sprzedaży bez numeru KSeF (D_12). Jeśli faktura była wystawiona w KSeF, numer jest wymagany.`,
+    )
 
   const kontrahenci = [...parties.entries()]
-    .map(([code, p]) =>
-      '<Kontrahent>' +
-      el('T_1', tok(code)) +
-      (p.nip ? el('T_2', NIP_RE.test(p.nip) ? 'PL' : '') + el('T_3', tok(p.nip, 50)) : '') +
-      '</Kontrahent>',
+    .map(
+      ([code, p]) =>
+        '<Kontrahent>' +
+        el('T_1', tok(code)) +
+        (p.nip ? el('T_2', NIP_RE.test(p.nip) ? 'PL' : '') + el('T_3', tok(p.nip, 50)) : '') +
+        '</Kontrahent>',
     )
     .join('')
 
-  // ---------- RPD ----------
+  // Rpd
   const rpd = rpdAmounts(input, entries)
 
   const now = input.now ?? new Date()
-  const a = s
-  const adres =
-    '<AdresPol>' +
-    '<etd:KodKraju>PL</etd:KodKraju>' +
-    el('etd:Wojewodztwo', tok(a.voivodeship, 36).toUpperCase()) +
-    el('etd:Powiat', tok(a.county, 36)) +
-    el('etd:Gmina', tok(a.commune, 36)) +
-    el('etd:Ulica', tok(a.street, 65)) +
-    el('etd:NrDomu', tok(a.house_no, 9)) +
-    el('etd:NrLokalu', tok(a.flat_no, 10)) +
-    el('etd:Miejscowosc', tok(a.city, 56)) +
-    el('etd:KodPocztowy', tok(a.postal_code, 8)) +
-    '</AdresPol>'
+  const adres = jpkAdresPol(s)
   const regon = String(subject.regon ?? '').replace(/\D/g, '')
 
   const xml =
@@ -459,8 +497,18 @@ export function buildJpkKrPd(input: JpkKrInput): JpkKrResult {
     '</RPD>' +
     '</JPK>'
 
-  if (Math.abs(sumWn - sumMa) >= 0.01) warnings.push(`Suma Wn (${amt(sumWn)}) różni się od sumy Ma (${amt(sumMa)}). Sprawdź dowody.`)
-  return { xml, entries: entries.length, lines: z, debit: r2(sumWn), credit: r2(sumMa), accounts: sortedAcc.length, warnings, rpd }
+  if (Math.abs(sumWn - sumMa) >= 0.01)
+    warnings.push(`Suma Wn (${amt(sumWn)}) różni się od sumy Ma (${amt(sumMa)}). Sprawdź dowody.`)
+  return {
+    xml,
+    entries: entries.length,
+    lines: z,
+    debit: round2(sumWn),
+    credit: round2(sumMa),
+    accounts: sortedAcc.length,
+    warnings,
+    rpd,
+  }
 }
 
 /**
@@ -476,7 +524,10 @@ export function rpdAmounts(input: Pick<JpkKrInput, 'accounts' | 'adjustments'>, 
     for (const l of e.lines) {
       const own = byNumber.get(l.account_number)
       const parent = byNumber.get(synthetic(l.account_number))
-      const pd = accountMarkers(own ?? { number: l.account_number, name: '', type: '' }, own === parent ? undefined : parent).pd
+      const pd = accountMarkers(
+        own ?? { number: l.account_number, name: '', type: '' },
+        own === parent ? undefined : parent,
+      ).pd
       if (!pd) continue
       const idx = Number(pd.match(/^PD(\d)/)?.[1] ?? 0)
       if (!idx) continue
@@ -495,5 +546,22 @@ export function rpdAmounts(input: Pick<JpkKrInput, 'accounts' | 'adjustments'>, 
     else if (a.kind === 'kup') k[5] += a.amount
     else if (a.kind === 'przychod') k[6] += a.amount
   }
-  return k.map(v => r2(Math.max(0, v)))
+  return k.map(v => round2(Math.max(0, v)))
+}
+
+/** Adres siedziby w układzie JPK (etd:TAdresPolski1) – wspólny dla JPK_KR_PD i JPK_ST_KR. */
+export function jpkAdresPol(a: JpkKrSettings): string {
+  return (
+    '<AdresPol>' +
+    '<etd:KodKraju>PL</etd:KodKraju>' +
+    el('etd:Wojewodztwo', tok(a.voivodeship, 36).toUpperCase()) +
+    el('etd:Powiat', tok(a.county, 36)) +
+    el('etd:Gmina', tok(a.commune, 36)) +
+    el('etd:Ulica', tok(a.street, 65)) +
+    el('etd:NrDomu', tok(a.house_no, 9)) +
+    el('etd:NrLokalu', tok(a.flat_no, 10)) +
+    el('etd:Miejscowosc', tok(a.city, 56)) +
+    el('etd:KodPocztowy', tok(a.postal_code, 8)) +
+    '</AdresPol>'
+  )
 }

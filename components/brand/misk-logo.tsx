@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { cn } from '@/lib/utils'
+import { SeasonLogoDecor } from '@/components/brand/season-logo-decor'
 
 /** Podpis pod napisem MiSK – w języku tej wersji aplikacji. */
 export const MISK_LOGO_SUBTITLE = 'Моя Інтерактивна Супер Бухгалтерка'
@@ -7,7 +8,7 @@ export const MISK_LOGO_SUBTITLE = 'Моя Інтерактивна Супер Б
 type Tone = 'auto' | 'light' | 'dark'
 
 /**
- * Logo MiSK: napis „MiSK” z łukami + podpis „— Моя Інтерактивна Супер Бухгалтерка —”.
+ * Logo MiSK: napis „MiSK” z łukami + podpis „— Moja Interaktywna Super Księgowa —”.
  * tone:
  *  - 'light' – na jasne tło (granatowe „Mi”),
  *  - 'dark'  – na ciemne tło (białe „Mi”, jaśniejszy turkus), np. boczne menu, panel superadmina,
@@ -51,6 +52,7 @@ export function MiskLogo({
             className={cn('object-contain', tone === 'auto' && 'hidden dark:block')}
           />
         )}
+        <SeasonLogoDecor />
       </div>
       {subtitle && (
         <div

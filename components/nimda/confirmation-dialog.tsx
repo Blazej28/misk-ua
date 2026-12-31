@@ -29,12 +29,15 @@ interface ConfirmationDialogProps {
   onCancel?: () => void
 }
 
-const variantConfig: Record<ConfirmationVariant, {
-  icon: typeof AlertTriangle
-  iconBgClass: string
-  iconColorClass: string
-  buttonClass: string
-}> = {
+const variantConfig: Record<
+  ConfirmationVariant,
+  {
+    icon: typeof AlertTriangle
+    iconBgClass: string
+    iconColorClass: string
+    buttonClass: string
+  }
+> = {
   danger: {
     icon: AlertCircle,
     iconBgClass: 'bg-red-500/20',
@@ -45,7 +48,7 @@ const variantConfig: Record<ConfirmationVariant, {
     icon: AlertTriangle,
     iconBgClass: 'bg-amber-500/20',
     iconColorClass: 'text-amber-400',
-    buttonClass: 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600',
+    buttonClass: 'bg-amber-700 hover:bg-amber-800 text-white border-amber-600',
   },
   info: {
     icon: Info,
@@ -57,7 +60,7 @@ const variantConfig: Record<ConfirmationVariant, {
     icon: CheckCircle2,
     iconBgClass: 'bg-emerald-500/20',
     iconColorClass: 'text-emerald-400',
-    buttonClass: 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600',
+    buttonClass: 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-600',
   },
 }
 
@@ -89,7 +92,7 @@ export function ConfirmationDialog({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={(open) => !loading && onOpenChange(open)}>
+    <AlertDialog open={open} onOpenChange={open => !loading && onOpenChange(open)}>
       <AlertDialogContent className="bg-zinc-900 border-zinc-700 text-white max-w-md">
         <AlertDialogHeader>
           <div className="flex items-start gap-4">
@@ -97,17 +100,9 @@ export function ConfirmationDialog({
               <IconComponent className={cn('h-6 w-6', config.iconColorClass)} />
             </div>
             <div className="flex-1 min-w-0">
-              <AlertDialogTitle className="text-white text-lg font-semibold">
-                {title}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-zinc-300 mt-2">
-                {description}
-              </AlertDialogDescription>
-              {helperText && (
-                <p className="text-sm text-zinc-500 mt-3 leading-relaxed">
-                  {helperText}
-                </p>
-              )}
+              <AlertDialogTitle className="text-white text-lg font-semibold">{title}</AlertDialogTitle>
+              <AlertDialogDescription className="text-zinc-300 mt-2">{description}</AlertDialogDescription>
+              {helperText && <p className="text-sm text-zinc-400 mt-3 leading-relaxed">{helperText}</p>}
             </div>
           </div>
         </AlertDialogHeader>

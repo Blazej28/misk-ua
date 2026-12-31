@@ -7,13 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 
 export default function NewPayrollPage() {
@@ -72,13 +66,27 @@ export default function NewPayrollPage() {
             <div>
               <Label>Miesiąc</Label>
               <Input
+                aria-label="Miesiąc"
                 type="month"
-                onChange={(e) => {
+                onChange={e => {
                   const m = e.target.value
                   if (!/^\d{4}-\d{2}$/.test(m)) return
                   const [y, mm] = m.split('-').map(Number)
                   const last = new Date(Date.UTC(y, mm, 0)).getUTCDate()
-                  const months = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+                  const months = [
+                    'styczeń',
+                    'luty',
+                    'marzec',
+                    'kwiecień',
+                    'maj',
+                    'czerwiec',
+                    'lipiec',
+                    'sierpień',
+                    'wrzesień',
+                    'październik',
+                    'listopad',
+                    'grudzień',
+                  ]
                   setFormData({
                     name: `Lista płac – ${months[mm - 1]} ${y}`,
                     pay_period_start: `${m}-01`,
@@ -88,14 +96,17 @@ export default function NewPayrollPage() {
                 }}
                 className="mt-1"
               />
-              <p className="mt-1 text-xs text-muted-foreground">Wypełnia nazwę, okres i datę wypłaty (ostatni dzień miesiąca) – można je zmienić niżej.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Wypełnia nazwę, okres i datę wypłaty (ostatni dzień miesiąca) – można je zmienić niżej.
+              </p>
             </div>
 
             <div>
               <Label>Nazwa listy</Label>
               <Input
+                aria-label="Nazwa listy"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={e => setFormData({ ...formData, name: e.target.value })}
                 placeholder="np. Styczeń 2026"
                 className="mt-1"
                 required
@@ -105,9 +116,10 @@ export default function NewPayrollPage() {
             <div>
               <Label>Początek okresu płacowego</Label>
               <Input
+                aria-label="Początek okresu płacowego"
                 type="date"
                 value={formData.pay_period_start}
-                onChange={(e) => setFormData({ ...formData, pay_period_start: e.target.value })}
+                onChange={e => setFormData({ ...formData, pay_period_start: e.target.value })}
                 className="mt-1"
                 required
               />
@@ -116,9 +128,10 @@ export default function NewPayrollPage() {
             <div>
               <Label>Koniec okresu płacowego</Label>
               <Input
+                aria-label="Koniec okresu płacowego"
                 type="date"
                 value={formData.pay_period_end}
-                onChange={(e) => setFormData({ ...formData, pay_period_end: e.target.value })}
+                onChange={e => setFormData({ ...formData, pay_period_end: e.target.value })}
                 className="mt-1"
                 required
               />
@@ -127,9 +140,10 @@ export default function NewPayrollPage() {
             <div>
               <Label>Data wypłaty</Label>
               <Input
+                aria-label="Data wypłaty"
                 type="date"
                 value={formData.payment_date}
-                onChange={(e) => setFormData({ ...formData, payment_date: e.target.value })}
+                onChange={e => setFormData({ ...formData, payment_date: e.target.value })}
                 className="mt-1"
                 required
               />
@@ -139,11 +153,7 @@ export default function NewPayrollPage() {
               <Button type="submit" disabled={loading}>
                 {loading ? 'Tworzenie...' : 'Utwórz listę'}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.back()}
-              >
+              <Button type="button" variant="outline" onClick={() => router.back()}>
                 Anuluj
               </Button>
             </div>

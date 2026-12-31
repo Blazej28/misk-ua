@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { requireMiskInbox } from '@/lib/mail/misk-inbox'
 import { inboundMessage, summarizeEmailDocument } from '@/lib/email/inbound'
 
@@ -11,7 +12,8 @@ export async function GET(request: NextRequest) {
   const companyId = sp.get('companyId')
   const g = await requireMiskInbox(companyId)
   if (g.error) return g.error
-  const msg = await inboundMessage(companyId!, String(sp.get('logId') ?? ''))
+  // peek=1: mail pokazany sam po wejściu do Poczty – zostaje nieprzeczytany dla firmy
+  const msg = await inboundMessage(companyId!, String(sp.get('logId') ?? ''), sp.get('peek') === '1')
   if (!msg) return NextResponse.json({ error: 'Nie znaleziono maila.' }, { status: 404 })
   return NextResponse.json({ message: msg }, { headers: { 'Cache-Control': 'no-store' } })
 }
@@ -19,8 +21,11 @@ export async function GET(request: NextRequest) {
 /** POST /api/documents/email-inbox/message { companyId, documentId } – „Odczytaj AI”: opis arkusza Excel/CSV zapisanego z maila. */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; documentId?: string }
-  const g = await requireMiskInbox(body.companyId ?? null)
+  const g = await requireMiskInbox(body.companyId ?? null, { write: true })
   if (g.error) return g.error
+  // Zapis opisu dokumentu: prawo do dokumentów, bez „Tylko podgląd” (przegląd 15.12, C-9)
+  const w = await requireCompanyAccess(body.companyId ?? null, { permission: 'documents', write: true })
+  if (w.error) return w.error
   const r = await summarizeEmailDocument(body.companyId!, String(body.documentId ?? ''))
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json(r)

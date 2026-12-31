@@ -16,7 +16,11 @@ export async function GET(request: NextRequest) {
   const g = await guardCompany(companyId, undefined, 'invoices', 'offers')
   if (g.error) return g.error
   if (!(await loadCostingSettings(companyId!))) return NextResponse.json({ history: {} })
-  const ids = (sp.get('product_ids') ?? '').split(',').map(s => s.trim()).filter(s => /^[0-9a-f-]{36}$/i.test(s)).slice(0, 300)
+  const ids = (sp.get('product_ids') ?? '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(s => /^[0-9a-f-]{36}$/i.test(s))
+    .slice(0, 300)
   if (!ids.length) return NextResponse.json({ history: {} })
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase

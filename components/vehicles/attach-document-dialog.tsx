@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { FileText, Loader2, Receipt, Search, Upload } from 'lucide-react'
@@ -27,11 +28,22 @@ interface InvRow {
   vehicle_id: string | null
 }
 
-const money = (n: number | null) => (n === null ? '' : `${Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`)
+const money = (n: number | null) =>
+  n === null ? '' : `${Number(n).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const pl = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
 /** Podpięcie do auta dokumentu z „Moje dokumenty”, faktury z KSeF albo nowego pliku. */
-export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; vehicleId: string; onSaved: () => void }) {
+export function AttachDocumentDialog({
+  open,
+  onOpenChange,
+  vehicleId,
+  onSaved,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  vehicleId: string
+  onSaved: () => void
+}) {
   const [q, setQ] = useState('')
   const [docs, setDocs] = useState<DocRow[]>([])
   const [invs, setInvs] = useState<InvRow[]>([])
@@ -66,7 +78,11 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
   const attach = async (body: { document_id?: string; ksef_invoice_id?: string }, key: string) => {
     setBusy(key)
     try {
-      const res = await fetch(`/api/vehicles/${vehicleId}/documents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const res = await fetch(`/api/vehicles/${vehicleId}/documents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
       const d = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(d.error || 'Nie podpięto')
       toast.success('Podpięto do auta')
@@ -105,7 +121,10 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Podepnij dokument do auta</DialogTitle>
-          <DialogDescription>Faktura za serwis, opony, protokół przeglądu, dowód rejestracyjny… Kwoty faktur i paragonów liczą się w kosztach auta.</DialogDescription>
+          <DialogDescription>
+            Faktura za serwis, opony, protokół przeglądu, dowód rejestracyjny… Kwoty faktur i paragonów liczą się w
+            kosztach auta.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2 rounded-lg border p-3">
@@ -113,7 +132,11 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
             <Upload className="h-4 w-4" /> Nowy plik
           </Label>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+            <Input
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              onChange={e => setFile(e.target.files?.[0] ?? null)}
+            />
             <Input placeholder="Nazwa, np. Przegląd 2026" value={title} onChange={e => setTitle(e.target.value)} />
             <Button onClick={upload} disabled={!file || busy === 'upload'}>
               {busy === 'upload' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Dodaj
@@ -123,7 +146,12 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
 
         <div className="relative">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Szukaj w systemie: kontrahent, numer, nazwa pliku" value={q} onChange={e => setQ(e.target.value)} />
+          <Input
+            className="pl-8"
+            placeholder="Szukaj w systemie: kontrahent, numer, nazwa pliku"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+          />
         </div>
         {loading ? (
           <div className="flex justify-center py-6">
@@ -143,7 +171,12 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
                       {r.vehicle_id && <span className="text-xs text-amber-700"> (przypisana do innego auta)</span>}
                     </span>
                   </span>
-                  <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => attach({ ksef_invoice_id: r.id }, r.id)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === r.id}
+                    onClick={() => attach({ ksef_invoice_id: r.id }, r.id)}
+                  >
                     Podepnij
                   </Button>
                 </div>
@@ -162,7 +195,12 @@ export function AttachDocumentDialog({ open, onOpenChange, vehicleId, onSaved }:
                       {r.vehicle_id && <span className="text-xs text-amber-700"> (przypisany do innego auta)</span>}
                     </span>
                   </span>
-                  <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => attach({ document_id: r.id }, r.id)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === r.id}
+                    onClick={() => attach({ document_id: r.id }, r.id)}
+                  >
                     Podepnij
                   </Button>
                 </div>

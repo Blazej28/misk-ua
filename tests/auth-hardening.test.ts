@@ -22,7 +22,10 @@ function query(table: string) {
     select: (_c?: string, o?: { head?: boolean }) => ((head = !!o?.head), q),
     update: (p: Row) => ((mode = 'update'), (patch = p), q),
     delete: () => ((mode = 'delete'), q),
-    insert: async (r: Row) => (db[table].push({ id: `id-${++idSeq}`, created_at: new Date().toISOString(), verified_at: null, ...r }), { error: null }),
+    insert: async (r: Row) => (
+      db[table].push({ id: `id-${++idSeq}`, created_at: new Date().toISOString(), verified_at: null, ...r }),
+      { error: null }
+    ),
     eq: (k: string, v: unknown) => (filters.push(r => r[k] === v), q),
     neq: (k: string, v: unknown) => (filters.push(r => r[k] !== v), q),
     in: (k: string, v: unknown[]) => (filters.push(r => v.includes(r[k])), q),
@@ -46,7 +49,12 @@ function query(table: string) {
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({ from: (t: string) => query(t) }) }))
 vi.mock('@/lib/whatsapp/meta', () => ({ metaConfigured: () => true }))
 
-import { confirmPhoneFromWhatsApp, parsePhoneCode, startPhoneVerification, pendingPhoneFor } from '@/lib/whatsapp/phone-verify'
+import {
+  confirmPhoneFromWhatsApp,
+  parsePhoneCode,
+  startPhoneVerification,
+  pendingPhoneFor,
+} from '@/lib/whatsapp/phone-verify'
 import { isWeakPassword, randomTemporaryPassword } from '@/lib/auth/weak-password'
 import { sessionNotRevoked } from '@/lib/auth/session-token'
 

@@ -1,0 +1,48 @@
+Receptury i koszt dania	Recipes and dish cost	Rezepturen und Wareneinsatz	Рецептуры и себестоимость блюда	Рецептури та собівартість страви
+Receptury	Recipes	Rezepturen	Рецептуры	Рецептури
+Receptura	Recipe	Rezeptur	Рецептура	Рецептура
+Sprzedaż i zużycie	Sales and usage	Verkauf und Verbrauch	Продажи и расход	Продажі та витрата
+Nowa receptura	New recipe	Neue Rezeptur	Новая рецептура	Нова рецептура
+Nazwa dania	Dish name	Name des Gerichts	Название блюда	Назва страви
+Grupa (np. zupy, desery)	Group (e.g. soups, desserts)	Gruppe (z. B. Suppen, Desserts)	Группа (напр. супы, десерты)	Група (напр. супи, десерти)
+Ile wychodzi z receptury	Recipe yield	Ergibt	Выход по рецептуре	Вихід за рецептурою
+Docelowy food cost (%)	Target food cost (%)	Ziel-Wareneinsatz (%)	Целевой food cost (%)	Цільовий food cost (%)
+Półprodukt, np. sos albo ciasto, zapisz bez ceny i dodaj go potem do dań jako składnik	Save a semi-finished item, e.g. a sauce or dough, without a price and then add it to dishes as an ingredient	Halbfertigprodukte, z. B. Soße oder Teig, ohne Preis speichern und dann als Zutat zu Gerichten hinzufügen	Полуфабрикат, напр. соус или тесто, сохраните без цены и потом добавьте в блюда как ингредиент	Напівфабрикат, напр. соус або тісто, збережіть без ціни й потім додайте до страв як інгредієнт
+Składniki	Ingredients	Zutaten	Ингредиенты	Інгредієнти
+Składnik	Ingredient	Zutat	Ингредиент	Інгредієнт
+Ubytek %	Waste %	Verlust %	Потери %	Втрати %
+brak ceny	no price	kein Preis	нет цены	немає ціни
+podaj, ile jest w opakowaniu	enter the package content	Packungsinhalt angeben	укажите, сколько в упаковке	вкажіть, скільки в упаковці
+nie ma już tego składnika	this ingredient no longer exists	Zutat existiert nicht mehr	этого ингредиента больше нет	цього інгредієнта вже немає
+receptura zawiera samą siebie	the recipe contains itself	Rezeptur enthält sich selbst	рецептура содержит саму себя	рецептура містить саму себе
+Dodaj z magazynu	Add from stock	Aus dem Lager hinzufügen	Добавить со склада	Додати зі складу
+Dodaj półprodukt	Add semi-finished item	Halbfertigprodukt hinzufügen	Добавить полуфабрикат	Додати напівфабрикат
+Dodaj składnik z ceną	Add ingredient with price	Zutat mit Preis hinzufügen	Добавить ингредиент с ценой	Додати інгредієнт із ціною
+Sposób przygotowania, alergeny	Preparation, allergens	Zubereitung, Allergene	Способ приготовления, аллергены	Спосіб приготування, алергени
+W sprzedaży	On sale	Im Verkauf	В продаже	У продажу
+poza sprzedażą	not on sale	nicht im Verkauf	не в продаже	не в продажу
+półprodukt	semi-finished item	Halbfertigprodukt	полуфабрикат	напівфабрикат
+niepełny	incomplete	unvollständig	неполная	неповна
+Zapisz recepturę	Save recipe	Rezeptur speichern	Сохранить рецептуру	Зберегти рецептуру
+Zapisano recepturę	Recipe saved	Rezeptur gespeichert	Рецептура сохранена	Рецептуру збережено
+Usunięto recepturę	Recipe deleted	Rezeptur gelöscht	Рецептура удалена	Рецептуру видалено
+Nie ma jeszcze receptur	No recipes yet	Noch keine Rezepturen	Рецептур пока нет	Рецептур ще немає
+Kliknij „Nowa receptura”. Ceny składników program weźmie z faktur w magazynie	Click “New recipe”. Ingredient prices come from the invoices in stock	Klicken Sie auf „Neue Rezeptur“. Die Zutatenpreise kommen aus den Rechnungen im Lager	Нажмите «Новая рецептура». Цены ингредиентов программа возьмёт из счетов на складе	Натисніть «Нова рецептура». Ціни інгредієнтів програма візьме з рахунків на складі
+Kliknij „Nowa receptura”. Gdy włączysz magazyn, ceny składników będą brane z faktur	Click “New recipe”. Once you turn on the warehouse, ingredient prices will come from invoices	Klicken Sie auf „Neue Rezeptur“. Mit aktiviertem Lager kommen die Zutatenpreise aus den Rechnungen	Нажмите «Новая рецептура». Когда включите склад, цены ингредиентов будут браться из счетов	Натисніть «Нова рецептура». Коли ввімкнете склад, ціни інгредієнтів братимуться з рахунків
+Danie	Dish	Gericht	Блюдо	Страва
+Dania	Dishes	Gerichte	Блюда	Страви
+Koszt netto	Net cost	Kosten netto	Себестоимость нетто	Собівартість нетто
+Zostaje netto	Net margin	Bleibt netto	Остаётся нетто	Залишається нетто
+Sprzedaż dnia	Sales of the day	Tagesverkauf	Продажи за день	Продажі за день
+Najpierw dodaj recepturę z ceną sprzedaży	First add a recipe with a sale price	Fügen Sie zuerst eine Rezeptur mit Verkaufspreis hinzu	Сначала добавьте рецептуру с ценой продажи	Спочатку додайте рецептуру з ціною продажу
+Przepisz z raportu kasy, ile porcji sprzedano. Składniki zejdą z magazynu według receptur	Copy the number of portions sold from the till report. Ingredients will be taken from stock according to the recipes	Übertragen Sie die verkauften Portionen aus dem Kassenbericht. Die Zutaten werden laut Rezepturen vom Lager abgebucht	Перепишите из отчёта кассы, сколько порций продано. Ингредиенты спишутся со склада по рецептурам	Перепишіть зі звіту каси, скільки порцій продано. Інгредієнти спишуться зі складу за рецептурами
+Zapisz sprzedaż	Save sales	Verkauf speichern	Сохранить продажи	Зберегти продажі
+Zapisano sprzedaż	Sales saved	Verkauf gespeichert	Продажи сохранены	Продажі збережено
+Cofnięto sprzedaż	Sales undone	Verkauf rückgängig gemacht	Продажи отменены	Продажі скасовано
+Nie ma zapisanej sprzedaży w tym miesiącu	No sales saved this month	In diesem Monat kein Verkauf gespeichert	В этом месяце нет сохранённых продаж	Цього місяця немає збережених продажів
+Sprzedaż netto	Net sales	Verkauf netto	Продажи нетто	Продажі нетто
+Koszt składników	Ingredient cost	Zutatenkosten	Стоимость ингредиентов	Вартість інгредієнтів
+Koszt jest zaniżony, a część składników nie zeszła z magazynu	The cost is too low and some ingredients were not taken off stock	Die Kosten sind zu niedrig, einige Zutaten wurden nicht vom Lager abgebucht	Стоимость занижена, часть ингредиентов не списана со склада	Собівартість занижена, частину інгредієнтів не списано зі складу
+Popraw składniki w recepturze, cofnij ten zapis i zapisz sprzedaż jeszcze raz.	Correct the ingredients in the recipe, undo this entry and save the sales again.	Korrigieren Sie die Zutaten in der Rezeptur, machen Sie diesen Eintrag rückgängig und speichern Sie den Verkauf erneut.	Исправьте ингредиенты в рецептуре, отмените эту запись и сохраните продажи ещё раз.	Виправте інгредієнти в рецептурі, скасуйте цей запис і збережіть продажі ще раз.
+Poprzedni zapis już się udał, z innym dniem albo innymi porcjami	The previous entry was already saved, with a different day or different portions	Der vorherige Eintrag wurde bereits gespeichert, mit einem anderen Tag oder anderen Portionen	Предыдущая запись уже сохранена, с другим днём или другим числом порций	Попередній запис уже збережено, з іншим днем або іншою кількістю порцій
+Sprawdź go na liście niżej. Jeśli jest błędny, cofnij go, a potem zapisz sprzedaż jeszcze raz.	Check it on the list below. If it is wrong, undo it and then save the sales again.	Prüfen Sie ihn in der Liste unten. Wenn er falsch ist, machen Sie ihn rückgängig und speichern Sie den Verkauf erneut.	Проверьте её в списке ниже. Если она неверна, отмените её, а затем сохраните продажи ещё раз.	Перевірте його у списку нижче. Якщо він неправильний, скасуйте його, а потім збережіть продажі ще раз.

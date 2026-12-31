@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/http/api-errors'
+import { safeErrorText } from '@/lib/security/safe-error'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess, jsonError } from '@/lib/auth/company-access'
 import type { Cell } from '@/lib/import/tabular'
@@ -34,27 +36,41 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.companyId === 'string' ? body.companyId : null
-  const g = await requireCompanyAccess(companyId, SHOP_ACCESS)
+  const g = await requireCompanyAccess(companyId, { ...SHOP_ACCESS, write: true })
   if (g.error) return g.error
   try {
     if (body.action === 'upload') {
       const provider = body.provider as CsvProvider
-      if (!(SHOP_COUNTRY.fileProviders as readonly string[]).includes(provider)) return jsonError(400, 'Виберіть оператора')
+      if (!(SHOP_COUNTRY.fileProviders as readonly string[]).includes(provider))
+        return jsonError(400, 'Виберіть оператора')
       if (!Array.isArray(body.rows) || body.rows.length > 100_000) return jsonError(400, 'Файл порожній або завеликий')
-      const rows = (body.rows as unknown[]).filter(Array.isArray).map(r => (r as unknown[]).slice(0, 80).map(c => (c === null || ['string', 'number', 'boolean'].includes(typeof c) ? c : String(c)) as Cell))
+      const rows = (body.rows as unknown[])
+        .filter(Array.isArray)
+        .map(r =>
+          (r as unknown[])
+            .slice(0, 80)
+            .map(c => (c === null || ['string', 'number', 'boolean'].includes(typeof c) ? c : String(c)) as Cell),
+        )
       let parsed
       try {
         parsed = parseOperatorCsv(provider, rows)
       } catch (e) {
-        return jsonError(400, (e as Error).message)
+        return jsonError(400, safeErrorText((e as Error).message))
       }
       if (!parsed.ops.length) return jsonError(400, 'У файлі немає завершених операцій')
       const inserted = await insertOps(companyId!, null, parsed.ops)
       const linked = await postProcess(companyId!, g.access.user.id)
-      return NextResponse.json({ inFile: parsed.ops.length, inserted, duplicates: parsed.ops.length - inserted, skippedRows: parsed.skipped, linked })
+      return NextResponse.json({
+        inFile: parsed.ops.length,
+        inserted,
+        duplicates: parsed.ops.length - inserted,
+        skippedRows: parsed.skipped,
+        linked,
+      })
     }
     if (typeof body.id !== 'string') return jsonError(400, 'Немає операції')
-    if (body.action === 'ignore' || body.action === 'unignore') await setOpIgnored(companyId!, body.id, body.action === 'ignore')
+    if (body.action === 'ignore' || body.action === 'unignore')
+      await setOpIgnored(companyId!, body.id, body.action === 'ignore')
     else if (body.action === 'unmatch') await unmatchOp(companyId!, body.id)
     else return jsonError(400, 'Невідома дія')
     return NextResponse.json({ ok: true })

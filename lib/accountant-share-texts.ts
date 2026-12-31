@@ -1,9 +1,9 @@
 /**
- * Тексти функції «Надати доступ іншому бухгалтеру» (бухгалтер, запрошений власником, надає доступ до компанії
- * іншим бухгалтерам, а власник це підтверджує або скасовує). Версія UA – тексти одразу українською.
+ * Teksty funkcji „Udostępnij innej księgowej” (księgowa zaproszona przez właściciela daje dostęp
+ * do firmy innym księgowym, a właściciel to potwierdza albo cofa). W wersjach SK/UA tłumaczymy tylko ten plik.
  */
 export const SHARE_TEXTS = {
-  // Сервер
+  // Serwer
   notAccountant: 'Надавати доступ до компанії іншим бухгалтерам може лише бухгалтер цієї компанії',
   notLead:
     'Надавати доступ іншим бухгалтерам може лише головний бухгалтер, тобто запрошений власником. Ви отримали доступ від іншого бухгалтера.',
@@ -33,7 +33,7 @@ export const SHARE_TEXTS = {
     `${name} (${email}) прийняв доступ до компанії ${company}, який надав ваш бухгалтер ${sharer}. ` +
     `Підтвердіть або скасуйте цей доступ у «Доступи компанії» → вкладка «Бухгалтери».`,
 
-  // Панель бухгалтера (Мої клієнти → компанія)
+  // Panel księgowej (Moi klienci → firma)
   cardTitle: 'Надати доступ іншому бухгалтеру',
   cardDesc:
     'Як бухгалтер, запрошений власником, ви можете надати доступ до цієї компанії іншим бухгалтерам, напр. з вашого бюро. ' +
@@ -54,7 +54,7 @@ export const SHARE_TEXTS = {
   revoke: 'Забрати доступ',
   revoked: 'Доступ забрано',
 
-  // Доступи компанії (власник / адміністратор)
+  // Dostępy firmy (właściciel / administrator)
   tabPeople: 'Особи та права',
   tabAccountants: 'Бухгалтери',
   inviteAccountant: 'Запросити бухгалтера',

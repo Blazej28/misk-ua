@@ -96,7 +96,9 @@ export function phoneDigits(v: unknown): string | null {
 }
 
 export function validEmail(v: unknown): string | null {
-  const s = String(v ?? '').trim().toLowerCase()
+  const s = String(v ?? '')
+    .trim()
+    .toLowerCase()
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) ? s : null
 }
 
@@ -115,7 +117,10 @@ export interface LocationLike {
 /** Kod miejsca w magazynie: „A-3-2” (sektor-regał-półka). */
 export function locationCode(l: LocationLike | null | undefined): string {
   if (!l) return ''
-  return [l.sector, l.rack, l.shelf].map(x => String(x ?? '').trim()).filter(Boolean).join('-')
+  return [l.sector, l.rack, l.shelf]
+    .map(x => String(x ?? '').trim())
+    .filter(Boolean)
+    .join('-')
 }
 
 /** Lista miejsc do dodania hurtowo: sektor, regały od–do, półki od–do. */
@@ -125,7 +130,8 @@ export function expandLocations(sector: string, racks: [number, number], shelves
   const [r1, r2] = [Math.max(1, Math.min(racks[0], racks[1])), Math.min(200, Math.max(racks[0], racks[1]))]
   const [p1, p2] = [Math.max(1, Math.min(shelves[0], shelves[1])), Math.min(50, Math.max(shelves[0], shelves[1]))]
   const out: LocationLike[] = []
-  for (let r = r1; r <= r2; r++) for (let p = p1; p <= p2; p++) out.push({ sector: s, rack: String(r), shelf: String(p) })
+  for (let r = r1; r <= r2; r++)
+    for (let p = p1; p <= p2; p++) out.push({ sector: s, rack: String(r), shelf: String(p) })
   return out.slice(0, 2000)
 }
 
@@ -182,7 +188,12 @@ export function isoDate(d: Date): string {
 
 /** Dzisiejsza data w strefie kraju (YYYY-MM-DD). */
 export function todayLocal(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: COUNTRY.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: COUNTRY.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
 }
 
 /** Dzień (YYYY-MM-DD) chwili w strefie kraju. */
@@ -218,7 +229,9 @@ export function stayPeriod(receivedDate: string): { kind: 'winter' | 'summer'; y
 
 /** MM-DD → poprawny format albo null. */
 export function cleanMonthDay(v: unknown): string | null {
-  const m = String(v ?? '').trim().match(/^(\d{1,2})[-./](\d{1,2})$/)
+  const m = String(v ?? '')
+    .trim()
+    .match(/^(\d{1,2})[-./](\d{1,2})$/)
   if (!m) return null
   const mm = Number(m[1])
   const dd = Number(m[2])
@@ -294,7 +307,9 @@ const toHHMM = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')
 export function cleanHours(v: unknown): BookingHours {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<BookingHours>
   const t = (x: unknown, d: string) => (typeof x === 'string' && /^\d{2}:\d{2}$/.test(x) ? x : d)
-  const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter(n => n >= 0 && n <= 6))] : DEFAULT_SETTINGS.booking_hours.days
+  const days = Array.isArray(o.days)
+    ? [...new Set(o.days.map(Number).filter(n => n >= 0 && n <= 6))]
+    : DEFAULT_SETTINGS.booking_hours.days
   const slot = [15, 20, 30, 45, 60, 90, 120].includes(Number(o.slot)) ? Number(o.slot) : 30
   return { from: t(o.from, '08:00'), to: t(o.to, '17:00'), days, slot }
 }
@@ -357,7 +372,11 @@ export function netFromGross(gross: number, vat: string): number {
 }
 
 /** Cena za sezon: komplet → klient → ustawienia firmy. */
-export function seasonPrice(set: { price_season?: number | null }, customer: { price_season?: number | null }, s: { price_season: number }): number {
+export function seasonPrice(
+  set: { price_season?: number | null },
+  customer: { price_season?: number | null },
+  s: { price_season: number },
+): number {
   for (const v of [set.price_season, customer.price_season, s.price_season]) {
     const n = Number(v)
     if (v !== null && v !== undefined && Number.isFinite(n) && n >= 0) return Math.round(n * 100) / 100
@@ -372,9 +391,16 @@ export function matchesQuery(fields: (string | null | undefined)[], q: string): 
   const hay = normalizeSearchText(fields.filter(Boolean).join(' '))
   const plateQ = normPlate(q)
   const digitsQ = q.replace(/\D/g, '')
-  return query.split(' ').every(w => hay.includes(w)) ||
+  return (
+    query.split(' ').every(w => hay.includes(w)) ||
     (plateQ.length >= 3 && fields.some(f => normPlate(f).includes(plateQ))) ||
-    (digitsQ.length >= 5 && fields.some(f => String(f ?? '').replace(/\D/g, '').includes(digitsQ)))
+    (digitsQ.length >= 5 &&
+      fields.some(f =>
+        String(f ?? '')
+          .replace(/\D/g, '')
+          .includes(digitsQ),
+      ))
+  )
 }
 
 /** Link wa.me z gotową wiadomością (wysyła użytkownik ze swojego WhatsAppa). */

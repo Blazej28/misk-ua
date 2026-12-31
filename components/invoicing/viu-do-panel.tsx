@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Download, Loader2, RefreshCw } from 'lucide-react'
@@ -10,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { ViuDoSummary } from '@/lib/invoicing/oss'
+import { noFormula } from '@/lib/security/csv-safe'
 
 interface Data extends ViuDoSummary {
   deadline: string
@@ -17,7 +19,7 @@ interface Data extends ViuDoSummary {
   rates: { currency: string; rate: number | null; date: string | null; manual: boolean; error?: string }[]
 }
 
-const eur = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const eur = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dpl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '')
 const pct = (v: number) => `${String(v).replace('.', ',')}%`
 
@@ -44,7 +46,7 @@ const QUARTERS = (() => {
 })()
 
 const csvDownload = (name: string, rows: (string | number)[][]) => {
-  const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+  const csv = '﻿' + rows.map(r => r.map(c => `"${noFormula(String(c)).replace(/"/g, '""')}"`).join(';')).join('\r\n')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   a.download = name
@@ -62,7 +64,8 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
     setLoading(true)
     try {
       const qs = new URLSearchParams({ company_id: companyId, quarter })
-      for (const [c, v] of Object.entries(manual)) if (Number(v.replace(',', '.')) > 0) qs.set(`rate_${c}`, v.replace(',', '.'))
+      for (const [c, v] of Object.entries(manual))
+        if (Number(v.replace(',', '.')) > 0) qs.set(`rate_${c}`, v.replace(',', '.'))
       const res = await fetch(`/api/vat-oss?${qs}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Nie udało się wczytać')
@@ -102,7 +105,9 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
           <TableBody>
             {rows.map(l => (
               <TableRow key={`${l.country}${l.rate}`}>
-                <TableCell>{l.countryName} ({l.country})</TableCell>
+                <TableCell>
+                  {l.countryName} ({l.country})
+                </TableCell>
                 <TableCell>{l.rateType === 'standard' ? 'podstawowa' : 'obniżona'}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(l.rate)}</TableCell>
                 <TableCell className="text-right tabular-nums">{eur(l.net)}</TableCell>
@@ -139,7 +144,15 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
       ...data.corrections.map(c => ['Korekta', c.country, `za ${c.period}`, '', '', eur(c.vat)]),
       [],
       ['Faktura', 'Kraj', 'Waluta', 'Netto (waluta)', 'VAT (waluta)', 'Netto EUR', 'VAT EUR'],
-      ...data.invoices.map(i => [i.number ?? '', i.country, i.currency, eur(i.net), eur(i.vat), eur(i.netEur), eur(i.vatEur)]),
+      ...data.invoices.map(i => [
+        i.number ?? '',
+        i.country,
+        i.currency,
+        eur(i.net),
+        eur(i.vat),
+        eur(i.netEur),
+        eur(i.vatEur),
+      ]),
     ])
   }
 
@@ -148,7 +161,12 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
       <div className="flex flex-wrap items-end gap-3 print:hidden">
         <div>
           <Label className="text-xs">Kwartał</Label>
-          <select className="h-9 w-40 rounded-md border border-input bg-transparent px-2 text-sm" value={quarter} onChange={e => setQuarter(e.target.value)}>
+          <select
+            aria-label="Kwartał"
+            className="h-9 w-40 rounded-md border border-input bg-transparent px-2 text-sm"
+            value={quarter}
+            onChange={e => setQuarter(e.target.value)}
+          >
             {[...new Set([quarter, ...QUARTERS])].map(q => (
               <option key={q} value={q}>
                 {q.replace(/^(\d{4})-Q(\d)$/, '$2 kw. $1')}
@@ -156,10 +174,14 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
             ))}
           </select>
         </div>
-        <Button variant="outline" size="icon" onClick={load} disabled={loading}>
+        <Button aria-label="Odśwież" variant="outline" size="icon" onClick={load} disabled={loading}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
         </Button>
-        <Button variant="outline" disabled={!data || (!data.lines.length && !data.corrections.length)} onClick={exportCsv}>
+        <Button
+          variant="outline"
+          disabled={!data || (!data.lines.length && !data.corrections.length)}
+          onClick={exportCsv}
+        >
           <Download className="mr-2 h-4 w-4" /> CSV
         </Button>
       </div>
@@ -170,7 +192,11 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
             <CardHeader className="pb-2">
               <CardTitle className="text-base">VIU-DO za {qLabel}</CardTitle>
               <CardDescription>
-                Procedura OSS: sprzedaż konsumentom z innych krajów UE ze stawką VAT ich kraju. Deklarację składasz w e-Urzędzie Skarbowym (VIU-DO) i wpłacasz VAT w euro do {dpl(data.deadline)}, także deklarację zerową, gdy w kwartale nie było sprzedaży OSS. Kwoty przeliczone kursem EBC z {dpl(data.rateDate)} (gdy tego dnia nie było kursu: z następnego dnia publikacji). Do VIU-DO trafiają tylko faktury z aplikacji oznaczone „Procedura OSS”.
+                Procedura OSS: sprzedaż konsumentom z innych krajów UE ze stawką VAT ich kraju. Deklarację składasz w
+                e-Urzędzie Skarbowym (VIU-DO) i wpłacasz VAT w euro do {dpl(data.deadline)}, także deklarację zerową,
+                gdy w kwartale nie było sprzedaży OSS. Kwoty przeliczone kursem EBC z {dpl(data.rateDate)} (gdy tego
+                dnia nie było kursu: z następnego dnia publikacji). Do VIU-DO trafiają tylko faktury z aplikacji
+                oznaczone „Procedura OSS”.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
@@ -180,7 +206,8 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
               {data.rates.map(r => (
                 <div key={r.currency} className="flex flex-wrap items-center gap-2">
                   <span>
-                    Kurs EBC 1 EUR = {r.rate ? `${r.rate} ${r.currency}` : '—'} {r.date ? `(${dpl(r.date)})` : r.manual ? '(wpisany ręcznie)' : ''}
+                    Kurs EBC 1 EUR = {r.rate ? `${r.rate} ${r.currency}` : '—'}{' '}
+                    {r.date ? `(${dpl(r.date)})` : r.manual ? '(wpisany ręcznie)' : ''}
                   </span>
                   {r.error && <span className="text-amber-700">{r.error}</span>}
                   <Input
@@ -196,7 +223,9 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
               ))}
               {data.missingRates.length > 0 && (
                 <p className="flex items-start gap-2 text-amber-700">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Brak kursu EBC dla: {data.missingRates.join(', ')}. Faktury w tych walutach pominięto; wpisz kurs ręcznie i kliknij „Przelicz”.
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Brak kursu EBC dla:{' '}
+                  {data.missingRates.join(', ')}. Faktury w tych walutach pominięto; wpisz kurs ręcznie i kliknij
+                  „Przelicz”.
                 </p>
               )}
             </CardContent>
@@ -204,7 +233,8 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
 
           {!data.lines.length && !data.corrections.length && (
             <p className="rounded-md border p-6 text-center text-sm text-muted-foreground">
-              Brak faktur OSS w tym kwartale. Jeśli firma jest zarejestrowana w OSS, złóż deklarację zerową. Fakturę OSS wystawisz w Faktury → Wystaw fakturę → „Procedura OSS”.
+              Brak faktur OSS w tym kwartale. Jeśli firma jest zarejestrowana w OSS, złóż deklarację zerową. Fakturę OSS
+              wystawisz w Faktury → Wystaw fakturę → „Procedura OSS”.
             </p>
           )}
           {services.length > 0 && table('Część C.1: świadczenie usług', services)}
@@ -214,7 +244,10 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Korekty wcześniejszych kwartałów</CardTitle>
-                <CardDescription>Faktury korygujące do faktur OSS z poprzednich kwartałów. W VIU-DO wpisujesz je w części „Korekty” (okres, kraj, kwota VAT), nie w sprzedaży bieżącego kwartału.</CardDescription>
+                <CardDescription>
+                  Faktury korygujące do faktur OSS z poprzednich kwartałów. W VIU-DO wpisujesz je w części „Korekty”
+                  (okres, kraj, kwota VAT), nie w sprzedaży bieżącego kwartału.
+                </CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto p-0">
                 <Table>
@@ -285,7 +318,8 @@ export function ViuDoPanel({ companyId, month }: { companyId: string; month: str
             </Card>
           )}
           <p className="text-xs text-muted-foreground">
-            Stawki i rodzaj stawki (podstawowa / obniżona) pochodzą z faktur. Sprzedaż OSS nie trafia do JPK_V7 ani do KSeF. Przed złożeniem porównaj kwoty z księgową.
+            Stawki i rodzaj stawki (podstawowa / obniżona) pochodzą z faktur. Sprzedaż OSS nie trafia do JPK_V7 ani do
+            KSeF. Przed złożeniem porównaj kwoty z księgową.
           </p>
         </>
       )}

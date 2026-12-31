@@ -1,10 +1,12 @@
 /**
  * Zgłoszenia do ubezpieczeń (ZUS ZUA) i wyrejestrowania (ZUS ZWUA) pracowników i zleceniobiorców jako dokumenty
- * KEDU 5.6 – do importu w ePłatniku razem z DRA albo osobno. Termin: 7 dni od początku / końca tytułu.
- * Pola wg broszur ZUS „ZUA” i „ZWUA” i schematu kedu_5_6.xsd. Czyste funkcje (testy: tests/zus-registration.test.ts).
+ * KEDU 5.7 – do importu w ePłatniku razem z DRA albo osobno. Termin: 7 dni od początku / końca tytułu.
+ * Pola wg broszur ZUS „ZUA” i „ZWUA” i schematu kedu_5_7.xsd. Czyste funkcje (testy: tests/zus-registration.test.ts).
  */
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+import { xmlEscape } from '@/lib/xml-text'
+
+const esc = (s: string) => xmlEscape(s)
 const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
 function el(name: string, value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return ''
@@ -65,7 +67,14 @@ export function parseAddress(text: string | null | undefined): Address | null {
     street = null
     house = streetRaw
   }
-  return { postalCode: postal ? postal[1] + postal[2] : null, city: cityPart || null, commune: cityPart || null, street, house: house?.toUpperCase() ?? null, flat }
+  return {
+    postalCode: postal ? postal[1] + postal[2] : null,
+    city: cityPart || null,
+    commune: cityPart || null,
+    street,
+    house: house?.toUpperCase() ?? null,
+    flat,
+  }
 }
 
 /** Płeć z PESEL (przedostatnia cyfra parzysta = K). */
@@ -120,7 +129,8 @@ const personBlock = (x: RegistrationPerson) =>
   el('p6', cut(x.firstName, 22)) +
   el('p7', x.birthDate || null)
 
-const titleBlock = (code: string, x?: RegistrationPerson) => block('p1', el('p1', code) + el('p2', x?.pensionDigit ?? '0') + el('p3', x?.disabilityDigit ?? '0'))
+const titleBlock = (code: string, x?: RegistrationPerson) =>
+  block('p1', el('p1', code) + el('p2', x?.pensionDigit ?? '0') + el('p3', x?.disabilityDigit ?? '0'))
 
 function addressBlock(a: Address | null | undefined): string {
   if (!a) return ''
@@ -140,7 +150,10 @@ function addressBlock(a: Address | null | undefined): string {
  * Pracownik: emerytalne, rentowe, chorobowe, wypadkowe. Zleceniobiorca: emerytalne, rentowe, wypadkowe
  * oraz dobrowolne chorobowe w bloku VIII, gdy zaznaczone w Kadrach. Adres w bloku XI (zameldowania).
  */
-export function buildZua(p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string }, idDokumentu = 1): string {
+export function buildZua(
+  p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string },
+  idDokumentu = 1,
+): string {
   const x = p.person
   const employee = x.titleCode.startsWith('01')
   const pl = !x.citizenship || /^(pl|polskie|polska)$/i.test(x.citizenship)
@@ -164,7 +177,10 @@ export function buildZua(p: { payer: Payer; person: RegistrationPerson; from: st
  * ZUS ZZA: zgłoszenie tylko do ubezpieczenia zdrowotnego – np. zleceniobiorca, który ma inny tytuł do ubezpieczeń
  * społecznych (etat co najmniej za minimalne wynagrodzenie, własna firma).
  */
-export function buildZza(p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string }, idDokumentu = 1): string {
+export function buildZza(
+  p: { payer: Payer; person: RegistrationPerson; from: string; nfz: string; filledOn: string },
+  idDokumentu = 1,
+): string {
   const x = p.person
   const pl = !x.citizenship || /^(pl|polskie|polska)$/i.test(x.citizenship)
   return (
@@ -172,7 +188,11 @@ export function buildZza(p: { payer: Payer; person: RegistrationPerson; from: st
     block('I', el('p1', '1')) +
     block('II', payerBlock(p.payer)) +
     block('III', personBlock(x)) +
-    block('IV', el('p3', pl ? null : cut(x.citizenship, 22)) + el('p4', sexFromPesel(x.idType && x.idType !== 'P' ? '' : x.pesel))) +
+    block(
+      'IV',
+      el('p3', pl ? null : cut(x.citizenship, 22)) +
+        el('p4', sexFromPesel(x.idType && x.idType !== 'P' ? '' : x.pesel)),
+    ) +
     block('V', titleBlock(x.titleCode, x)) +
     block('VI', el('p1', p.from) + el('p2', p.nfz)) +
     block('VIII', addressBlock(x.address)) +
@@ -182,7 +202,10 @@ export function buildZza(p: { payer: Payer; person: RegistrationPerson; from: st
 }
 
 /** ZUS ZWUA: wyrejestrowanie z ubezpieczeń z powodu ustania tytułu (kod 100) od dnia następnego po końcu umowy. */
-export function buildZwua(p: { payer: Payer; person: RegistrationPerson; lastDay: string; filledOn: string }, idDokumentu = 1): string {
+export function buildZwua(
+  p: { payer: Payer; person: RegistrationPerson; lastDay: string; filledOn: string },
+  idDokumentu = 1,
+): string {
   const x = p.person
   return (
     `<ZUSZWUA id_dokumentu="${idDokumentu}">` +
@@ -214,7 +237,11 @@ export function validateRegistration(p: { payer: Payer; person: RegistrationPers
   if (!/^\d{10}$/.test(digits(p.payer.nip))) err.push('Firma nie ma poprawnego NIP')
   const doc = p.person.idType && p.person.idType !== 'P'
   if (doc ? !/^[A-Z0-9]{3,9}$/.test(p.person.pesel) : !/^\d{11}$/.test(digits(p.person.pesel)))
-    err.push(doc ? `${who}: seria i numer dokumentu – od 3 do 9 liter i cyfr` : `${who}: brak PESEL (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS” w Kadrach)`)
+    err.push(
+      doc
+        ? `${who}: seria i numer dokumentu – od 3 do 9 liter i cyfr`
+        : `${who}: brak PESEL (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS” w Kadrach)`,
+    )
   if (doc && !p.person.birthDate) err.push(`${who}: przy dokumencie zamiast PESEL potrzebna data urodzenia`)
   if (!p.person.lastName.trim() || !p.person.firstName.trim()) err.push(`${who || 'Osoba'}: brak imienia lub nazwiska`)
   return err

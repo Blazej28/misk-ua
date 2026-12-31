@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Building2, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
+import { EmailCodeDialog } from '@/components/auth/email-code-dialog'
 import { writeActiveCompanyId } from '@/lib/active-company'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,6 +42,8 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const [showPassword, setShowPassword] = useState(false)
   const [form, setForm] = useState({ name: '', phone: '', password: '', confirm: '' })
   const autoAccepted = useRef(false)
+  // Kod z e-maila potwierdza, że adres z zaproszenia należy do tej osoby
+  const [codeStep, setCodeStep] = useState<{ error: string | null } | null>(null)
   const self = `/join/${token}`
 
   useEffect(() => {
@@ -51,7 +54,11 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
         if (!j.success) return setError(j.error || 'Zaproszenie nie istnieje')
         setInfo(j)
         setMode(j.hasAccount ? 'login' : 'register')
-        setForm(prev => ({ ...prev, name: prev.name || j.registerName || '', phone: prev.phone || j.registerPhone || '' }))
+        setForm(prev => ({
+          ...prev,
+          name: prev.name || j.registerName || '',
+          phone: prev.phone || j.registerPhone || '',
+        }))
       })
       .catch(() => setError('Brak połączenia'))
   }, [token, isLoading])
@@ -87,8 +94,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }))
 
-  const register = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const register = async (emailCode?: string) => {
     if (!info?.registerEmail) return
     setFormError(null)
     if (form.password.length < 8) return setFormError('Hasło musi mieć co najmniej 8 znaków')
@@ -104,9 +110,16 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           phone: form.phone.trim(),
           password: form.password,
           inviteToken: token,
+          emailCode,
         }),
       })
       const j = await res.json().catch(() => ({}))
+      if (j.needsEmailCode) {
+        setCodeStep({ error: res.status === 202 ? null : j.error || null })
+        setBusy(false)
+        return
+      }
+      setCodeStep(null)
       if (!res.ok || !j.success) {
         if (j.code === 'email_taken') {
           setMode('login')
@@ -179,6 +192,16 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-10">
+      {/* Poza formularzem: „Potwierdź” w oknie nie może wysłać też formularza dołączania (wysłałby nowy kod) */}
+      <EmailCodeDialog
+        open={!!codeStep}
+        email={info?.registerEmail ?? ''}
+        error={codeStep?.error ?? null}
+        busy={busy}
+        onSubmit={code => void register(code)}
+        onResend={() => void register()}
+        onClose={() => setCodeStep(null)}
+      />
       <Card className="w-full max-w-md">
         {!info && !error ? (
           <CardContent className="flex justify-center p-10">
@@ -242,7 +265,13 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
                   </Button>
                 </>
               ) : mode === 'register' ? (
-                <form onSubmit={register} className="space-y-4">
+                <form
+                  onSubmit={e => {
+                    e.preventDefault()
+                    void register()
+                  }}
+                  className="space-y-4"
+                >
                   <p className="text-sm text-muted-foreground">
                     Podaj swoje dane i ustal hasło. Firmy nie trzeba zakładać, od razu trafisz do {info.company}.
                   </p>
@@ -268,7 +297,14 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
                   </Button>
                   <p className="text-center text-sm text-muted-foreground">
                     Masz już konto na ten adres?{' '}
-                    <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setFormError(null); setMode('login') }}>
+                    <button
+                      type="button"
+                      className="font-medium text-primary hover:underline"
+                      onClick={() => {
+                        setFormError(null)
+                        setMode('login')
+                      }}
+                    >
                       Zaloguj się
                     </button>
                   </p>
@@ -290,13 +326,23 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
                     Zaloguj i dołącz
                   </Button>
                   <p className="text-center text-sm text-muted-foreground">
-                    <Link href={`/login?next=${encodeURIComponent(self)}`} className="font-medium text-primary hover:underline">
+                    <Link
+                      href={`/login?next=${encodeURIComponent(self)}`}
+                      className="font-medium text-primary hover:underline"
+                    >
                       Nie pamiętam hasła
                     </Link>
                     {!info.hasAccount && (
                       <>
                         {' · '}
-                        <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setFormError(null); setMode('register') }}>
+                        <button
+                          type="button"
+                          className="font-medium text-primary hover:underline"
+                          onClick={() => {
+                            setFormError(null)
+                            setMode('register')
+                          }}
+                        >
                           Nie mam konta
                         </button>
                       </>

@@ -52,7 +52,22 @@ export function parseJpk(xml: string): ParsedImport {
   throw new Error(`Plik ${kod || 'JPK'} nie zawiera faktur sprzedaży. Pobierz z programu plik JPK_FA albo JPK_V7.`)
 }
 
-const NET_FA = ['P_13_1', 'P_13_2', 'P_13_3', 'P_13_4', 'P_13_5', 'P_13_6', 'P_13_6_1', 'P_13_6_2', 'P_13_6_3', 'P_13_7', 'P_13_8', 'P_13_9', 'P_13_10', 'P_13_11']
+const NET_FA = [
+  'P_13_1',
+  'P_13_2',
+  'P_13_3',
+  'P_13_4',
+  'P_13_5',
+  'P_13_6',
+  'P_13_6_1',
+  'P_13_6_2',
+  'P_13_6_3',
+  'P_13_7',
+  'P_13_8',
+  'P_13_9',
+  'P_13_10',
+  'P_13_11',
+]
 const VAT_FA = ['P_14_1', 'P_14_2', 'P_14_3', 'P_14_4', 'P_14_5']
 
 function invoiceType(rodzaj: string | null): string {
@@ -148,7 +163,9 @@ function parseJpkV7(jpk: Node, label: string): ParsedImport {
       sale_date: parseDate(txt(r.DataSprzedazy)),
       due_date: null,
       counterparty_name: name && name.toLowerCase() !== 'brak' ? name : null,
-      counterparty_nip: nip ?? (rawNip && rawNip.toLowerCase() !== 'brak' ? clean(`${country === 'PL' ? '' : country}${rawNip}`, 40) : null),
+      counterparty_nip:
+        nip ??
+        (rawNip && rawNip.toLowerCase() !== 'brak' ? clean(`${country === 'PL' ? '' : country}${rawNip}`, 40) : null),
       counterparty_address: null,
       net_amount: net,
       vat_amount: vat,
@@ -169,7 +186,11 @@ function empty(format: ParsedImport['format'], label: string): ParsedImport {
 }
 
 /** Rozbija adres jednolinijkowy („ul. Polna 1, 00-950 Warszawa”) na ulicę, kod i miasto. */
-export function splitAddress(address: string | null): { address: string | null; postal_code: string | null; city: string | null } {
+export function splitAddress(address: string | null): {
+  address: string | null
+  postal_code: string | null
+  city: string | null
+} {
   if (!address) return { address: null, postal_code: null, city: null }
   const m = address.match(/^(.*?)[,\s]+(\d{2}-\d{3})\s+(.+)$/)
   if (m) return { address: clean(m[1].replace(/,\s*$/, '')), postal_code: m[2], city: clean(m[3]) }

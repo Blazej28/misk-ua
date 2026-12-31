@@ -37,7 +37,14 @@ describe('historia działań – grupowanie', () => {
 
   it('pozycje faktury w tej samej operacji należą do faktury', () => {
     const rows = [
-      row({ id: 2, table_name: 'sales_invoice_items', row_key: 'it1', parent_key: 'inv1', action: 'INSERT', record_label: 'Usługa' }),
+      row({
+        id: 2,
+        table_name: 'sales_invoice_items',
+        row_key: 'it1',
+        parent_key: 'inv1',
+        action: 'INSERT',
+        record_label: 'Usługa',
+      }),
       row({ id: 1 }),
     ]
     const e = groupEntries(rows)
@@ -56,7 +63,61 @@ describe('historia działań – grupowanie', () => {
   })
 
   it('konflikt z bazy', () => {
-    expect(parseConflict('Błąd: MISK_CONFLICT|Anna Nowak|2026-12-11T22:41:00Z')).toEqual({ who: 'Anna Nowak', at: '2026-12-11T22:41:00Z' })
+    expect(parseConflict('Błąd: MISK_CONFLICT|Anna Nowak|2026-12-11T22:41:00Z')).toEqual({
+      who: 'Anna Nowak',
+      at: '2026-12-11T22:41:00Z',
+    })
     expect(parseConflict('inny błąd')).toBeNull()
+  })
+})
+
+describe('historia działań – filtry, CSV i przywracanie', () => {
+  it('każdy rodzaj rekordu z historii ma swój obszar w filtrze „Gdzie”', async () => {
+    const { AL_AREAS, AL_TABLE } = await import('@/lib/activity-log/texts')
+    const inAreas = new Set(AL_AREAS.flatMap(a => a.tables))
+    expect(Object.keys(AL_TABLE).filter(t => !inAreas.has(t))).toEqual([])
+  })
+
+  it('odpowiedzi o firmach powiązanych widzi w historii tylko właściciel, listę – osoba z finansami', async () => {
+    const { hiddenHistoryTables } = await import('@/lib/activity-log/core')
+    const hidden = hiddenHistoryTables(['finance'])
+    expect(hidden).toContain('related_party_checks')
+    expect(hidden).not.toContain('ryczalt_related_parties')
+    expect(hiddenHistoryTables([])).toContain('ryczalt_related_parties')
+  })
+
+  it('link do ekranu tylko dla ścieżek wewnątrz aplikacji', async () => {
+    const { pageHref } = await import('@/lib/activity-log/core')
+    expect(pageHref('/invoices/sales/1')).toBe('/invoices/sales/1')
+    expect(pageHref('//evil.example')).toBeNull()
+    expect(pageHref('https://evil.example')).toBeNull()
+    expect(pageHref('/api/historia')).toBeNull()
+    expect(pageHref(null)).toBeNull()
+  })
+
+  it('CSV: średnik, BOM, było → jest i kto przywrócił', async () => {
+    const { historyCsv } = await import('@/lib/activity-log/core')
+    const csv = historyCsv(
+      [
+        row({ undone_at: '2026-12-12T10:00:00Z', undone_by: 'owner', record_label: 'FV; 1' }),
+        row({ id: 2, action: 'DELETE', table_name: 'documents', old_data: { name: 'umowa.pdf' }, new_data: null }),
+      ],
+      { u1: 'Anna Nowak', owner: 'Jan Właściciel' },
+      iso => iso.slice(0, 10),
+    )
+    expect(csv.startsWith('﻿')).toBe(true)
+    const lines = csv.trim().split('\r\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain('Anna Nowak;змінено;Рахунок')
+    expect(lines[1]).toContain('строк оплати: 2026-12-10 → 2026-12-20')
+    expect(lines[1]).toContain('Jan Właściciel, 2026-12-12')
+    expect(lines[2]).toContain('видалено;Документ')
+    expect(lines[2]).toContain('назва: umowa.pdf')
+  })
+
+  it('wpis zapamiętuje, kto cofnął / przywrócił', () => {
+    const [e] = groupEntries([row({ undone_at: '2026-12-12T10:00:00Z', undone_by: 'owner' })], false)
+    expect(e.undone).toBe(true)
+    expect(e.undoneBy).toBe('owner')
   })
 })

@@ -10,6 +10,7 @@
  */
 import { detectAllSeries, parseInvoiceNumber, seriesKeyOf } from './ksef-numbering'
 import { formatInvoiceNumber, numberPeriod, type NumberReset } from './numbering'
+import { round2 } from '@/lib/utils'
 
 export type CheckSource = 'app' | 'ksef' | 'import' | 'file'
 
@@ -96,7 +97,6 @@ const MAX_GAP = 500
 const SOURCE_ORDER: CheckSource[] = ['app', 'ksef', 'import', 'file']
 
 export const numberKey = (n: string) => n.replace(/\s+/g, '').toUpperCase()
-const round2 = (n: number) => Math.round(n * 100) / 100
 const normName = (s: string) =>
   s
     .toLowerCase()
@@ -126,7 +126,7 @@ function entryOf(r: CheckRow): CheckEntry {
 
 /**
  * Numer może mieć dwa odczyty, gdy numer kolejny równa się miesiącowi (OBE/10/10/2025:
- * {NR}/{MM} albo {MM}/{NR}). Zwraca wszystkie odczyty; wybór według serii, w której są pozostałe faktury.
+ * {NR}/{MM} albo {MM}/{NR}) albo rokowi (FV/2026/2026). Zwraca wszystkie odczyty; wybór według serii, w której są pozostałe faktury.
  */
 function readings(num: string, date: string): Array<{ pattern: string; seq: number }> {
   const first = parseInvoiceNumber(num, date)
@@ -136,13 +136,19 @@ function readings(num: string, date: string): Array<{ pattern: string; seq: numb
   const parts = num.trim().split(/([\/\-_.\s]+)/)
   const tokens = first.pattern.split(/([\/\-_.\s]+)/)
   if (parts.length === tokens.length) {
-    const mi = tokens.findIndex(t => t === '{MM}')
     const ni = tokens.findIndex(t => /^\{NR\d?\}$/.test(t))
-    if (mi >= 0 && ni >= 0 && parts[mi] === m && /^\d+$/.test(parts[ni]) && Number(parts[ni]) === Number(m)) {
+    // Numer kolejny równy miesiącowi (OBE/10/10/2025) albo rokowi (FV/2026/2026): oba odczyty są możliwe
+    for (const [token, value] of [
+      ['{MM}', m],
+      ['{RRRR}', date.slice(0, 4)],
+    ]) {
+      const ti = tokens.indexOf(token)
+      if (ti < 0 || ni < 0 || parts[ti] !== value) continue
+      if (!/^\d+$/.test(parts[ni]) || Number(parts[ni]) !== Number(value)) continue
       const alt = [...tokens]
-      alt[mi] = tokens[ni].replace(/\{NR\d?\}/, parts[mi].length > 1 && parts[mi].startsWith('0') ? `{NR${parts[mi].length}}` : '{NR}')
-      alt[ni] = '{MM}'
-      out.push({ pattern: alt.join(''), seq: Number(parts[mi]) })
+      alt[ti] = parts[ti].length > 1 && parts[ti].startsWith('0') ? `{NR${parts[ti].length}}` : '{NR}'
+      alt[ni] = token
+      out.push({ pattern: alt.join(''), seq: Number(parts[ti]) })
     }
   }
   return out
@@ -182,7 +188,10 @@ function resetOf(pattern: string, list: Parsed[]): NumberReset {
   return months.every(m => Math.min(...byMonth.get(m)!) <= 3) ? 'monthly' : 'yearly'
 }
 
-export function analyzeNumbering(rows: CheckRow[], opts: { windowFrom: string; dismissed?: Iterable<string> }): CheckResult {
+export function analyzeNumbering(
+  rows: CheckRow[],
+  opts: { windowFrom: string; dismissed?: Iterable<string> },
+): CheckResult {
   const dismissed = new Set(opts.dismissed ?? [])
   const valid = rows.filter(r => r.number?.trim() && r.issue_date)
   const sources: Record<CheckSource, number> = { app: 0, ksef: 0, import: 0, file: 0 }
@@ -208,8 +217,17 @@ export function analyzeNumbering(rows: CheckRow[], opts: { windowFrom: string; d
   const duplicates: DuplicateItem[] = []
   for (const [k, list] of byNumber) {
     if (list.length < 2) continue
-    const same = list.every(r => r.issue_date.slice(0, 10) === list[0].issue_date.slice(0, 10) && round2(Number(r.gross ?? 0)) === round2(Number(list[0].gross ?? 0)))
-    duplicates.push({ key: `dup|${k}`, number: list[0].number.trim(), kind: same ? 'same' : 'different', entries: list.map(entryOf) })
+    const same = list.every(
+      r =>
+        r.issue_date.slice(0, 10) === list[0].issue_date.slice(0, 10) &&
+        round2(Number(r.gross ?? 0)) === round2(Number(list[0].gross ?? 0)),
+    )
+    duplicates.push({
+      key: `dup|${k}`,
+      number: list[0].number.trim(),
+      kind: same ? 'same' : 'different',
+      entries: list.map(entryOf),
+    })
   }
 
   // 3. Możliwe duplikaty: inny numer, ale ten sam nabywca, kwota i dzień
@@ -239,11 +257,14 @@ export function analyzeNumbering(rows: CheckRow[], opts: { windowFrom: string; d
   const distinct = [...byNumber.values()].map(l => l[0])
   const votes = new Map<string, number>()
   const reads = distinct.map(r => ({ r, opts: readings(r.number, r.issue_date) }))
-  for (const { opts: o } of reads) if (o.length === 1) votes.set(seriesKeyOf(o[0].pattern), (votes.get(seriesKeyOf(o[0].pattern)) ?? 0) + 1)
+  for (const { opts: o } of reads)
+    if (o.length === 1) votes.set(seriesKeyOf(o[0].pattern), (votes.get(seriesKeyOf(o[0].pattern)) ?? 0) + 1)
   const parsed: Parsed[] = []
   for (const { r, opts: o } of reads) {
     if (!o.length) continue
-    const best = [...o].sort((a, b) => (votes.get(seriesKeyOf(b.pattern)) ?? 0) - (votes.get(seriesKeyOf(a.pattern)) ?? 0))[0]
+    const best = [...o].sort(
+      (a, b) => (votes.get(seriesKeyOf(b.pattern)) ?? 0) - (votes.get(seriesKeyOf(a.pattern)) ?? 0),
+    )[0]
     parsed.push({ row: r, series: seriesKeyOf(best.pattern), pattern: best.pattern, seq: best.seq })
   }
   const bySeries = new Map<string, Parsed[]>()
@@ -278,7 +299,12 @@ export function analyzeNumbering(rows: CheckRow[], opts: { windowFrom: string; d
         const near = prev ?? next
         const ref = near.row.issue_date.slice(0, 10)
         // Zapis jak u sąsiedniej faktury (z zerem wiodącym albo bez: OBE/04/… obok OBE/03/…)
-        const zeroPad = /\{NR\d\}/.test(near.pattern) ? near.pattern : near.pattern.replace(/\{NR\d?\}/, /\{NR\d\}/.test(pattern) && near.seq >= 10 ? pattern.match(/\{NR\d?\}/)![0] : '{NR}')
+        const zeroPad = /\{NR\d\}/.test(near.pattern)
+          ? near.pattern
+          : near.pattern.replace(
+              /\{NR\d?\}/,
+              /\{NR\d\}/.test(pattern) && near.seq >= 10 ? pattern.match(/\{NR\d?\}/)![0] : '{NR}',
+            )
         const fmt = (seq: number) => formatInvoiceNumber(zeroPad, seq, ref)
         const numbers: string[] = []
         for (let s = from; s <= to && numbers.length < MAX_LISTED; s++) numbers.push(fmt(s))
@@ -309,15 +335,23 @@ export function analyzeNumbering(rows: CheckRow[], opts: { windowFrom: string; d
   const dupOut = duplicates.filter(d => recent(d.entries) && !isDismissed(d.key))
   const posOut = possible.filter(d => recent(d.entries) && !isDismissed(d.key))
   // Luka wyjaśniona częściowo (np. jeden numer anulowany) – klucz luki zmienia się, gdy dojdą faktury, więc wyjaśnienie dotyczy też pojedynczych numerów
-  const gapOut = gaps.filter(g => !isDismissed(g.key) && !(g.count === 1 && isDismissed(`gap|${numberKey(g.from)}|${numberKey(g.from)}`)))
-  const total = duplicates.filter(d => recent(d.entries)).length + possible.filter(d => recent(d.entries)).length + gaps.length
+  const gapOut = gaps.filter(
+    g => !isDismissed(g.key) && !(g.count === 1 && isDismissed(`gap|${numberKey(g.from)}|${numberKey(g.from)}`)),
+  )
+  const total =
+    duplicates.filter(d => recent(d.entries)).length + possible.filter(d => recent(d.entries)).length + gaps.length
 
   return {
     window_from: opts.windowFrom,
     invoices: unique.length,
     sources,
     series: series.sort((a, b) => b.count - a.count),
-    gaps: gapOut.sort((a, b) => a.series.localeCompare(b.series) || a.period.localeCompare(b.period) || a.from.localeCompare(b.from, undefined, { numeric: true })),
+    gaps: gapOut.sort(
+      (a, b) =>
+        a.series.localeCompare(b.series) ||
+        a.period.localeCompare(b.period) ||
+        a.from.localeCompare(b.from, undefined, { numeric: true }),
+    ),
     duplicates: dupOut.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
     possible: posOut,
     dismissed: total - gapOut.length - dupOut.length - posOut.length,

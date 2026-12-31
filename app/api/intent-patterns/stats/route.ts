@@ -1,10 +1,11 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireStaff } from '@/lib/auth/company-access'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // GET /api/intent-patterns/stats - pobierz statystyki użycia intencji
 export async function GET(request: NextRequest) {
-  const __u = await requireStaff()
+  const __u = await requireSuperAdminUser() // wzorce całej platformy – tylko superadmin (przegląd 15.12, F-19)
   if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     // Pobierz statystyki z odpowiedniego zakresu czasowego
     let startDate: Date
     const now = new Date()
-    
+
     if (period === 'year') {
       startDate = new Date(now.getFullYear(), 0, 1) // 1 stycznia bieżącego roku
     } else if (period === 'month') {
@@ -32,15 +33,12 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Error fetching intent stats:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd pobierania statystyk' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd pobierania statystyk' }, { status: 500 })
     }
 
     // Agreguj po intent_type
     const aggregated: Record<string, { count: number; lastUsed: string | null }> = {}
-    
+
     for (const log of stats || []) {
       if (!aggregated[log.intent_type]) {
         aggregated[log.intent_type] = { count: 0, lastUsed: null }
@@ -81,9 +79,17 @@ export async function GET(request: NextRequest) {
     const allIntentTypes = new Set([
       ...Object.keys(monthlyAggregated),
       ...Object.keys(yearlyAggregated),
-      'ask_zus_due', 'ask_vat_due', 'ask_pit_due', 'ask_cit_due', 
-      'ask_ppe_due', 'ask_pfron_due', 'ask_all_taxes_due',
-      'greeting', 'help', 'upload_document', 'unknown'
+      'ask_zus_due',
+      'ask_vat_due',
+      'ask_pit_due',
+      'ask_cit_due',
+      'ask_ppe_due',
+      'ask_pfron_due',
+      'ask_all_taxes_due',
+      'greeting',
+      'help',
+      'upload_document',
+      'unknown',
     ])
 
     const result: Array<{
@@ -115,13 +121,10 @@ export async function GET(request: NextRequest) {
       period: {
         month: monthStart.toISOString(),
         year: yearStart.toISOString(),
-      }
+      },
     })
   } catch (error) {
     console.error('Error in intent stats API:', error)
-    return NextResponse.json(
-      { success: false, error: 'Wewnętrzny błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

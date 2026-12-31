@@ -1,5 +1,6 @@
+import { apiError } from '@/lib/http/api-errors'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { jsonError, requireCompanyAccess, requireUser, type CompanyAccess } from '@/lib/auth/company-access'
+import { requireCompanyAccess, requireUser, type CompanyAccess } from '@/lib/auth/company-access'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 
 /**
@@ -24,10 +25,12 @@ type Result<T> = ({ error?: undefined } & T) | { error: Response }
 /** Rozmowa po id + sprawdzenie, że zalogowana osoba jest jej uczestnikiem i ma dostęp do firmy. 404 dla obcych. */
 export async function requireThreadMember(
   threadId: string | null | undefined,
+  /** Pisanie w rozmowie: bez roli „Tylko podgląd” (przegląd 15.12, E13). */
+  write = false,
 ): Promise<Result<{ access: CompanyAccess; thread: ThreadRow }>> {
   const u = await requireUser()
   if (u.error) return u
-  if (!threadId || !/^[0-9a-f-]{36}$/.test(threadId)) return { error: jsonError(404, 'Nie znaleziono rozmowy') }
+  if (!threadId || !/^[0-9a-f-]{36}$/.test(threadId)) return { error: apiError(404, 'conversation_not_found') }
   const supabase = createServiceRoleClient()
   const [{ data: thread }, { data: member }] = await Promise.all([
     supabase.from('message_threads').select('*').eq('id', threadId).maybeSingle(),
@@ -38,8 +41,8 @@ export async function requireThreadMember(
       .eq('user_id', u.user.id)
       .maybeSingle(),
   ])
-  if (!thread || !member) return { error: jsonError(404, 'Nie znaleziono rozmowy') }
-  const g = await requireCompanyAccess((thread as ThreadRow).company_id)
+  if (!thread || !member) return { error: apiError(404, 'conversation_not_found') }
+  const g = await requireCompanyAccess((thread as ThreadRow).company_id, { write })
   if (g.error) return g
   return { access: g.access, thread: thread as ThreadRow }
 }
@@ -55,7 +58,7 @@ export async function companyMemberIds(companyId: string): Promise<Set<string>> 
   return new Set((data ?? []).map((r: { user_id: string }) => r.user_id).filter(Boolean))
 }
 
-// ==================== PLIKI ====================
+// Pliki
 
 /** Limit treści żądania na Vercel to ~4,5 MB, więc pliki wysyłamy pojedynczo do 4 MB. */
 export const MESSAGE_FILE_MAX_BYTES = 4 * 1024 * 1024
@@ -118,5 +121,10 @@ export function displayFileName(name: string): string {
 }
 
 export function cleanText(v: unknown, max: number): string {
-  return typeof v === 'string' ? v.replace(/\u0000/g, '').trim().slice(0, max) : ''
+  return typeof v === 'string'
+    ? v
+        .replace(/\u0000/g, '')
+        .trim()
+        .slice(0, max)
+    : ''
 }

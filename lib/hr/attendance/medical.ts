@@ -1,3 +1,4 @@
+import { APP_TIME_ZONE } from '@/lib/country'
 import { REMINDER_TIERS, dueTier, type ReminderTier } from '@/lib/hr/documents/tiers'
 
 /**
@@ -18,9 +19,15 @@ export interface WithMedical {
 export type MedicalStatus = 'missing' | 'expired' | 'expiring' | 'ok' | 'none'
 
 export const todayPl = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
 
-const days = (date: string, today: string) => Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
+const days = (date: string, today: string) =>
+  Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
 
 export const medicalRequired = (w: Pick<WithMedical, 'contract_type'>) => w.contract_type === 'employment_contract'
 
@@ -71,7 +78,10 @@ export function dueMedicalReminder(
   })
 }
 
-export function medicalReminderMessage(w: { first_name: string; last_name: string; medical_exam_valid_until: string }, today: string) {
+export function medicalReminderMessage(
+  w: { first_name: string; last_name: string; medical_exam_valid_until: string },
+  today: string,
+) {
   const d = days(w.medical_exam_valid_until, today)
   const when = d === 0 ? 'dziś' : d === 1 ? 'jutro' : `za ${d} dni`
   const who = `${w.first_name} ${w.last_name}`

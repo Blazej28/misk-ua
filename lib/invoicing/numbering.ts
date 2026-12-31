@@ -33,14 +33,18 @@ export function validateNumberPattern(pattern: string, reset: NumberReset): stri
   if (pattern.length > 60) return 'Wzór jest za długi.'
   if (reset === 'monthly' && !(/\{MM\}/.test(pattern) && /\{RR(RR)?\}/.test(pattern)))
     return 'Przy numeracji od nowa co miesiąc wzór musi zawierać {MM} i {RRRR}.'
-  if (reset === 'yearly' && !/\{RR(RR)?\}/.test(pattern)) return 'Przy numeracji od nowa co rok wzór musi zawierać {RRRR}.'
+  if (reset === 'yearly' && !/\{RR(RR)?\}/.test(pattern))
+    return 'Przy numeracji od nowa co rok wzór musi zawierać {RRRR}.'
   return null
 }
 
 const plDay = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.')
 
 /** Najpóźniejsza faktura (po dacie wystawienia) spośród numerów pasujących do wyrażenia serii i okresu. */
-export function latestInSequence(rows: { number: string | null; date: string | null }[], re: RegExp): { number: string; date: string } | null {
+export function latestInSequence(
+  rows: { number: string | null; date: string | null }[],
+  re: RegExp,
+): { number: string; date: string } | null {
   let best: { number: string; date: string } | null = null
   for (const r of rows) {
     const n = r.number?.trim()
@@ -56,8 +60,15 @@ export function latestInSequence(rows: { number: string | null; date: string | n
  * niż ostatnia już wystawiona w tej samej serii i okresie (np. 30.11 po fakturze 5/12/2026 przy numeracji ciągłej).
  * Przy numeracji od 1 co miesiąc listopadowa faktura po grudniowej jest w porządku (inny okres).
  */
-export function issueDateConflict(last: { number: string; date: string } | null, issueDate: string, today: string): string | null {
+export function issueDateConflict(
+  last: { number: string; date: string } | null,
+  issueDate: string,
+  today: string,
+): string | null {
   if (!last || last.date <= issueDate.slice(0, 10)) return null
-  const options = last.date === today ? `z datą ${plDay(today)}` : `z datą ${plDay(last.date)} (jak ostatnia) albo z dzisiejszą (${plDay(today)})`
-  return `Nie można wystawić faktury z datą ${plDay(issueDate)}: w tej numeracji jest już faktura ${last.number} z datą ${plDay(last.date)}. Zmień datę wystawienia i wystaw ją ${options}.`
+  const options =
+    last.date === today
+      ? `датою ${plDay(today)}`
+      : `датою ${plDay(last.date)} (як останній) або сьогоднішньою (${plDay(today)})`
+  return `Не можна виставити рахунок з датою ${plDay(issueDate)}: у цій нумерації вже є рахунок ${last.number} з датою ${plDay(last.date)}. Змініть дату виставлення і виставте його ${options}.`
 }

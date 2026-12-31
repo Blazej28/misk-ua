@@ -1,5 +1,7 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
+import { APP_LOCALE } from '@/lib/country'
 import type { ProtocolReading } from './protocol-ai'
+import { round2 } from '@/lib/utils'
 
 /**
  * Protokół odbioru robót (budowy) sporządzany w programie przez protokolanta: tabela site_protocols.
@@ -88,13 +90,15 @@ const TEXT_FIELDS: Record<string, number> = {
 const DATE_FIELDS = ['protocol_date', 'period_from', 'period_to'] as const
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Liczba z pola formularza: „1 990,50” → 1990.5 */
 export function parseAmount(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v !== 'string') return null
-  const t = v.replace(/\s| /g, '').replace(/грн|₴|zł|pln|uah/gi, '').replace(',', '.')
+  const t = v
+    .replace(/\s| /g, '')
+    .replace(/грн|₴|zł|pln|uah/gi, '')
+    .replace(',', '.')
   if (!t) return null
   const n = Number(t)
   return Number.isFinite(n) ? n : null
@@ -115,7 +119,13 @@ export function cleanItem(raw: unknown): SiteProtocolItem | null {
   if (quantity === null || quantity <= 0) quantity = 1
   if (unitPrice === null) unitPrice = net !== null ? round2(net / quantity) : 0
   if (unitPrice < 0 || unitPrice > 1e9 || quantity > 1e9) return null
-  return { name, unit, quantity: round2(quantity * 1000) / 1000, unit_price: round2(unitPrice), net: round2(quantity * unitPrice) }
+  return {
+    name,
+    unit,
+    quantity: round2(quantity * 1000) / 1000,
+    unit_price: round2(unitPrice),
+    net: round2(quantity * unitPrice),
+  }
 }
 
 export const protocolNet = (items: SiteProtocolItem[]) => round2(items.reduce((s, i) => s + i.net, 0))
@@ -139,7 +149,10 @@ export function siteProtocolFieldsFromBody(body: Record<string, unknown>): Recor
     return { error: 'Początek okresu jest późniejszy niż koniec' }
   if ('items' in body) {
     if (!Array.isArray(body.items)) return { error: 'Nieprawidłowa lista prac' }
-    const items = body.items.slice(0, 200).map(cleanItem).filter((i): i is SiteProtocolItem => !!i)
+    const items = body.items
+      .slice(0, 200)
+      .map(cleanItem)
+      .filter((i): i is SiteProtocolItem => !!i)
     row.items = items
     row.net_total = protocolNet(items)
   }
@@ -180,9 +193,11 @@ export function readingFromSiteProtocol(p: SiteProtocol): ProtocolReading {
   }
 }
 
-export const fmtQty = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
-export const fmtMoney = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const plDateShort = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
+export const fmtQty = (n: number) => n.toLocaleString(APP_LOCALE, { maximumFractionDigits: 3 })
+export const fmtMoney = (n: number) =>
+  n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const plDateShort = (iso: string | null | undefined) =>
+  iso ? iso.slice(0, 10).split('-').reverse().join('.') : ''
 
 /** Podpowiedzi do formularza protokolanta (np. zleceniodawca, którego reprezentuje). */
 /** Protokolant z własnej firmy (nie z zaproszenia): Właściciel albo osoba z uprawnieniem „Protokoły”. */
@@ -203,9 +218,12 @@ export function cleanWriterDefaults(v: unknown): Record<string, string> {
     if (s) out[k] = s
   }
   // „Jedyny protokolant tego zleceniodawcy”: dostaje automatycznie protokoły i projekty z tym NIP-em
-  if (out.client_nip && (r.sole_writer === true || r.sole_writer === '1' || r.sole_writer === 'true')) out.sole_writer = '1'
+  if (out.client_nip && (r.sole_writer === true || r.sole_writer === '1' || r.sole_writer === 'true'))
+    out.sole_writer = '1'
+  // „Wystawione faktury”: tylko z przypisanych projektów albo wszystkie zleceniodawcy (domyślnie nie widzi)
+  if (out.client_nip && (r.show_invoices === 'projects' || r.show_invoices === 'all'))
+    out.show_invoices = r.show_invoices
   // Protokolant z własnej firmy (Właściciel / osoba z uprawnieniem „Protokoły”): widzi wszystkie projekty firmy
   if (r.internal === '1' || r.internal === true) out.internal = '1'
   return out
 }
-

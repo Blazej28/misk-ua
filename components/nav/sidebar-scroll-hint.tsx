@@ -32,7 +32,11 @@ export function SidebarScrollHint() {
   }, [])
 
   return (
-    <div ref={ref} aria-hidden={!more} className="pointer-events-none sticky bottom-0 -mt-2 flex h-10 shrink-0 items-end justify-center">
+    <div
+      ref={ref}
+      aria-hidden={!more}
+      className="pointer-events-none sticky bottom-0 -mt-2 flex h-10 shrink-0 items-end justify-center"
+    >
       {more && (
         <>
           <div className="absolute inset-0 bg-gradient-to-t from-[oklch(0.175_0.05_263)] to-transparent dark:from-[oklch(0.12_0.025_262)]" />
@@ -42,7 +46,7 @@ export function SidebarScrollHint() {
               const box = ref.current?.closest<HTMLElement>('[data-sidebar="content"]')
               box?.scrollBy({ top: Math.max(120, (box.clientHeight ?? 0) * 0.6), behavior: 'smooth' })
             }}
-            className="pointer-events-auto relative mb-1 flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-sidebar-foreground/80 shadow-sm backdrop-blur transition-colors hover:bg-white/20 hover:text-sidebar-foreground"
+            className="pointer-events-auto relative mb-1 flex min-h-6 items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-sidebar-foreground/80 shadow-sm backdrop-blur transition-colors hover:bg-white/20 hover:text-sidebar-foreground"
             title="Przewiń menu w dół"
           >
             <ChevronDown className="h-3.5 w-3.5" />

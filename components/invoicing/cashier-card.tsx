@@ -13,7 +13,7 @@ export function CashierCard({ companyId }: { companyId: string }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Raporty z kasy fiskalnej, które dodałeś(-aś)</p>
+        <p className="text-sm text-muted-foreground">Raporty z kasy fiskalnej dodane przez Ciebie</p>
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <CashSalesPanel companyId={companyId} month={month} />

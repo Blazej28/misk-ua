@@ -3,20 +3,45 @@
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Download, FileText, Link2, Loader2, Pencil, RefreshCw, Trash2, Undo2, Unlink } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FileText,
+  Link2,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Undo2,
+  Unlink,
+} from 'lucide-react'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { safeFilePart } from '@/lib/invoicing/print-name'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { SiteProtocolDocument } from '@/components/protocols/site-protocol-document'
 import { SignedFileUpload } from '@/components/protocols/signed-file-upload'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
-import { emptyProtocolForm, protocolPayload, SiteProtocolForm, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import {
+  emptyProtocolForm,
+  protocolPayload,
+  SiteProtocolForm,
+  type SiteProtocolFormValues,
+} from '@/components/protocols/site-protocol-form'
 import { fmtMoney, plDateShort, type SiteProtocol } from '@/lib/invoicing/site-protocols'
 
 interface Data {
@@ -35,6 +60,8 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(data?.protocol), '/invoices/protokoly-robot')
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
   // „Edytuj”: firma poprawia treść protokołu (np. przedstawicieli zamiast kropek) przed wystawieniem faktury
@@ -44,7 +71,10 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
     setBusy(true)
     try {
       const { project_id: _p, ...payload } = protocolPayload(v)
-      await api(`/api/invoicing/site-protocols/${id}`, { method: 'PATCH', body: JSON.stringify({ ...payload, number: editNumber }) })
+      await api(`/api/invoicing/site-protocols/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...payload, number: editNumber }),
+      })
       toast.success('Zapisano zmiany w protokole')
       setEditing(false)
       load()
@@ -68,7 +98,10 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const reread = async () => {
     setBusy(true)
     try {
-      const r = await api<{ number: string }>(`/api/invoicing/site-protocols/${id}`, { method: 'POST', body: JSON.stringify({ action: 'reread' }) })
+      const r = await api<{ number: string }>(`/api/invoicing/site-protocols/${id}`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'reread' }),
+      })
       toast.success(`Odczytano ze skanu – protokół ${r.number}`)
       load()
     } catch (e) {
@@ -81,13 +114,24 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   // „Podepnij fakturę” / „Odepnij” / „Usuń protokół”
   const [linkOpen, setLinkOpen] = useState(false)
   const [cands, setCands] = useState<
-    { id: string; number: string | null; status: string; issue_date: string | null; net_total: number; gross_total: number; same_net: boolean }[] | null
+    | {
+        id: string
+        number: string | null
+        status: string
+        issue_date: string | null
+        net_total: number
+        gross_total: number
+        same_net: boolean
+      }[]
+    | null
   >(null)
   const openLink = async () => {
     setLinkOpen(true)
     setCands(null)
     try {
-      setCands((await api<{ invoices: NonNullable<typeof cands> }>(`/api/invoicing/site-protocols/${id}/invoices`)).invoices)
+      setCands(
+        (await api<{ invoices: NonNullable<typeof cands> }>(`/api/invoicing/site-protocols/${id}/invoices`)).invoices,
+      )
     } catch (e) {
       toast.error((e as Error).message)
       setCands([])
@@ -96,7 +140,10 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const linkInvoice = async (invoiceId: string | null) => {
     setBusy(true)
     try {
-      await api(`/api/invoicing/site-protocols/${id}`, { method: 'POST', body: JSON.stringify(invoiceId ? { action: 'link', invoice_id: invoiceId } : { action: 'unlink' }) })
+      await api(`/api/invoicing/site-protocols/${id}`, {
+        method: 'POST',
+        body: JSON.stringify(invoiceId ? { action: 'link', invoice_id: invoiceId } : { action: 'unlink' }),
+      })
       toast.success(invoiceId ? 'Faktura podpięta do protokołu' : 'Faktura odpięta od protokołu')
       setLinkOpen(false)
       load()
@@ -122,7 +169,10 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
   const act = async (action: 'approve' | 'invoice' | 'reject') => {
     setBusy(true)
     try {
-      const r = await api<{ invoice_id?: string }>(`/api/invoicing/site-protocols/${id}`, { method: 'POST', body: JSON.stringify({ action, reason }) })
+      const r = await api<{ invoice_id?: string }>(`/api/invoicing/site-protocols/${id}`, {
+        method: 'POST',
+        body: JSON.stringify({ action, reason }),
+      })
       if (r.invoice_id) {
         toast.success('Protokół zatwierdzony – sprawdź szkic faktury i kliknij „Wystaw”')
         router.push(`/invoices/sales/${r.invoice_id}`)
@@ -147,6 +197,7 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
   if (error) return <div className="py-10 text-center text-muted-foreground">{error}</div>
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
   const p = data.protocol
@@ -194,7 +245,12 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
             </Button>
           )}
           {hasScan && (
-            <Button variant="outline" disabled={busy} onClick={() => void reread()} title="Numer, przedstawiciele i uwagi dokładnie jak w podpisanym skanie">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => void reread()}
+              title="Numer, przedstawiciele i uwagi dokładnie jak w podpisanym skanie"
+            >
               <RefreshCw className="mr-1.5 h-4 w-4" /> Odczytaj ponownie ze skanu
             </Button>
           )}
@@ -204,20 +260,27 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
                 <Undo2 className="mr-1.5 h-4 w-4" /> Do poprawy
               </Button>
               <Button disabled={busy} onClick={() => act('approve')}>
-                {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />} Zatwierdź i utwórz fakturę
+                {busy ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                )}{' '}
+                Zatwierdź i utwórz fakturę
               </Button>
             </>
           )}
-          {p.status === 'approved' && invoiceLive && p.invoice_id && (
+          {p.status === 'approved' && invoiceLive && data.invoice && (
             <Button asChild>
               <Link href={`/invoices/sales/${p.invoice_id}`}>
-                <FileText className="mr-1.5 h-4 w-4" /> {data.invoice?.status === 'draft' ? 'Szkic faktury' : `Faktura ${data.invoice?.number}`}
+                <FileText className="mr-1.5 h-4 w-4" />{' '}
+                {data.invoice?.status === 'draft' ? 'Szkic faktury' : `Faktura ${data.invoice?.number}`}
               </Link>
             </Button>
           )}
           {p.status === 'approved' && !invoiceLive && (
             <Button disabled={busy} onClick={() => act('invoice')}>
-              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />} Utwórz fakturę
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}{' '}
+              Utwórz fakturę
             </Button>
           )}
           {!invoiceLive && (
@@ -226,7 +289,12 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
             </Button>
           )}
           {p.invoice_id && (
-            <Button variant="ghost" disabled={busy} onClick={() => void linkInvoice(null)} title="Faktura zostaje w Sprzedaży, tylko nie jest już przy tym protokole">
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void linkInvoice(null)}
+              title="Faktura zostaje w Sprzedaży, tylko nie jest już przy tym protokole"
+            >
               <Unlink className="mr-1.5 h-4 w-4" /> Odepnij fakturę
             </Button>
           )}
@@ -239,7 +307,8 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
       </div>
       {p.status === 'rejected' && (
         <p className="text-sm text-muted-foreground print:hidden">
-          Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół ponownie.
+          Odesłany do poprawy{p.reject_reason ? `: ${p.reject_reason}` : ''}. Protokolant zobaczy uwagę i wyśle protokół
+          ponownie.
         </p>
       )}
       <div className="print:hidden">
@@ -255,9 +324,17 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
       {showScan ? (
         scanIsImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={scanUrl} alt={`Protokół ${p.number} – podpisany skan`} className="mx-auto w-full max-w-[210mm] border bg-white" />
+          <img
+            src={scanUrl}
+            alt={`Protokół ${p.number} – podpisany skan`}
+            className="mx-auto w-full max-w-[210mm] border bg-white"
+          />
         ) : (
-          <iframe src={scanUrl} title={`Protokół ${p.number} – podpisany skan`} className="h-[297mm] max-h-[85vh] w-full rounded border bg-white" />
+          <iframe
+            src={scanUrl}
+            title={`Protokół ${p.number} – podpisany skan`}
+            className="h-[297mm] max-h-[85vh] w-full rounded border bg-white"
+          />
         )
       ) : (
         <div ref={docRef}>
@@ -269,19 +346,24 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           <DialogHeader>
             <DialogTitle>Edytuj protokół {p.number}</DialogTitle>
             <DialogDescription>
-              Popraw dowolny tekst, np. „Przedstawiciel” zleceniodawcy i „W imieniu działa” u wykonawcy zamiast kropek. Zmiany widać od razu na wydruku.
+              Popraw dowolny tekst, np. „Przedstawiciel” zleceniodawcy i „W imieniu działa” u wykonawcy zamiast kropek.
+              Zmiany widać od razu na wydruku.
             </DialogDescription>
           </DialogHeader>
           {editing && (
             <div className="max-w-xs space-y-1.5">
               <Label htmlFor="protocol-number">Numer protokołu</Label>
               <Input id="protocol-number" value={editNumber} onChange={e => setEditNumber(e.target.value)} />
-              <p className="text-xs text-muted-foreground">Przy protokole od zleceniodawcy wpisz numer taki jak na jego dokumencie.</p>
+              <p className="text-xs text-muted-foreground">
+                Przy protokole od zleceniodawcy wpisz numer taki jak na jego dokumencie.
+              </p>
             </div>
           )}
           {editing && (
             <SiteProtocolForm
-              initial={emptyProtocolForm({ ...p, items: p.items } as unknown as Parameters<typeof emptyProtocolForm>[0])}
+              initial={emptyProtocolForm({ ...p, items: p.items } as unknown as Parameters<
+                typeof emptyProtocolForm
+              >[0])}
               number={p.number}
               busy={busy}
               canSubmit={false}
@@ -297,7 +379,8 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
           <DialogHeader>
             <DialogTitle>Podepnij fakturę do protokołu {p.number}</DialogTitle>
             <DialogDescription>
-              Faktury do tego samego zleceniodawcy, które nie są przy innym protokole. Na górze te z tą samą kwotą netto ({fmtMoney(p.net_total)} грн).
+              Faktury do tego samego zleceniodawcy, które nie są przy innym protokole. Na górze te z tą samą kwotą netto
+              ({fmtMoney(p.net_total)} грн).
             </DialogDescription>
           </DialogHeader>
           {!cands ? (
@@ -315,9 +398,19 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
                   className="flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate font-medium" title={c.number ?? undefined}>{c.status === 'draft' ? 'Szkic faktury' : c.number}</span>
-                    {c.issue_date && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{plDateShort(c.issue_date)}</span>}
-                    {c.same_net && <span className="shrink-0 whitespace-nowrap rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">ta sama kwota</span>}
+                    <span className="min-w-0 truncate font-medium" title={c.number ?? undefined}>
+                      {c.status === 'draft' ? 'Szkic faktury' : c.number}
+                    </span>
+                    {c.issue_date && (
+                      <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                        {plDateShort(c.issue_date)}
+                      </span>
+                    )}
+                    {c.same_net && (
+                      <span className="shrink-0 whitespace-nowrap rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">
+                        ta sama kwota
+                      </span>
+                    )}
                   </span>
                   <span className="shrink-0 whitespace-nowrap tabular-nums">{fmtMoney(c.net_total)} грн netto</span>
                 </button>
@@ -330,9 +423,16 @@ export default function SiteProtocolPage({ params }: { params: Promise<{ id: str
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Odesłać protokół do poprawy?</DialogTitle>
-            <DialogDescription>Protokolant zobaczy Twoją uwagę przy protokole, poprawi go i wyśle jeszcze raz.</DialogDescription>
+            <DialogDescription>
+              Protokolant zobaczy Twoją uwagę przy protokole, poprawi go i wyśle jeszcze raz.
+            </DialogDescription>
           </DialogHeader>
-          <Textarea rows={3} placeholder="Co poprawić (np. ilość m2 malowania)" value={reason} onChange={e => setReason(e.target.value)} />
+          <Textarea
+            rows={3}
+            placeholder="Co poprawić (np. ilość m2 malowania)"
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+          />
           <DialogFooter>
             <Button disabled={busy} onClick={() => act('reject')}>
               Odeślij

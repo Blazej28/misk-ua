@@ -22,6 +22,9 @@ export const KIND_LABELS: Record<string, string> = {
   residence_card: 'Karta pobytu / wiza',
   work_permit: 'Zezwolenie na pracę / oświadczenie o powierzeniu pracy',
   passport: 'Paszport',
+  driver_card: 'Karta kierowcy (tachograf)',
+  driver_qualification: 'Karta kwalifikacji kierowcy / kod 95',
+  driver_attestation: 'Świadectwo kierowcy („czerwona karta”)',
   garnishment: 'Zajęcie komornicze',
   sick_leave: 'Zwolnienie lekarskie (L4)',
   termination: 'Wypowiedzenie / rozwiązanie umowy',
@@ -36,9 +39,17 @@ export const KINDS = Object.keys(KIND_LABELS)
  * Dokumenty dodatkowe: badania, kwalifikacje i dokumenty pobytowe. Mają zwykle datę ważności,
  * w kartotece są w osobnej sekcji, a program przypomina 30, 14 i 7 dni przed ich wygaśnięciem.
  */
+/** Dokumenty kierowców: karta do tachografu, kwalifikacja (kod 95) i świadectwo kierowcy („czerwona karta”). */
+export const DRIVER_KINDS = ['driver_card', 'driver_qualification']
 /**
- * Uprawnienia do obsługi sprzętu: посвідчення оператора (UDT w PL), наказ про допуск, група з електробезпеки (SEP w PL), посвідчення водія.
- * Посвідчення i накази łączą się z оглядами обладнання (lib/equipment) – „Допущені оператори”.
+ * Świadectwo kierowcy (rozporządzenie (WE) 1072/2009) dotyczy tylko kierowców spoza UE/EOG w przewozach
+ * międzynarodowych firmy z licencją wspólnotową – wymagane na stanowisku liczymy tylko u takich osób.
+ */
+export const FOREIGN_DRIVER_KINDS = ['driver_attestation']
+
+/**
+ * Uprawnienia do obsługi sprzętu: zaświadczenie UDT, upoważnienie pracodawcy (do konkretnego urządzenia), SEP, prawo jazdy.
+ * Zaświadczenia UDT i upoważnienia łączą się z badaniami sprzętu (lib/equipment) – „Uprawnieni operatorzy”.
  */
 export const OPERATOR_KINDS = ['udt_operator', 'operator_authorization', 'sep', 'driving_license']
 
@@ -47,6 +58,7 @@ export const EXTRA_GROUPS: { label: string; kinds: string[] }[] = [
   { label: 'Uprawnienia do obsługi sprzętu', kinds: OPERATOR_KINDS },
   { label: 'Kwalifikacje', kinds: ['license', 'certificate', 'training', 'diploma'] },
   { label: 'Pobyt i legalizacja pracy', kinds: ['residence_card', 'work_permit', 'passport'] },
+  { label: 'Transport – kierowcy', kinds: DRIVER_KINDS },
   { label: 'Inne wymagane dokumenty', kinds: ['required_other'] },
 ]
 export const EXTRA_KINDS = EXTRA_GROUPS.flatMap(g => g.kinds)
@@ -76,6 +88,9 @@ export const TYPICAL_YEARS: Record<string, number> = {
   sep: 1,
   training: 3,
   residence_card: 3,
+  driver_card: 5,
+  driver_qualification: 5,
+  driver_attestation: 1,
 }
 
 /** Dokumentacja pracownicza: umowy, aneksy, wypowiedzenia i świadectwa pracy chronimy przed usunięciem. */
@@ -97,7 +112,8 @@ export function keepUntilYear(end: string | null | undefined, today: string) {
   return year + RETENTION_YEARS
 }
 
-const days = (date: string, today: string) => Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
+const days = (date: string, today: string) =>
+  Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
 const plDate = (d: string) => d.split('-').reverse().join('.')
 
 export const EXPIRY_REMINDER_DAYS = REMINDER_TIERS
@@ -105,7 +121,10 @@ export const EXPIRY_REMINDER_DAYS = REMINDER_TIERS
 export type ExpiryStatus = 'expired' | 'expiring' | 'ok' | 'none' | 'replaced'
 
 /** Stan ważności dokumentu: wygasł, kończy się w 30 dni, ważny, bez terminu, zastąpiony nowszym. */
-export function expiryStatus(d: { valid_until?: string | null; replaced_by?: string | null }, today: string): { status: ExpiryStatus; days: number | null } {
+export function expiryStatus(
+  d: { valid_until?: string | null; replaced_by?: string | null },
+  today: string,
+): { status: ExpiryStatus; days: number | null } {
   if (d.replaced_by) return { status: 'replaced', days: null }
   if (!d.valid_until) return { status: 'none', days: null }
   const n = days(d.valid_until, today)

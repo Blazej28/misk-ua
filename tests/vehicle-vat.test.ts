@@ -14,14 +14,24 @@ describe('VAT od paliwa wg rodzaju auta', () => {
     expect(vehicleCostCategory(cars[2])).toBe('car_business')
   })
   it('rozpoznaje auto po numerze rejestracyjnym w fakturze', () => {
-    const s = suggestVehicleBooking({ seller_name: 'ORLEN S.A.', xml_content: '<DodatkowyOpis>Nr rej. WGR5K21</DodatkowyOpis><P_7>Olej napędowy</P_7>' }, cars)
+    const s = suggestVehicleBooking(
+      {
+        seller_name: 'ORLEN S.A.',
+        xml_content: '<DodatkowyOpis>Nr rej. WGR5K21</DodatkowyOpis><P_7>Olej napędowy</P_7>',
+      },
+      cars,
+    )
     expect(s).toMatchObject({ vehicle_id: 'ciez', registration: 'WGR 5K21', category: 'car_business', fuel: true })
   })
   it('faktura przypisana do auta ma pierwszeństwo', () => {
-    expect(suggestVehicleBooking({ vehicle_id: 'osob', seller_name: 'Shell', xml_content: 'WGR5K21' }, cars)?.vehicle_id).toBe('osob')
+    expect(
+      suggestVehicleBooking({ vehicle_id: 'osob', seller_name: 'Shell', xml_content: 'WGR5K21' }, cars)?.vehicle_id,
+    ).toBe('osob')
   })
   it('paliwo bez auta: ostrożnie 50%', () => {
-    expect(suggestVehicleBooking({ seller_name: 'Circle K Polska', xml_content: '<P_7>Benzyna PB95</P_7>' }, cars)).toMatchObject({ vehicle_id: null, category: 'car_mixed', noVehicle: true })
+    expect(
+      suggestVehicleBooking({ seller_name: 'Circle K Polska', xml_content: '<P_7>Benzyna PB95</P_7>' }, cars),
+    ).toMatchObject({ vehicle_id: null, category: 'car_mixed', noVehicle: true })
   })
   it('zwykły zakup nie dotyczy auta', () => {
     expect(suggestVehicleBooking({ seller_name: 'PSB Mrówka', xml_content: '<P_7>Płyta g-k</P_7>' }, cars)).toBeNull()
@@ -30,7 +40,13 @@ describe('VAT od paliwa wg rodzaju auta', () => {
 
 import { resolveVehicleCategory } from '@/lib/vehicles/vat'
 describe('wybór kategorii przy księgowaniu', () => {
-  const s = { vehicle_id: 'osob', registration: 'WX 12345', category: 'car_mixed' as const, noVehicle: false, fuel: true }
+  const s = {
+    vehicle_id: 'osob',
+    registration: 'WX 12345',
+    category: 'car_mixed' as const,
+    noVehicle: false,
+    fuel: true,
+  }
   it('ogólna kategoria → kategoria auta', () => {
     expect(resolveVehicleCategory('other_expenses', s)).toEqual({ category: 'car_mixed', vehicle_id: 'osob' })
   })

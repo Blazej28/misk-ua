@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
@@ -20,7 +21,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .select('id, company_id, ksef_number, xml_content, due_date, subject_type, project_id')
     .eq('id', id)
     .maybeSingle()
-  if (!inv || inv.subject_type !== 'Subject1') return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
+  if (!inv || inv.subject_type !== 'Subject1') return apiError(404, 'sales_invoice_not_found')
   const g = await guardCompany(inv.company_id)
   if (g.error) return g.error
 
@@ -28,7 +29,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   try {
     xml = await ensureInvoiceXml(inv)
   } catch (e) {
-    return NextResponse.json({ error: `Nie udało się pobrać treści faktury z KSeF: ${(e as Error).message}` }, { status: 502 })
+    return NextResponse.json(
+      { error: `Nie udało się pobrać treści faktury z KSeF: ${safeErrorText((e as Error).message)}` },
+      { status: 502 },
+    )
   }
   try {
     const copy = ksefXmlToCopy(xml, { dueDate: inv.due_date })

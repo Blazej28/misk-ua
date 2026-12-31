@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { daysUntil, todayInPoland } from '@/lib/insurance/status'
 import type { InsurancePolicy } from '@/lib/types'
 
 const pl = (iso: string) => iso.split('-').reverse().join('.')
@@ -7,8 +8,7 @@ const pl = (iso: string) => iso.split('-').reverse().join('.')
 export function PaymentStatus({ policy }: { policy: Pick<InsurancePolicy, 'payment_due_date'> }) {
   const due = policy.payment_due_date
   if (!due) return <Badge variant="destructive">Brak potwierdzenia płatności</Badge>
-  const today = new Date().toISOString().slice(0, 10)
-  const days = Math.round((Date.parse(due + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
+  const days = daysUntil(due, todayInPoland())
   if (days < 0) {
     return (
       <Badge variant="destructive" className="whitespace-normal">

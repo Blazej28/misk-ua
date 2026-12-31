@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic'
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const db = createServiceRoleClient()
   const stamp = await loadStamp(db, (await params).id)
-  const notFound = () => NextResponse.json({ error: ST.errNoAccess }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+  const notFound = () =>
+    NextResponse.json({ error: ST.errNoAccess }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
   if (!stamp?.storage_path) return notFound()
   const g = await stampAccess(stamp.company_id)
   if (g.error) return g.error

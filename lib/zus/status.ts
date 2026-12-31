@@ -68,7 +68,10 @@ export interface ZusBalance {
 }
 
 /** Saldo do pokazania: zaległość, nadpłata albo „rozliczone”; stary odczyt (ponad 45 dni) oznaczony do odświeżenia. */
-export function balanceSummary(b: ZusBalance | null | undefined, today: string): { kind: 'none' | 'arrears' | 'overpayment' | 'clear'; amount: number; stale: boolean } {
+export function balanceSummary(
+  b: ZusBalance | null | undefined,
+  today: string,
+): { kind: 'none' | 'arrears' | 'overpayment' | 'clear'; amount: number; stale: boolean } {
   if (!b) return { kind: 'none', amount: 0, stale: true }
   const days = Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(b.as_of + 'T12:00:00Z')) / 86_400_000)
   const stale = days > 45
@@ -80,7 +83,15 @@ export function balanceSummary(b: ZusBalance | null | undefined, today: string):
 /** Kwota z odczytu AI albo formularza: liczba ≥ 0 z dwoma miejscami, polski zapis z przecinkiem i spacjami. */
 export function parseAmount(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null
-  const n = typeof v === 'number' ? v : Number(String(v).replace(/[\s ]/g, '').replace(/zł|pln/gi, '').replace(',', '.'))
+  const n =
+    typeof v === 'number'
+      ? v
+      : Number(
+          String(v)
+            .replace(/[\s ]/g, '')
+            .replace(/zł|pln/gi, '')
+            .replace(',', '.'),
+        )
   if (!Number.isFinite(n)) return null
   return Math.round(Math.abs(n) * 100) / 100
 }

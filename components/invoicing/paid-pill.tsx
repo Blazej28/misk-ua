@@ -10,7 +10,7 @@ export function paidPillClass(status: string | null | undefined, byOffset = fals
   return status === 'paid' && byOffset
     ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/25 dark:bg-violet-500 dark:text-violet-950'
     : status === 'paid'
-      ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 dark:bg-emerald-500 dark:text-emerald-950'
+      ? 'bg-emerald-700 text-white shadow-sm shadow-emerald-600/25 dark:bg-emerald-500 dark:text-emerald-950'
       : status === 'partial'
         ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
         : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
@@ -28,13 +28,21 @@ export function PaidPillContent({
   paidLabel?: string
   byOffset?: boolean
 }) {
-  const Icon = status === 'paid' ? (byOffset ? ArrowLeftRight : CheckCircle2) : status === 'partial' ? CircleDashed : Clock
+  const Icon =
+    status === 'paid' ? (byOffset ? ArrowLeftRight : CheckCircle2) : status === 'partial' ? CircleDashed : Clock
   return (
     <>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {status === 'paid' ? (byOffset ? PAID_TEXTS.offsetPill : paidLabel) : status === 'partial' ? PAID_TEXTS.partial : PAID_TEXTS.unpaid}
+      {status === 'paid'
+        ? byOffset
+          ? PAID_TEXTS.offsetPill
+          : paidLabel
+        : status === 'partial'
+          ? PAID_TEXTS.partial
+          : PAID_TEXTS.unpaid}
     </>
   )
 }
 
-export const PAID_PILL_BASE = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium'
+export const PAID_PILL_BASE =
+  'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium'

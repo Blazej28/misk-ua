@@ -4,10 +4,10 @@ import { forbidden, getTeamAccess, type TeamAccess } from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
 import { roleLabel, type Permission } from '@/lib/team'
 import { cleanCustomRoleInput, customRoleGrant } from '@/lib/team-roles'
-import { applyCustomRole, getCustomRole, missingCustomRoles } from '@/lib/team-roles-server'
+import { applyCustomRoleSettled, getCustomRole, missingCustomRoles } from '@/lib/team-roles-server'
 import { RT } from '@/lib/team-roles-texts'
 import { logAccessEvent, personOf } from '@/lib/access-history'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -71,7 +71,10 @@ export async function POST(request: NextRequest) {
   if (e) {
     if (e.code === '23505') return bad(RT.errDuplicate, 409)
     if (missingCustomRoles(e)) return bad(RT.errNotReady, 503)
-    return NextResponse.json({ success: false, error: safeErrorText(e.message) }, { status: 500 })
+    return NextResponse.json(
+      { success: false, error: safeErrorText(e.message) },
+      { status: safeErrorStatus(e.message) },
+    )
   }
   return NextResponse.json({ success: true, id: data.id })
 }
@@ -99,10 +102,15 @@ export async function PATCH(request: NextRequest) {
     .eq('company_id', access.company.id)
   if (e) {
     if (e.code === '23505') return bad(RT.errDuplicate, 409)
-    return NextResponse.json({ success: false, error: safeErrorText(e.message) }, { status: 500 })
+    return NextResponse.json(
+      { success: false, error: safeErrorText(e.message) },
+      { status: safeErrorStatus(e.message) },
+    )
   }
-  const updated = { ...current, ...input.value }
-  const rows = await applyCustomRole(access.company.id, updated)
+  // Nadajemy wersję roli odczytaną z bazy (nie z tego żądania) – równoległa zmiana nie rozjedzie dostępu osób
+  const settled = await applyCustomRoleSettled(access.company.id, current.id)
+  const updated = settled.role ?? { ...current, ...input.value }
+  const rows = settled.rows
   await logApplied(access, access.company.id, rows, customRoleGrant(updated), updated.name)
   return NextResponse.json({ success: true, applied: rows.length })
 }
@@ -123,6 +131,10 @@ export async function DELETE(request: NextRequest) {
     .delete()
     .eq('id', current.id)
     .eq('company_id', access.company.id)
-  if (e) return NextResponse.json({ success: false, error: safeErrorText(e.message) }, { status: 500 })
+  if (e)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(e.message) },
+      { status: safeErrorStatus(e.message) },
+    )
   return NextResponse.json({ success: true, label: roleLabel(current.base_role) })
 }

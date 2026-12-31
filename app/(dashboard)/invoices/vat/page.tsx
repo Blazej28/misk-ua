@@ -19,15 +19,42 @@ import type { VatRegister, VatRow } from '@/lib/jpk/vat-register'
  * Реєстр ПДВ (MiSK Україна): продажі та покупки за місяць, податкове зобов’язання і кредит у гривні.
  * Польського файлу JPK_V7 тут немає. Поля K_xx – внутрішні ключі реєстру (lib/jpk/vat-register.ts).
  */
-const MONTHS = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень']
+const MONTHS = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
 const uah = (v: number) => (v ?? 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const selectCls = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
 
 const SALE_COLS: [string, string][] = [
-  ['K_19', 'База 20%'], ['K_20', 'ПДВ 20%'], ['K_17', 'База 14%'], ['K_18', 'ПДВ 14%'], ['K_15', 'База 7%'], ['K_16', 'ПДВ 7%'],
-  ['K_13', '0%'], ['K_21', '0% (поставка в ЄС)'], ['K_22', '0% (експорт)'], ['K_10', 'Без ПДВ'], ['K_11', 'Поза Україною'],
+  ['K_19', 'База 20%'],
+  ['K_20', 'ПДВ 20%'],
+  ['K_17', 'База 14%'],
+  ['K_18', 'ПДВ 14%'],
+  ['K_15', 'База 7%'],
+  ['K_16', 'ПДВ 7%'],
+  ['K_13', '0%'],
+  ['K_21', '0% (поставка в ЄС)'],
+  ['K_22', '0% (експорт)'],
+  ['K_10', 'Без ПДВ'],
+  ['K_11', 'Поза Україною'],
 ]
-const PURCHASE_COLS: [string, string][] = [['K_40', 'База, основні засоби'], ['K_41', 'ПДВ, основні засоби'], ['K_42', 'База, інші'], ['K_43', 'ПДВ, інші']]
+const PURCHASE_COLS: [string, string][] = [
+  ['K_40', 'База, основні засоби'],
+  ['K_41', 'ПДВ, основні засоби'],
+  ['K_42', 'База, інші'],
+  ['K_43', 'ПДВ, інші'],
+]
 
 function defaultPeriod() {
   const d = new Date()
@@ -48,7 +75,9 @@ export default function VatRegisterPage() {
     if (!cid) return
     setLoading(true)
     try {
-      const r = await api<{ register: VatRegister; reconcile: PurchaseReconciliation | null }>(`/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}`)
+      const r = await api<{ register: VatRegister; reconcile: PurchaseReconciliation | null }>(
+        `/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}`,
+      )
       setReg(r.register)
       setReconcile(r.reconcile ?? null)
     } catch (e) {
@@ -68,7 +97,8 @@ export default function VatRegisterPage() {
     const y = new Date().getFullYear()
     return [y + 1, y, y - 1, y - 2]
   }, [])
-  const csv = (kind: string) => `/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}&format=csv&kind=${kind}`
+  const csv = (kind: string) =>
+    `/api/invoicing/jpk/register?company_id=${cid}&year=${period.year}&month=${period.month}&format=csv&kind=${kind}`
   const CsvButton = ({ kind }: { kind: string }) => (
     <Button variant="outline" size="sm" asChild>
       <a href={csv(kind)}>
@@ -88,17 +118,33 @@ export default function VatRegisterPage() {
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
-          <h1 className="text-2xl font-semibold">Реєстр ПДВ <InfoTip icon="help" label="Що тут видно?">Продажі та проведені покупки за місяць із розбивкою за ставками 20%, 14%, 7%, 0% і без ПДВ. Декларацію з ПДВ і податкові накладні подавайте в Електронному кабінеті ДПС.</InfoTip></h1>
+          <h1 className="text-2xl font-semibold">
+            Реєстр ПДВ{' '}
+            <InfoTip icon="help" label="Що тут видно?">
+              Продажі та проведені покупки за місяць із розбивкою за ставками 20%, 14%, 7%, 0% і без ПДВ. Декларацію з
+              ПДВ і податкові накладні подавайте в Електронному кабінеті ДПС.
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex items-center gap-2">
-          <select aria-label="Місяць" className={selectCls} value={period.month} onChange={e => setPeriod(p => ({ ...p, month: Number(e.target.value) }))}>
+          <select
+            aria-label="Місяць"
+            className={selectCls}
+            value={period.month}
+            onChange={e => setPeriod(p => ({ ...p, month: Number(e.target.value) }))}
+          >
             {MONTHS.map((m, i) => (
               <option key={m} value={i + 1}>
                 {m}
               </option>
             ))}
           </select>
-          <select aria-label="Рік" className={selectCls} value={period.year} onChange={e => setPeriod(p => ({ ...p, year: Number(e.target.value) }))}>
+          <select
+            aria-label="Рік"
+            className={selectCls}
+            value={period.year}
+            onChange={e => setPeriod(p => ({ ...p, year: Number(e.target.value) }))}
+          >
             {years.map(y => (
               <option key={y}>{y}</option>
             ))}
@@ -110,14 +156,21 @@ export default function VatRegisterPage() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Summary label="Податкове зобов’язання" value={reg.taxDue} />
           <Summary label="Податковий кредит" value={reg.taxDeductible} />
-          <Summary label={reg.taxDue >= reg.taxDeductible ? 'Різниця до сплати' : 'Від’ємне значення'} value={Math.abs(reg.taxDue - reg.taxDeductible)} />
+          <Summary
+            label={reg.taxDue >= reg.taxDeductible ? 'Різниця до сплати' : 'Від’ємне значення'}
+            value={Math.abs(reg.taxDue - reg.taxDeductible)}
+          />
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        Податковий кредит рахуємо з проведених рахунків. Перед поданням декларації перевірте, чи постачальник зареєстрував податкову накладну в ЄРПН: програма цього ще не перевіряє.
+        Податковий кредит рахуємо з проведених рахунків. Перед поданням декларації перевірте, чи постачальник
+        зареєстрував податкову накладну в ЄРПН: програма цього ще не перевіряє.
       </p>
       {reg?.warnings.map(w => (
-        <div key={w} className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+        <div
+          key={w}
+          className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+        >
           <AlertTriangle className="h-4 w-4 shrink-0" /> {w}
         </div>
       ))}
@@ -142,15 +195,29 @@ export default function VatRegisterPage() {
           <div className="flex justify-end">
             <CsvButton kind="sales" />
           </div>
-          <RegisterTable rows={reg?.sales ?? []} cols={SALE_COLS} totals={reg?.salesTotals ?? {}} loading={loading} dateLabel="Дата продажу" />
+          <RegisterTable
+            rows={reg?.sales ?? []}
+            cols={SALE_COLS}
+            totals={reg?.salesTotals ?? {}}
+            loading={loading}
+            dateLabel="Дата продажу"
+          />
         </TabsContent>
 
         <TabsContent value="purchases" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">Тут лише рахунки, проведені як витрати з датою проведення в цьому місяці. Непроведені показує картка вище.</p>
+            <p className="text-sm text-muted-foreground">
+              Тут лише рахунки, проведені як витрати з датою проведення в цьому місяці. Непроведені показує картка вище.
+            </p>
             <CsvButton kind="purchases" />
           </div>
-          <RegisterTable rows={reg?.purchases ?? []} cols={PURCHASE_COLS} totals={reg?.purchaseTotals ?? {}} loading={loading} dateLabel="Дата отримання" />
+          <RegisterTable
+            rows={reg?.purchases ?? []}
+            cols={PURCHASE_COLS}
+            totals={reg?.purchaseTotals ?? {}}
+            loading={loading}
+            dateLabel="Дата отримання"
+          />
         </TabsContent>
       </Tabs>
     </div>
@@ -183,8 +250,14 @@ function RegisterTable({
 }) {
   const used = cols.filter(([k]) => totals[k])
   const shown = used.length ? used : cols.slice(0, 2)
-  if (loading) return <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin" /></div>
-  if (!rows.length) return <p className="p-6 text-center text-sm text-muted-foreground">У цьому місяці немає записів.</p>
+  if (loading)
+    return (
+      <div className="flex justify-center p-8">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    )
+  if (!rows.length)
+    return <p className="p-6 text-center text-sm text-muted-foreground">У цьому місяці немає записів.</p>
   return (
     <div className="overflow-x-auto rounded-md border">
       <Table>
@@ -208,7 +281,17 @@ function RegisterTable({
               <TableCell>{r.lp}</TableCell>
               <TableCell>
                 <div className="font-medium">
-                  {r.source === 'app' ? <Link href={`/invoices/sales/${r.id}`} className="hover:underline">{r.doc_number}</Link> : r.source === 'kasa' ? <Link href="/invoices?tab=sales#sprzedaz-z-kasy" className="hover:underline">{r.doc_number}</Link> : r.doc_number}
+                  {r.source === 'app' ? (
+                    <Link href={`/invoices/sales/${r.id}`} className="hover:underline">
+                      {r.doc_number}
+                    </Link>
+                  ) : r.source === 'kasa' ? (
+                    <Link href="/invoices?tab=sales#sprzedaz-z-kasy" className="hover:underline">
+                      {r.doc_number}
+                    </Link>
+                  ) : (
+                    r.doc_number
+                  )}
                 </div>
                 {r.warnings.map(w => (
                   <div key={w} className="text-xs text-amber-700 dark:text-amber-300">
@@ -220,9 +303,7 @@ function RegisterTable({
               <TableCell className="whitespace-nowrap">{r.other_date ?? '—'}</TableCell>
               <TableCell>
                 <div>{r.counterparty_name}</div>
-                <div className="text-xs text-muted-foreground">
-                  {r.counterparty_id}
-                </div>
+                <div className="text-xs text-muted-foreground">{r.counterparty_id}</div>
               </TableCell>
               {shown.map(([k]) => (
                 <TableCell key={k} className="text-right tabular-nums">

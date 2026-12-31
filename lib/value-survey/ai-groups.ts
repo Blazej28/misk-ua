@@ -1,8 +1,9 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { normalizeGroups, type ProposalGroup } from './core'
 import { SURVEY_TEXTS } from './texts'
+import { AI_MODELS } from '@/lib/ai/models'
 
-const MODELS = [process.env.SURVEY_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.SURVEY_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -26,7 +27,15 @@ Propozycje bez sensu (np. „nic”, „nie wiem”) pomiń.
 ${list}`
   for (const model of MODELS) {
     try {
-      const { text } = await generateText({ model, abortSignal: AbortSignal.timeout(90_000), maxOutputTokens: 4_000, prompt })
+      const { text } = await generateTextTracked(
+        { source: 'value_survey_groups' },
+        {
+          model,
+          abortSignal: AbortSignal.timeout(90_000),
+          maxOutputTokens: 4_000,
+          prompt,
+        },
+      )
       const m = text.match(/\[[\s\S]*\]/)
       if (!m) continue
       const raw = (JSON.parse(m[0]) as { ids?: unknown }[]).map(g => ({

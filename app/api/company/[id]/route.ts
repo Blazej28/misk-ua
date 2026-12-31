@@ -1,11 +1,14 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
 import { softDeleteCompany } from '@/lib/company-lifecycle'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { parseTaxFields } from '@/lib/tax-forms'
+import { normalizeTaxForm, parseTaxFields } from '@/lib/tax-forms'
+import { recordTaxFormChange } from '@/lib/tax-form-years/server'
 import { isAccountantFor } from '@/lib/tax/access'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 interface UpdateCompanyRequest {
   name?: string
@@ -25,17 +28,14 @@ interface UpdateCompanyRequest {
   vat_payer?: boolean
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: __id } = await params
-  const __g = await requireCompanyAccess(__id)
+  const __g = await requireCompanyAccess(__id, { write: true })
   if (__g.error) return __g.error
   // Dane firmy zmienia właściciel/administrator (uprawnienie „team”) albo księgowa firmy
   // (forma prawna i opodatkowanie ustala księgowa w „Moi klienci”).
   if (!__g.access.permissions.includes('team') && !isAccountantFor(__g.access)) {
-    return NextResponse.json({ error: 'Nie masz uprawnień do tej operacji' }, { status: 403 })
+    return apiError(403, 'no_permission')
   }
   try {
     const { id } = await params
@@ -43,10 +43,7 @@ export async function PUT(
     const body: UpdateCompanyRequest = await request.json()
 
     if (!companyId) {
-      return NextResponse.json(
-        { error: 'ID firmy jest wymagane' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'ID firmy jest wymagane' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
@@ -54,21 +51,18 @@ export async function PUT(
     // Sprawdź czy firma istnieje
     const { data: existingCompany, error: fetchError } = await supabase
       .from('companies')
-      .select('id, name, nip, pkd_main')
+      .select('id, name, nip, pkd_main, tax_form, accounting_records, ryczalt_rate, created_at')
       .eq('id', companyId)
       .single()
 
     if (fetchError || !existingCompany) {
       console.error('Company not found:', companyId, fetchError)
-      return NextResponse.json(
-        { error: 'Firma nie znaleziona' },
-        { status: 404 }
-      )
+      return apiError(404, 'company_not_found')
     }
 
     // Przygotuj dane do aktualizacji
     const updateData: Record<string, any> = {}
-    
+
     if (body.name !== undefined) updateData.name = body.name
     if (body.regon !== undefined) updateData.regon = body.regon || null
     if (body.krs !== undefined) updateData.krs = body.krs || null
@@ -90,7 +84,7 @@ export async function PUT(
     }
     Object.assign(updateData, tax.fields)
     if (body.vat_payer !== undefined) updateData.vat_payer = body.vat_payer
-    
+
     // Dodaj timestamp aktualizacji
     updateData.updated_at = new Date().toISOString()
 
@@ -105,8 +99,8 @@ export async function PUT(
     if (updateError) {
       console.error('Error updating company:', updateError)
       return NextResponse.json(
-        { error: 'Błąd podczas aktualizacji firmy: ' + updateError.message },
-        { status: 500 }
+        { error: 'Błąd podczas aktualizacji firmy: ' + safeErrorText(updateError.message) },
+        { status: safeErrorStatus(updateError.message) },
       )
     }
 
@@ -120,21 +114,14 @@ export async function PUT(
       company: updatedCompany,
       message: `Dane firmy "${updatedCompany.name}" zostały zaktualizowane`,
     })
-
   } catch (error) {
     console.error('Error in update company API:', error)
-    return NextResponse.json(
-      { error: 'Wystąpił nieoczekiwany błąd' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Wystąpił nieoczekiwany błąd' }, { status: 500 })
   }
 }
 
 // GET - pobierz dane konkretnej firmy
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: __id } = await params
   const __g = await requireCompanyAccess(__id)
   if (__g.error) return __g.error
@@ -143,45 +130,34 @@ export async function GET(
     const companyId = id
 
     if (!companyId) {
-      return NextResponse.json(
-        { error: 'ID firmy jest wymagane' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'ID firmy jest wymagane' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
 
-    const { data: company, error } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id', companyId)
-      .single()
+    const { data: company, error } = await supabase.from('companies').select('*').eq('id', companyId).single()
 
     if (error || !company) {
       console.error('Company not found:', error)
-      return NextResponse.json(
-        { error: 'Firma nie znaleziona' },
-        { status: 404 }
-      )
+      return apiError(404, 'company_not_found')
     }
 
+    // Adres skrzynki faktur (token) widzi tylko Właściciel, Administrator i księgowa (przegląd 15.12, D-L6)
+    const roles = __g.access.roles ?? (__g.access.role ? [__g.access.role] : [])
+    const seesToken =
+      __g.access.isSuperAdmin ||
+      roles.some(r => ['company_owner', 'company_admin', 'accountant', 'accountant_admin'].includes(r))
+    if (!seesToken) delete (company as Record<string, unknown>).invoice_inbox_token
     return NextResponse.json({ success: true, company })
-
   } catch (error) {
     console.error('Error in get company API:', error)
-    return NextResponse.json(
-      { error: 'Wystąpił błąd' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Wystąpił błąd' }, { status: 500 })
   }
 }
 
 // DELETE - usuń firmę z listy (miękko). Dane zostają w bazie do decyzji superadmina.
 // Może to zrobić właściciel firmy albo superadmin. Body (opcjonalnie): { reason }
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: companyId } = await params
     if (!companyId) {
@@ -190,26 +166,25 @@ export async function DELETE(
 
     const user = await getSessionUser()
     if (!user) {
-      return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+      return apiError(401, 'login')
     }
 
     // Usunąć firmę (z panelu, dane zostają w bazie) może właściciel, administrator firmy lub superadmin
     let actorRole = 'super_admin'
     if (user.role !== 'super_admin') {
       const supabase = createServiceRoleClient()
-      const { data: links } = await supabase
-        .from('company_users')
-        .select('role')
-        .eq('company_id', companyId)
-        .eq('user_id', user.id)
-        .in('role', ['company_owner', 'company_admin'])
-      if (!links || links.length === 0) {
+      const { data: links } = await supabase.from('company_users').select('role, user_id').eq('company_id', companyId)
+      const mine = (links ?? []).filter(l => l.user_id === user.id)
+      const manager = mine.find(l => l.role === 'company_owner') ?? mine.find(l => l.role === 'company_admin')
+      // Klient dodany przez biuro, w którym nie ma jeszcze nikogo poza tą księgową (np. pomyłka w NIP)
+      const onlyMe = mine.some(l => l.role === 'accountant') && links!.every(l => l.user_id === user.id)
+      if (!manager && !onlyMe) {
         return NextResponse.json(
           { error: 'Firmę może usunąć tylko właściciel lub administrator firmy' },
-          { status: 403 }
+          { status: 403 },
         )
       }
-      actorRole = links.some(l => l.role === 'company_owner') ? 'company_owner' : 'company_admin'
+      actorRole = manager?.role ?? 'accountant'
     }
 
     let reason: string | null = null

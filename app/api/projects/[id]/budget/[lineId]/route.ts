@@ -22,7 +22,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id, lineId } = await params
   const line = await loadLine(id, lineId)
   if (!line) return NextResponse.json({ error: 'Nie znaleziono pozycji budżetu' }, { status: 404 })
-  const g = await guardCompany(line.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(line.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = cleanBudgetLine(body)
@@ -42,7 +42,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id, lineId } = await params
   const line = await loadLine(id, lineId)
   if (!line) return NextResponse.json({ error: 'Nie znaleziono pozycji budżetu' }, { status: 404 })
-  const g = await guardCompany(line.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(line.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const { error } = await createServiceRoleClient().from('project_budget_lines').delete().eq('id', lineId)
   if (error) return dbError(error.message)

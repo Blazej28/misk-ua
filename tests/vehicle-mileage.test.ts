@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTripInput, effectiveRate, monthRange, shiftMonth, suggestOdometerStart, summarizeMonth, type Trip } from '@/lib/vehicles/mileage'
+import {
+  cleanTripInput,
+  effectiveRate,
+  monthRange,
+  shiftMonth,
+  suggestOdometerStart,
+  summarizeMonth,
+  type Trip,
+} from '@/lib/vehicles/mileage'
 import { cleanVehicleInput } from '@/lib/vehicles/input'
 
 const trip = (id: string, date: string, km: number, extra: Partial<Trip> = {}): Trip => ({
@@ -37,12 +45,36 @@ describe('miesiące', () => {
 
 describe('wpis przejazdu', () => {
   it('wymaga trasy, celu i km', () => {
-    expect(cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: '', distance_km: '10' }, false).error).toMatch(/cel/)
-    expect(cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: 'x', distance_km: '' }, false).error).toMatch(/km/)
+    expect(
+      cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: '', distance_km: '10' }, false)
+        .error,
+    ).toMatch(/cel/)
+    expect(
+      cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: 'x', distance_km: '' }, false)
+        .error,
+    ).toMatch(/km/)
   })
   it('km z licznika, przecinek', () => {
-    expect(cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: 'x', distance_km: '', odometer_start: '1000', odometer_end: '1085' }, false).fields.distance_km).toBe(85)
-    expect(cleanTripInput({ trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: 'x', distance_km: '12,5' }, false).fields.distance_km).toBe(12.5)
+    expect(
+      cleanTripInput(
+        {
+          trip_date: '2026-11-03',
+          route_from: 'A',
+          route_to: 'B',
+          purpose: 'x',
+          distance_km: '',
+          odometer_start: '1000',
+          odometer_end: '1085',
+        },
+        false,
+      ).fields.distance_km,
+    ).toBe(85)
+    expect(
+      cleanTripInput(
+        { trip_date: '2026-11-03', route_from: 'A', route_to: 'B', purpose: 'x', distance_km: '12,5' },
+        false,
+      ).fields.distance_km,
+    ).toBe(12.5)
     expect(cleanTripInput({ odometer_start: '1100', odometer_end: '1000' }, true).error).toMatch(/mniejszy/)
   })
 })
@@ -56,7 +88,10 @@ describe('podsumowanie miesiąca', () => {
       odometerEnd: 10130,
       vehicle: { usage_kind: 'company' },
     })
-    expect(s.rows.map(r => [r.id, r.no])).toEqual([['a', 13], ['b', 14]])
+    expect(s.rows.map(r => [r.id, r.no])).toEqual([
+      ['a', 13],
+      ['b', 14],
+    ])
     expect(s.totalKm).toBe(125.5)
     expect(s.odometerKm).toBe(130)
     expect(s.difference).toBe(4.5)
@@ -74,17 +109,41 @@ describe('podsumowanie miesiąca', () => {
     expect(s.difference).toBeNull()
   })
   it('podpowiedź licznika na początek', () => {
-    expect(suggestOdometerStart({ previousEnd: 5000, tripsBefore: [], eventsBefore: [{ odometer: 6000 }], initialOdometer: 0 })).toBe(5000)
-    expect(suggestOdometerStart({ previousEnd: null, tripsBefore: [{ odometer_end: 6100 }], eventsBefore: [{ odometer: 6000 }], initialOdometer: 0 })).toBe(6100)
-    expect(suggestOdometerStart({ previousEnd: null, tripsBefore: [], eventsBefore: [], initialOdometer: 1200 })).toBe(1200)
+    expect(
+      suggestOdometerStart({
+        previousEnd: 5000,
+        tripsBefore: [],
+        eventsBefore: [{ odometer: 6000 }],
+        initialOdometer: 0,
+      }),
+    ).toBe(5000)
+    expect(
+      suggestOdometerStart({
+        previousEnd: null,
+        tripsBefore: [{ odometer_end: 6100 }],
+        eventsBefore: [{ odometer: 6000 }],
+        initialOdometer: 0,
+      }),
+    ).toBe(6100)
+    expect(suggestOdometerStart({ previousEnd: null, tripsBefore: [], eventsBefore: [], initialOdometer: 1200 })).toBe(
+      1200,
+    )
   })
 })
 
 describe('dane auta: kilometrówka', () => {
   it('przyjmuje rodzaj, stawkę i datę VAT-26', () => {
-    const r = cleanVehicleInput({ usage_kind: 'private', rate_class: 'car_le900', rate_per_km: '0,7', vat26_date: '2026-11-02' }, true)
+    const r = cleanVehicleInput(
+      { usage_kind: 'private', rate_class: 'car_le900', rate_per_km: '0,7', vat26_date: '2026-11-02' },
+      true,
+    )
     expect(r.error).toBeUndefined()
-    expect(r.fields).toMatchObject({ usage_kind: 'private', rate_class: 'car_le900', rate_per_km: 0.7, vat26_date: '2026-11-02' })
+    expect(r.fields).toMatchObject({
+      usage_kind: 'private',
+      rate_class: 'car_le900',
+      rate_per_km: 0.7,
+      vat26_date: '2026-11-02',
+    })
     expect(cleanVehicleInput({ usage_kind: 'x' }, true).error).toBeTruthy()
   })
   it('bez nowych pól nie zmienia ich przy tworzeniu', () => {
@@ -101,7 +160,16 @@ describe('dowód rejestracyjny', () => {
     const r = parseRegistrationReading(
       '{"is_registration_document":true,"registration":"wx 1234a","make":"TOYOTA","model":"PROACE","vin":"vnk-kk3bb00a123456","production_year":2021,"fuel":"D","engine_cc":1997,"category":"N1","inspection_due_date":"2027-03-14","note":null}',
     )
-    expect(r).toMatchObject({ registration: 'WX 1234A', make: 'Toyota', model: 'PROACE', vin: 'VNKKK3BB00A123456', fuel_type: 'diesel', rate_class: 'car_gt900', category: 'N1', inspection_due_date: '2027-03-14' })
+    expect(r).toMatchObject({
+      registration: 'WX 1234A',
+      make: 'Toyota',
+      model: 'PROACE',
+      vin: 'VNKKK3BB00A123456',
+      fuel_type: 'diesel',
+      rate_class: 'car_gt900',
+      category: 'N1',
+      inspection_due_date: '2027-03-14',
+    })
   })
   it('odrzuca inny dokument', () => {
     expect(parseRegistrationReading('{"is_registration_document":false}')).toBeNull()

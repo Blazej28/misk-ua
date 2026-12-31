@@ -6,10 +6,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { cn } from '@/lib/utils'
 import { WL_T } from '@/lib/warehouse/losses-texts'
 import type { ExpiringRow, LossRow } from '@/lib/warehouse/losses'
+import { todayInCountry } from '@/lib/today'
 
 const num = (n: number) => n.toLocaleString(WL_T.locale, { maximumFractionDigits: 3 })
 const money = (n: number) => n.toLocaleString(WL_T.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -21,7 +22,7 @@ const monthRange = (m: string) => {
 
 /** Magazyn: kończące się terminy ważności (z „Spisz jako przeterminowany”) i zwroty / straty w miesiącu. */
 export function WarehouseLossesPanel({ companyId, onChanged }: { companyId: string; onChanged?: () => void }) {
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(() => todayInCountry().slice(0, 7))
   const [expiring, setExpiring] = useState<ExpiringRow[] | null>(null)
   const [losses, setLosses] = useState<LossRow[] | null>(null)
   const [missing, setMissing] = useState(false)
@@ -80,7 +81,7 @@ export function WarehouseLossesPanel({ companyId, onChanged }: { companyId: stri
       <Card>
         <CardContent className="space-y-2 p-4">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <AlertTriangle className="h-4 w-4 text-amber-600" /> {WL_T.panelExpiring}
+            <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" /> {WL_T.panelExpiring}
           </div>
           {expiring === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />

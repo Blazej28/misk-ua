@@ -11,18 +11,39 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 const WEBHOOKS: RegExp[] = [
   /^\/api\/whatsapp\/meta-webhook$/,
-  /^\/api\/client-comm\/twilio$/,
   /^\/api\/email\/inbound$/,
   /^\/api\/payu\/notify\/[^/]+$/,
   /^\/api\/couriers\/webhook\/[^/]+\/[^/]+$/,
-  /^\/api\/peppol\/webhook$/,
 ]
+
+/**
+ * Formularz agencji pracy wklejony na jej własnej stronie (public/agencja.js) wysyła zgłoszenie z innej domeny.
+ * Trasa nie czyta sesji ani ciasteczek, więc cudza strona nic nie zrobi w imieniu zalogowanej osoby; ma limit na IP.
+ */
+const CROSS_SITE_FORMS: RegExp[] = [/^\/api\/public\/agencja-pracy\/[a-z0-9-]{3,40}$/]
 
 type HeaderLike = { get(name: string): string | null }
 
+/**
+ * Trasy, których GET przy okazji zapisuje w bazie (przeliczenia ZUS, rozliczenia, protokoły):
+ * otwarte z cudzej strony (link, przekierowanie) są odrzucane jak zapisy (przegląd 15.12, E11).
+ */
+const GET_WITH_WRITES: RegExp[] = [
+  /^\/api\/office\/zus\/kedu$/,
+  /^\/api\/office\/zus\/zgloszenia$/,
+  /^\/api\/client\/settlements$/,
+  /^\/api\/protokolant$/,
+]
+
 export function crossSiteBlocked(method: string, pathname: string, headers: HeaderLike): boolean {
-  if (SAFE_METHODS.has(method.toUpperCase())) return false
+  if (SAFE_METHODS.has(method.toUpperCase()))
+    return (
+      method.toUpperCase() === 'GET' &&
+      GET_WITH_WRITES.some(r => r.test(pathname)) &&
+      (headers.get('sec-fetch-site') || '').toLowerCase() === 'cross-site'
+    )
   if (WEBHOOKS.some(r => r.test(pathname))) return false
+  if (method.toUpperCase() === 'POST' && CROSS_SITE_FORMS.some(r => r.test(pathname))) return false
   if ((headers.get('sec-fetch-site') || '').toLowerCase() === 'cross-site') return true
   const origin = headers.get('origin')
   if (!origin) return false // serwer–serwer albo stara przeglądarka; sesja i SameSite nadal obowiązują

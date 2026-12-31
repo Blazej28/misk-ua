@@ -1,4 +1,6 @@
-/** Teksty strony podglądu dużego zdjęcia (/api/files, otwarcie w nowej karcie) – wersja ukraińska. */
+import { APP_LOCALE } from '@/lib/country'
+
+/** Teksty strony podglądu dużego zdjęcia (/api/files, otwarcie w nowej karcie) – wersja polska. */
 export const PREVIEW_TEXTS = {
   lang: 'uk',
   locale: 'uk-UA',

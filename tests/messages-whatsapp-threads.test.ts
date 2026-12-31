@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
 
-import { canSeeAllWhatsApp, groupWhatsAppThreads, isWaThreadId, phoneFromWaThreadId, waThreadId, whatsAppThreadMessages, type WaRow } from '@/lib/messages/whatsapp-threads'
+import {
+  canSeeAllWhatsApp,
+  groupWhatsAppThreads,
+  isWaThreadId,
+  phoneFromWaThreadId,
+  waThreadId,
+  whatsAppThreadMessages,
+  type WaRow,
+} from '@/lib/messages/whatsapp-threads'
 
 const row = (over: Partial<WaRow>): WaRow => ({
   id: Math.random().toString(36).slice(2),
@@ -30,7 +38,7 @@ describe('identyfikator rozmowy WhatsApp', () => {
 
 describe('groupWhatsAppThreads', () => {
   const rows = [
-    row({ direction: 'outgoing', body: 'Odpowiedź MiSKI', created_at: '2026-11-27T15:02:00Z' }),
+    row({ direction: 'outgoing', body: 'Odpowiedź MiSKi', created_at: '2026-11-27T15:02:00Z' }),
     row({ body: 'Pytanie', created_at: '2026-11-27T15:01:00Z' }),
     row({ user_phone: '+48536005421', user_name: 'Maritsa', body: 'Hej', created_at: '2026-11-27T14:00:00Z' }),
   ]
@@ -40,12 +48,12 @@ describe('groupWhatsAppThreads', () => {
     const t = groupWhatsAppThreads(rows, mine, false)
     expect(t).toHaveLength(1)
     expect(t[0].subject).toContain('moja rozmowa')
-    expect(t[0].last_message).toEqual({ body: 'Odpowiedź MiSKI', sender: 'MiSKA' })
+    expect(t[0].last_message).toEqual({ body: 'Odpowiedź MiSKi', sender: 'MiSKa' })
   })
 
   it('superadmin widzi rozmowy wszystkich', () => {
     const t = groupWhatsAppThreads(rows, mine, true)
-    expect(t.map(x => x.subject)).toEqual(['WhatsApp: moja rozmowa z MiSKA', 'WhatsApp: Maritsa z MiSKA'])
+    expect(t.map(x => x.subject)).toEqual(['WhatsApp: moja rozmowa z MiSKa', 'WhatsApp: Maritsa z MiSKa'])
   })
 
   it('role', () => {
@@ -59,16 +67,22 @@ describe('groupWhatsAppThreads', () => {
 })
 
 describe('whatsAppThreadMessages', () => {
-  it('od najstarszej, zdjęcie jako załącznik, MiSKA po drugiej stronie', () => {
+  it('od najstarszej, zdjęcie jako załącznik, MiSKa po drugiej stronie', () => {
     const m = whatsAppThreadMessages(
       [
         row({ direction: 'outgoing', body: 'Mam protokół', created_at: '2026-11-27T15:02:00Z' }),
-        row({ body: 'Protokół', media_content_type: 'image/jpeg', stored_file_url: '/api/files/x.jpg', file_name: 'x.jpg', num_media: 1 }),
+        row({
+          body: 'Protokół',
+          media_content_type: 'image/jpeg',
+          stored_file_url: '/api/files/x.jpg',
+          file_name: 'x.jpg',
+          num_media: 1,
+        }),
       ],
       true,
     )
     expect(m[0]).toMatchObject({ sender: 'Ty', mine: true, body: 'Protokół' })
     expect(m[0].attachments[0]).toMatchObject({ file_name: 'x.jpg', url: '/api/files/x.jpg' })
-    expect(m[1]).toMatchObject({ sender: 'MiSKA', mine: false, attachments: [] })
+    expect(m[1]).toMatchObject({ sender: 'MiSKa', mine: false, attachments: [] })
   })
 })

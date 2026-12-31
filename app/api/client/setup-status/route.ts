@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { computeSetupSteps, type SetupFacts } from '@/lib/client/setup-steps'
 import { inboxAddress } from '@/lib/email/inbound-core'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,12 +27,17 @@ export async function GET(request: NextRequest) {
       .maybeSingle(),
     supabase.from('company_bank_accounts').select('id, status').eq('company_id', companyId!),
   ])
-  if (company.error) return NextResponse.json({ error: safeErrorText(company.error?.message) }, { status: 500 })
+  if (company.error)
+    return NextResponse.json(
+      { error: safeErrorText(company.error?.message) },
+      { status: safeErrorStatus(company.error?.message) },
+    )
   const c = (company.data ?? {}) as Record<string, unknown>
 
   const facts: SetupFacts = {
     ksefConnected:
-      ksef.data?.connection_status === 'connected' && !!(ksef.data?.can_receive_invoices || ksef.data?.can_send_invoices),
+      ksef.data?.connection_status === 'connected' &&
+      !!(ksef.data?.can_receive_invoices || ksef.data?.can_send_invoices),
     ksefStarted: !!ksef.data?.enabled || !!ksef.data?.connection_status,
     companyComplete: !!(c.nip && (c.street || c.address) && c.city && c.postal_code && c.tax_form),
     bankAccount: (accounts.data ?? []).some((a: { status?: string | null }) => a.status !== 'rejected'),

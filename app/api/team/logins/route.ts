@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { ACTIVE_WINDOW_MS } from '@/lib/auth/login-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 const ROLE_ORDER = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
 
@@ -14,7 +15,8 @@ export async function GET(request: NextRequest) {
   const { access, error } = await getTeamAccess(request.nextUrl.searchParams.get('companyId'))
   if (error) return error
   // chiefOnly (główna księgowa) pojawia się w tej wersji razem z udostępnianiem księgowych
-  if (!access.canManage || (access as { chiefOnly?: boolean }).chiefOnly) return forbidden('Історію входів бачить власник або адміністратор компанії')
+  if (!access.canManage || (access as { chiefOnly?: boolean }).chiefOnly)
+    return forbidden('Історію входів бачить власник або адміністратор компанії')
 
   const supabase = createServiceRoleClient()
   const { data: members } = await supabase
@@ -22,7 +24,11 @@ export async function GET(request: NextRequest) {
     .select('user_id, role, users:user_id (name, email)')
     .eq('company_id', access.company.id)
   const people = new Map<string, { name: string; role: string }>()
-  for (const m of (members ?? []) as unknown as { user_id: string; role: string; users: { name: string | null; email: string | null } | null }[]) {
+  for (const m of (members ?? []) as unknown as {
+    user_id: string
+    role: string
+    users: { name: string | null; email: string | null } | null
+  }[]) {
     if (!m.user_id) continue
     const prev = people.get(m.user_id)
     if (prev && ROLE_ORDER.indexOf(prev.role) <= ROLE_ORDER.indexOf(m.role)) continue
@@ -41,7 +47,8 @@ export async function GET(request: NextRequest) {
     .limit(300)
   if (dbError) {
     // Tabela jeszcze nie istnieje (migracja scripts/186 nieuruchomiona) – pusta historia zamiast błędu
-    if (/user_login_events/.test(dbError.message)) return NextResponse.json({ success: true, entries: [] })
+    if (/user_login_events/.test(safeErrorText(dbError.message)))
+      return NextResponse.json({ success: true, entries: [] })
     return NextResponse.json({ success: false, error: 'Не вдалося завантажити історію входів' }, { status: 500 })
   }
 

@@ -1,3 +1,4 @@
+import { round2 } from '@/lib/utils'
 /**
  * Rozliczenie wypłat: należne z list płac i rachunków ↔ przelewy (i KW z kasy) do każdej osoby.
  *
@@ -98,7 +99,7 @@ export interface ReconTotals {
 }
 
 const EPS = 0.005
-export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
+export { round2 }
 
 const dayMs = 86_400_000
 const daysBetween = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / dayMs

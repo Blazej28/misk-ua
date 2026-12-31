@@ -18,7 +18,10 @@ export const newDraftState = (): InvoiceDraftState => ({ drafts: [], errors: [] 
 /** Tekst dla użytkownika po utworzeniu szkiców (null = żaden szkic nie powstał). */
 export function draftStateText(state: InvoiceDraftState, channel: 'whatsapp' | 'app'): string | null {
   if (!state.drafts.length) return null
-  const text = formatInvoiceDrafts(state.drafts.map(d => d.summary), channel)
+  const text = formatInvoiceDrafts(
+    state.drafts.map(d => d.summary),
+    channel,
+  )
   return state.errors.length ? `${text}\n\n⚠️ ${IW_T.notPrepared(state.errors.join('; '))}` : text
 }
 
@@ -33,7 +36,11 @@ export function formatInvoiceDraft(s: DraftSummary, channel: 'whatsapp' | 'app')
   return [
     T.appDraftIntro(s.companyName),
     `- ${T.buyer}: ${s.buyerName ?? T.unknownBuyer}${s.buyerNip ? `, ${T.idLabel} ${s.buyerNip}` : ''}`,
-    ...s.items.slice(0, 6).map(i => `- ${i.name}: ${i.quantity.toLocaleString(IW_LOCALE)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
+    ...s.items
+      .slice(0, 6)
+      .map(
+        i => `- ${i.name}: ${i.quantity.toLocaleString(IW_LOCALE)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`,
+      ),
     `- ${T.net} ${plMoney(s.net, s.currency)}, ${T.vat} ${rates} ${plMoney(s.vat, s.currency)}, **${T.gross.toLowerCase()} ${plMoney(s.gross, s.currency)}**`,
     `- ${T.saleDate} ${plDate(s.saleDate)}, ${T.due} ${plDate(s.dueDate)}${s.splitPayment && T.splitPayment ? `, ${T.splitPayment}` : ''}`,
     ...(s.projectName ? [`- ${T.project}: ${s.projectName}`] : []),
@@ -49,8 +56,11 @@ export function formatInvoiceDrafts(drafts: DraftSummary[], channel: 'whatsapp' 
   if (drafts.length === 1) return formatInvoiceDraft(drafts[0], channel)
   const s0 = drafts[0]
   const sum = (k: 'net' | 'vat' | 'gross') => Math.round(drafts.reduce((a, d) => a + d[k], 0) * 100) / 100
-  const buyers = [...new Set(drafts.map(d => `${d.buyerName ?? T.unknownBuyer}${d.buyerNip ? `, ${T.idLabel} ${d.buyerNip}` : ''}`))]
-  const rate = (d: DraftSummary) => [...new Set(d.items.map(i => i.vat_rate))].map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')
+  const buyers = [
+    ...new Set(drafts.map(d => `${d.buyerName ?? T.unknownBuyer}${d.buyerNip ? `, ${T.idLabel} ${d.buyerNip}` : ''}`)),
+  ]
+  const rate = (d: DraftSummary) =>
+    [...new Set(d.items.map(i => i.vat_rate))].map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')
   const short = (t: string) => (t.length > 90 ? `${t.slice(0, 88).trimEnd()}…` : t)
   const warnings = [...new Set(drafts.flatMap(d => d.warnings).filter(w => !w.startsWith(T.projectNotFoundPrefix)))]
   const wa = channel === 'whatsapp'
@@ -75,7 +85,7 @@ export function formatInvoiceDrafts(drafts: DraftSummary[], channel: 'whatsapp' 
 }
 
 /**
- * Narzędzie MiSKI „utworz_szkic_faktury”: z prośby użytkownika tworzy SZKIC faktury sprzedaży (status draft).
+ * Narzędzie MiSKi „utworz_szkic_faktury”: z prośby użytkownika tworzy SZKIC faktury sprzedaży (status draft).
  * Firma zawsze z sesji, nie od modelu. Faktura nie jest wystawiana – na WhatsAppie czeka na „TAK”
  * (ten sam mechanizm co szkic z protokołu), w aplikacji na przycisk „Wystaw”.
  */
@@ -89,23 +99,51 @@ export function invoiceDraftTool(opts: {
   state: InvoiceDraftState
 }) {
   const invoiceSchema = z.object({
-    nabywca_nazwa: z.string().min(2).max(300).describe('Pełna nazwa nabywcy, jak w wiadomości (np. „GRUPA KDM sp. z o.o.”)'),
+    nabywca_nazwa: z
+      .string()
+      .min(2)
+      .max(300)
+      .describe('Pełna nazwa nabywcy, jak w wiadomości (np. „GRUPA KDM sp. z o.o.”)'),
     nabywca_nip: z.string().max(20).optional().nullable().describe('NIP nabywcy, jeśli podany'),
-    nabywca_adres: z.string().max(300).optional().nullable().describe('Adres nabywcy: ulica, kod, miasto – jeśli podany'),
+    nabywca_adres: z
+      .string()
+      .max(300)
+      .optional()
+      .nullable()
+      .describe('Adres nabywcy: ulica, kod, miasto – jeśli podany'),
     pozycje: z
       .array(
         z.object({
-          nazwa: z.string().min(2).max(500).describe('Nazwa pozycji / tytuł faktury, pełny tekst z wiadomości (np. „Wykonanie prac zgodnie z umową …”)'),
+          nazwa: z
+            .string()
+            .min(2)
+            .max(500)
+            .describe(
+              'Nazwa pozycji / tytuł faktury, pełny tekst z wiadomości (np. „Wykonanie prac zgodnie z umową …”)',
+            ),
           ilosc: z.number().positive().optional().nullable(),
           jednostka: z.string().max(20).optional().nullable().describe('Np. kpl, szt., m2, usł. Puste = kpl'),
           cena_netto: z.number().optional().nullable().describe('Cena jednostkowa netto'),
-          wartosc_netto: z.number().optional().nullable().describe('Wartość netto pozycji („190 251,74 zł netto” = 190251.74)'),
+          wartosc_netto: z
+            .number()
+            .optional()
+            .nullable()
+            .describe('Wartość netto pozycji („190 251,74 грн netto” = 190251.74)'),
         }),
       )
       .min(1)
       .max(30),
-    stawka_vat: z.number().optional().nullable().describe('Stawka VAT tej faktury w %: 23, 8, 5 albo 0 – z wiersza, którego dotyczy. Puste, gdy nie podano'),
-    termin_dni: z.number().int().optional().nullable().describe('Termin płatności w dniach od daty wystawienia („21 dni od dziś” = 21)'),
+    stawka_vat: z
+      .number()
+      .optional()
+      .nullable()
+      .describe('Stawka VAT tej faktury w %: 23, 8, 5 albo 0 – z wiersza, którego dotyczy. Puste, gdy nie podano'),
+    termin_dni: z
+      .number()
+      .int()
+      .optional()
+      .nullable()
+      .describe('Termin płatności w dniach od daty wystawienia („21 dni od dziś” = 21)'),
     data_wystawienia: z.string().optional().nullable().describe('RRRR-MM-DD; „dzisiaj” = dzisiejsza data'),
     data_sprzedazy: z.string().optional().nullable().describe('RRRR-MM-DD („24.11.2026” = 2026-11-24)'),
     numer_umowy: z.string().max(100).optional().nullable(),
@@ -114,16 +152,40 @@ export function invoiceDraftTool(opts: {
       .max(200)
       .optional()
       .nullable()
-      .describe('Nazwa budowy / inwestycji TEJ faktury, jeśli podana (np. „HOSSA Chwarzno Wiczlino”, „Bastion Lew”). Nie zgaduj.'),
-    uwagi: z.string().max(500).optional().nullable().describe('Dodatkowa uwaga na fakturze, tylko jeśli użytkownik o nią prosi'),
-    waluta: z.string().max(3).optional().nullable().describe('Kod waluty ISO, gdy inna niż krajowa („w euro” = EUR, „w dolarach” = USD). Puste = waluta krajowa'),
+      .describe(
+        'Nazwa budowy / inwestycji TEJ faktury, jeśli podana (np. „HOSSA Chwarzno Wiczlino”, „Bastion Lew”). Nie zgaduj.',
+      ),
+    uwagi: z
+      .string()
+      .max(500)
+      .optional()
+      .nullable()
+      .describe('Dodatkowa uwaga na fakturze, tylko jeśli użytkownik o nią prosi'),
+    waluta: z
+      .string()
+      .max(3)
+      .optional()
+      .nullable()
+      .describe('Kod waluty ISO, gdy inna niż krajowa („w euro” = EUR, „w dolarach” = USD). Puste = waluta krajowa'),
     jezyk_faktury: z
       .enum(['pl', 'en', 'de', 'pl-en', 'pl-de'])
       .optional()
       .nullable()
-      .describe('Język wydruku, tylko gdy użytkownik o niego prosi: en = po angielsku, de = po niemiecku, pl-en / pl-de = dwujęzyczna (pl = język kraju)'),
-    nabywca_kraj: z.string().max(2).optional().nullable().describe('Kod kraju nabywcy ISO (DE, FR, US, GB…), gdy nabywca jest z zagranicy'),
-    nabywca_vat_ue: z.string().max(20).optional().nullable().describe('Numer VAT UE nabywcy z prefiksem kraju, np. DE123456789 – tylko jeśli podany'),
+      .describe(
+        'Język wydruku, tylko gdy użytkownik o niego prosi: en = po angielsku, de = po niemiecku, pl-en / pl-de = dwujęzyczna (pl = język kraju)',
+      ),
+    nabywca_kraj: z
+      .string()
+      .max(2)
+      .optional()
+      .nullable()
+      .describe('Kod kraju nabywcy ISO (DE, FR, US, GB…), gdy nabywca jest z zagranicy'),
+    nabywca_vat_ue: z
+      .string()
+      .max(20)
+      .optional()
+      .nullable()
+      .describe('Numer VAT UE nabywcy z prefiksem kraju, np. DE123456789 – tylko jeśli podany'),
     rodzaj_transakcji: z
       .enum(['domestic', 'wdt', 'export', 'services_eu', 'services_non_eu'])
       .optional()
@@ -143,11 +205,20 @@ export function invoiceDraftTool(opts: {
       'z poprzednich faktur nabywcy albo domyślne, a użytkownik poprawi je przed zatwierdzeniem.',
     inputSchema: z.object({
       faktury: z.array(invoiceSchema).min(1).max(MAX_DRAFTS),
-      firma_wystawcy: z.string().max(200).optional().nullable().describe('Firma, która ma wystawić faktury, jeśli użytkownik ją wskazał jako wystawcę („wystaw z firmy X”)'),
+      firma_wystawcy: z
+        .string()
+        .max(200)
+        .optional()
+        .nullable()
+        .describe('Firma, która ma wystawić faktury, jeśli użytkownik ją wskazał jako wystawcę („wystaw z firmy X”)'),
     }),
     execute: async ({ faktury, firma_wystawcy }) => {
       if (opts.state.drafts.length) return 'Szkice z tej wiadomości już powstały – nie twórz kolejnych.'
-      if (firma_wystawcy && nameScore(firma_wystawcy, opts.companyName) < 0.5 && !opts.companyName.toLowerCase().includes(firma_wystawcy.toLowerCase().split(/\s+/)[0] ?? '')) {
+      if (
+        firma_wystawcy &&
+        nameScore(firma_wystawcy, opts.companyName) < 0.5 &&
+        !opts.companyName.toLowerCase().includes(firma_wystawcy.toLowerCase().split(/\s+/)[0] ?? '')
+      ) {
         return `Rozmowa dotyczy firmy ${opts.companyName}, a użytkownik wskazał „${firma_wystawcy}”. Nie twórz szkicu – poproś, żeby napisał prośbę z nazwą właściwej firmy albo przełączył firmę w aplikacji.`
       }
       const errors = opts.state.errors
@@ -172,9 +243,15 @@ export function invoiceDraftTool(opts: {
             issueDate: requestDate(input.data_wystawienia),
             saleDate: requestDate(input.data_sprzedazy),
             dueDays: dueDaysFrom(input),
-            notes: [input.numer_umowy ? `Umowa nr ${input.numer_umowy}` : null, input.uwagi].filter(Boolean).join(', ') || null,
+            notes:
+              [input.numer_umowy ? `Umowa nr ${input.numer_umowy}` : null, input.uwagi].filter(Boolean).join(', ') ||
+              null,
             foreign:
-              input.waluta || input.jezyk_faktury || input.nabywca_kraj || input.nabywca_vat_ue || input.rodzaj_transakcji
+              input.waluta ||
+              input.jezyk_faktury ||
+              input.nabywca_kraj ||
+              input.nabywca_vat_ue ||
+              input.rodzaj_transakcji
                 ? {
                     currency: input.waluta,
                     docLanguage: input.jezyk_faktury,
@@ -192,10 +269,17 @@ export function invoiceDraftTool(opts: {
       // Na WhatsAppie „TAK / NIE” dotyczy jednego szkicu; kilka szkiców zatwierdza się w aplikacji
       if (opts.phone && opts.state.drafts.length === 1) {
         const supabase = createServiceRoleClient()
-        await supabase.from('whatsapp_pending_invoices').update({ status: 'expired', decided_at: new Date().toISOString() }).eq('user_id', opts.userId).eq('status', 'pending')
-        const { error } = await supabase
+        await supabase
           .from('whatsapp_pending_invoices')
-          .insert({ company_id: opts.companyId, invoice_id: opts.state.drafts[0].invoiceId, user_id: opts.userId, phone: opts.phone })
+          .update({ status: 'expired', decided_at: new Date().toISOString() })
+          .eq('user_id', opts.userId)
+          .eq('status', 'pending')
+        const { error } = await supabase.from('whatsapp_pending_invoices').insert({
+          company_id: opts.companyId,
+          invoice_id: opts.state.drafts[0].invoiceId,
+          user_id: opts.userId,
+          phone: opts.phone,
+        })
         if (error) console.error('[si-msk/invoice-draft] potwierdzenie:', error.message)
       }
       const text = formatInvoiceDrafts(

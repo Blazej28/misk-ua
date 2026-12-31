@@ -1,12 +1,27 @@
+import { APP_TIME_ZONE } from '@/lib/country'
 import crypto from 'crypto'
+import { ibanCheckDigits, nipCheckDigit } from '@/lib/country/pl/identifiers'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { calcInvoice } from '@/lib/invoicing/calc'
 import { DEMO_DATA, type DemoDataset, type DemoLine } from './data'
-import { DEMO_INFO, DEMO_TTL_DAYS, OFFICE_CLIENTS, isDemoCompanyKind, type DemoCompanyKind } from './kinds'
+import {
+  DEMO_INFO,
+  DEMO_TTL_DAYS,
+  OFFICE_CLIENTS,
+  PRODUCTION_MODULES,
+  isDemoCompanyKind,
+  type DemoCompanyKind,
+} from './kinds'
 import { categoriesForIndustry, industryForPkd } from '@/lib/invoicing/industry-categories'
 import { DEMO_LOGOS } from './logos'
+import { removeDemoAccountant } from './accountant-view'
 import { prepareCashReport, type CashRate } from '@/lib/cash-register/core'
 import { fakeUaIban, randomEdrpou, randomRnokpp, uaDemoObligations, uaPayroll, uaTranslit } from '@/lib/country/ua/demo'
+import { DEMO_PHOTO_PREFIX } from '@/lib/vehicle-history/core'
+import { wzKey } from '@/lib/purchases/wz-core'
+import { DEFAULT_LEVELS, levelFor, poNet } from '@/lib/produkcja/core'
+import { round2 } from '@/lib/utils'
+import { taxDueDate } from '@/lib/tax/due-dates'
 
 /**
  * Tworzenie, reset i usuwanie firm demo. Każda osoba dostaje własną kopię firmy demo,
@@ -16,33 +31,29 @@ import { fakeUaIban, randomEdrpou, randomRnokpp, uaDemoObligations, uaPayroll, u
 type Supa = ReturnType<typeof createServiceRoleClient>
 
 const uuid = () => crypto.randomUUID()
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Data w Polsce przesunięta o n dni wstecz (YYYY-MM-DD). */
 function day(daysAgo: number, base = new Date()): string {
   const d = new Date(base.getTime() - daysAgo * 86400000)
-  return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+  return d.toLocaleDateString('sv-SE', { timeZone: APP_TIME_ZONE })
 }
-const addDays = (iso: string, n: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+const addDays = (iso: string, n: number) =>
+  new Date(new Date(iso + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
 
 /** Losowy fikcyjny NIP z prefiksem 000 (taki urząd skarbowy nie istnieje). */
 function randomFakeNip(): string {
-  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7]
   for (;;) {
     const body = '000' + String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')
-    const sum = w.reduce((s, x, i) => s + x * Number(body[i]), 0) % 11
+    const sum = nipCheckDigit(body)
     if (sum < 10) return body + String(sum)
   }
 }
 
 /** Fikcyjny numer rachunku (NRB) z poprawną sumą kontrolną i nieistniejącym numerem banku 0000 0000. */
 function fakeAccount(): string {
-  const bban = '00000000' + String(crypto.randomInt(0, 1e8)).padStart(8, '0') + String(crypto.randomInt(0, 1e8)).padStart(8, '0')
-  const num = bban + '2521' + '00' // PL = 25 21
-  let rem = 0
-  for (const ch of num) rem = (rem * 10 + Number(ch)) % 97
-  const check = String(98 - rem).padStart(2, '0')
-  return check + bban
+  const bban =
+    '00000000' + String(crypto.randomInt(0, 1e8)).padStart(8, '0') + String(crypto.randomInt(0, 1e8)).padStart(8, '0')
+  return ibanCheckDigits('PL', bban) + bban
 }
 
 function vatOf(net: number, rate: string): number {
@@ -56,7 +67,13 @@ function lineTotals(lines: DemoLine[]) {
     'net',
   )
   return {
-    items: lines.map((l, i) => ({ ...l, rate: l.vat, net: c.items[i].net, vatAmount: c.items[i].vat, gross: c.items[i].gross })),
+    items: lines.map((l, i) => ({
+      ...l,
+      rate: l.vat,
+      net: c.items[i].net,
+      vatAmount: c.items[i].vat,
+      gross: c.items[i].gross,
+    })),
     net: c.net_total,
     vat: c.vat_total,
     gross: c.gross_total,
@@ -64,7 +81,7 @@ function lineTotals(lines: DemoLine[]) {
   }
 }
 
-async function insert(supabase: Supa, table: string, rows: Record<string, unknown> | Record<string, unknown>[]) {
+export async function insert(supabase: Supa, table: string, rows: Record<string, unknown> | Record<string, unknown>[]) {
   const list = Array.isArray(rows) ? rows : [rows]
   if (!list.length) return
   const { error } = await supabase.from(table).insert(list)
@@ -73,6 +90,10 @@ async function insert(supabase: Supa, table: string, rows: Record<string, unknow
 
 /** Tabele z company_id bez klucza obcego do companies (nie znikają kaskadowo). */
 const LOOSE_TABLES = [
+  // komplety opon przed klientami przechowalni (klucz obcy RESTRICT zatrzymałby kasowanie firmy)
+  'tire_sets',
+  'marketplace_orders',
+  'marketplace_sellers',
   'invoice_line_allocations',
   'invoice_contractors',
   'client_notifications',
@@ -96,10 +117,14 @@ export async function purgeDemoCompany(companyId: string): Promise<void> {
   if (!c) return
   if ((c as { is_demo?: boolean }).is_demo !== true) throw new Error('To nie jest firma demo')
   for (const t of LOOSE_TABLES) {
-    await supabase.from(t).delete().eq('company_id', companyId).then(
-      () => undefined,
-      () => undefined,
-    )
+    await supabase
+      .from(t)
+      .delete()
+      .eq('company_id', companyId)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
   }
   const { error } = await supabase.from('companies').delete().eq('id', companyId).eq('is_demo', true)
   if (error) throw new Error(error.message)
@@ -126,7 +151,8 @@ export async function createDemoCompany(
 
   // Firma (NIP losowy fikcyjny: w bazie NIP aktywnej firmy musi być unikalny).
   // MiSK Україна: ФОП – РНОКПП (10 cyfr), ТОВ – ЄДРПОУ (8 cyfr)
-  const newTaxId = () => (ds.ua ? (ds.ua.kind === 'tov' ? randomEdrpou() : randomRnokpp(!!ds.company.ownerFemale)) : randomFakeNip())
+  const newTaxId = () =>
+    ds.ua ? (ds.ua.kind === 'tov' ? randomEdrpou() : randomRnokpp(!!ds.company.ownerFemale)) : randomFakeNip()
   let nip = newTaxId()
   for (let i = 0; i < 6; i++) {
     const { error } = await supabase.from('companies').insert({
@@ -148,7 +174,23 @@ export async function createDemoCompany(
       status: 'active',
       invoice_categories_seeded: true,
       // Kasa fiskalna tylko w rodzajach demo, które mają raporty z kasy
-      disabled_modules: ds.cashReports?.length ? info.disabledModules : [...info.disabledModules, 'cash_register'],
+      // Moduły produkcyjne (karty produktów, zamówienia zakupu, niezgodności) tylko w demo firmy produkcyjnej
+      disabled_modules: [
+        ...info.disabledModules,
+        ...(ds.cashReports?.length ? [] : ['cash_register']),
+        ...PRODUCTION_MODULES,
+        // Historia pojazdów tylko tam, gdzie demo ma auta klientów (myjnia i oklejanie)
+        ...(ds.vehicleHistory?.length ? [] : ['vehicle_history']),
+        'service_orders',
+        'passes',
+        'work_agency',
+        'recipes',
+        'rentals',
+        'equipment_rental',
+        'fuel_cards',
+        'job_time',
+        'complaints',
+      ],
       is_demo: true,
       demo_kind: kind,
       demo_last_used_at: now,
@@ -157,7 +199,7 @@ export async function createDemoCompany(
     })
     if (!error) break
     if (!/nip|duplicate|unique/i.test(error.message) || i === 5) throw new Error(`[demo] companies: ${error.message}`)
-    nip = newTaxId()
+    nip = randomFakeNip()
   }
 
   try {
@@ -200,7 +242,15 @@ export async function demoOfficeCompanyId(userId: string): Promise<string | null
   return (data?.[0] as { company_id?: string } | undefined)?.company_id ?? null
 }
 
-async function seedCompany(supabase: Supa, companyId: string, userId: string, ds: DemoDataset, nip: string, logo: string | null, role: DemoRole) {
+async function seedCompany(
+  supabase: Supa,
+  companyId: string,
+  userId: string,
+  ds: DemoDataset,
+  nip: string,
+  logo: string | null,
+  role: DemoRole,
+) {
   const base = new Date()
   const today = day(0, base)
   const co = ds.company
@@ -260,11 +310,21 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     categories.map((c, i) => {
       const id = uuid()
       catIds.set(c.name, id)
-      return { id, company_id: companyId, name: c.name, ...(c.color ? { color: c.color } : {}), sort_order: ds.categoriesFromPkd ? (i + 1) * 10 : i }
+      return {
+        id,
+        company_id: companyId,
+        name: c.name,
+        ...(c.color ? { color: c.color } : {}),
+        sort_order: ds.categoriesFromPkd ? (i + 1) * 10 : i,
+      }
     }),
   )
   if (ds.scopes?.length) {
-    await insert(supabase, 'invoice_scopes', ds.scopes.map((name, i) => ({ id: uuid(), company_id: companyId, name, sort_order: i })))
+    await insert(
+      supabase,
+      'invoice_scopes',
+      ds.scopes.map((name, i) => ({ id: uuid(), company_id: companyId, name, sort_order: i })),
+    )
   }
 
   // Projekty
@@ -351,7 +411,14 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
   const txRows: Record<string, unknown>[] = []
   const salePayments: Record<string, unknown>[] = []
   const purchasePayments: Record<string, unknown>[] = []
-  const addTx = (date: string, amount: number, name: string, title: string, matched: boolean, matchedAmount?: number) => {
+  const addTx = (
+    date: string,
+    amount: number,
+    name: string,
+    title: string,
+    matched: boolean,
+    matchedAmount?: number,
+  ) => {
     const id = uuid()
     txRows.push({
       id,
@@ -432,7 +499,8 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       cash_method: false,
       // MiSK Україна: bez KSeF (податкові накладні w ЄРПН to osobny etap)
       ksef_status: s.draft || ua ? 'not_sent' : 'accepted',
-      ksef_number: s.draft || ua ? null : `DEMO-${issue.replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      ksef_number:
+        s.draft || ua ? null : `DEMO-${issue.replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       ksef_accepted_at: s.draft || ua ? null : `${issue}T10:00:00Z`,
       project_id: s.project !== undefined ? projectIds[s.project] : null,
       reminders_disabled: true,
@@ -459,7 +527,17 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       }),
     )
     if (paidAmount > 0 && paidAt) {
-      const txId = method === 'transfer' ? addTx(paidAt, paidAmount, s.buyer?.name ?? s.buyerPerson ?? (ua ? 'Надходження' : 'Wpłata'), ua ? `Оплата згідно з рахунком № ${number}` : `Zapłata za fakturę ${number}`, true, paidAmount) : null
+      const txId =
+        method === 'transfer'
+          ? addTx(
+              paidAt,
+              paidAmount,
+              s.buyer?.name ?? s.buyerPerson ?? (ua ? 'Надходження' : 'Wpłata'),
+              ua ? `Оплата згідно з рахунком № ${number}` : `Zapłata za fakturę ${number}`,
+              true,
+              paidAmount,
+            )
+          : null
       salePayments.push({
         id: uuid(),
         company_id: companyId,
@@ -473,14 +551,35 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
         created_by: userId,
       })
     }
-    if (s.recurringTemplate) recurringTemplate = { id, buyerEmail: s.buyer?.email ?? null, name: ua ? `Абонемент – ${s.buyer?.name ?? 'клієнт'}` : `Abonament – ${s.buyer?.name ?? 'klient'}` }
+    if (s.recurringTemplate)
+      recurringTemplate = {
+        id,
+        buyerEmail: s.buyer?.email ?? null,
+        name: ua ? `Абонемент – ${s.buyer?.name ?? 'клієнт'}` : `Abonament – ${s.buyer?.name ?? 'klient'}`,
+      }
   }
-  await insert(supabase, 'sales_invoices', invoiceRows)
+  // Pozycji wystawionej faktury nie da się dopisać (strażnik z migracji 372) – jak w aplikacji:
+  // najpierw szkic z pozycjami, potem wystawienie.
+  const issuedIds = invoiceRows.filter(r => r.status === 'issued').map(r => r.id as string)
+  await insert(
+    supabase,
+    'sales_invoices',
+    invoiceRows.map(r => ({ ...r, status: 'draft' })),
+  )
   await insert(supabase, 'sales_invoice_items', itemRows)
+  if (issuedIds.length) {
+    const { error } = await supabase.from('sales_invoices').update({ status: 'issued' }).in('id', issuedIds)
+    if (error) throw new Error(`[demo] sales_invoices (wystawienie): ${error.message}`)
+  }
   await insert(
     supabase,
     'invoice_counters',
-    [...counters.entries()].map(([period, last]) => ({ company_id: companyId, series: 'VAT', period, last_number: last })),
+    [...counters.entries()].map(([period, last]) => ({
+      company_id: companyId,
+      series: 'VAT',
+      period,
+      last_number: last,
+    })),
   ).catch(e => console.error((e as Error).message))
 
   if (recurringTemplate) {
@@ -515,12 +614,14 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
     const gross = round2(p.net + vat)
     const due = addDays(issue, p.dueDays ?? 14)
     const paidAt = p.paid ? addDays(issue, Math.min(7, Math.max(p.daysAgo - 1, 0))) : null
-    const docNumber = ua ? `РН-${String(100 + i).padStart(4, '0')}/${issue.slice(5, 7)}` : `FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`
+    const docNumber = ua
+      ? `РН-${String(100 + i).padStart(4, '0')}/${issue.slice(5, 7)}`
+      : `FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`
     purchaseRows.push({
       id,
       company_id: companyId,
       ksef_number: `DEMO-Z-${issue.replace(/-/g, '')}-${String(i + 1).padStart(3, '0')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-      invoice_number: docNumber,
+      invoice_number: `FV ${100 + i}/${issue.slice(5, 7)}/${issue.slice(0, 4)}`,
       issue_date: issue,
       invoicing_date: `${issue}T08:00:00Z`,
       acquisition_date: `${issue}T08:00:00Z`,
@@ -543,8 +644,10 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       payment_status: p.paid ? 'paid' : 'unpaid',
       paid_amount: p.paid ? gross : 0,
       paid_at: paidAt,
-      booking_type: 'cost',
-      booking_date: issue,
+      // Jak w prawdziwej firmie: do zatwierdzenia = niezaksięgowana, zatwierdzona = koszt z datą księgowania
+      // (bez daty faktura nie wchodzi do rejestru VAT ani do JPK)
+      booking_type: p.review === 'new' ? 'none' : 'cost',
+      booking_date: p.review === 'new' ? null : issue,
       notes: p.title,
       source: 'manual',
       category_id: catIds.get(p.category) ?? null,
@@ -553,7 +656,14 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       imported_at: `${issue}T08:00:00Z`,
     })
     if (p.paid && paidAt) {
-      const txId = addTx(paidAt, -gross, p.seller.name, ua ? `Оплата за ${docNumber}, ${p.title}` : `Zapłata za ${docNumber}`, true, gross)
+      const txId = addTx(
+        paidAt,
+        -gross,
+        p.seller.name,
+        ua ? `Оплата за ${docNumber}, ${p.title}` : `Zapłata za ${docNumber}`,
+        true,
+        gross,
+      )
       purchasePayments.push({
         id: uuid(),
         company_id: companyId,
@@ -685,7 +795,9 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
       company_id: companyId,
       first_name: w.first,
       last_name: w.last,
-      email: ua ? `${uaTranslit(w.first)}.${uaTranslit(w.last)}@example.com` : `${w.first}.${w.last}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l') + '@example.com',
+      email: ua
+        ? `${uaTranslit(w.first)}.${uaTranslit(w.last)}@example.com`
+        : `${w.first}.${w.last}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l') + '@example.com',
       position: w.position,
       hire_date: day(w.startDaysAgo, base),
       city: co.city,
@@ -852,11 +964,62 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
         source: 'manual',
         reminders_enabled: false,
         payment_confirmed_at: `${start}T10:00:00Z`,
-        vehicle_id: p.vehicle !== undefined ? vehicleIds[p.vehicle] ?? null : null,
+        vehicle_id: p.vehicle !== undefined ? (vehicleIds[p.vehicle] ?? null) : null,
         created_by: userId,
       }
     }),
   )
+
+  // Umowy firmy z terminami (Moje dokumenty → Umowy); brak tabeli nie psuje demo
+  if (ds.contracts?.length) {
+    await insert(
+      supabase,
+      'company_contracts',
+      ds.contracts.map(c => ({
+        id: uuid(),
+        company_id: companyId,
+        category: c.category,
+        utility: c.category === 'supplier' ? (c.utility ?? null) : null,
+        title: c.title,
+        counterparty_name: c.party.name,
+        counterparty_nip: c.party.nip ?? null,
+        contract_number: c.number,
+        contract_date: day(c.startDaysAgo, base),
+        valid_from: day(c.startDaysAgo, base),
+        valid_to: c.endInDays !== undefined ? day(-c.endInDays, base) : null,
+        amount: c.amount ?? null,
+        amount_period: c.amount !== undefined ? (c.period ?? 'month') : null,
+        notes: c.notes ?? null,
+        created_by: userId,
+      })),
+    ).catch(e => console.error((e as Error).message))
+  }
+
+  // Produkcja: karty produktów, WZ od dostawców, zamówienia zakupu, niezgodności (tabele z migracji 292; brak nie psuje demo)
+  if (ds.productUnits?.length || ds.purchaseOrders?.length || ds.nonconformities?.length) {
+    try {
+      await seedProduction(
+        supabase,
+        ds,
+        companyId,
+        userId,
+        base,
+        projectIds,
+        purchaseRows.map(r => r.id as string),
+      )
+    } catch (e) {
+      console.error((e as Error).message)
+    }
+  }
+
+  // Historia pojazdów: auta klientów, wpisy i zdjęcia (tabele z migracji 451; brak nie psuje demo)
+  if (ds.vehicleHistory?.length) {
+    try {
+      await seedVehicleHistory(supabase, ds, companyId, userId, base)
+    } catch (e) {
+      console.error((e as Error).message)
+    }
+  }
 
   // Sprzedaż z kasy fiskalnej: raporty miesięczne za poprzednie miesiące i dobowe z bieżącego
   const cashRows: Record<string, unknown>[] = []
@@ -950,23 +1113,34 @@ async function seedCompany(supabase: Supa, companyId: string, userId: string, ds
   for (let k = 2; k >= 1; k--) {
     const d = new Date(base.getFullYear(), base.getMonth() - k, 1)
     const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1)
-    const nm = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`
     const salesVat =
-      invoiceRows.filter(r => String(r.issue_date).startsWith(month) && r.status === 'issued').reduce((s, r) => s + Number(r.vat_total), 0) +
+      invoiceRows
+        .filter(r => String(r.issue_date).startsWith(month) && r.status === 'issued')
+        .reduce((s, r) => s + Number(r.vat_total), 0) +
       cashRows.filter(r => r.period_month === month).reduce((s, r) => s + Number(r.vat_total), 0)
-    const costVat = purchaseRows.filter(r => String(r.issue_date).startsWith(month)).reduce((s, r) => s + Number(r.vat_amount), 0)
+    const costVat = purchaseRows
+      .filter(r => String(r.issue_date).startsWith(month))
+      .reduce((s, r) => s + Number(r.vat_amount), 0)
     const vatDue = Math.max(0, Math.round(salesVat - costVat))
     const paid = k === 2
     obligations.push(
-      { id: uuid(), company_id: companyId, month, tax_type: 'VAT', amount: vatDue, due_date: `${nm}-${nm.endsWith('-02') ? '28' : '30'}`, status: paid ? 'paid' : 'pending', paid_amount: paid ? vatDue : 0 },
+      {
+        id: uuid(),
+        company_id: companyId,
+        month,
+        tax_type: 'VAT',
+        amount: vatDue,
+        due_date: taxDueDate('VAT', month),
+        status: paid ? 'paid' : 'pending',
+        paid_amount: paid ? vatDue : 0,
+      },
       {
         id: uuid(),
         company_id: companyId,
         month,
         tax_type: 'ZUS',
         amount: Math.abs(ds.bankExtras.find(e => e.name === 'ZUS')?.amount ?? 1800),
-        due_date: `${nm}-15`,
+        due_date: taxDueDate('ZUS', month, ds.company.legal_form),
         status: 'paid',
         paid_amount: Math.abs(ds.bankExtras.find(e => e.name === 'ZUS')?.amount ?? 1800),
       },
@@ -992,24 +1166,47 @@ export async function touchDemoUser(userId: string) {
   const { data: links } = await supabase.from('company_users').select('company_id').eq('user_id', userId)
   const ids = (links ?? []).map((r: { company_id: string }) => r.company_id)
   if (ids.length) {
-    await supabase.from('companies').update({ demo_last_used_at: now }).in('id', ids).eq('is_demo', true).lt('demo_last_used_at', hourAgo)
+    await supabase
+      .from('companies')
+      .update({ demo_last_used_at: now })
+      .in('id', ids)
+      .eq('is_demo', true)
+      .lt('demo_last_used_at', hourAgo)
   }
-  const { data: lead } = await supabase.from('demo_leads').select('id, visits, last_seen_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  const { data: lead } = await supabase
+    .from('demo_leads')
+    .select('id, visits, last_seen_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
   const l = lead as { id: string; visits: number; last_seen_at: string } | null
   if (l && l.last_seen_at < hourAgo) {
-    await supabase.from('demo_leads').update({ last_seen_at: now, visits: (l.visits ?? 1) + 1 }).eq('id', l.id)
+    await supabase
+      .from('demo_leads')
+      .update({ last_seen_at: now, visits: (l.visits ?? 1) + 1 })
+      .eq('id', l.id)
   }
 }
 
 /** Reset: usuwa dane firmy demo i tworzy je od nowa pod tym samym id. */
 export async function resetDemoCompany(companyId: string, userId: string): Promise<{ companyId: string }> {
   const supabase = createServiceRoleClient()
-  const { data: c } = await supabase.from('companies').select('id, is_demo, demo_kind').eq('id', companyId).maybeSingle()
+  const { data: c } = await supabase
+    .from('companies')
+    .select('id, is_demo, demo_kind')
+    .eq('id', companyId)
+    .maybeSingle()
   const row = c as { is_demo?: boolean; demo_kind?: string } | null
   if (!row?.is_demo) throw new Error('To nie jest firma demo')
-  const kind: DemoCompanyKind = isDemoCompanyKind(row.demo_kind) ? row.demo_kind : 'budowlana'
+  const kind: DemoCompanyKind = isDemoCompanyKind(row.demo_kind) ? row.demo_kind : 'tov'
   // Firma-klient z demo biura rachunkowego wraca z tą samą rolą (księgowa) i formą opodatkowania
-  const { data: link } = await supabase.from('company_users').select('role').eq('company_id', companyId).eq('user_id', userId).maybeSingle()
+  const { data: link } = await supabase
+    .from('company_users')
+    .select('role')
+    .eq('company_id', companyId)
+    .eq('user_id', userId)
+    .maybeSingle()
   const role: DemoRole = (link as { role?: string } | null)?.role === 'accountant' ? 'accountant' : 'company_owner'
   const override = role === 'accountant' ? OFFICE_CLIENTS.find(o => o.kind === kind)?.override : undefined
   await purgeDemoCompany(companyId)
@@ -1021,7 +1218,12 @@ export async function resetDemoCompany(companyId: string, userId: string): Promi
 export async function cleanupStaleDemoCompanies(deadline?: number): Promise<{ removed: number }> {
   const supabase = createServiceRoleClient()
   const limit = new Date(Date.now() - DEMO_TTL_DAYS * 86400000).toISOString()
-  const { data } = await supabase.from('companies').select('id').eq('is_demo', true).lt('demo_last_used_at', limit).limit(100)
+  const { data } = await supabase
+    .from('companies')
+    .select('id')
+    .eq('is_demo', true)
+    .lt('demo_last_used_at', limit)
+    .limit(100)
   let removed = 0
   for (const r of (data ?? []) as { id: string }[]) {
     if (deadline && Date.now() > deadline) break
@@ -1038,12 +1240,279 @@ export async function removeDemoAccount(userId: string): Promise<boolean> {
   const supabase = createServiceRoleClient()
   const { data: u } = await supabase.from('users').select('id, is_demo').eq('id', userId).maybeSingle()
   if (!(u as { is_demo?: boolean } | null)?.is_demo) return false
-  const { data: links } = await supabase.from('company_users').select('company_id, companies!inner(is_demo)').eq('user_id', userId)
+  const { data: links } = await supabase
+    .from('company_users')
+    .select('company_id, companies!inner(is_demo)')
+    .eq('user_id', userId)
   for (const l of (links ?? []) as unknown as { company_id: string; companies: { is_demo: boolean } }[]) {
     if (l.companies?.is_demo) await purgeDemoCompany(l.company_id)
   }
   await supabase.from('company_users').delete().eq('user_id', userId)
+  // „Moja księgowa” z demo firmy (konto przypięte do tego konta demo)
+  await removeDemoAccountant(userId).catch(() => undefined)
   const { error } = await supabase.from('users').delete().eq('id', userId).eq('is_demo', true)
   if (error) throw new Error(error.message)
   return true
+}
+
+/** Dane modułów Produkcja w demo: karty produktów, WZ od dostawców, zamówienia zakupu, niezgodności. */
+export async function seedProduction(
+  supabase: Supa,
+  ds: DemoDataset,
+  companyId: string,
+  userId: string,
+  base: Date,
+  projectIds: string[],
+  purchaseIds: string[],
+) {
+  const year = base.getFullYear()
+  const proj = (i?: number) => (i !== undefined ? (projectIds[i] ?? null) : null)
+  const inv = (i?: number) => (i !== undefined ? (purchaseIds[i] ?? null) : null)
+
+  // Karty produktów
+  const unitIds = new Map<string, string>()
+  const units = (ds.productUnits ?? []).map(u => {
+    const id = uuid()
+    unitIds.set(u.serial, id)
+    return {
+      id,
+      company_id: companyId,
+      serial_number: u.serial,
+      product_name: u.product,
+      project_id: proj(u.project),
+      order_ref: u.orderRef ?? null,
+      buyer_name: u.buyer?.name ?? null,
+      status: u.status,
+      produced_at: u.producedDaysAgo !== undefined ? day(u.producedDaysAgo, base) : null,
+      shipped_at: u.shippedDaysAgo !== undefined ? day(u.shippedDaysAgo, base) : null,
+      warranty_months: u.warrantyMonths ?? null,
+      parameters: u.params.map(([name, value]) => ({ name, value })),
+      created_by: userId,
+    }
+  })
+  if (units.length) {
+    await insert(supabase, 'product_units', units)
+    const mats = (ds.productUnits ?? []).flatMap(u =>
+      u.materials.map((m, i) => ({
+        id: uuid(),
+        unit_id: unitIds.get(u.serial),
+        company_id: companyId,
+        name: m.name,
+        batch_number: m.batch,
+        certificate: m.cert,
+        supplier_name: m.supplier.name,
+        quantity: m.qty,
+        purchase_invoice_id: inv(m.purchase),
+        sort_order: i,
+      })),
+    )
+    if (mats.length) await insert(supabase, 'product_unit_materials', mats)
+    const steps = (ds.productUnits ?? []).flatMap(u =>
+      u.steps.map((st, i) => ({
+        id: uuid(),
+        unit_id: unitIds.get(u.serial),
+        company_id: companyId,
+        kind: st.kind,
+        name: st.name,
+        person: st.person ?? null,
+        done_on: st.daysAgo !== undefined ? day(st.daysAgo, base) : null,
+        result: st.kind === 'check' && st.daysAgo !== undefined ? (st.result ?? 'ok') : null,
+        document_ref: st.doc ?? null,
+        sort_order: i,
+      })),
+    )
+    if (steps.length) await insert(supabase, 'product_unit_steps', steps)
+  }
+
+  // WZ od dostawców
+  const noteRows = (ds.deliveryNotes ?? []).map(n => ({
+    id: uuid(),
+    company_id: companyId,
+    number: n.number,
+    number_key: wzKey(n.number),
+    issue_date: day(n.daysAgo, base),
+    supplier_name: n.supplier.name,
+    supplier_nip: n.supplier.nip ?? null,
+    created_by: userId,
+  }))
+  if (noteRows.length) await insert(supabase, 'received_delivery_notes', noteRows)
+
+  // Zamówienia zakupu z progami zatwierdzania
+  await insert(supabase, 'purchase_order_settings', {
+    company_id: companyId,
+    levels: DEFAULT_LEVELS,
+    cost_centers: [
+      'PROD – hala',
+      'JAK – kontrola jakości',
+      'MAG – centrum dystrybucyjne',
+      'ADM – biuro',
+      'SPRZ – sprzedaż',
+    ],
+  })
+  const orderIds: string[] = []
+  const orders = (ds.purchaseOrders ?? [])
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => b.o.daysAgo - a.o.daysAgo)
+    .map(({ o, i }, n) => {
+      const id = uuid()
+      orderIds[i] = id
+      const created = day(o.daysAgo, base)
+      const lines = o.lines.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price }))
+      const net = poNet(lines)
+      const decided = o.status !== 'draft' && o.status !== 'to_approve'
+      const note = o.note !== undefined ? noteRows[o.note] : undefined
+      const afterApproval = ['ordered', 'delivered', 'closed'].includes(o.status)
+      return {
+        id,
+        company_id: companyId,
+        number: `ZZ/${n + 1}/${year}`,
+        number_seq: n + 1,
+        number_year: year,
+        supplier_name: o.supplier.name,
+        supplier_nip: o.supplier.nip ?? null,
+        project_id: proj(o.project),
+        cost_center: o.costCenter ?? null,
+        lines,
+        net_total: net,
+        needed_by: o.neededInDays !== undefined ? day(-o.neededInDays, base) : null,
+        required_documents: o.requiredDocs ?? null,
+        status: o.status,
+        approval_level: o.status === 'draft' ? null : levelFor(DEFAULT_LEVELS, net).who,
+        requested_by: userId,
+        requested_by_name: o.requestedBy,
+        approved_by: decided ? userId : null,
+        approved_by_name: decided ? (o.approvedBy ?? null) : null,
+        approved_at: decided ? `${created}T12:00:00Z` : null,
+        reject_reason: o.rejectReason ?? null,
+        ordered_at: afterApproval ? addDays(created, 1) : null,
+        delivered_at:
+          o.status === 'delivered' || o.status === 'closed'
+            ? ((note?.issue_date as string) ?? addDays(created, 7))
+            : null,
+        delivery_note_id: (note?.id as string) ?? null,
+        delivery_note_number: (note?.number as string) ?? null,
+        invoice_id: inv(o.invoice),
+        created_at: `${created}T09:00:00Z`,
+      }
+    })
+  if (orders.length) await insert(supabase, 'purchase_orders', orders)
+
+  // Niezgodności i reklamacje
+  const ncs = (ds.nonconformities ?? [])
+    .slice()
+    .sort((a, b) => b.daysAgo - a.daysAgo)
+    .map((c, n) => ({
+      id: uuid(),
+      company_id: companyId,
+      number: `NZ/${n + 1}/${year}`,
+      number_seq: n + 1,
+      number_year: year,
+      kind: c.kind,
+      title: c.title,
+      description: c.description,
+      party_name: c.party ?? null,
+      product_unit_id: c.unit ? (unitIds.get(c.unit) ?? null) : null,
+      project_id: proj(c.project),
+      purchase_order_id: c.order !== undefined ? (orderIds[c.order] ?? null) : null,
+      severity: c.severity,
+      detected_on: day(c.daysAgo, base),
+      detected_by: c.detectedBy,
+      root_cause: c.rootCause ?? null,
+      correction: c.correction ?? null,
+      corrective_action: c.action ?? null,
+      responsible: c.responsible ?? null,
+      due_date: c.dueInDays !== undefined ? day(-c.dueInDays, base) : null,
+      cost: c.cost ?? null,
+      status: c.status,
+      closed_at: c.status === 'closed' ? addDays(day(c.daysAgo, base), 6) : null,
+      created_by: userId,
+    }))
+  if (ncs.length) await insert(supabase, 'nonconformities', ncs)
+}
+
+/** Historia pojazdów w demie: pracownicy WhatsApp (fikcyjne numery), auta, wpisy i zdjęcia z public/demo. */
+export async function seedVehicleHistory(
+  supabase: Supa,
+  ds: DemoDataset,
+  companyId: string,
+  userId: string,
+  base: Date,
+) {
+  const workers = (ds.vehicleHistoryWorkers ?? []).map(w => ({
+    id: uuid(),
+    company_id: companyId,
+    name: w.name,
+    phone: w.phone,
+    active: true,
+    created_by: userId,
+  }))
+  if (workers.length) await insert(supabase, 'vehicle_history_workers', workers)
+
+  const vehicles: Record<string, unknown>[] = []
+  const entries: Record<string, unknown>[] = []
+  const photos: Record<string, unknown>[] = []
+  for (const v of ds.vehicleHistory ?? []) {
+    const vehicleId = uuid()
+    const first = Math.max(...v.entries.map(e => e.daysAgo))
+    vehicles.push({
+      id: vehicleId,
+      company_id: companyId,
+      plate: v.plate,
+      make: v.make,
+      model: v.model,
+      year: v.year,
+      color: v.color,
+      vin: v.vin ?? null,
+      customer_name: v.customer.name,
+      customer_phone: v.customer.phone ?? null,
+      customer_email: v.customer.email ?? null,
+      notes: v.notes ?? null,
+      created_by: userId,
+      created_at: `${day(first, base)}T09:00:00Z`,
+    })
+    for (const e of v.entries) {
+      const entryId = uuid()
+      const d = day(e.daysAgo, base)
+      const worker = e.worker !== undefined ? workers[e.worker] : undefined
+      const files = e.photos ?? []
+      entries.push({
+        id: entryId,
+        company_id: companyId,
+        vehicle_id: vehicleId,
+        kind: e.kind,
+        performed_on: d,
+        mileage: e.mileage ?? null,
+        description: e.description,
+        products: e.products ?? null,
+        price: e.price ?? null,
+        invoice_number: e.invoice ?? null,
+        warranty_until: e.warrantyInDays !== undefined ? day(-e.warrantyInDays, base) : null,
+        next_visit_on: e.nextInDays !== undefined ? day(-e.nextInDays, base) : null,
+        current_stage: files.length ? files[files.length - 1].stage : 'other',
+        source: worker ? 'whatsapp' : 'app',
+        worker_id: worker?.id ?? null,
+        created_by: worker ? null : userId,
+        created_by_name: worker?.name ?? null,
+        created_at: `${d}T10:00:00Z`,
+        updated_at: `${d}T10:00:00Z`,
+      })
+      files.forEach((f, i) =>
+        photos.push({
+          id: uuid(),
+          company_id: companyId,
+          entry_id: entryId,
+          stage: f.stage,
+          // Pliki demo leżą w public/demo; trasa zdjęcia przekierowuje do nich zamiast czytać magazyn
+          storage_path: `${DEMO_PHOTO_PREFIX}${f.file}`,
+          mime_type: 'image/svg+xml',
+          bytes: null,
+          created_by: userId,
+          created_at: `${d}T10:0${Math.min(i, 9)}:00Z`,
+        }),
+      )
+    }
+  }
+  await insert(supabase, 'vehicle_history_vehicles', vehicles)
+  await insert(supabase, 'vehicle_history_entries', entries)
+  if (photos.length) await insert(supabase, 'vehicle_history_photos', photos)
 }

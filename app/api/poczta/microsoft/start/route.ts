@@ -12,7 +12,10 @@ export async function GET(request: NextRequest) {
   const g = await requireMailUser()
   if (g.error) return g.error
   const priv = request.nextUrl.searchParams.get('private') === '1'
-  const back = (error: string) => NextResponse.redirect(new URL(`${priv ? '/prywatne/poczta' : '/poczta'}?error=${encodeURIComponent(error)}`, request.nextUrl.origin))
+  const back = (error: string) =>
+    NextResponse.redirect(
+      new URL(`${priv ? '/prywatne/poczta' : '/poczta'}?error=${encodeURIComponent(error)}`, request.nextUrl.origin),
+    )
   if (await isDemoRequest()) return back(MT.errDemo)
   if (!microsoftConfigured()) return back(MT.setupMicrosoftOff)
   const email = (request.nextUrl.searchParams.get('email') ?? '').trim().slice(0, 200) || null

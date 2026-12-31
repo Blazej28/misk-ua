@@ -1,3 +1,4 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import crypto from 'node:crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
@@ -6,7 +7,10 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
  * nie tworzy drugiego dokumentu w firmie. Kolumna documents.file_sha256 (skrypt 174).
  */
 export function fileSha256(bytes: Uint8Array | ArrayBuffer): string {
-  return crypto.createHash('sha256').update(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).digest('hex')
+  return crypto
+    .createHash('sha256')
+    .update(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
+    .digest('hex')
 }
 
 export interface SameFileDoc {
@@ -39,11 +43,37 @@ export async function findSameFile(companyId: string, sha256: string): Promise<S
   return (data as SameFileDoc | null) ?? null
 }
 
-/** Zapisuje odcisk przy dokumencie (bez błędu, gdy kolumny jeszcze nie ma). */
-export async function setFileSha256(documentId: string, sha256: string): Promise<void> {
-  const { error } = await createServiceRoleClient().from('documents').update({ file_sha256: sha256 }).eq('id', documentId)
+/**
+ * Zapisuje odcisk przy dokumencie (bez błędu, gdy kolumny jeszcze nie ma). Zwraca false, gdy ten sam plik
+ * jest już w firmie (unikalny indeks ze skryptu 220 – drugi dokument wysłany w tej samej chwili).
+ */
+export async function setFileSha256(documentId: string, sha256: string): Promise<boolean> {
+  const { error } = await createServiceRoleClient()
+    .from('documents')
+    .update({ file_sha256: sha256 })
+    .eq('id', documentId)
+  if (error?.code === '23505') return false
   if (error && !/file_sha256/.test(error.message)) console.error('[documents/file-hash] zapis:', error.message)
+  return true
+}
+
+/** Usuwa plik z magazynu po nieudanym zapisie dokumentu (dubel) – bez błędu, gdy się nie uda. */
+export async function deleteBlobQuietly(pathname: string | null | undefined) {
+  if (!pathname) return
+  try {
+    const { deletePrivateFiles } = await import('@/lib/storage/private-blob')
+    await deletePrivateFiles([pathname])
+  } catch (e) {
+    console.error('[documents/file-hash] usunięcie pliku dubla:', (e as Error).message)
+  }
 }
 
 export const plDateTime = (iso: string) =>
-  new Date(iso).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  new Date(iso).toLocaleString(APP_LOCALE, {
+    timeZone: APP_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })

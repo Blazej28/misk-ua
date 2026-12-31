@@ -1,20 +1,35 @@
+import { assertNoRecoveryWrite } from '@/lib/kopie/tryb-odtworzenia'
 import { inlineCidImages } from './parse'
 import { PAGE_SIZE, type MailListPage, type MailSession } from './provider'
 import { MT } from './texts'
 import { searchVariants } from './search-variants'
-import { MailError, type FolderRole, type MailAddress, type MailFolder, type MailListItem, type MailMessage, type OutgoingMail } from './types'
+import {
+  MailError,
+  type FolderRole,
+  type MailAddress,
+  type MailFolder,
+  type MailListItem,
+  type MailMessage,
+  type OutgoingMail,
+} from './types'
+import { sleep } from '@/lib/utils'
 
 /**
  * Microsoft 365 / Outlook.com przez Microsoft Graph (logowanie OAuth, bez hasła w MiSK).
  * Aplikacja w Microsoft Entra (Azure): MS_MAIL_CLIENT_ID, MS_MAIL_CLIENT_SECRET, opcjonalnie MS_MAIL_TENANT (domyślnie „common”).
  * Adres zwrotny: https://<domena>/api/poczta/microsoft/callback
+ * Aplikacja „MiSK Poczta” (wspólna dla PL/SK/UA); wydawca niezweryfikowany, więc obce firmy M365 potrzebują jednorazowej zgody administratora.
+ * Zmienne MS_MAIL_* wchodzą do produkcji dopiero z nowym buildem (Vercel czyta env przy deployu).
  */
 const GRAPH = 'https://graph.microsoft.com/v1.0'
+/** Limit pojedynczego żądania do Microsoft Graph (także pobieranie załączników i wysyłka części pliku). */
+const GRAPH_TIMEOUT_MS = 60_000
 export const MS_SCOPES = 'offline_access openid email profile User.Read Mail.ReadWrite Mail.Send'
 
 export const microsoftConfigured = () => !!process.env.MS_MAIL_CLIENT_ID && !!process.env.MS_MAIL_CLIENT_SECRET
 /** Adres powrotu z logowania (musi być wpisany w aplikacji Microsoft Entra). */
-export const msRedirectUri = (origin: string) => `${process.env.MS_MAIL_REDIRECT_ORIGIN || origin}/api/poczta/microsoft/callback`
+export const msRedirectUri = (origin: string) =>
+  `${process.env.MS_MAIL_REDIRECT_ORIGIN || origin}/api/poczta/microsoft/callback`
 const tenant = () => process.env.MS_MAIL_TENANT || 'common'
 
 export function microsoftAuthorizeUrl(redirectUri: string, state: string, loginHint?: string | null): string {
@@ -40,13 +55,30 @@ async function tokenRequest(body: Record<string, string>): Promise<MsTokens> {
   const res = await fetch(`https://login.microsoftonline.com/${tenant()}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: process.env.MS_MAIL_CLIENT_ID!, client_secret: process.env.MS_MAIL_CLIENT_SECRET!, scope: MS_SCOPES, ...body }),
+    signal: AbortSignal.timeout(15_000),
+    body: new URLSearchParams({
+      client_id: process.env.MS_MAIL_CLIENT_ID!,
+      client_secret: process.env.MS_MAIL_CLIENT_SECRET!,
+      scope: MS_SCOPES,
+      ...body,
+    }),
   })
-  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string }
+  const j = (await res.json().catch(() => ({}))) as {
+    access_token?: string
+    refresh_token?: string
+    expires_in?: number
+    error?: string
+    error_description?: string
+  }
   if (!res.ok || !j.access_token) {
-    if (j.error === 'invalid_grant' || j.error === 'interaction_required') throw new MailError(MT.errMicrosoftExpired, 401, 'expired')
-    if (/AADSTS65001|AADSTS90094|consent/i.test(j.error_description ?? '')) throw new MailError(MT.errMicrosoftConsent, 403)
-    throw new MailError(`${MT.errMicrosoft}: ${(j.error_description ?? j.error ?? res.status).toString().split('\n')[0]}`, 502)
+    if (j.error === 'invalid_grant' || j.error === 'interaction_required')
+      throw new MailError(MT.errMicrosoftExpired, 401, 'expired')
+    if (/AADSTS65001|AADSTS90094|consent/i.test(j.error_description ?? ''))
+      throw new MailError(MT.errMicrosoftConsent, 403)
+    throw new MailError(
+      `${MT.errMicrosoft}: ${(j.error_description ?? j.error ?? res.status).toString().split('\n')[0]}`,
+      502,
+    )
   }
   return {
     access_token: j.access_token,
@@ -55,8 +87,10 @@ async function tokenRequest(body: Record<string, string>): Promise<MsTokens> {
   }
 }
 
-export const exchangeMicrosoftCode = (code: string, redirectUri: string) => tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
-export const refreshMicrosoftToken = (refreshToken: string) => tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
+export const exchangeMicrosoftCode = (code: string, redirectUri: string) =>
+  tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+export const refreshMicrosoftToken = (refreshToken: string) =>
+  tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
 
 /**
  * Microsoft pozwala na 4 równoczesne żądania na skrzynkę (MailboxConcurrency), nadmiar dostaje 429.
@@ -81,22 +115,28 @@ async function inLane<T>(key: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const THROTTLE_BUDGET_MS = 8_000
 
 /** fetch do Graph w kolejce skrzynki, z ponawianiem przy 429 / 503 / 504. */
 async function graphFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
+  assertNoRecoveryWrite(init?.method)
   const started = Date.now()
   for (let attempt = 0; ; attempt++) {
     // slot zajęty do końca odczytu odpowiedzi – Microsoft liczy żądanie, dopóki trwa przesyłanie
     const res = await inLane(token, async () => {
-      const r = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init?.headers ?? {}) } })
+      const r = await fetch(url, {
+        ...init,
+        signal: init?.signal ?? AbortSignal.timeout(GRAPH_TIMEOUT_MS),
+        headers: { Authorization: `Bearer ${token}`, ...(init?.headers ?? {}) },
+      })
       const body = r.status === 204 ? null : await r.arrayBuffer()
       return new Response(body, { status: r.status, headers: r.headers })
     })
     if (res.status !== 429 && res.status !== 503 && res.status !== 504) return res
     const after = Number(res.headers.get('retry-after'))
-    const wait = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 800 * 2 ** attempt, 5000) + Math.floor(Math.random() * 300)
+    const wait =
+      Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : 800 * 2 ** attempt, 5000) +
+      Math.floor(Math.random() * 300)
     if (attempt >= 4 || Date.now() - started + wait > THROTTLE_BUDGET_MS) {
       console.warn('[poczta] Microsoft Graph ograniczenie', res.status, url.replace(/\?.*$/, ''))
       throw new MailError(MT.errMicrosoftBusy, 503, 'busy')
@@ -108,13 +148,17 @@ async function graphFetch(token: string, url: string, init?: RequestInit): Promi
 async function graph<T>(token: string, path: string, init?: RequestInit & { raw?: boolean }): Promise<T> {
   const res = await graphFetch(token, path.startsWith('http') ? path : `${GRAPH}${path}`, {
     ...init,
-    headers: { ...(init?.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(init?.headers ?? {}) },
+    headers: {
+      ...(init?.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {}),
+    },
   })
   if (res.status === 401) throw new MailError(MT.errMicrosoftExpired, 401, 'expired')
   if (res.status === 404) throw new MailError(MT.errMessage, 404)
   if (!res.ok) {
     const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } }
-    if (/concurrency|throttl/i.test(`${j.error?.code ?? ''} ${j.error?.message ?? ''}`)) throw new MailError(MT.errMicrosoftBusy, 503, 'busy')
+    if (/concurrency|throttl/i.test(`${j.error?.code ?? ''} ${j.error?.message ?? ''}`))
+      throw new MailError(MT.errMicrosoftBusy, 503, 'busy')
     throw new MailError(j.error?.message ?? `Microsoft Graph ${res.status}`, 502)
   }
   if (init?.raw) return res as unknown as T
@@ -126,14 +170,19 @@ async function graph<T>(token: string, path: string, init?: RequestInit & { raw?
 const ROLE_CACHE = new Map<string, { at: number; roles: Map<string, FolderRole> }>()
 
 export async function microsoftProfile(token: string): Promise<{ email: string; name: string | null }> {
-  const me = await graph<{ mail?: string | null; userPrincipalName?: string; displayName?: string | null }>(token, '/me?$select=mail,userPrincipalName,displayName')
+  const me = await graph<{ mail?: string | null; userPrincipalName?: string; displayName?: string | null }>(
+    token,
+    '/me?$select=mail,userPrincipalName,displayName',
+  )
   return { email: (me.mail || me.userPrincipalName || '').toLowerCase(), name: me.displayName ?? null }
 }
 
 type GAddr = { emailAddress?: { name?: string; address?: string } }
-const gAddr = (a?: GAddr | null): MailAddress | null => (a?.emailAddress?.address ? { name: a.emailAddress.name || null, address: a.emailAddress.address } : null)
+const gAddr = (a?: GAddr | null): MailAddress | null =>
+  a?.emailAddress?.address ? { name: a.emailAddress.name || null, address: a.emailAddress.address } : null
 const gList = (l?: GAddr[] | null): MailAddress[] => (l ?? []).map(gAddr).filter((x): x is MailAddress => !!x)
-const toG = (l: MailAddress[]) => l.map(a => ({ emailAddress: { address: a.address, ...(a.name ? { name: a.name } : {}) } }))
+const toG = (l: MailAddress[]) =>
+  l.map(a => ({ emailAddress: { address: a.address, ...(a.name ? { name: a.name } : {}) } }))
 
 interface GMessage {
   id: string
@@ -210,13 +259,22 @@ export function openGraphSession(token: string): MailSession {
     async folders(): Promise<MailFolder[]> {
       const [r, list] = await Promise.all([
         roleIds(),
-        graph<{ value: { id: string; displayName: string; unreadItemCount: number; totalItemCount: number }[] }>(token, '/me/mailFolders?$top=100&$select=id,displayName,unreadItemCount,totalItemCount'),
+        graph<{ value: { id: string; displayName: string; unreadItemCount: number; totalItemCount: number }[] }>(
+          token,
+          '/me/mailFolders?$top=100&$select=id,displayName,unreadItemCount,totalItemCount',
+        ),
       ])
       const order: (FolderRole | null)[] = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash', null]
       return list.value
         .map(f => {
           const role = r.get(f.id) ?? null
-          return { id: f.id, name: role ? MT.folderRole[role] ?? f.displayName : f.displayName, role, unread: f.unreadItemCount, total: f.totalItemCount }
+          return {
+            id: f.id,
+            name: role ? (MT.folderRole[role] ?? f.displayName) : f.displayName,
+            role,
+            unread: f.unreadItemCount,
+            total: f.totalItemCount,
+          }
         })
         .sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.name.localeCompare(b.name))
     },
@@ -245,27 +303,53 @@ export function openGraphSession(token: string): MailSession {
 
     async get(_folder, id, peek): Promise<MailMessage> {
       const [m, atts] = await Promise.all([
-        graph<GMessage>(token, `/me/messages/${enc(id)}?$select=${LIST_SELECT},ccRecipients,bccRecipients,replyTo,body,internetMessageId`),
-        graph<{ value: { id: string; name: string; contentType: string; size: number; isInline: boolean; contentId?: string | null; '@odata.type': string }[] }>(
+        graph<GMessage>(
           token,
-          `/me/messages/${enc(id)}/attachments?$select=id,name,contentType,size,isInline`,
+          `/me/messages/${enc(id)}?$select=${LIST_SELECT},ccRecipients,bccRecipients,replyTo,body,internetMessageId`,
         ),
+        graph<{
+          value: {
+            id: string
+            name: string
+            contentType: string
+            size: number
+            isInline: boolean
+            contentId?: string | null
+            '@odata.type': string
+          }[]
+        }>(token, `/me/messages/${enc(id)}/attachments?$select=id,name,contentType,size,isInline`),
       ])
-      const markRead = m.isRead || peek ? null : graph(token, `/me/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true }) }).catch(() => null)
-      let html = m.body?.contentType?.toLowerCase() === 'html' ? m.body.content ?? null : null
+      const markRead =
+        m.isRead || peek
+          ? null
+          : graph(token, `/me/messages/${enc(id)}`, { method: 'PATCH', body: JSON.stringify({ isRead: true }) }).catch(
+              () => null,
+            )
+      let html = m.body?.contentType?.toLowerCase() === 'html' ? (m.body.content ?? null) : null
       // obraz osadzony w treści = tylko obraz z Content-ID użytym w HTML (cid:); PDF oznaczony „isInline” to zwykły plik
       // obraz osadzony w treści = obraz z isInline; PDF czy dokument oznaczony „isInline” to zwykły plik (dawniej znikał)
-      const isEmbedded = (a: { isInline: boolean; contentType: string }) => a.isInline && /^image\//i.test(a.contentType ?? '')
+      const isEmbedded = (a: { isInline: boolean; contentType: string }) =>
+        a.isInline && /^image\//i.test(a.contentType ?? '')
       const inline = atts.value.filter(a => isEmbedded(a) && a.size < 1024 * 1024).slice(0, 8)
       if (html && inline.length) {
         const parts = await Promise.all(
           inline.map(a =>
-            graph<{ contentId?: string; contentType: string; contentBytes?: string }>(token, `/me/messages/${enc(id)}/attachments/${enc(a.id)}`)
-              .then(x => ({ contentId: x.contentId ?? null, contentType: x.contentType, content: new Uint8Array(Buffer.from(x.contentBytes ?? '', 'base64')) }))
+            graph<{ contentId?: string; contentType: string; contentBytes?: string }>(
+              token,
+              `/me/messages/${enc(id)}/attachments/${enc(a.id)}`,
+            )
+              .then(x => ({
+                contentId: x.contentId ?? null,
+                contentType: x.contentType,
+                content: new Uint8Array(Buffer.from(x.contentBytes ?? '', 'base64')),
+              }))
               .catch(() => null),
           ),
         )
-        html = inlineCidImages(html, parts.filter((x): x is NonNullable<typeof x> => !!x))
+        html = inlineCidImages(
+          html,
+          parts.filter((x): x is NonNullable<typeof x> => !!x),
+        )
       }
       await markRead
       return {
@@ -277,10 +361,14 @@ export function openGraphSession(token: string): MailSession {
         messageId: m.internetMessageId ?? null,
         references: [],
         html,
-        text: html ? null : m.body?.content ?? null,
+        text: html ? null : (m.body?.content ?? null),
         // pliki i załączone maile (itemAttachment → .eml); odnośniki do OneDrive (referenceAttachment) pomijamy
         attachments: atts.value
-          .filter(a => a['@odata.type'] === '#microsoft.graph.fileAttachment' || a['@odata.type'] === '#microsoft.graph.itemAttachment')
+          .filter(
+            a =>
+              a['@odata.type'] === '#microsoft.graph.fileAttachment' ||
+              a['@odata.type'] === '#microsoft.graph.itemAttachment',
+          )
           .map(a => {
             const item = a['@odata.type'] === '#microsoft.graph.itemAttachment'
             return {
@@ -298,7 +386,10 @@ export function openGraphSession(token: string): MailSession {
     async attachment(_folder, id, attachmentId) {
       // metadane bez treści + surowe bajty z /$value (bez base64 w JSON; załączony mail jako MIME .eml)
       const base = `/me/messages/${enc(id)}/attachments/${enc(attachmentId)}`
-      const meta = await graph<{ name: string; contentType: string; '@odata.type': string }>(token, `${base}?$select=name,contentType`)
+      const meta = await graph<{ name: string; contentType: string; '@odata.type': string }>(
+        token,
+        `${base}?$select=name,contentType`,
+      )
       const res = await graphFetch(token, `${GRAPH}${base}/$value`)
       if (!res.ok) throw new MailError(MT.errAttachment, res.status === 404 ? 404 : 502)
       const item = meta['@odata.type'] === '#microsoft.graph.itemAttachment'
@@ -319,7 +410,10 @@ export function openGraphSession(token: string): MailSession {
     async remove(folder, id) {
       const trash = await idOf('trash')
       if (trash && folder !== trash && folder !== 'deleteditems') {
-        await graph(token, `/me/messages/${enc(id)}/move`, { method: 'POST', body: JSON.stringify({ destinationId: 'deleteditems' }) })
+        await graph(token, `/me/messages/${enc(id)}/move`, {
+          method: 'POST',
+          body: JSON.stringify({ destinationId: 'deleteditems' }),
+        })
         return 'trash'
       }
       await graph(token, `/me/messages/${enc(id)}`, { method: 'DELETE' })
@@ -330,10 +424,21 @@ export function openGraphSession(token: string): MailSession {
       // Szkic (nowy albo odpowiedź/przekazanie z wątkiem), załączniki, wysyłka – kopia trafia do „Elementów wysłanych”
       let draft: { id: string }
       if (mail.source) {
-        const action = mail.source.mode === 'forward' ? 'createForward' : mail.source.mode === 'replyAll' ? 'createReplyAll' : 'createReply'
-        draft = await graph<{ id: string }>(token, `/me/messages/${enc(mail.source.id)}/${action}`, { method: 'POST', body: '{}' })
+        const action =
+          mail.source.mode === 'forward'
+            ? 'createForward'
+            : mail.source.mode === 'replyAll'
+              ? 'createReplyAll'
+              : 'createReply'
+        draft = await graph<{ id: string }>(token, `/me/messages/${enc(mail.source.id)}/${action}`, {
+          method: 'POST',
+          body: '{}',
+        })
       } else {
-        draft = await graph<{ id: string }>(token, '/me/messages', { method: 'POST', body: JSON.stringify({ subject: mail.subject }) })
+        draft = await graph<{ id: string }>(token, '/me/messages', {
+          method: 'POST',
+          body: JSON.stringify({ subject: mail.subject }),
+        })
       }
       const did = enc(draft.id)
       try {
@@ -351,22 +456,38 @@ export function openGraphSession(token: string): MailSession {
           if (a.content.length <= 3 * 1024 * 1024) {
             await graph(token, `/me/messages/${did}/attachments`, {
               method: 'POST',
-              body: JSON.stringify({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.filename, contentType: a.contentType, contentBytes: a.content.toString('base64') }),
+              body: JSON.stringify({
+                '@odata.type': '#microsoft.graph.fileAttachment',
+                name: a.filename,
+                contentType: a.contentType,
+                contentBytes: a.content.toString('base64'),
+              }),
             })
             continue
           }
           // Większy plik: sesja wysyłki w kawałkach (limit Graph dla jednego żądania to ok. 4 MB)
           const up = await graph<{ uploadUrl: string }>(token, `/me/messages/${did}/attachments/createUploadSession`, {
             method: 'POST',
-            body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.filename, size: a.content.length, contentType: a.contentType } }),
+            body: JSON.stringify({
+              AttachmentItem: {
+                attachmentType: 'file',
+                name: a.filename,
+                size: a.content.length,
+                contentType: a.contentType,
+              },
+            }),
           })
           const CHUNK = 3 * 1024 * 1024
           for (let start = 0; start < a.content.length; start += CHUNK) {
             const end = Math.min(a.content.length, start + CHUNK)
             const res = await fetch(up.uploadUrl, {
               method: 'PUT',
-              headers: { 'Content-Range': `bytes ${start}-${end - 1}/${a.content.length}`, 'Content-Type': 'application/octet-stream' },
+              headers: {
+                'Content-Range': `bytes ${start}-${end - 1}/${a.content.length}`,
+                'Content-Type': 'application/octet-stream',
+              },
               body: new Uint8Array(a.content.subarray(start, end)),
+              signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS),
             })
             if (!res.ok) throw new MailError(MT.errSend(`${a.filename} (${res.status})`), 502)
           }

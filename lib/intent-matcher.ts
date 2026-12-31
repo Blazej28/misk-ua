@@ -1,14 +1,14 @@
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 /**
  * AI Intent Matcher Module
- * 
+ *
  * Matches customer messages to AI intent patterns from the database.
  * Used by WhatsApp webhook to determine how to respond.
  */
 
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
-// ==================== TYPES ====================
+// Types
 
 export interface AIIntentPattern {
   id: string
@@ -37,16 +37,16 @@ export interface IntentMatchResult {
   requiresAccountantApproval: boolean
 }
 
-// ==================== CACHE ====================
+// Cache
 
 let cachedPatterns: AIIntentPattern[] | null = null
 let cacheTimestamp = 0
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
-// ==================== TEXT NORMALIZATION ====================
+// Text normalization
 
 /**
- * Normalizes text for comparison - removes Polish diacritics, 
+ * Normalizes text for comparison - removes Polish diacritics,
  * converts to lowercase, removes extra spaces
  */
 export function normalizeText(text: string): string {
@@ -69,33 +69,35 @@ export function normalizeText(text: string): string {
     .trim()
 }
 
-// ==================== PATTERN LOADING ====================
+// Pattern loading
 
 /**
  * Fetches active AI intent patterns from database with caching
  */
 export async function getAIPatterns(): Promise<AIIntentPattern[]> {
   const now = Date.now()
-  
+
   // Return cached patterns if still valid
-  if (cachedPatterns && (now - cacheTimestamp) < CACHE_TTL) {
+  if (cachedPatterns && now - cacheTimestamp < CACHE_TTL) {
     return cachedPatterns
   }
-  
+
   const supabase = createServiceRoleClient()
-  
+
   try {
     const { data, error } = await supabase
       .from('ai_intent_patterns')
-      .select('id, intent_key, name, description, keywords, example_phrases, action_key, answer_template, priority, min_confidence, is_active')
+      .select(
+        'id, intent_key, name, description, keywords, example_phrases, action_key, answer_template, priority, min_confidence, is_active',
+      )
       .eq('is_active', true)
       .order('priority', { ascending: false })
-    
+
     if (error) {
       console.error('[intent-matcher] Error fetching patterns:', error)
       return cachedPatterns || []
     }
-    
+
     // Parse JSONB fields
     cachedPatterns = (data || []).map(p => ({
       ...p,
@@ -103,10 +105,9 @@ export async function getAIPatterns(): Promise<AIIntentPattern[]> {
       example_phrases: Array.isArray(p.example_phrases) ? p.example_phrases : JSON.parse(p.example_phrases || '[]'),
       min_confidence: p.min_confidence || 50,
     }))
-    
+
     cacheTimestamp = now
-    console.log('[intent-matcher] Loaded', cachedPatterns.length, 'patterns from database')
-    
+
     return cachedPatterns
   } catch (err) {
     console.error('[intent-matcher] Exception fetching patterns:', err)
@@ -122,17 +123,17 @@ export function clearPatternCache(): void {
   cacheTimestamp = 0
 }
 
-// ==================== INTENT MATCHING ====================
+// Intent matching
 
 /**
  * Main function to match a message to an AI intent pattern.
- * 
+ *
  * Scoring system:
  * - Exact phrase match: +50 points
  * - Keyword match: +15 points per keyword
  * - Partial keyword match: +10 points
  * - Pattern priority: +priority value
- * 
+ *
  * @param messageText - The customer's message
  * @param patterns - Optional patterns array (if not provided, fetches from DB)
  * @returns IntentMatchResult with intent, confidence, and matched data
@@ -140,34 +141,34 @@ export function clearPatternCache(): void {
 export async function matchIntentFromPatterns(
   messageText: string,
   patterns?: AIIntentPattern[],
-  opts?: { quiet?: boolean }
+  opts?: { quiet?: boolean },
 ): Promise<IntentMatchResult> {
   // quiet: bez logowania treści pytań (np. przeliczanie statystyk MiSKI)
   const log = opts?.quiet ? () => {} : (...a: unknown[]) => console.log(...a)
   const normalizedMessage = normalizeText(messageText)
   const originalLower = messageText.toLowerCase().trim()
-  
+
   log('[intent-matcher] Matching message:', normalizedMessage.substring(0, 80))
-  
+
   // Get patterns from DB if not provided
-  const activePatterns = patterns || await getAIPatterns()
-  
+  const activePatterns = patterns || (await getAIPatterns())
+
   if (!activePatterns || activePatterns.length === 0) {
     log('[intent-matcher] No active patterns found')
     return createUnknownResult()
   }
-  
+
   let bestMatch: IntentMatchResult | null = null
   let highestScore = 0
-  
+
   for (const pattern of activePatterns) {
     // Skip unknown_intent and greeting for now (handled at the end)
     if (pattern.intent_key === 'unknown_intent') continue
-    
+
     let score = 0
     const matchedKeywords: string[] = []
     const matchedPhrases: string[] = []
-    
+
     // 1. Check exact phrase matches (+50 per match)
     for (const phrase of pattern.example_phrases) {
       const normalizedPhrase = normalizeText(phrase)
@@ -181,11 +182,11 @@ export async function matchIntentFromPatterns(
         log('[intent-matcher] Partial phrase match:', phrase, '+30')
       }
     }
-    
+
     // 2. Check keyword matches
     for (const keyword of pattern.keywords) {
       const normalizedKeyword = normalizeText(keyword)
-      
+
       // Exact keyword match (+15)
       if (normalizedMessage.includes(normalizedKeyword)) {
         score += 15
@@ -204,18 +205,18 @@ export async function matchIntentFromPatterns(
         }
       }
     }
-    
+
     // 3. Add priority bonus
     score += pattern.priority
-    
+
     // 4. Check if this is the best match so far
     if (score > highestScore && (matchedKeywords.length > 0 || matchedPhrases.length > 0)) {
       highestScore = score
-      
+
       // Calculate confidence (0-100)
       // Max theoretical score: 50 (phrase) + 15*5 (keywords) + 10 (priority) = 135
       const confidence = Math.min(100, Math.round((score / 100) * 100))
-      
+
       bestMatch = {
         intentKey: pattern.intent_key,
         confidence,
@@ -226,7 +227,7 @@ export async function matchIntentFromPatterns(
       }
     }
   }
-  
+
   // If no match found, check for greeting
   if (!bestMatch || highestScore < 10) {
     const greetingPattern = activePatterns.find(p => p.intent_key === 'greeting')
@@ -240,12 +241,12 @@ export async function matchIntentFromPatterns(
         requiresAccountantApproval: false,
       }
     }
-    
+
     return createUnknownResult(activePatterns)
   }
-  
+
   log('[intent-matcher] Best match:', bestMatch.intentKey, 'confidence:', bestMatch.confidence)
-  
+
   return bestMatch
 }
 
@@ -254,7 +255,7 @@ export async function matchIntentFromPatterns(
  */
 function createUnknownResult(patterns?: AIIntentPattern[]): IntentMatchResult {
   const unknownPattern = patterns?.find(p => p.intent_key === 'unknown_intent') || null
-  
+
   return {
     intentKey: 'unknown_intent',
     confidence: 0,
@@ -270,11 +271,11 @@ function createUnknownResult(patterns?: AIIntentPattern[]): IntentMatchResult {
  */
 function isGreetingMessage(normalizedMessage: string): boolean {
   const greetings = ['czesc', 'dzien dobry', 'witam', 'hej', 'siema', 'hello', 'hi', 'halo', 'dobry']
-  
+
   // Check if message is ONLY a greeting (no other content)
   const words = normalizedMessage.split(' ')
   if (words.length > 5) return false // Too long to be just a greeting
-  
+
   return greetings.some(g => normalizedMessage === g || normalizedMessage.startsWith(g + ' '))
 }
 
@@ -287,13 +288,13 @@ function isAccountantApprovalRequired(pattern: AIIntentPattern): boolean {
     'escalate_to_accountant',
     'faq_answer_requires_context', // These may need approval based on confidence
   ]
-  
+
   return approvalRequiredActions.includes(pattern.action_key || '')
 }
 
-// ==================== ACTION KEY MAPPING ====================
+// Action key mapping
 
-export type ActionKey = 
+export type ActionKey =
   | 'get_unpaid_tax_obligations'
   | 'get_missing_documents'
   | 'mark_month_ready_for_accounting'
@@ -312,15 +313,15 @@ export type ActionKey =
  */
 export function getTaxTypeFromIntent(intentKey: string): string | null {
   const mapping: Record<string, string | null> = {
-    'zus_amount_query': 'ZUS',
-    'vat_amount_query': 'VAT',
-    'pit_amount_query': 'PIT',
-    'cit_amount_query': 'CIT',
-    'ppe_ppk_query': 'PPE',
-    'pfron_query': 'PFRON',
-    'tax_obligations_query': null, // All taxes
+    zus_amount_query: 'ZUS',
+    vat_amount_query: 'VAT',
+    pit_amount_query: 'PIT',
+    cit_amount_query: 'CIT',
+    ppe_ppk_query: 'PPE',
+    pfron_query: 'PFRON',
+    tax_obligations_query: null, // All taxes
   }
-  
+
   return mapping[intentKey] ?? null
 }
 
@@ -340,20 +341,22 @@ export function isTaxRelatedIntent(intentKey: string): boolean {
     'why_tax_amount',
     'payment_deadline',
   ]
-  
+
   return taxIntents.includes(intentKey)
 }
 
-// ==================== TEMPLATE RENDERING ====================
+// Template rendering
 
 /**
  * Renders an answer template with data placeholders
  */
-/** Pytanie o dane firmy (przychody, sprzedaż, koszty, faktury, zysk), na które odpowiada MiSKA, a nie wzorce podatkowe. */
+/** Pytanie o dane firmy (przychody, sprzedaż, koszty, faktury, zysk), na które odpowiada MiSKa, a nie wzorce podatkowe. */
 export function isBusinessDataQuestion(normalizedMessage: string): boolean {
   return (
     !normalizedMessage.includes('podat') &&
-    /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz|magazyn|towar|remanent|projekt|budow|polis|pojazd|samochod|auto\b|pracownik|zleceniobior|kontrahent|klient|dostawc|naleznosc|zalega|bank|konto|saldo/.test(normalizedMessage)
+    /przychod|sprzedaz|sprzedal|koszt|wydal|wydatk|faktur|zysk|obrot|dochod|marz|magazyn|towar|remanent|projekt|budow|polis|pojazd|samochod|auto\b|pracownik|zleceniobior|kontrahent|klient|dostawc|naleznosc|zalega|bank|konto|saldo/.test(
+      normalizedMessage,
+    )
   )
 }
 
@@ -364,22 +367,22 @@ export function hasUnfilledPlaceholders(text: string): boolean {
 
 export function renderAnswerTemplate(
   template: string,
-  data: Record<string, string | number | null | undefined>
+  data: Record<string, string | number | null | undefined>,
 ): string {
   let result = template
-  
+
   for (const [key, value] of Object.entries(data)) {
     const placeholder = `{{${key}}}`
     result = result.replace(new RegExp(placeholder, 'g'), String(value ?? ''))
   }
-  
+
   // Remove any unmatched placeholders
   result = result.replace(/\{\{[^}]+\}\}/g, '')
-  
+
   return result.trim()
 }
 
-// ==================== STATISTICS ====================
+// Statistics
 
 /**
  * Records intent match for statistics
@@ -389,46 +392,61 @@ export async function recordIntentMatch(
   confidence: number,
   messagePreview: string,
   companyId?: string,
-  userId?: string
+  userId?: string,
 ): Promise<void> {
   const supabase = createServiceRoleClient()
-  
+
   try {
     // Update usage count on the pattern
     await supabase
       .from('ai_intent_patterns')
-      .update({ 
+      .update({
         usage_count: supabase.rpc('increment_usage_count'),
         last_used_at: new Date().toISOString(),
         // Update avg_confidence with weighted average
       })
       .eq('intent_key', intentKey)
-    
+
     // Also log to intent_usage_logs if table exists
-    await supabase
-      .from('intent_usage_logs')
-      .insert({
-        intent_type: intentKey,
-        confidence,
-        message_preview: messagePreview.substring(0, 100),
-        company_id: companyId,
-        user_id: userId,
-      }) // błąd (np. brak tabeli) zwraca { error } i go pomijamy
-      
+    await supabase.from('intent_usage_logs').insert({
+      intent_type: intentKey,
+      confidence,
+      message_preview: messagePreview.substring(0, 100),
+      company_id: companyId,
+      user_id: userId,
+    }) // błąd (np. brak tabeli) zwraca { error } i go pomijamy
   } catch (err) {
     console.error('[intent-matcher] Error recording intent match:', err)
   }
 }
 
-// ==================== HARD RULES ====================
+// Hard rules
 
 // TAX_KEYWORDS that ALWAYS take precedence over other intents
 const TAX_KEYWORDS = [
-  'zus', 'vat', 'pit', 'cit', 'ppe', 'ppk', 'pfron',
-  'podatek', 'podatkow', 'podatki',
-  'do zaplaty', 'zaplacic', 'zaleglosci', 'zaleglosc',
-  'skladki', 'platnosc', 'platnosci', 'naleznosc', 'naleznosci',
-  'ile mam', 'ile do', 'kwota', 'termin platnosci'
+  'zus',
+  'vat',
+  'pit',
+  'cit',
+  'ppe',
+  'ppk',
+  'pfron',
+  'podatek',
+  'podatkow',
+  'podatki',
+  'do zaplaty',
+  'zaplacic',
+  'zaleglosci',
+  'zaleglosc',
+  'skladki',
+  'platnosc',
+  'platnosci',
+  'naleznosc',
+  'naleznosci',
+  'ile mam',
+  'ile do',
+  'kwota',
+  'termin platnosci',
 ]
 
 /**
@@ -443,7 +461,7 @@ export function containsTaxKeyword(normalizedMessage: string): boolean {
  * These rules ensure tax-related messages NEVER get greeting responses
  */
 export function applyHardRules(normalizedMessage: string): string | null {
-  // Prośba o wystawienie faktury („Stawka VAT 23%”) to nie pytanie o podatek – obsługuje ją MiSKA
+  // Prośba o wystawienie faktury („Stawka VAT 23%”) to nie pytanie o podatek – obsługuje ją MiSKa
   if (isInvoiceRequest(normalizedMessage)) return null
 
   // Skróty podatków jako osobne słowa („kapitał” to nie PIT, „Citroen” to nie CIT)
@@ -457,7 +475,7 @@ export function applyHardRules(normalizedMessage: string): string | null {
   if (code('ppe') || code('ppk')) return 'ppe_ppk_query'
   if (code('pfron')) return 'pfron_query'
 
-  // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury, magazyn, projekty…) liczy MiSKA,
+  // Pytania o dane firmy (przychody, sprzedaż, koszty, faktury, magazyn, projekty…) liczy MiSKa,
   // więc ogólne „ile mam / co mam” nie może ich zamieniać w pytanie o zaległe podatki.
   if (isBusinessDataQuestion(normalizedMessage)) {
     return null

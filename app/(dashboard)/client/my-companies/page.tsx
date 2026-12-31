@@ -10,26 +10,21 @@ import { Building2, Check, Users, Star, Phone, Mail } from 'lucide-react'
 export default function MyCompaniesPage() {
   const { currentUser, userCompanies, activeCompany, setActiveCompany } = useApp()
 
-  console.log('[client-my-companies] user companies', {
-    userId: currentUser?.id,
-    count: userCompanies.length
-  })
-
   // Map role to Polish label
   const getRoleLabel = (role: string | undefined): string => {
     const roleMap: Record<string, string> = {
-      'company_owner': 'Wlasciciel firmy',
-      'company_admin': 'Administrator firmy',
-      'company_employee': 'Pracownik',
-      'accountant': 'Ksiegowa',
-      'accountant_admin': 'Glowna ksiegowa',
-      'super_admin': 'Super administrator',
-      'client': 'Klient',
-      'owner': 'Wlasciciel',
-      'admin': 'Administrator',
-      'hr': 'Kadry',
-      'invoicer': 'Fakturzysta',
-      'viewer': 'Podglad'
+      company_owner: 'Wlasciciel firmy',
+      company_admin: 'Administrator firmy',
+      company_employee: 'Pracownik',
+      accountant: 'Ksiegowa',
+      accountant_admin: 'Glowna ksiegowa',
+      super_admin: 'Super administrator',
+      client: 'Klient',
+      owner: 'Wlasciciel',
+      admin: 'Administrator',
+      hr: 'Kadry',
+      invoicer: 'Fakturzysta',
+      viewer: 'Podglad',
     }
     return roleMap[role || ''] || 'Uzytkownik'
   }
@@ -42,10 +37,15 @@ export default function MyCompaniesPage() {
   }
 
   const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2)
   }
 
-  const handleSetActive = (company: typeof userCompanies[0]) => {
+  const handleSetActive = (company: (typeof userCompanies)[0]) => {
     setActiveCompany(company)
   }
 
@@ -55,17 +55,13 @@ export default function MyCompaniesPage() {
       <div className="flex flex-col gap-6 p-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Moje firmy</h1>
-          <p className="text-muted-foreground">
-            Firmy do ktorych masz dostep
-          </p>
+          <p className="text-muted-foreground">Firmy do ktorych masz dostep</p>
         </div>
 
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Building2 className="h-16 w-16 text-muted-foreground/30 mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">
-              Nie masz jeszcze przypisanej firmy
-            </h3>
+            <h3 className="text-lg font-semibold text-foreground mb-2">Nie masz jeszcze przypisanej firmy</h3>
             <p className="text-muted-foreground text-center max-w-md">
               Skontaktuj sie z biurem rachunkowym, aby uzyskac dostep do swojej firmy.
             </p>
@@ -79,34 +75,32 @@ export default function MyCompaniesPage() {
     <div className="flex flex-col gap-6 p-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Moje firmy</h1>
-        <p className="text-muted-foreground">
-          Firmy do ktorych masz dostep ({userCompanies.length})
-        </p>
+        <p className="text-muted-foreground">Firmy do ktorych masz dostep ({userCompanies.length})</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {userCompanies.map((company) => {
+        {userCompanies.map(company => {
           const isActive = activeCompany?.id === company.id
           const role = getUserRoleInCompany(company.id)
 
           return (
-            <Card 
-              key={company.id} 
+            <Card
+              key={company.id}
               className={`transition-all ${isActive ? 'border-primary ring-2 ring-primary/20' : 'hover:border-muted-foreground/30'}`}
             >
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <Avatar className="h-12 w-12">
-                      <AvatarFallback className={`text-sm font-medium ${isActive ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                      <AvatarFallback
+                        className={`text-sm font-medium ${isActive ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
+                      >
                         {getInitials(company.name)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
                       <CardTitle className="text-base leading-tight">{company.name}</CardTitle>
-                      <CardDescription className="text-sm">
-                        NIP: {company.nip}
-                      </CardDescription>
+                      <CardDescription className="text-sm">NIP: {company.nip}</CardDescription>
                     </div>
                   </div>
                   {isActive && (
@@ -120,10 +114,8 @@ export default function MyCompaniesPage() {
               <CardContent className="space-y-3">
                 {/* Company details */}
                 <div className="space-y-2 text-sm">
-                  {company.address && (
-                    <p className="text-muted-foreground">{company.address}</p>
-                  )}
-                  
+                  {company.address && <p className="text-muted-foreground">{company.address}</p>}
+
                   {role && (
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">Twoja rola:</span>
@@ -135,7 +127,11 @@ export default function MyCompaniesPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">Status:</span>
                     <Badge variant={company.status === 'active' ? 'default' : 'secondary'} className="capitalize">
-                      {company.status === 'active' ? 'Aktywna' : company.status === 'inactive' ? 'Nieaktywna' : company.status}
+                      {company.status === 'active'
+                        ? 'Aktywna'
+                        : company.status === 'inactive'
+                          ? 'Nieaktywna'
+                          : company.status}
                     </Badge>
                   </div>
 
@@ -156,11 +152,7 @@ export default function MyCompaniesPage() {
 
                 {/* Action button */}
                 {!isActive && (
-                  <Button 
-                    variant="outline" 
-                    className="w-full mt-3"
-                    onClick={() => handleSetActive(company)}
-                  >
+                  <Button variant="outline" className="w-full mt-3" onClick={() => handleSetActive(company)}>
                     Ustaw jako aktywna
                   </Button>
                 )}

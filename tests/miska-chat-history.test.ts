@@ -5,7 +5,7 @@ import { recentForModel } from '@/components/si-msk/use-miska-history'
 const now = Date.parse('2026-12-02T16:00:00Z')
 const ago = (ms: number) => new Date(now - ms).toISOString()
 
-describe('historia rozmowy z MiSKĄ (24 h)', () => {
+describe('historia rozmowy z MiSKą (24 h)', () => {
   it('pomija wiadomości starsze niż 24 h, błędy i śmieci', () => {
     const out = cleanHistory(
       [
@@ -24,13 +24,23 @@ describe('historia rozmowy z MiSKĄ (24 h)', () => {
   })
 
   it('brak czasu albo czas z przyszłości = teraz; złe id odrzuca', () => {
-    const out = cleanHistory([{ role: 'user', content: 'a', at: ago(-60_000), offerId: 'x; drop' }, { role: 'user', content: 'b' }], now)
+    const out = cleanHistory(
+      [
+        { role: 'user', content: 'a', at: ago(-60_000), offerId: 'x; drop' },
+        { role: 'user', content: 'b' },
+      ],
+      now,
+    )
     expect(out.every(m => m.at === new Date(now).toISOString())).toBe(true)
     expect(out[0].offerId).toBeUndefined()
   })
 
   it('trzyma najwyżej limit najnowszych wiadomości', () => {
-    const raw = Array.from({ length: HISTORY_MAX_MESSAGES + 5 }, (_, i) => ({ role: 'user', content: `q${i}`, at: ago(1000) }))
+    const raw = Array.from({ length: HISTORY_MAX_MESSAGES + 5 }, (_, i) => ({
+      role: 'user',
+      content: `q${i}`,
+      at: ago(1000),
+    }))
     const out = cleanHistory(raw, now)
     expect(out).toHaveLength(HISTORY_MAX_MESSAGES)
     expect(out[out.length - 1].content).toBe(`q${HISTORY_MAX_MESSAGES + 4}`)

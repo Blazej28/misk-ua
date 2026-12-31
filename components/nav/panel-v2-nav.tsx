@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { MailNavEntry } from '@/components/mail/mail-nav-tree'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, Building2, ChevronRight, LayoutDashboard, MoreHorizontal } from 'lucide-react'
+import { ArrowLeftRight, Building2, ChevronRight, LayoutDashboard, MoreHorizontal, NotebookPen } from 'lucide-react'
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -42,7 +42,15 @@ export function usePanelV2Active(v2: V2) {
 }
 
 /** Mały przełącznik „Panel 2.0 beta ↔ panel 1.0” w menu (tylko tryb księgowej). */
-export function PanelVersionSwitch({ version, onChange, className }: { version: PanelVersion; onChange: (v: PanelVersion) => void; className?: string }) {
+export function PanelVersionSwitch({
+  version,
+  onChange,
+  className,
+}: {
+  version: PanelVersion
+  onChange: (v: PanelVersion) => void
+  className?: string
+}) {
   return (
     <button
       type="button"
@@ -63,10 +71,47 @@ export function PanelVersionSwitch({ version, onChange, className }: { version: 
       ) : (
         <span className="flex-1">
           <b className="font-semibold text-sidebar-foreground">Wypróbuj Panel 2.0</b>
-          <span className="block text-[11px] text-sidebar-foreground/55">Prostsze menu: 5 zakładek w firmie</span>
+          <span className="block text-[11px] text-sidebar-foreground/55">Prostsze menu: 7 zakładek w firmie</span>
         </span>
       )}
     </button>
+  )
+}
+
+/** Wybrany klient w menu biura: nazwa, forma opodatkowania i notatka księgowej (klik = zmiana firmy). */
+export function SelectedClientCard() {
+  const { activeCompany } = useApp()
+  // „Notatki księgowej” z Profilu księgowego firmy – widoczne przy nazwie firmy, żeby o nich nie zapominać
+  const clientNote = useClientNote(activeCompany?.id)
+  return (
+    <>
+      <Link
+        href="/companies"
+        title="Zmień firmę"
+        className="mb-2 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 transition-colors hover:bg-white/[0.1]"
+      >
+        <Building2 className="h-4 w-4 shrink-0 text-sidebar-primary" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold text-sidebar-foreground">
+            {activeCompany?.name ?? 'Wybierz firmę'}
+          </span>
+          <span className="block truncate text-[11px] text-sidebar-foreground/55">
+            {activeCompany ? companyFormSummary(activeCompany) : 'Moi klienci → wybierz firmę'}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-sidebar-foreground/45" />
+      </Link>
+      {clientNote && (
+        <Link
+          href="/settings/accounting-profile"
+          title={clientNote}
+          className="mb-2 -mt-1 flex items-start gap-2 rounded-lg border border-amber-300/25 bg-amber-300/[0.08] px-3 py-1.5 text-[11.5px] leading-snug text-sidebar-foreground/80 hover:bg-amber-300/[0.14]"
+        >
+          <NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+          <span className="line-clamp-2">{clientNote}</span>
+        </Link>
+      )}
+    </>
   )
 }
 
@@ -84,19 +129,42 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
     if (moreSection) setOpenMore(prev => (prev.includes(moreSection.id) ? prev : [...prev, moreSection.id]))
   }, [moreSection])
 
-  const itemLink = (item: V2Item) => item.href === '/poczta' ? (
-    <MailNavEntry key={item.href} variant="sub" title={item.title} icon={item.icon} />
-  ) : (
-    <SidebarMenuSubItem key={item.href}>
-      <SidebarMenuSubButton asChild isActive={item.href === activeHref} className="nav-subitem">
-        <Link href={item.href}>
-          <item.icon className="h-4 w-4" />
-          <span className="flex-1 truncate">{item.title}</span>
-          {item.badge ? <Badge variant="secondary" className="min-w-[20px] justify-center bg-red-600 px-1.5 py-0.5 text-xs text-white">{item.badge}</Badge> : null}
-        </Link>
-      </SidebarMenuSubButton>
-    </SidebarMenuSubItem>
-  )
+  // Panel biura: podtytuł grupy nad pierwszą pozycją każdej grupy (Klienci, Terminy i płatności…)
+  const officeLinks = v2.office.flatMap((item, i) => {
+    const head =
+      item.group && item.group !== v2.office[i - 1]?.group ? (
+        <li
+          key={`g-${item.group}`}
+          className="px-2 pt-2 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/40 first:pt-0.5"
+        >
+          {item.group}
+        </li>
+      ) : null
+    return head ? [head, itemLink(item)] : [itemLink(item)]
+  })
+
+  function itemLink(item: V2Item) {
+    return item.href === '/poczta' ? (
+      <MailNavEntry key={item.href} variant="sub" title={item.title} icon={item.icon} />
+    ) : (
+      <SidebarMenuSubItem key={item.href}>
+        <SidebarMenuSubButton asChild isActive={item.href === activeHref} className="nav-subitem">
+          <Link href={item.href}>
+            <item.icon className="h-4 w-4" />
+            <span className="flex-1 truncate">{item.title}</span>
+            {item.badge ? (
+              <Badge
+                variant="secondary"
+                className="min-w-[20px] justify-center bg-red-600 px-1.5 py-0.5 text-xs text-white"
+              >
+                {item.badge}
+              </Badge>
+            ) : null}
+          </Link>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    )
+  }
 
   return (
     <>
@@ -104,16 +172,21 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
       <SidebarGroup className="pb-0">
         <SidebarMenu className="gap-1">
           <Collapsible asChild open={officeOpen} onOpenChange={setOfficeOpen}>
-            <SidebarMenuItem>
+            <SidebarMenuItem data-nav-group="office">
               <CollapsibleTrigger asChild>
-                <SidebarMenuButton className="nav-item nav-group" data-has-active={inOffice || officeOpen ? 'true' : undefined}>
+                <SidebarMenuButton
+                  className="nav-item nav-group"
+                  data-has-active={inOffice || officeOpen ? 'true' : undefined}
+                >
                   <LayoutDashboard className="h-4 w-4" />
                   <span className="flex-1 truncate">Panel biura – wszyscy klienci</span>
-                  <ChevronRight className={`h-4 w-4 shrink-0 transition-transform duration-200 ${officeOpen ? 'rotate-90' : ''}`} />
+                  <ChevronRight
+                    className={`h-4 w-4 shrink-0 transition-transform duration-200 ${officeOpen ? 'rotate-90' : ''}`}
+                  />
                 </SidebarMenuButton>
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <SidebarMenuSub className="nav-sub">{v2.office.map(itemLink)}</SidebarMenuSub>
+                <SidebarMenuSub className="nav-sub">{officeLinks}</SidebarMenuSub>
               </CollapsibleContent>
             </SidebarMenuItem>
           </Collapsible>
@@ -125,29 +198,23 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
           Pracujesz w firmie
         </SidebarGroupLabel>
         <SidebarGroupContent>
-          <Link
-            href="/companies"
-            title="Zmień firmę"
-            className="mb-2 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 transition-colors hover:bg-white/[0.1]"
-          >
-            <Building2 className="h-4 w-4 shrink-0 text-sidebar-primary" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-sidebar-foreground">{activeCompany?.name ?? 'Wybierz firmę'}</span>
-              <span className="block truncate text-[11px] text-sidebar-foreground/55">
-                {activeCompany ? companyFormSummary(activeCompany) : 'Moi klienci → wybierz firmę'}
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-sidebar-foreground/45" />
-          </Link>
+          <SelectedClientCard />
           <SidebarMenu className="gap-1">
             {v2.main.map((section, i) => {
               const on = section.id === mainSection?.id
               return (
                 <SidebarMenuItem key={section.id} data-v2-section={section.id}>
-                  <SidebarMenuButton asChild isActive={on && activeHref === section.items[0].href} className="nav-item h-10 text-[14px] font-semibold" data-has-active={on ? 'true' : undefined}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={on && activeHref === section.items[0].href}
+                    className="nav-item h-10 text-[14px] font-semibold"
+                    data-has-active={on ? 'true' : undefined}
+                  >
                     <Link href={section.items[0].href}>
                       <section.icon className="h-4 w-4" />
-                      <span className="flex-1 truncate">{i + 1}. {section.title}</span>
+                      <span className="flex-1 truncate">
+                        {i + 1}. {section.title}
+                      </span>
                     </Link>
                   </SidebarMenuButton>
                   {/* Podzakładki widać tylko w otwartej zakładce: menu zostaje krótkie */}
@@ -172,14 +239,21 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
                   key={group.id}
                   asChild
                   open={isOpen}
-                  onOpenChange={open => setOpenMore(prev => (open ? [...prev, group.id] : prev.filter(g => g !== group.id)))}
+                  onOpenChange={open =>
+                    setOpenMore(prev => (open ? [...prev, group.id] : prev.filter(g => g !== group.id)))
+                  }
                 >
-                  <SidebarMenuItem data-nav-group={group.id}>
+                  <SidebarMenuItem data-nav-group={group.id} data-nav-hrefs={group.items.map(i => i.href).join(' ')}>
                     <CollapsibleTrigger asChild>
-                      <SidebarMenuButton className="nav-item nav-group" data-has-active={group.id === moreSection?.id || isOpen ? 'true' : undefined}>
+                      <SidebarMenuButton
+                        className="nav-item nav-group"
+                        data-has-active={group.id === moreSection?.id || isOpen ? 'true' : undefined}
+                      >
                         <group.icon className="h-4 w-4" />
                         <span className="flex-1 truncate">{group.title}</span>
-                        <ChevronRight className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} />
+                        <ChevronRight
+                          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
+                        />
                       </SidebarMenuButton>
                     </CollapsibleTrigger>
                     <CollapsibleContent>
@@ -196,14 +270,37 @@ export function PanelV2SidebarNav({ v2 }: { v2: V2 }) {
   )
 }
 
+/** Notatka księgowej o firmie (Profil księgowy firmy → „Notatki księgowej”); pusta = nic nie pokazujemy. */
+function useClientNote(companyId: string | undefined) {
+  const [note, setNote] = useState<string | null>(null)
+  useEffect(() => {
+    setNote(null)
+    if (!companyId) return
+    let cancelled = false
+    fetch(`/api/jdg?action=get-accounting-profile&companyId=${encodeURIComponent(companyId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (cancelled) return
+        const text = String(d?.profile?.accountant_notes ?? '').trim()
+        setNote(text || null)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [companyId])
+  return note
+}
+
 /** Pasek podzakładek nad treścią strony w otwartej zakładce Panelu 2.0 (komputer i telefon). */
 export function PanelV2SectionTabs() {
   const nav = useNavModel()
   if (!nav.panelV2) return null
-  return <SectionTabsInner v2={nav.v2} />
+  return <SectionTabsInner v2={nav.v2} plain={!!nav.workspace} />
 }
 
-function SectionTabsInner({ v2 }: { v2: V2 }) {
+/** plain = nowy układ: sama nazwa działu, bez numeru i znaczka „beta” */
+function SectionTabsInner({ v2, plain }: { v2: V2; plain: boolean }) {
   const { activeHref, mainSection } = usePanelV2Active(v2)
   if (!mainSection || mainSection.items.length < 2) return null
   const n = v2.main.findIndex(s => s.id === mainSection.id) + 1
@@ -211,8 +308,12 @@ function SectionTabsInner({ v2 }: { v2: V2 }) {
     <nav aria-label={mainSection.title} className="mx-auto mb-4 max-w-7xl print:hidden" data-v2-tabs={mainSection.id}>
       <div className="mb-2 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         <mainSection.icon className="h-4 w-4 text-primary" />
-        {n}. {mainSection.title}
-        <span className="rounded bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 dark:bg-amber-400/20 dark:text-amber-300">Panel 2.0 beta</span>
+        {plain ? mainSection.title : `${n}. ${mainSection.title}`}
+        {!plain && (
+          <span className="rounded bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 dark:bg-amber-400/20 dark:text-amber-300">
+            Panel 2.0 beta
+          </span>
+        )}
       </div>
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
         {mainSection.items.map(item => {
@@ -224,7 +325,9 @@ function SectionTabsInner({ v2 }: { v2: V2 }) {
               aria-current={on ? 'page' : undefined}
               className={cn(
                 'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors',
-                on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                on
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
               <item.icon className="h-3.5 w-3.5" />

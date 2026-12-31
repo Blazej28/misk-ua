@@ -3,7 +3,9 @@ import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { NOTICE_MAX_BYTES, analyzeNotice } from '@/lib/inspections/notice'
+import { hiddenHrDocumentIds } from '@/lib/documents/hr-only'
 import { IS } from '@/lib/inspections/texts'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 90
@@ -16,7 +18,7 @@ export const maxDuration = 90
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.company_id === 'string' ? b.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'documents' })
+  const g = await requireCompanyAccess(companyId, { permission: 'documents', write: false })
   if (g.error) return g.error
   const text = typeof b.text === 'string' ? b.text.trim().slice(0, 30000) : ''
   const docId = typeof b.document_id === 'string' && /^[0-9a-f-]{36}$/i.test(b.document_id) ? b.document_id : null
@@ -29,7 +31,7 @@ export async function POST(request: NextRequest) {
       .eq('id', docId)
       .eq('company_id', companyId!)
       .maybeSingle()
-    if (!d) return jsonError(404, IS.notFound)
+    if (!d || (await hiddenHrDocumentIds(g.access, companyId!)).has(docId)) return jsonError(404, IS.notFound)
     fileName = (d.original_file_name || d.file_name || d.description || null) as string | null
     const p =
       (d.file_path as string | null) ||
@@ -49,7 +51,7 @@ export async function POST(request: NextRequest) {
   const { proposal, ai } = await analyzeNotice({
     companyId: companyId!,
     userId: g.access.user.id,
-    today: new Date().toISOString().slice(0, 10),
+    today: todayInCountry(),
     file,
     text,
     fileName,

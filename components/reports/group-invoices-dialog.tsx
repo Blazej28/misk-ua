@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Loader2 } from 'lucide-react'
@@ -10,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CATEGORY_DOT_CLASS, type CategoryRow } from '@/components/invoicing/category-ui'
 import { DictSelect } from '@/components/invoicing/dict-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { createCompanyProject, savePurchaseProject } from '@/components/invoicing/purchase-project-picker'
 
 export type DrillPart = 'all' | 'project' | 'overhead'
@@ -36,7 +37,7 @@ interface Row {
   projects: string[]
 }
 
-const money = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const money = (n: number) => `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const fmtDate = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`
 
 /**
@@ -127,12 +128,16 @@ export function GroupInvoicesDialog({
   const total = visible.filter(stillHere).reduce((s, r) => s + r.net, 0)
   const count = visible.filter(stillHere).length
 
-  const patchRow = (id: string, patch: Partial<Row>) => setRows(rs => rs?.map(r => (r.invoice_id === id ? { ...r, ...patch } : r)) ?? rs)
+  const patchRow = (id: string, patch: Partial<Row>) =>
+    setRows(rs => rs?.map(r => (r.invoice_id === id ? { ...r, ...patch } : r)) ?? rs)
 
   const changeCategory = async (r: Row, categoryId: string | null) => {
     setBusy(r.invoice_id)
     try {
-      await api(`/api/ksef/inbox/${r.invoice_id}`, { method: 'PATCH', body: JSON.stringify({ category_id: categoryId }) })
+      await api(`/api/ksef/inbox/${r.invoice_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ category_id: categoryId }),
+      })
       patchRow(r.invoice_id, { category_id: categoryId })
       onChanged()
       toast.success('Zapisano kategorię')
@@ -210,23 +215,41 @@ export function GroupInvoicesDialog({
       <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {target && <span className={`inline-block h-2.5 w-2.5 rounded-full ${CATEGORY_DOT_CLASS[target.color] ?? CATEGORY_DOT_CLASS.slate}`} />}
+            {target && (
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full ${CATEGORY_DOT_CLASS[target.color] ?? CATEGORY_DOT_CLASS.slate}`}
+              />
+            )}
             {target?.name}
           </DialogTitle>
           <DialogDescription>
-            Faktury zakupowe od {fmtDate(from)} do {fmtDate(to)}, kwoty netto. Kategorię i projekt zmienisz od razu tutaj. Kliknij sprzedawcę, żeby otworzyć fakturę.
+            Faktury zakupowe od {fmtDate(from)} do {fmtDate(to)}, kwoty netto. Kategorię i projekt zmienisz od razu
+            tutaj. Kliknij sprzedawcę, żeby otworzyć fakturę.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ToggleGroup type="single" variant="outline" size="sm" value={part} onValueChange={v => v && onPart(v as DrillPart)}>
-            <ToggleGroupItem value="all" className="px-3">Wszystkie</ToggleGroupItem>
-            <ToggleGroupItem value="project" className="px-3">Na projekty</ToggleGroupItem>
-            <ToggleGroupItem value="overhead" className="px-3">Ogólne</ToggleGroupItem>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={part}
+            onValueChange={v => v && onPart(v as DrillPart)}
+          >
+            <ToggleGroupItem value="all" className="px-3">
+              Wszystkie
+            </ToggleGroupItem>
+            <ToggleGroupItem value="project" className="px-3">
+              Na projekty
+            </ToggleGroupItem>
+            <ToggleGroupItem value="overhead" className="px-3">
+              Ogólne
+            </ToggleGroupItem>
           </ToggleGroup>
           {rows && (
             <p className="text-sm text-muted-foreground">
-              {count} faktur · <span className="font-medium text-foreground tabular-nums">{money(Math.round(total * 100) / 100)}</span>
+              {count} faktur ·{' '}
+              <span className="font-medium text-foreground tabular-nums">{money(Math.round(total * 100) / 100)}</span>
             </p>
           )}
         </div>
@@ -246,7 +269,9 @@ export function GroupInvoicesDialog({
                 <TableRow>
                   <TableHead className="hidden w-[6.5rem] sm:table-cell">Data</TableHead>
                   <TableHead>Sprzedawca i numer</TableHead>
-                  <TableHead className="hidden w-[15rem] md:table-cell">{projectsOn ? 'Kategoria i projekt' : 'Kategoria'}</TableHead>
+                  <TableHead className="hidden w-[15rem] md:table-cell">
+                    {projectsOn ? 'Kategoria i projekt' : 'Kategoria'}
+                  </TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Netto</TableHead>
                 </TableRow>
               </TableHeader>
@@ -255,7 +280,11 @@ export function GroupInvoicesDialog({
                   const moved = !stillHere(r)
                   return (
                     <TableRow key={r.invoice_id} className={`group ${moved ? 'bg-muted/40' : ''}`}>
-                      <TableCell className={`hidden align-top tabular-nums text-muted-foreground sm:table-cell ${moved ? 'opacity-50' : ''}`}>{fmtDate(r.date)}</TableCell>
+                      <TableCell
+                        className={`hidden align-top tabular-nums text-muted-foreground sm:table-cell ${moved ? 'opacity-50' : ''}`}
+                      >
+                        {fmtDate(r.date)}
+                      </TableCell>
                       <TableCell className="min-w-0 whitespace-normal align-top">
                         <div className={moved ? 'opacity-50' : ''}>
                           <Link href={href(r.invoice_id)} className="font-medium hover:underline">
@@ -267,14 +296,29 @@ export function GroupInvoicesDialog({
                             {r.invoice_number || 'bez numeru'}
                             {r.split && ` · część faktury (${r.lines} poz.)`}
                           </div>
-                          <div className="mt-0.5 text-sm font-medium tabular-nums text-foreground sm:hidden">{money(r.net)}</div>
-                          {r.split && r.projects.length > 0 && <div className="mt-0.5 text-xs text-muted-foreground">{r.projects.join(', ')}{r.overhead && ' + ogólne'}</div>}
+                          <div className="mt-0.5 text-sm font-medium tabular-nums text-foreground sm:hidden">
+                            {money(r.net)}
+                          </div>
+                          {r.split && r.projects.length > 0 && (
+                            <div className="mt-0.5 text-xs text-muted-foreground">
+                              {r.projects.join(', ')}
+                              {r.overhead && ' + ogólne'}
+                            </div>
+                          )}
                         </div>
-                        {moved && <div className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">Przeniesiona, zniknie z listy po zamknięciu</div>}
+                        {moved && (
+                          <div className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                            Przeniesiona, zniknie z listy po zamknięciu
+                          </div>
+                        )}
                         <div className="mt-2 md:hidden">{editors(r)}</div>
                       </TableCell>
                       <TableCell className="hidden whitespace-normal align-top md:table-cell">{editors(r)}</TableCell>
-                      <TableCell className={`hidden whitespace-nowrap text-right align-top font-medium tabular-nums sm:table-cell ${moved ? 'opacity-50' : ''}`}>{money(r.net)}</TableCell>
+                      <TableCell
+                        className={`hidden whitespace-nowrap text-right align-top font-medium tabular-nums sm:table-cell ${moved ? 'opacity-50' : ''}`}
+                      >
+                        {money(r.net)}
+                      </TableCell>
                     </TableRow>
                   )
                 })}

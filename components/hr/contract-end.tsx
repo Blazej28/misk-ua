@@ -1,7 +1,9 @@
+import { APP_TIME_ZONE } from '@/lib/country'
+
 /** Data końca umowy: czerwona, gdy wygasła albo zostało ≤ 7 dni, pomarańczowa przy ≤ 30 dniach. */
 export function ContractEnd({ end }: { end: string | null }) {
   if (!end) return <span className="text-muted-foreground">bezterminowo</span>
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(new Date())
   const days = Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
   const cls =
     days < 0 || days <= 7

@@ -3,19 +3,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Check, Eye, Loader2, Plus, ShieldAlert, Trash2, Upload, X } from 'lucide-react'
+import { Check, Eye, Loader2, Plus, ShieldAlert, Trash2, Truck, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api } from '@/components/invoicing/api'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
+import { DRIVER_KINDS } from '@/lib/hr/documents/kinds'
 import { DT } from '@/lib/hr/documents/docs-texts'
-import { ALL_POSITIONS, FILTERS, matchesFilter, type ComplianceFilter, type ComplianceItem, type Counts, type RequirementRow } from '@/lib/hr/documents/compliance'
+import {
+  ALL_POSITIONS,
+  FILTERS,
+  matchesFilter,
+  type ComplianceFilter,
+  type ComplianceItem,
+  type Counts,
+  type RequirementRow,
+} from '@/lib/hr/documents/compliance'
 import { openWorkerFile } from '@/components/hr/worker-documents'
 import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
 import type { Worker } from '@/lib/hr/attendance/types'
@@ -39,7 +57,13 @@ interface PendingDoc {
   valid_until: string | null
   notes: string | null
   source: string | null
-  ai_proposal: { kind?: string; title?: string | null; doc_number?: string | null; issued_on?: string | null; valid_until?: string | null } | null
+  ai_proposal: {
+    kind?: string
+    title?: string | null
+    doc_number?: string | null
+    issued_on?: string | null
+    valid_until?: string | null
+  } | null
   created_at: string
 }
 interface Data {
@@ -91,8 +115,11 @@ export function EmployeeDocumentation() {
   const router = useRouter()
   const sp = useSearchParams()
   const [data, setData] = useState<Data | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [tab, setTab] = useState(sp.get('tab') ?? 'people')
-  const [filter, setFilter] = useState<ComplianceFilter>((FILTERS as string[]).includes(sp.get('filter') ?? '') ? (sp.get('filter') as ComplianceFilter) : 'problems')
+  const [filter, setFilter] = useState<ComplianceFilter>(
+    (FILTERS as string[]).includes(sp.get('filter') ?? '') ? (sp.get('filter') as ComplianceFilter) : 'problems',
+  )
   const [q, setQ] = useState('')
   const [bulk, setBulk] = useState(false)
   const [workers, setWorkers] = useState<Worker[]>([])
@@ -101,7 +128,10 @@ export function EmployeeDocumentation() {
     if (!companyId) return
     api<Data>(`/api/hr/documentation?companyId=${companyId}`)
       .then(setData)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        setLoadError((e as Error).message)
+        toast.error((e as Error).message)
+      })
   }, [companyId])
   useEffect(load, [load])
 
@@ -134,7 +164,12 @@ export function EmployeeDocumentation() {
     const needle = q.trim().toLocaleLowerCase()
     return (data?.workers ?? [])
       .filter(w => matchesFilter(w.counts, filter))
-      .filter(w => !needle || w.name.toLocaleLowerCase().includes(needle) || (w.position ?? '').toLocaleLowerCase().includes(needle))
+      .filter(
+        w =>
+          !needle ||
+          w.name.toLocaleLowerCase().includes(needle) ||
+          (w.position ?? '').toLocaleLowerCase().includes(needle),
+      )
   }, [data, filter, q])
 
   if (!companyId) return <p className="p-6 text-sm text-muted-foreground">{DT.page.chooseCompany}</p>
@@ -193,7 +228,7 @@ export function EmployeeDocumentation() {
           </div>
           <p className="text-xs text-muted-foreground">{DT.page.reminders}</p>
           {!data ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <RecordLoading error={loadError} />
           ) : !rows.length ? (
             <p className="text-sm text-muted-foreground">{DT.page.empty}</p>
           ) : (
@@ -214,7 +249,9 @@ export function EmployeeDocumentation() {
                           variant="outline"
                           className={`${TONE[i.status]} ${i.doc_id ? 'cursor-pointer' : ''}`}
                           title={DT.status[i.status]}
-                          onClick={() => i.doc_id && openWorkerFile(i.doc_id).catch(e => toast.error((e as Error).message))}
+                          onClick={() =>
+                            i.doc_id && openWorkerFile(i.doc_id).catch(e => toast.error((e as Error).message))
+                          }
                         >
                           {i.title || DT.kind(i.kind)}: {DT.itemText(i)}
                         </Badge>
@@ -237,7 +274,13 @@ export function EmployeeDocumentation() {
 
         <TabsContent value="review" className="space-y-3">
           <p className="text-sm text-muted-foreground">{DT.review.intro}</p>
-          {!data ? <Loader2 className="h-5 w-5 animate-spin" /> : !data.pending.length ? <p className="text-sm text-muted-foreground">{DT.review.empty}</p> : data.pending.map(d => <ReviewCard key={d.id} doc={d} onDone={load} />)}
+          {!data ? (
+            <RecordLoading error={loadError} />
+          ) : !data.pending.length ? (
+            <p className="text-sm text-muted-foreground">{DT.review.empty}</p>
+          ) : (
+            data.pending.map(d => <ReviewCard key={d.id} doc={d} onDone={load} />)
+          )}
         </TabsContent>
 
         <TabsContent value="required" className="space-y-3">
@@ -245,7 +288,14 @@ export function EmployeeDocumentation() {
         </TabsContent>
       </Tabs>
 
-      {bulk && <DocumentsBulkUpload companyId={companyId} workers={workers} onClose={() => setBulk(false)} onSaved={() => load()} />}
+      {bulk && (
+        <DocumentsBulkUpload
+          companyId={companyId}
+          workers={workers}
+          onClose={() => setBulk(false)}
+          onSaved={() => load()}
+        />
+      )}
     </div>
   )
 }
@@ -262,14 +312,24 @@ function ReviewCard({ doc, onDone }: { doc: PendingDoc; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f, v: string) => setF(x => ({ ...x, [k]: v }))
   const send = async (review: 'approve' | 'reject') => {
-    if (review === 'approve' && f.valid_until && f.issued_on && f.valid_until < f.issued_on) return toast.error(`${DT.form.validUntil} < ${DT.form.issued}`)
+    if (review === 'approve' && f.valid_until && f.issued_on && f.valid_until < f.issued_on)
+      return toast.error(`${DT.form.validUntil} < ${DT.form.issued}`)
     setBusy(true)
     try {
       await api('/api/hr/attendance/documents', {
         method: 'PATCH',
         body: JSON.stringify(
           review === 'approve'
-            ? { id: doc.id, review, kind: f.kind, title: f.title || null, doc_number: f.doc_number || null, issued_on: f.issued_on || null, valid_until: f.valid_until || null, notes: f.notes || null }
+            ? {
+                id: doc.id,
+                review,
+                kind: f.kind,
+                title: f.title || null,
+                doc_number: f.doc_number || null,
+                issued_on: f.issued_on || null,
+                valid_until: f.valid_until || null,
+                notes: f.notes || null,
+              }
             : { id: doc.id, review },
         ),
       })
@@ -289,10 +349,21 @@ function ReviewCard({ doc, onDone }: { doc: PendingDoc; onDone: () => void }) {
           {doc.worker_name} · {DT.kind(doc.kind)}
         </CardTitle>
         <CardDescription>
-          {[DT.review.source[doc.source ?? ''] ?? null, DT.date(doc.created_at.slice(0, 10))].filter(Boolean).join(' · ')}
+          {[DT.review.source[doc.source ?? ''] ?? null, DT.date(doc.created_at.slice(0, 10))]
+            .filter(Boolean)
+            .join(' · ')}
           {p && (
             <span className="block">
-              {DT.review.proposed}: {[p.kind && DT.kind(p.kind), p.title, p.doc_number, p.issued_on && DT.date(p.issued_on), p.valid_until && `→ ${DT.date(p.valid_until)}`].filter(Boolean).join(' · ')}
+              {DT.review.proposed}:{' '}
+              {[
+                p.kind && DT.kind(p.kind),
+                p.title,
+                p.doc_number,
+                p.issued_on && DT.date(p.issued_on),
+                p.valid_until && `→ ${DT.date(p.valid_until)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           )}
         </CardDescription>
@@ -305,34 +376,65 @@ function ReviewCard({ doc, onDone }: { doc: PendingDoc; onDone: () => void }) {
           </div>
           <div className="space-y-1">
             <Label>{DT.form.title}</Label>
-            <Input value={f.title} maxLength={160} onChange={e => set('title', e.target.value)} />
+            <Input
+              aria-label={DT.form.title}
+              value={f.title}
+              maxLength={160}
+              onChange={e => set('title', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>{DT.form.number}</Label>
-            <Input value={f.doc_number} maxLength={80} onChange={e => set('doc_number', e.target.value)} />
+            <Input
+              aria-label={DT.form.number}
+              value={f.doc_number}
+              maxLength={80}
+              onChange={e => set('doc_number', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>{DT.form.issued}</Label>
-            <Input type="date" value={f.issued_on} onChange={e => set('issued_on', e.target.value)} />
+            <Input
+              aria-label={DT.form.issued}
+              type="date"
+              value={f.issued_on}
+              onChange={e => set('issued_on', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>{DT.form.validUntil}</Label>
-            <Input type="date" value={f.valid_until} onChange={e => set('valid_until', e.target.value)} />
+            <Input
+              aria-label={DT.form.validUntil}
+              type="date"
+              value={f.valid_until}
+              onChange={e => set('valid_until', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>{DT.form.notes}</Label>
-            <Input value={f.notes} maxLength={500} placeholder={DT.form.notesPlaceholder} onChange={e => set('notes', e.target.value)} />
+            <Input
+              aria-label={DT.form.notes}
+              value={f.notes}
+              maxLength={500}
+              placeholder={DT.form.notesPlaceholder}
+              onChange={e => set('notes', e.target.value)}
+            />
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="outline" onClick={() => openWorkerFile(doc.id).catch(e => toast.error((e as Error).message))}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => openWorkerFile(doc.id).catch(e => toast.error((e as Error).message))}
+          >
             <Eye className="mr-1 h-4 w-4" /> {DT.review.file}
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => send('reject')}>
             <X className="mr-1 h-4 w-4" /> {DT.review.reject}
           </Button>
           <Button size="sm" disabled={busy} onClick={() => send('approve')}>
-            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />} {DT.review.approve}
+            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}{' '}
+            {DT.review.approve}
           </Button>
         </div>
       </CardContent>
@@ -354,10 +456,33 @@ function Requirements({ companyId, data, onChanged }: { companyId: string; data:
     try {
       await api('/api/hr/documentation', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, position: custom.trim() || position, kind, title: title || null }),
+        body: JSON.stringify({
+          company_id: companyId,
+          position: custom.trim() || position,
+          kind,
+          title: title || null,
+        }),
       })
       toast.success(DT.required.added)
       setTitle('')
+      setCustom('')
+      onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const addDrivers = async () => {
+    setBusy(true)
+    const pos = custom.trim() || (position !== ALL_POSITIONS ? position : DT.drivers.position)
+    try {
+      for (const k of DRIVER_KINDS)
+        await api('/api/hr/documentation', {
+          method: 'POST',
+          body: JSON.stringify({ company_id: companyId, position: pos, kind: k, title: null }),
+        })
+      toast.success(DT.drivers.done)
       setCustom('')
       onChanged()
     } catch (e) {
@@ -382,7 +507,7 @@ function Requirements({ companyId, data, onChanged }: { companyId: string; data:
         <div className="space-y-1">
           <Label>{DT.required.position}</Label>
           <Select value={position} onValueChange={setPosition}>
-            <SelectTrigger>
+            <SelectTrigger aria-label={DT.required.position}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -394,7 +519,13 @@ function Requirements({ companyId, data, onChanged }: { companyId: string; data:
               ))}
             </SelectContent>
           </Select>
-          <Input className="mt-1" placeholder={DT.required.newPosition} value={custom} maxLength={120} onChange={e => setCustom(e.target.value)} />
+          <Input
+            className="mt-1"
+            placeholder={DT.required.newPosition}
+            value={custom}
+            maxLength={120}
+            onChange={e => setCustom(e.target.value)}
+          />
         </div>
         <div className="space-y-1">
           <Label>{DT.form.kind}</Label>
@@ -402,15 +533,29 @@ function Requirements({ companyId, data, onChanged }: { companyId: string; data:
         </div>
         <div className="space-y-1">
           <Label>{DT.form.title}</Label>
-          <Input value={title} maxLength={160} onChange={e => setTitle(e.target.value)} />
+          <Input aria-label={DT.form.title} value={title} maxLength={160} onChange={e => setTitle(e.target.value)} />
         </div>
         <div className="flex items-end">
           <Button onClick={add} disabled={busy}>
-            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />} {DT.required.add}
+            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}{' '}
+            {DT.required.add}
           </Button>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">{DT.required.implicit}</p>
+      <div className="space-y-2 rounded-md border p-3">
+        <div className="flex items-center gap-2 font-medium">
+          <Truck className="h-4 w-4" /> {DT.drivers.title}
+        </div>
+        <p className="text-sm text-muted-foreground">{DT.drivers.text}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={addDrivers} disabled={busy}>
+            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Truck className="mr-1 h-4 w-4" />}{' '}
+            {DT.drivers.button}
+          </Button>
+          <span className="text-xs text-muted-foreground">{DT.drivers.hint}</span>
+        </div>
+      </div>
       {!data.requirements.length ? (
         <p className="text-sm text-muted-foreground">{DT.required.empty}</p>
       ) : (

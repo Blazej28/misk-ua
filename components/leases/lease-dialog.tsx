@@ -4,12 +4,29 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { FileUp, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { CAR_CATEGORIES, CAR_CATEGORY_LABEL, EMISSIONS, EMISSION_LABEL, LEASE_TYPES, LEASE_TYPE_LABEL, SUBJECT_KINDS, SUBJECT_KIND_LABEL, type Lease } from '@/lib/leases/core'
+import {
+  CAR_CATEGORIES,
+  CAR_CATEGORY_LABEL,
+  EMISSIONS,
+  EMISSION_LABEL,
+  LEASE_TYPES,
+  LEASE_TYPE_LABEL,
+  SUBJECT_KINDS,
+  SUBJECT_KIND_LABEL,
+  type Lease,
+} from '@/lib/leases/core'
 import { formatRegistration, type FuelType } from '@/lib/vehicles/core'
 
 const NONE = '__none__'
@@ -91,7 +108,9 @@ export function LeaseDialog({
   const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
-  const [vehicles, setVehicles] = useState<{ id: string; registration: string; make: string | null; model: string | null }[]>([])
+  const [vehicles, setVehicles] = useState<
+    { id: string; registration: string; make: string | null; model: string | null }[]
+  >([])
   const [assets, setAssets] = useState<{ id: string; name: string; inventory_number: string | null }[]>([])
 
   useEffect(() => {
@@ -101,7 +120,12 @@ export function LeaseDialog({
       lease
         ? fromLease(lease)
         : preset
-          ? { ...empty, subject_kind: 'vehicle', vehicle_id: preset.vehicleId, emission: preset.fuelType === 'electric' ? 'electric' : 'other' }
+          ? {
+              ...empty,
+              subject_kind: 'vehicle',
+              vehicle_id: preset.vehicleId,
+              emission: preset.fuelType === 'electric' ? 'electric' : 'other',
+            }
           : empty,
     )
     fetch(`/api/leases/suggestions?company_id=${companyId}`)
@@ -114,7 +138,8 @@ export function LeaseDialog({
       .catch(() => setSuggestions([]))
   }, [open, lease, preset, companyId])
 
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }))
   const pick = (k: keyof Form) => (v: string) => setForm(f => ({ ...f, [k]: v === NONE ? '' : v }))
 
   const applySuggestion = (sg: Suggestion, contract?: string) =>
@@ -138,18 +163,43 @@ export function LeaseDialog({
       const res = await fetch('/api/leases/read', { method: 'POST', body: fd })
       const d = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(d.error || 'Nie odczytano umowy')
-      const r = d.reading as Record<string, unknown> & { vehicle?: { make?: string | null; model?: string | null; registration?: string | null; fuel?: string | null; passenger?: boolean | null } | null }
+      const r = d.reading as Record<string, unknown> & {
+        vehicle?: {
+          make?: string | null
+          model?: string | null
+          registration?: string | null
+          fuel?: string | null
+          passenger?: boolean | null
+        } | null
+      }
       const val = (v: unknown) => (v === null || v === undefined ? '' : String(v))
       setForm(cur => {
         const next = { ...cur }
         const fill = (k: keyof Form, v: unknown) => {
           if (val(v) && (!cur[k] || (!lease && k !== 'vehicle_id'))) next[k] = val(v)
         }
-        for (const k of ['lessor_name', 'lessor_nip', 'contract_number', 'lease_type', 'start_date', 'end_date', 'installments_count', 'installment_net', 'initial_payment_net', 'buyout_net', 'subject_value_net', 'notes'] as const) fill(k, r[k])
+        for (const k of [
+          'lessor_name',
+          'lessor_nip',
+          'contract_number',
+          'lease_type',
+          'start_date',
+          'end_date',
+          'installments_count',
+          'installment_net',
+          'initial_payment_net',
+          'buyout_net',
+          'subject_value_net',
+          'notes',
+        ] as const)
+          fill(k, r[k])
         if (!preset && !lease) fill('subject_kind', r.subject_kind)
         if (!cur.vehicle_id && d.vehicle_id) next.vehicle_id = d.vehicle_id
         const car = r.vehicle
-        fill('subject_name', r.subject_name ?? (car ? [car.make, car.model, car.registration].filter(Boolean).join(' ') : null))
+        fill(
+          'subject_name',
+          r.subject_name ?? (car ? [car.make, car.model, car.registration].filter(Boolean).join(' ') : null),
+        )
         if (car && !lease) {
           next.car_category = car.passenger === false ? 'truck' : 'passenger'
           if (car.fuel === 'electric') next.emission = 'electric'
@@ -167,7 +217,8 @@ export function LeaseDialog({
 
   const save = async () => {
     if (!form.lessor_name.trim()) return toast.error('Wpisz leasingodawcę')
-    if (form.subject_kind !== 'vehicle' && !form.subject_name.trim()) return toast.error('Wpisz, co jest w leasingu (np. drukarka Konica C300)')
+    if (form.subject_kind !== 'vehicle' && !form.subject_name.trim())
+      return toast.error('Wpisz, co jest w leasingu (np. drukarka Konica C300)')
     setSaving(true)
     try {
       const vehicle = form.subject_kind === 'vehicle'
@@ -194,7 +245,9 @@ export function LeaseDialog({
         const up = await fetch(`/api/leases/${d.lease.id}/files`, { method: 'POST', body: fd })
         if (!up.ok) toast.error('Umowa zapisana, ale plik się nie dodał. Spróbuj w „Edytuj”.')
       }
-      toast.success(lease ? 'Zapisano umowę' : 'Dodano leasing', { description: d.linked ? `Przypięto faktur leasingowych z KSeF: ${d.linked}` : undefined })
+      toast.success(lease ? 'Zapisano umowę' : 'Dodano leasing', {
+        description: d.linked ? `Przypięto faktur leasingowych z KSeF: ${d.linked}` : undefined,
+      })
       onSaved()
       onOpenChange(false)
     } catch (e) {
@@ -212,20 +265,32 @@ export function LeaseDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{lease ? 'Edytuj leasing' : 'Dodaj leasing'}</DialogTitle>
-          <DialogDescription>Auto, maszyna, drukarka albo inny sprzęt. Faktury leasingowe z KSeF przypną się same: po numerze umowy, numerze rejestracyjnym albo NIP leasingodawcy.</DialogDescription>
+          <DialogDescription>
+            Auto, maszyna, drukarka albo inny sprzęt. Faktury leasingowe z KSeF przypną się same: po numerze umowy,
+            numerze rejestracyjnym albo NIP leasingodawcy.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5 rounded-md border border-primary/30 bg-primary/5 p-3">
           <Label className="flex items-center gap-1">
-            <FileUp className="h-4 w-4" /> {lease ? 'Wczytaj umowę albo harmonogram' : 'Masz umowę? Wczytaj ją, a AI wypełni pola'}
+            <FileUp className="h-4 w-4" />{' '}
+            {lease ? 'Wczytaj umowę albo harmonogram' : 'Masz umowę? Wczytaj ją, a AI wypełni pola'}
           </Label>
-          <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => readFile(e.target.files?.[0] ?? null)} disabled={reading} />
+          <Input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            onChange={e => readFile(e.target.files?.[0] ?? null)}
+            disabled={reading}
+          />
           {reading ? (
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" /> Czytam umowę… (do minuty)
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">PDF albo zdjęcie umowy lub harmonogramu. Plik zapisze się przy umowie. Harmonogram, aneksy i inne pliki dodasz też później na liście umów.</p>
+            <p className="text-xs text-muted-foreground">
+              PDF albo zdjęcie umowy lub harmonogramu. Plik zapisze się przy umowie. Harmonogram, aneksy i inne pliki
+              dodasz też później na liście umów.
+            </p>
           )}
         </div>
 
@@ -237,7 +302,14 @@ export function LeaseDialog({
             <div className="flex flex-wrap gap-2">
               {suggestions.flatMap(sg =>
                 (sg.contracts.length ? sg.contracts : [undefined]).map(c => (
-                  <Button key={`${sg.lessor_nip ?? sg.lessor_name}-${c ?? ''}`} type="button" variant="outline" size="sm" className="h-auto py-1 text-left" onClick={() => applySuggestion(sg, c)}>
+                  <Button
+                    key={`${sg.lessor_nip ?? sg.lessor_name}-${c ?? ''}`}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-auto py-1 text-left"
+                    onClick={() => applySuggestion(sg, c)}
+                  >
                     <span>
                       {sg.lessor_name}
                       {c ? <span className="text-muted-foreground"> · umowa {c}</span> : null}
@@ -253,7 +325,7 @@ export function LeaseDialog({
           <div className="space-y-1.5">
             <Label>Co jest w leasingu</Label>
             <Select value={form.subject_kind} onValueChange={pick('subject_kind')} disabled={!!preset}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Co jest w leasingu">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -269,7 +341,7 @@ export function LeaseDialog({
             <div className="space-y-1.5">
               <Label>Auto z „Pojazdy”</Label>
               <Select value={form.vehicle_id || NONE} onValueChange={pick('vehicle_id')} disabled={!!preset}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Auto z „Pojazdy”">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -285,20 +357,30 @@ export function LeaseDialog({
           ) : (
             <div className="space-y-1.5">
               <Label>Przedmiot leasingu *</Label>
-              <Input value={form.subject_name} onChange={set('subject_name')} placeholder="np. drukarka Konica C300, koparka JCB" />
+              <Input
+                aria-label="Przedmiot leasingu"
+                value={form.subject_name}
+                onChange={set('subject_name')}
+                placeholder="np. drukarka Konica C300, koparka JCB"
+              />
             </div>
           )}
           {isVehicle && !form.vehicle_id && (
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Opis auta (gdy nie ma go w „Pojazdy”)</Label>
-              <Input value={form.subject_name} onChange={set('subject_name')} placeholder="np. Toyota Proace WX 12345" />
+              <Input
+                aria-label="Opis auta (gdy nie ma go w „Pojazdy”)"
+                value={form.subject_name}
+                onChange={set('subject_name')}
+                placeholder="np. Toyota Proace WX 12345"
+              />
             </div>
           )}
           {assets.length > 0 && (
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Środek trwały (opcjonalnie)</Label>
               <Select value={form.fixed_asset_id || NONE} onValueChange={pick('fixed_asset_id')}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Środek trwały (opcjonalnie)">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -311,25 +393,43 @@ export function LeaseDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Leasing finansowy albo przedmiot po wykupie, gdy jest w ewidencji środków trwałych.</p>
+              <p className="text-xs text-muted-foreground">
+                Leasing finansowy albo przedmiot po wykupie, gdy jest w ewidencji środków trwałych.
+              </p>
             </div>
           )}
           <div className="space-y-1.5">
             <Label>Leasingodawca *</Label>
-            <Input value={form.lessor_name} onChange={set('lessor_name')} placeholder="PKO Leasing S.A." />
+            <Input
+              aria-label="Leasingodawca"
+              value={form.lessor_name}
+              onChange={set('lessor_name')}
+              placeholder="PKO Leasing S.A."
+            />
           </div>
           <div className="space-y-1.5">
             <Label>NIP leasingodawcy</Label>
-            <Input inputMode="numeric" value={form.lessor_nip} onChange={set('lessor_nip')} placeholder="10 cyfr" />
+            <Input
+              aria-label="NIP leasingodawcy"
+              inputMode="numeric"
+              value={form.lessor_nip}
+              onChange={set('lessor_nip')}
+              placeholder="10 cyfr"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Numer umowy</Label>
-            <Input value={form.contract_number} onChange={set('contract_number')} placeholder="np. 25/044911" />
+            <Input
+              aria-label="Numer umowy"
+              value={form.contract_number}
+              onChange={set('contract_number')}
+              placeholder="np. 25/044911"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Rodzaj leasingu</Label>
             <Select value={form.lease_type} onValueChange={pick('lease_type')}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Rodzaj leasingu">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -343,39 +443,71 @@ export function LeaseDialog({
           </div>
           <div className="space-y-1.5">
             <Label>Początek umowy</Label>
-            <Input type="date" value={form.start_date} onChange={set('start_date')} />
+            <Input aria-label="Początek umowy" type="date" value={form.start_date} onChange={set('start_date')} />
           </div>
           <div className="space-y-1.5">
             <Label>Koniec umowy (termin wykupu)</Label>
-            <Input type="date" value={form.end_date} onChange={set('end_date')} />
+            <Input
+              aria-label="Koniec umowy (termin wykupu)"
+              type="date"
+              value={form.end_date}
+              onChange={set('end_date')}
+            />
             <p className="text-xs text-muted-foreground">Puste: policzę z początku i liczby rat.</p>
           </div>
           <div className="space-y-1.5">
             <Label>Liczba rat</Label>
-            <Input inputMode="numeric" value={form.installments_count} onChange={set('installments_count')} placeholder="np. 48" />
+            <Input
+              aria-label="Liczba rat"
+              inputMode="numeric"
+              value={form.installments_count}
+              onChange={set('installments_count')}
+              placeholder="np. 48"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Rata netto (грн)</Label>
-            <Input inputMode="decimal" value={form.installment_net} onChange={set('installment_net')} placeholder="np. 1850,00" />
+            <Input
+              aria-label="Rata netto (грн)"
+              inputMode="decimal"
+              value={form.installment_net}
+              onChange={set('installment_net')}
+              placeholder="np. 1850,00"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Opłata wstępna netto (грн)</Label>
-            <Input inputMode="decimal" value={form.initial_payment_net} onChange={set('initial_payment_net')} />
+            <Input
+              aria-label="Opłata wstępna netto (грн)"
+              inputMode="decimal"
+              value={form.initial_payment_net}
+              onChange={set('initial_payment_net')}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Wykup netto (грн)</Label>
-            <Input inputMode="decimal" value={form.buyout_net} onChange={set('buyout_net')} />
+            <Input
+              aria-label="Wykup netto (грн)"
+              inputMode="decimal"
+              value={form.buyout_net}
+              onChange={set('buyout_net')}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Wartość przedmiotu netto z umowy (грн)</Label>
-            <Input inputMode="decimal" value={form.subject_value_net} onChange={set('subject_value_net')} />
+            <Input
+              aria-label="Wartość przedmiotu netto z umowy (грн)"
+              inputMode="decimal"
+              value={form.subject_value_net}
+              onChange={set('subject_value_net')}
+            />
             {isVehicle && <p className="text-xs text-muted-foreground">Potrzebna do limitu kosztów osobówki.</p>}
           </div>
           {isVehicle && (
             <div className="space-y-1.5">
               <Label>Rodzaj auta</Label>
               <Select value={form.car_category} onValueChange={pick('car_category')}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Rodzaj auta">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -393,7 +525,7 @@ export function LeaseDialog({
               <div className="space-y-1.5">
                 <Label>Napęd / emisja CO₂</Label>
                 <Select value={form.emission} onValueChange={pick('emission')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Napęd / emisja CO₂">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -408,7 +540,7 @@ export function LeaseDialog({
               <div className="space-y-1.5">
                 <Label>Odliczenie VAT</Label>
                 <Select value={form.vat_deduction} onValueChange={pick('vat_deduction')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Odliczenie VAT">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -422,12 +554,17 @@ export function LeaseDialog({
           {lease && (
             <div className="space-y-1.5">
               <Label>Data wykupu (gdy auto wykupione)</Label>
-              <Input type="date" value={form.bought_out_at} onChange={set('bought_out_at')} />
+              <Input
+                aria-label="Data wykupu (gdy auto wykupione)"
+                type="date"
+                value={form.bought_out_at}
+                onChange={set('bought_out_at')}
+              />
             </div>
           )}
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Uwagi</Label>
-            <Textarea rows={2} value={form.notes} onChange={set('notes')} />
+            <Textarea aria-label="Uwagi" rows={2} value={form.notes} onChange={set('notes')} />
           </div>
         </div>
         <DialogFooter>

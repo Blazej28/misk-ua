@@ -9,10 +9,17 @@ export const HR_BUCKET = 'invoice-attachments'
 const BUCKET = HR_BUCKET
 
 /** Kolumny dokumentu z kartoteki osoby zwracane do ekranu. */
-export const DOC_COLUMNS = 'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at, title, doc_number, issued_on, valid_until, replaced_by, notes, review_status, reviewed_at, ai_proposal, source'
+export const DOC_COLUMNS =
+  'id, worker_id, name, kind, mime_type, size_bytes, signed, ai_summary, ai_actions, ai_deadline, important, handled_at, created_at, e_signatures, signed_from_id, share_expires_at, title, doc_number, issued_on, valid_until, replaced_by, notes, review_status, reviewed_at, ai_proposal, source'
 
 /** Odczyt AI zapisanego pliku: rodzaj, streszczenie, co zrobić, termin; ważne pisma powiadamiają księgową. */
-export async function analyzeStored(doc: Record<string, unknown>, path: string, companyId: string, workerId: string, typed: Record<string, string | null> = {}) {
+export async function analyzeStored(
+  doc: Record<string, unknown>,
+  path: string,
+  companyId: string,
+  workerId: string,
+  typed: Record<string, string | null> = {},
+) {
   const supabase = createServiceRoleClient()
   const [{ data: file }, { data: company }, { data: worker }] = await Promise.all([
     supabase.storage.from(BUCKET).download(path),
@@ -47,7 +54,12 @@ export async function analyzeStored(doc: Record<string, unknown>, path: string, 
     issued_on: typed.issued_on ?? r.issued_on,
     valid_until: typed.valid_until ?? r.valid_until,
   }
-  const { data: updated } = await supabase.from('attendance_worker_documents').update(patch).eq('id', doc.id as string).select(DOC_COLUMNS).single()
+  const { data: updated } = await supabase
+    .from('attendance_worker_documents')
+    .update(patch)
+    .eq('id', doc.id as string)
+    .select(DOC_COLUMNS)
+    .single()
   if (r.important) {
     await notifyImportantDocument({
       companyId,
@@ -61,4 +73,3 @@ export async function analyzeStored(doc: Record<string, unknown>, path: string, 
   }
   return updated ?? { ...doc, ...patch }
 }
-

@@ -1,14 +1,31 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Camera, ClipboardCheck, FileText, Loader2, NotebookPen, Plus, Trash2, Truck } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  ClipboardCheck,
+  FileText,
+  Loader2,
+  NotebookPen,
+  Plus,
+  Trash2,
+  Truck,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { DIARY_KINDS, type DiaryEntry, type DiaryKind } from '@/lib/construction/core'
 import { CONSTR_TZ, DIARY_T, fmtDate } from '@/lib/construction/texts'
 import { shrinkImage } from '@/components/przechowalnia/shrink'
@@ -16,7 +33,13 @@ import { shrinkImage } from '@/components/przechowalnia/shrink'
 /** Serwer przyjmuje ok. 4,5 MB w jednym żądaniu: zdjęcia idą paczkami do 3,8 MB (pierwsza z wpisem, reszta dopinana). */
 const BATCH_BYTES = 3_800_000
 
-const KIND_ICON: Record<DiaryKind, typeof Camera> = { progress: Camera, problem: AlertTriangle, delivery: Truck, inspection: ClipboardCheck, note: NotebookPen }
+const KIND_ICON: Record<DiaryKind, typeof Camera> = {
+  progress: Camera,
+  problem: AlertTriangle,
+  delivery: Truck,
+  inspection: ClipboardCheck,
+  note: NotebookPen,
+}
 const KIND_TONE: Record<DiaryKind, string> = {
   progress: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-100',
   problem: 'bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100',
@@ -43,14 +66,21 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
   const [needsMigration, setNeedsMigration] = useState(false)
   const [more, setMore] = useState(true)
   const [onlyPhotos, setOnlyPhotos] = useState(false)
-  const [form, setForm] = useState<{ entry_date: string; kind: DiaryKind; text: string; budget_line_id: string } | null>(null)
+  const [form, setForm] = useState<{
+    entry_date: string
+    kind: DiaryKind
+    text: string
+    budget_line_id: string
+  } | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
-      const r = await call<{ needsMigration: boolean; entries: DiaryEntry[]; stages?: { id: string; name: string }[] }>(`/api/projects/${projectId}/diary`)
+      const r = await call<{ needsMigration: boolean; entries: DiaryEntry[]; stages?: { id: string; name: string }[] }>(
+        `/api/projects/${projectId}/diary`,
+      )
       setNeedsMigration(r.needsMigration)
       setStages(r.stages ?? [])
       setEntries(r.entries)
@@ -106,7 +136,10 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
       fd.set('text', form.text)
       fd.set('budget_line_id', form.budget_line_id)
       for (const f of batches[0] ?? []) fd.append('files', f)
-      const { entry } = await call<{ entry: DiaryEntry }>(`/api/projects/${projectId}/diary`, { method: 'POST', body: fd })
+      const { entry } = await call<{ entry: DiaryEntry }>(`/api/projects/${projectId}/diary`, {
+        method: 'POST',
+        body: fd,
+      })
       for (const b of batches.slice(1)) {
         const more = new FormData()
         for (const f of b) more.append('files', f)
@@ -157,7 +190,11 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
               </button>
             ))}
           </div>
-          <Button size="sm" disabled={needsMigration} onClick={() => setForm({ entry_date: todayLocal(), kind: 'progress', text: '', budget_line_id: '' })}>
+          <Button
+            size="sm"
+            disabled={needsMigration}
+            onClick={() => setForm({ entry_date: todayLocal(), kind: 'progress', text: '', budget_line_id: '' })}
+          >
             <Plus className="mr-2 h-4 w-4" /> {DIARY_T.add}
           </Button>
         </div>
@@ -179,7 +216,9 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
                 const stage = stageName(e.budget_line_id)
                 return (
                   <div key={e.id} className="flex gap-3 rounded-md border bg-background p-2.5">
-                    <span className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${KIND_TONE[e.kind] ?? KIND_TONE.note}`}>
+                    <span
+                      className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${KIND_TONE[e.kind] ?? KIND_TONE.note}`}
+                    >
                       <Icon className="h-3.5 w-3.5" />
                     </span>
                     <div className="min-w-0 flex-1 space-y-1.5">
@@ -196,10 +235,21 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
                             f.mime.startsWith('image/') ? (
                               <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="block">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={f.url} alt={DIARY_T.kinds[e.kind]} loading="lazy" className="h-24 w-24 rounded-md border object-cover" />
+                                <img
+                                  src={f.url}
+                                  alt={DIARY_T.kinds[e.kind]}
+                                  loading="lazy"
+                                  className="h-24 w-24 rounded-md border object-cover"
+                                />
                               </a>
                             ) : (
-                              <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="inline-flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border text-xs text-muted-foreground hover:text-foreground">
+                              <a
+                                key={f.url}
+                                href={f.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border text-xs text-muted-foreground hover:text-foreground"
+                              >
                                 <FileText className="h-6 w-6" />
                                 <span className="w-20 truncate text-center">{f.name}</span>
                               </a>
@@ -208,7 +258,12 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
                         </div>
                       )}
                     </div>
-                    <button type="button" className="self-start text-muted-foreground hover:text-destructive" onClick={() => remove(e.id)} aria-label={DIARY_T.deleteConfirm}>
+                    <button
+                      type="button"
+                      className="self-start text-muted-foreground hover:text-destructive"
+                      onClick={() => remove(e.id)}
+                      aria-label={DIARY_T.deleteConfirm}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
@@ -235,11 +290,22 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>{DIARY_T.fDate}</Label>
-                  <Input type="date" max={todayLocal()} value={form.entry_date} onChange={e => setForm({ ...form, entry_date: e.target.value })} />
+                  <Input
+                    aria-label={DIARY_T.fDate}
+                    type="date"
+                    max={todayLocal()}
+                    value={form.entry_date}
+                    onChange={e => setForm({ ...form, entry_date: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>{DIARY_T.fKind}</Label>
-                  <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as DiaryKind })}>
+                  <select
+                    aria-label={DIARY_T.fKind}
+                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                    value={form.kind}
+                    onChange={e => setForm({ ...form, kind: e.target.value as DiaryKind })}
+                  >
                     {DIARY_KINDS.map(k => (
                       <option key={k} value={k}>
                         {DIARY_T.kinds[k]}
@@ -251,7 +317,12 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
               {stages.length > 0 && (
                 <div className="space-y-1">
                   <Label>{DIARY_T.fStage}</Label>
-                  <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.budget_line_id} onChange={e => setForm({ ...form, budget_line_id: e.target.value })}>
+                  <select
+                    aria-label={DIARY_T.fStage}
+                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                    value={form.budget_line_id}
+                    onChange={e => setForm({ ...form, budget_line_id: e.target.value })}
+                  >
                     <option value="">{DIARY_T.noStage}</option>
                     {stages.map(s => (
                       <option key={s.id} value={s.id}>
@@ -263,12 +334,27 @@ export function ProjectDiary({ projectId }: { projectId: string }) {
               )}
               <div className="space-y-1">
                 <Label>{DIARY_T.fText}</Label>
-                <Textarea rows={4} placeholder={DIARY_T.fTextPh} value={form.text} onChange={e => setForm({ ...form, text: e.target.value })} />
+                <Textarea
+                  aria-label={DIARY_T.fText}
+                  rows={4}
+                  placeholder={DIARY_T.fTextPh}
+                  value={form.text}
+                  onChange={e => setForm({ ...form, text: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{DIARY_T.fPhotos}</Label>
-                <Input ref={fileRef} type="file" multiple accept="image/*,application/pdf" onChange={e => setFiles(Array.from(e.target.files ?? []).slice(0, 12))} />
-                <p className="text-xs text-muted-foreground">{files.length ? DIARY_T.photos(files.length) : DIARY_T.fPhotosHint}</p>
+                <Input
+                  aria-label={DIARY_T.fPhotos}
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf"
+                  onChange={e => setFiles(Array.from(e.target.files ?? []).slice(0, 12))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {files.length ? DIARY_T.photos(files.length) : DIARY_T.fPhotosHint}
+                </p>
               </div>
             </div>
           )}

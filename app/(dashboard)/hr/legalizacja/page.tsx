@@ -29,7 +29,15 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   COUNTRIES,
   COUNTRY_GROUP_LABELS,
@@ -45,10 +53,23 @@ import {
   type WorkKind,
 } from '@/lib/hr/legalization/data'
 import { CHEATSHEET, CHEAT_TOPICS, type CheatTopic } from '@/lib/hr/legalization/cheatsheet'
-import { addDays, assess, hiringPaths, isPath, legalStatus, legalText, needsLegalization, shortStay, staysFor, type InfoSection, type Verdict } from '@/lib/hr/legalization/assess'
+import {
+  addDays,
+  assess,
+  hiringPaths,
+  isPath,
+  legalStatus,
+  legalText,
+  needsLegalization,
+  shortStay,
+  staysFor,
+  type InfoSection,
+  type Verdict,
+} from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { InfoTip } from '@/components/personal/info-tip'
+import { Annex1Dialog } from '@/components/hr/annex1-dialog'
 
 const plDate = (d: string) => d.split('-').reverse().join('.')
 const QUICK = ['UA', 'BY', 'MD', 'AM', 'GE', 'CO', 'IN', 'PH', 'UZ', 'DE']
@@ -76,7 +97,13 @@ function LegalizationInner() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Legalizacja pobytu i pracy cudzoziemców <InfoTip icon="help" label="Co tu widać?">Wybierz obywatelstwo i sytuację, a przewodnik pokaże podstawę zatrudnienia, procedurę, dokumenty, terminy i pułapki.</InfoTip></h1>
+          <h1 className="text-3xl font-bold">
+            Legalizacja pobytu i pracy cudzoziemców{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              Wybierz obywatelstwo i sytuację, a przewodnik pokaże podstawę zatrudnienia, procedurę, dokumenty, terminy
+              i pułapki.
+            </InfoTip>
+          </h1>
         </div>
         <Badge variant="outline" className="whitespace-nowrap text-sm" title={LEGAL_STATE.note}>
           Stan prawny na {plDate(LEGAL_STATE.date)} r.
@@ -90,7 +117,8 @@ function LegalizationInner() {
         >
           <Newspaper className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            <b>Nowość od {plDate(LEGAL_UPDATES[0].effective)} r.:</b> {LEGAL_UPDATES[0].title}. <span className="underline">Szczegóły</span>
+            <b>Nowość od {plDate(LEGAL_UPDATES[0].effective)} r.:</b> {LEGAL_UPDATES[0].title}.{' '}
+            <span className="underline">Szczegóły</span>
           </span>
         </button>
       )}
@@ -137,14 +165,13 @@ function LegalizationInner() {
       </Tabs>
 
       <p className="text-xs text-muted-foreground">
-        Materiał pomocniczy biura na podstawie prezentacji „Legalizacja cudzoziemców — pobyt i praca” (stan na 18.08.2026 r.) i
-        rozporządzenia Dz.U. 2026 poz. 1072 i tekstu jednolitego ustawy (Dz.U. 2026 poz. 1603). W nietypowej sytuacji sprawdź aktualny tekst przepisów albo zapytaj w urzędzie.
+        Materiał pomocniczy biura na podstawie prezentacji „Legalizacja cudzoziemców — pobyt i praca” (stan na
+        18.08.2026 r.), rozporządzenia Dz.U. 2026 poz. 1072 i tekstu jednolitego ustawy (Dz.U. 2026 poz. 1603). W
+        nietypowej sytuacji sprawdź aktualny tekst przepisów albo zapytaj w urzędzie.
       </p>
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------------------------
 
 const VERDICT_STYLE: Record<Verdict, { box: string; icon: React.ReactNode; label: string }> = {
   ok: {
@@ -173,7 +200,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 font-medium">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">{n}</span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
+          {n}
+        </span>
         {title}
       </div>
       {children}
@@ -212,7 +241,8 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
     else if (stay && !stays.some(s => s.key === stay)) setStay('')
   }, [country]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const result = country && stay ? assess({ country, stay, work, kartaPolaka, startedBeforeBan: startedBefore, today }) : null
+  const result =
+    country && stay ? assess({ country, stay, work, kartaPolaka, startedBeforeBan: startedBefore, today }) : null
   const paths = country && !result ? hiringPaths(country) : []
   const banCase = stay === 'visa_free' && VISA_FREE_PERMIT_BAN.countries.includes(country)
   const groups = Object.keys(COUNTRY_GROUP_LABELS) as CountryGroup[]
@@ -283,7 +313,8 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
                 <label className="flex items-start gap-2 text-sm">
                   <Switch checked={startedBefore} onCheckedChange={setStartedBefore} className="mt-0.5" />
                   <span>
-                    Pracuje już na zezwoleniu i zaczął pracę w tym pobycie bezwizowym przed {plDate(VISA_FREE_PERMIT_BAN.from)} r.
+                    Pracuje już na zezwoleniu i zaczął pracę w tym pobycie bezwizowym przed{' '}
+                    {plDate(VISA_FREE_PERMIT_BAN.from)} r.
                   </span>
                 </label>
               )}
@@ -303,7 +334,9 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
                   : 'Wybierz obywatelstwo i podstawę pobytu, a tu pojawi się odpowiedź.'}
               </CardContent>
             </Card>
-            {paths.map(x => <InfoSectionCard key={x.key} section={x} />)}
+            {paths.map(x => (
+              <InfoSectionCard key={x.key} section={x} />
+            ))}
           </>
         ) : (
           <>
@@ -318,7 +351,7 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
               <Card className="border-amber-300 dark:border-amber-700">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <AlertTriangle className="h-4 w-4 text-amber-600" /> Na co uważać
+                    <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" /> Na co uważać
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -438,8 +471,11 @@ function Guide({ prefill }: { prefill: { country: string; stay: string } | null 
 }
 
 function InfoSectionCard({ section }: { section: InfoSection }) {
-  const accent =
-    isPath(section) ? 'border-primary/40' : section.key === 'agency' ? 'border-violet-300 dark:border-violet-800' : ''
+  const accent = isPath(section)
+    ? 'border-primary/40'
+    : section.key === 'agency'
+      ? 'border-violet-300 dark:border-violet-800'
+      : ''
   return (
     <Card className={accent}>
       <CardHeader className="pb-2">
@@ -470,13 +506,12 @@ function ListBlock({ title, items }: { title: string; items: string[] }) {
   )
 }
 
-// ---------------------------------------------------------------------------------------------
-
 function ShortStayCalculator() {
   const today = todayPl()
   const [on, setOn] = useState(today)
   const [rows, setRows] = useState<{ entry: string; exit: string }[]>([{ entry: '', exit: '' }])
-  const set = (i: number, k: 'entry' | 'exit', v: string) => setRows(r => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const set = (i: number, k: 'entry' | 'exit', v: string) =>
+    setRows(r => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   const periods = rows.filter(r => r.entry).map(r => ({ entry: r.entry, exit: r.exit || null }))
   const res = periods.length ? shortStay(periods, on) : null
 
@@ -486,8 +521,8 @@ function ShortStayCalculator() {
         <CardHeader>
           <CardTitle className="text-lg">Pobyty w strefie Schengen</CardTitle>
           <CardDescription>
-            Ruch bezwizowy i wiza C: maks. 90 dni w każdym ruchomym okresie 180 dni. Dzień wjazdu i wyjazdu liczą się jako dni pobytu.
-            Pustą datę wyjazdu zostaw, gdy osoba nadal jest w Polsce.
+            Ruch bezwizowy i wiza C: maks. 90 dni w każdym ruchomym okresie 180 dni. Dzień wjazdu i wyjazdu liczą się
+            jako dni pobytu. Pustą datę wyjazdu zostaw, gdy osoba nadal jest w Polsce.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -495,11 +530,11 @@ function ShortStayCalculator() {
             <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
               <div className="space-y-1">
                 <Label className="text-xs">Wjazd</Label>
-                <Input type="date" value={r.entry} onChange={e => set(i, 'entry', e.target.value)} />
+                <Input aria-label="Wjazd" type="date" value={r.entry} onChange={e => set(i, 'entry', e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Wyjazd</Label>
-                <Input type="date" value={r.exit} onChange={e => set(i, 'exit', e.target.value)} />
+                <Input aria-label="Wyjazd" type="date" value={r.exit} onChange={e => set(i, 'exit', e.target.value)} />
               </div>
               <Button
                 variant="ghost"
@@ -516,7 +551,13 @@ function ShortStayCalculator() {
           </Button>
           <div className="space-y-1 pt-2">
             <Label className="text-xs">Stan na dzień</Label>
-            <Input type="date" value={on} onChange={e => e.target.value && setOn(e.target.value)} className="w-48" />
+            <Input
+              aria-label="Stan na dzień"
+              type="date"
+              value={on}
+              onChange={e => e.target.value && setOn(e.target.value)}
+              className="w-48"
+            />
           </div>
         </CardContent>
       </Card>
@@ -540,7 +581,11 @@ function ShortStayCalculator() {
                 </div>
                 <div className="rounded-lg border p-3">
                   <div className="text-xs text-muted-foreground">Zostało dni</div>
-                  <div className={`text-3xl font-bold ${res.left <= 7 ? 'text-amber-600' : 'text-emerald-600'}`}>{res.left}</div>
+                  <div
+                    className={`text-3xl font-bold ${res.left <= 7 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}
+                  >
+                    {res.left}
+                  </div>
                 </div>
               </div>
               {res.overstay && (
@@ -554,8 +599,8 @@ function ShortStayCalculator() {
                 </div>
               )}
               <p className="text-xs text-muted-foreground">
-                Kalkulator nie sprawdza warunków wjazdu ani tego, czy dane państwo korzysta z ruchu bezwizowego. Pobyt na wizie D lub
-                karcie pobytu w Polsce nie wlicza się do 90/180.
+                Kalkulator nie sprawdza warunków wjazdu ani tego, czy dane państwo korzysta z ruchu bezwizowego. Pobyt
+                na wizie D lub karcie pobytu w Polsce nie wlicza się do 90/180.
               </p>
             </>
           )}
@@ -564,8 +609,6 @@ function ShortStayCalculator() {
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------------------------
 
 function ForeignWorkers({ onCheck }: { onCheck: (country: string, stay: string) => void }) {
   const { activeCompany } = useApp()
@@ -590,13 +633,17 @@ function ForeignWorkers({ onCheck }: { onCheck: (country: string, stay: string) 
         <CardHeader>
           <CardTitle className="text-lg">Cudzoziemcy spoza UE w kartotece</CardTitle>
           <CardDescription>
-            Obywatelstwo, podstawę pobytu i pracy oraz daty ważności wpisujesz w kartotece osoby (Listy obecności → Kartoteka → Edytuj).
-            Przypomnienie w aplikacji i e-mailem przychodzi 30 i 7 dni przed końcem pobytu lub prawa do pracy.
+            Obywatelstwo, podstawę pobytu i pracy oraz daty ważności wpisujesz w kartotece osoby (Listy obecności →
+            Kartoteka → Edytuj). Przypomnienie w aplikacji i e-mailem przychodzi 30 i 7 dni przed końcem pobytu lub
+            prawa do pracy. Przycisk „Załącznik nr 1” przygotowuje dane firmy i pracy do formularza pracodawcy w MOS
+            (pobyt czasowy i praca).
           </CardDescription>
         </CardHeader>
         <CardContent>
           {foreign.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nikt w kartotece nie ma wpisanego obywatelstwa spoza UE/EOG.</p>
+            <p className="text-sm text-muted-foreground">
+              Nikt w kartotece nie ma wpisanego obywatelstwa spoza UE/EOG.
+            </p>
           ) : (
             <div className="divide-y">
               {foreign.map(w => {
@@ -605,7 +652,7 @@ function ForeignWorkers({ onCheck }: { onCheck: (country: string, stay: string) 
                   s.status === 'expired' || s.status === 'missing'
                     ? 'text-rose-600'
                     : s.status === 'expiring'
-                      ? 'text-amber-600'
+                      ? 'text-amber-700 dark:text-amber-400'
                       : 'text-muted-foreground'
                 return (
                   <div key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -629,7 +676,8 @@ function ForeignWorkers({ onCheck }: { onCheck: (country: string, stay: string) 
                       </div>
                       <div className={`text-sm ${color}`}>{legalText(s)}</div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {activeCompany && <Annex1Dialog company={activeCompany} worker={w} />}
                       {w.stay_basis && (
                         <Button variant="outline" size="sm" onClick={() => onCheck(w.citizenship!, w.stay_basis!)}>
                           <Compass className="mr-1 h-4 w-4" /> Sprawdź
@@ -648,15 +696,13 @@ function ForeignWorkers({ onCheck }: { onCheck: (country: string, stay: string) 
       </Card>
       {unknown.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          {unknown.length} aktywnych osób nie ma wpisanego obywatelstwa. Uzupełnij je w kartotece, żeby aplikacja pilnowała terminów
-          cudzoziemców.
+          {unknown.length} aktywnych osób nie ma wpisanego obywatelstwa. Uzupełnij je w kartotece, żeby aplikacja
+          pilnowała terminów cudzoziemców.
         </p>
       )}
     </div>
   )
 }
-
-// ---------------------------------------------------------------------------------------------
 
 function Cheatsheet() {
   const [q, setQ] = useState('')
@@ -672,7 +718,12 @@ function Cheatsheet() {
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <div className="relative">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Szukaj, np. CUKR, 400 zł, sezonowa" className="w-72 pl-8" />
+          <Input
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            placeholder="Szukaj, np. CUKR, 400 грн, sezonowa"
+            className="w-72 pl-8"
+          />
         </div>
         <Button size="sm" variant={topic === 'all' ? 'default' : 'outline'} onClick={() => setTopic('all')}>
           Wszystko
@@ -696,14 +747,21 @@ function Cheatsheet() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               {updatesFor(s.slide).map(u => (
-                <div key={u.id} className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                <div
+                  key={u.id}
+                  className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+                >
                   <b>Zmiana od {plDate(u.effective)} r.:</b> {u.summary[0]}
                 </div>
               ))}
               <div className="grid gap-3 sm:grid-cols-2">
                 {s.columns.map(c => (
                   <div key={c.heading}>
-                    {c.heading && <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{c.heading}</div>}
+                    {c.heading && (
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {c.heading}
+                      </div>
+                    )}
                     <ul className="mt-1 list-disc space-y-0.5 pl-4">
                       {c.items.map(i => (
                         <li key={i}>{i}</li>
@@ -738,7 +796,9 @@ function News() {
                 <li key={s}>{s}</li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">Podstawa prawna: {SOURCES[u.source]}; {SOURCES['ustawa-praca']}, art. 3 ust. 4.</p>
+            <p className="text-xs text-muted-foreground">
+              Podstawa prawna: {SOURCES[u.source]}; {SOURCES['ustawa-praca']}, art. 3 ust. 4.
+            </p>
           </CardContent>
         </Card>
       ))}

@@ -9,6 +9,8 @@
  *  - NULL — domyślnie osoba, która przesłała dokument (submitted_by), np. zdjęcie paragonu z WhatsAppa.
  */
 
+import { round2 } from '@/lib/utils'
+
 export const PERSON_KEY_RE = /^[uewp]:[A-Za-z0-9_-]{1,64}$/
 
 export interface RefundPerson {
@@ -25,6 +27,8 @@ export interface RefundPayee {
   bank_account: string | null
   email: string | null
   phone: string | null
+  /** Numer jest zapisany, ale ta osoba go nie widzi */
+  account_hidden?: boolean
 }
 
 export interface RefundInvoice {
@@ -32,8 +36,11 @@ export interface RefundInvoice {
   invoice_number: string
   issue_date: string | null
   seller_name: string | null
+  /** Kwota zwrotu w złotych (faktura w USD / EUR przeliczona po kursie NBP z faktury) */
   gross_amount: number
   currency: string | null
+  /** Kwota w walucie faktury, gdy to nie PLN (np. 63,35 USD) */
+  orig_amount?: number | null
   refund_status: string
   refunded_at: string | null
   /** true = osoba wybrana ręcznie; false = domyślnie ta, która przesłała dokument */
@@ -59,10 +66,11 @@ export function payeeKeyOf(inv: { refund_to?: string | null; submitted_by?: stri
   return inv.submitted_by ? `u:${inv.submitted_by}` : null
 }
 
-export const r2 = (n: number) => Math.round(n * 100) / 100
-
 /** Tytuł przelewu zwrotu: „Zwrot wydatków 11.2026: FV 1/11, PAR 2…” (Elixir utnie do 4×35 znaków). */
-export function refundTitle(invoices: { invoice_number: string; issue_date: string | null }[], month?: string | null): string {
+export function refundTitle(
+  invoices: { invoice_number: string; issue_date: string | null }[],
+  month?: string | null,
+): string {
   const m = month && /^\d{4}-\d{2}$/.test(month) ? `${month.slice(5)}.${month.slice(0, 4)}` : null
   const nums = invoices.map(i => i.invoice_number).filter(Boolean)
   const head = `Zwrot wydatkow${m ? ` ${m}` : ''}`

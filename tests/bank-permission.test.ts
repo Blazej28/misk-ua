@@ -20,3 +20,13 @@ describe('uprawnienie „Rachunki bankowe i wyciągi” (bank)', () => {
     expect(canView('company_owner', effectivePermissions('company_owner', []), 'bank')).toBe(true)
   })
 })
+
+describe('uprawnienie „Stan konta” (bank_balance)', () => {
+  it('domyślnie Księgowa widzi salda, Administrator nie, Właściciel zawsze', async () => {
+    const { DEFAULT_PERMISSIONS, effectivePermissions } = await import('@/lib/team')
+    expect(DEFAULT_PERMISSIONS.accountant).toContain('bank_balance')
+    expect(DEFAULT_PERMISSIONS.company_admin).not.toContain('bank_balance')
+    expect(DEFAULT_PERMISSIONS.company_admin).toContain('bank')
+    expect(effectivePermissions('company_owner')).toContain('bank_balance')
+  })
+})

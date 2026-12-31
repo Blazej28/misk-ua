@@ -1,6 +1,8 @@
+import { noteSuperAdminReads } from '@/lib/auth/superadmin-audit'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireAccountantPanel } from '@/lib/auth/company-access'
+import { aiCenterLimits, answersOr, seesAnswer } from '@/lib/ai-center/access'
 import { deliverAccountantReply } from '@/lib/si-msk/accountant'
 import { HIDDEN_TOPICS } from '@/lib/si-msk/accountant-core'
 import { cleanReview, isCategory, isStatus, reviewBlocker } from '@/lib/si-msk/answer-quality-core'
@@ -14,12 +16,12 @@ const SELECT =
 const quote = (ids: string[]) => `(${ids.map(c => `"${c.replace(/"/g, '')}"`).join(',')})`
 
 /**
- * Centrum AI → „Weryfikacja odpowiedzi MiSKI” (księgowa w swoich firmach, superadmin wszędzie).
+ * Centrum AI → „Weryfikacja odpowiedzi MiSKi” (księgowa w swoich firmach, superadmin wszędzie).
  * GET ?status=pending|correct|partial|incorrect|forwarded|all&company_id=&category=&source=code|model&days=30
  *   – lista odpowiedzi do oceny i liczby w zakładkach. Księgowa nie widzi spraw o obsłudze programu i pogaduszek.
  * POST { id, status: correct|partial|incorrect, corrected_answer?, error_reason?, error_note?, propose_knowledge?, send_to_client? }
  *   – ocena odpowiedzi, wpis do historii korekt, opcjonalnie poprawka do klienta i propozycja do bazy wiedzy
- *   (propozycja czeka na superadmina – MiSKA jej nie używa, dopóki nie zostanie sprawdzona i opublikowana).
+ *   (propozycja czeka na superadmina – MiSKa jej nie używa, dopóki nie zostanie sprawdzona i opublikowana).
  */
 export async function GET(request: NextRequest) {
   const g = await requireAccountantPanel()
@@ -36,6 +38,8 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const isSuper = g.user.role === 'super_admin'
 
+  const limitedTo = answersOr(await aiCenterLimits(g.user.id, g.scope), companies)
+
   const base = (head = false) => {
     let q = supabase
       .from('ai_assistant_answers')
@@ -44,6 +48,7 @@ export async function GET(request: NextRequest) {
       .not('answer', 'is', null)
     if (companies) q = q.in('company_id', companies)
     if (!isSuper) q = q.or(`topic.is.null,topic.not.in.${quote([...HIDDEN_TOPICS])}`)
+    if (limitedTo) q = q.or(limitedTo)
     if (category && isCategory(category)) q = q.eq('category', category)
     if (source === 'code' || source === 'model') q = q.eq('answer_source', source)
     return q
@@ -52,19 +57,31 @@ export async function GET(request: NextRequest) {
   let list = base().order('created_at', { ascending: false }).limit(100)
   if (isStatus(status)) list = list.eq('verification_status', status)
   const TABS = ['pending', 'correct', 'partial', 'incorrect', 'forwarded'] as const
-  const [items, ...counts] = await Promise.all([list, base(true), ...TABS.map(t => base(true).eq('verification_status', t))])
+  const [items, ...counts] = await Promise.all([
+    list,
+    base(true),
+    ...TABS.map(t => base(true).eq('verification_status', t)),
+  ])
   const failed = [items, ...counts].find(r => r.error)?.error
   if (failed) {
     if (failed.code === '42703' || failed.code === 'PGRST204') return jsonError(503, AQ_ERRORS.noMigration)
     return jsonError(500, AQ_ERRORS.db)
   }
+  await noteSuperAdminReads(
+    g.user,
+    ((items.data ?? []) as unknown as { company_id: string | null }[]).map(r => r.company_id),
+    'miska',
+  )
   const tabs: Record<string, number> = { all: counts[0].count ?? 0 }
   TABS.forEach((t, i) => (tabs[t] = counts[i + 1].count ?? 0))
-  return NextResponse.json({ success: true, items: items.data ?? [], tabs }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { success: true, items: items.data ?? [], tabs },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 export async function POST(request: NextRequest) {
-  const g = await requireAccountantPanel()
+  const g = await requireAccountantPanel({ write: true })
   if (g.error) return g.error
   const body = await request.json().catch(() => null)
   const id = typeof body?.id === 'string' ? body.id : ''
@@ -78,9 +95,15 @@ export async function POST(request: NextRequest) {
     .select('id, company_id, user_id, question, answer, phone, topic, category, verification_status')
     .eq('id', id)
     .maybeSingle()
-  if (error) return jsonError(error.code === '42703' ? 503 : 500, error.code === '42703' ? AQ_ERRORS.noMigration : AQ_ERRORS.db)
+  if (error)
+    return jsonError(error.code === '42703' ? 503 : 500, error.code === '42703' ? AQ_ERRORS.noMigration : AQ_ERRORS.db)
   const isSuper = g.user.role === 'super_admin'
-  if (!row || (g.scope && !g.scope.includes(row.company_id)) || (!isSuper && (HIDDEN_TOPICS as readonly string[]).includes(row.topic ?? ''))) {
+  if (
+    !row ||
+    (g.scope && !g.scope.includes(row.company_id)) ||
+    (!isSuper && (HIDDEN_TOPICS as readonly string[]).includes(row.topic ?? '')) ||
+    !seesAnswer(await aiCenterLimits(g.user.id, g.scope && [String(row.company_id)]), { ...row, forwarded_at: null })
+  ) {
     return jsonError(404, AQ_ERRORS.notFound)
   }
   const blocked = reviewBlocker(row)
@@ -119,7 +142,8 @@ export async function POST(request: NextRequest) {
       ...(knowledgeState ? { knowledge_state: knowledgeState } : {}),
     })
     .eq('id', id)
-  if (upErr) return jsonError(upErr.code === '42703' ? 503 : 500, upErr.code === '42703' ? AQ_ERRORS.noMigration : AQ_ERRORS.db)
+  if (upErr)
+    return jsonError(upErr.code === '42703' ? 503 : 500, upErr.code === '42703' ? AQ_ERRORS.noMigration : AQ_ERRORS.db)
 
   let delivery: Awaited<ReturnType<typeof deliverAccountantReply>> | null = null
   if (parsed.send_to_client && parsed.corrected_answer) {

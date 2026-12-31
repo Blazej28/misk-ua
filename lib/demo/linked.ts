@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { accountantCompanyIds } from '@/lib/auth/company-access'
 import { isProtocolWriter } from '@/lib/invoicing/site-protocols-server'
 import type { SessionUser } from '@/lib/session'
+import { linkedDemoEmail } from '@/lib/demo/linked-email'
 import type { DemoKind } from '@/lib/demo/kinds'
 
 /**
@@ -16,6 +17,7 @@ import type { DemoKind } from '@/lib/demo/kinds'
  * i wraca przyciskiem „Wróć do swojego konta”.
  */
 
+export { linkedDemoEmail }
 export { DEMO_RETURN_COOKIE } from '@/lib/auth/session-token'
 
 /** Etykiety ról w historii leadów (panel superadmina). */
@@ -28,12 +30,6 @@ export const LINKED_TEXTS = {
     user: 'Użytkownik programu',
   },
   noteFallback: (role: string) => `Zalogowany użytkownik programu (${role}) – wszedł w demo bez formularza.`,
-}
-
-/** Stały, nieistniejący adres konta demo (nie koliduje z prawdziwym e-mailem osoby). */
-export function linkedDemoEmail(realUserId: string): string {
-  const h = crypto.createHash('sha256').update('demo-link:' + realUserId).digest('hex').slice(0, 20)
-  return `demo-${h}@demo.misk.work`
 }
 
 /** Jak opisać osobę w historii: protokolant, księgowa, właściciel… */
@@ -58,7 +54,8 @@ async function firstCompanyName(userId: string): Promise<string | null> {
   return c?.name ?? null
 }
 
-const missingColumn = (e: { code?: string; message?: string } | null) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column/i.test(e.message ?? ''))
+const missingColumn = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === '42703' || e.code === 'PGRST204' || /column/i.test(e.message ?? ''))
 
 /**
  * Konto demo przypięte do prawdziwego konta: istniejące albo nowe.
@@ -67,7 +64,7 @@ const missingColumn = (e: { code?: string; message?: string } | null) => !!e && 
 export async function ensureLinkedDemoUser(
   real: SessionUser,
   kind: DemoKind,
-  meta: { ipHash: string | null; userAgent: string },
+  meta: { ipHash: string | null; userAgent: string; skipLead?: boolean },
 ): Promise<{ demoUserId: string; leadId: string | null; created: boolean; role: string }> {
   const supabase = createServiceRoleClient()
   const email = linkedDemoEmail(real.id)
@@ -75,7 +72,9 @@ export async function ensureLinkedDemoUser(
   const now = new Date().toISOString()
 
   const { data: existing } = await supabase.from('users').select('id, is_demo').eq('email', email).maybeSingle()
-  let demoUserId = (existing as { id: string; is_demo: boolean } | null)?.is_demo ? (existing as { id: string }).id : null
+  let demoUserId = (existing as { id: string; is_demo: boolean } | null)?.is_demo
+    ? (existing as { id: string }).id
+    : null
   let created = false
   if (!demoUserId) {
     demoUserId = `user-demo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`
@@ -86,7 +85,7 @@ export async function ensureLinkedDemoUser(
       phone: null,
       role: 'company_owner',
       // Hasła nikt nie zna: do tego demo wchodzi się tylko z prawdziwego konta
-      password_hash: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10),
+      password_hash: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 12),
       is_demo: true,
       created_at: now,
       updated_at: now,
@@ -95,6 +94,9 @@ export async function ensureLinkedDemoUser(
     if (error) throw new Error('users: ' + error.message)
     created = true
   }
+
+  // Testowe panele superadmina: to nie jest zainteresowana osoba, więc bez leada i historii wejść
+  if (meta.skipLead) return { demoUserId, leadId: null, created, role }
 
   // Lead: jeden na konto demo; każde wejście dopisujemy do historii (views)
   const { data: leadRow } = await supabase
@@ -108,9 +110,20 @@ export async function ensureLinkedDemoUser(
   const view = { at: now, kind }
   if (lead) {
     const prev = Array.isArray(lead.views) ? lead.views : []
-    const patch: Record<string, unknown> = { last_seen_at: now, visits: (lead.visits ?? 1) + 1, demo_kind: kind, source_user_id: real.id, source_role: role, views: [...prev, view].slice(-100) }
+    const patch: Record<string, unknown> = {
+      last_seen_at: now,
+      visits: (lead.visits ?? 1) + 1,
+      demo_kind: kind,
+      source_user_id: real.id,
+      source_role: role,
+      views: [...prev, view].slice(-100),
+    }
     let { error } = await supabase.from('demo_leads').update(patch).eq('id', lead.id)
-    if (missingColumn(error)) ({ error } = await supabase.from('demo_leads').update({ last_seen_at: now, visits: (lead.visits ?? 1) + 1, demo_kind: kind }).eq('id', lead.id))
+    if (missingColumn(error))
+      ({ error } = await supabase
+        .from('demo_leads')
+        .update({ last_seen_at: now, visits: (lead.visits ?? 1) + 1, demo_kind: kind })
+        .eq('id', lead.id))
     if (error) console.error('[demo/linked] lead update', error.message)
     return { demoUserId, leadId: lead.id, created, role }
   }
@@ -132,8 +145,13 @@ export async function ensureLinkedDemoUser(
     .insert({ ...base, source_user_id: real.id, source_role: role, views: [view] })
     .select('id')
     .single()
-  // Baza bez migracji UA 218: zapis bez nowych kolumn, rola w notatce
-  if (missingColumn(ins.error)) ins = await supabase.from('demo_leads').insert({ ...base, note: LINKED_TEXTS.noteFallback(role) }).select('id').single()
+  // Baza bez migracji 236: zapis bez nowych kolumn, rola w notatce
+  if (missingColumn(ins.error))
+    ins = await supabase
+      .from('demo_leads')
+      .insert({ ...base, note: LINKED_TEXTS.noteFallback(role) })
+      .select('id')
+      .single()
   if (ins.error) console.error('[demo/linked] lead insert', ins.error.message)
   return { demoUserId, leadId: (ins.data as { id: string } | null)?.id ?? null, created, role }
 }
@@ -141,13 +159,22 @@ export async function ensureLinkedDemoUser(
 /** Dopisuje wejście do historii leada (np. „Inne demo” w trakcie sesji demo). */
 export async function recordDemoView(demoUserId: string, kind: DemoKind) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('demo_leads').select('*').eq('user_id', demoUserId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  const { data } = await supabase
+    .from('demo_leads')
+    .select('*')
+    .eq('user_id', demoUserId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
   const lead = data as { id: string; views?: unknown } | null
   if (!lead || !('views' in lead)) return
   const prev = Array.isArray(lead.views) ? lead.views : []
   const { error } = await supabase
     .from('demo_leads')
-    .update({ views: [...prev, { at: new Date().toISOString(), kind }].slice(-100), last_seen_at: new Date().toISOString() })
+    .update({
+      views: [...prev, { at: new Date().toISOString(), kind }].slice(-100),
+      last_seen_at: new Date().toISOString(),
+    })
     .eq('id', lead.id)
   if (error) console.error('[demo/linked] view', error.message)
 }

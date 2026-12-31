@@ -1,8 +1,21 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, HelpCircle, Loader2, Mail, MessagesSquare, Moon, Phone, RefreshCw, Undo2, UserPlus } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  HelpCircle,
+  Loader2,
+  Mail,
+  MessagesSquare,
+  Moon,
+  Phone,
+  RefreshCw,
+  Undo2,
+  UserPlus,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -67,7 +80,7 @@ const STATUS: Record<Lead['status'], { label: string; cls: string }> = {
   closed: { label: 'Zamknięty', cls: 'border-zinc-600 text-zinc-400' },
 }
 
-const fmt = (d: string) => new Date(d).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })
+const fmt = (d: string) => new Date(d).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' })
 
 export default function VisitorChatAdminPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('leads')
@@ -102,7 +115,11 @@ export default function VisitorChatAdminPage() {
   }, [load])
 
   const patch = async (body: Record<string, unknown>) => {
-    const r = await fetch('/api/nimda/visitor-chat', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const r = await fetch('/api/nimda/visitor-chat', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
     if (!r.ok) return toast.error('Nie udało się zapisać')
     load()
   }
@@ -110,7 +127,10 @@ export default function VisitorChatAdminPage() {
   const showConversation = (sessionId: string | null) => {
     if (!sessionId) return
     setTab('conversations')
-    setTimeout(() => document.getElementById(`s-${sessionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    setTimeout(
+      () => document.getElementById(`s-${sessionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      50,
+    )
   }
 
   return (
@@ -120,11 +140,18 @@ export default function VisitorChatAdminPage() {
           <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
             <ArrowLeft className="h-4 w-4" /> Panel
           </Link>
-          <h1 className="text-2xl font-bold">Czat MiSKA na stronie</h1>
-          <p className="text-sm text-zinc-400">Kontakty zostawione przez gości, pytania, na które MiSKA nie znała odpowiedzi, i rozmowy.</p>
+          <h1 className="text-2xl font-bold">Czat MiSKa na stronie</h1>
+          <p className="text-sm text-zinc-400">
+            Kontakty zostawione przez gości, pytania, na które MiSKa nie znała odpowiedzi, i rozmowy.
+          </p>
         </div>
         <div className="flex items-center gap-2">
-          <select value={days} onChange={e => setDays(Number(e.target.value))} className="h-9 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm" aria-label="Okres">
+          <select
+            value={days}
+            onChange={e => setDays(Number(e.target.value))}
+            className="h-9 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm"
+            aria-label="Okres"
+          >
             <option value={7}>7 dni</option>
             <option value={30}>30 dni</option>
             <option value={90}>90 dni</option>
@@ -166,7 +193,9 @@ export default function VisitorChatAdminPage() {
             onClick={() => setTab(t.key)}
           >
             {t.label}
-            {t.key === 'leads' && stats?.newLeads ? <span className="ml-2 rounded-full bg-amber-500 px-1.5 text-xs text-black">{stats.newLeads}</span> : null}
+            {t.key === 'leads' && stats?.newLeads ? (
+              <span className="ml-2 rounded-full bg-amber-500 px-1.5 text-xs text-black">{stats.newLeads}</span>
+            ) : null}
           </Button>
         ))}
       </div>
@@ -196,7 +225,7 @@ export default function VisitorChatAdminPage() {
                         <Moon className="mr-1 h-3 w-3" /> po godzinach
                       </Badge>
                     )}
-                    {!l.notified && <span className="text-zinc-500">(bez powiadomienia e-mail)</span>}
+                    {!l.notified && <span className="text-zinc-400">(bez powiadomienia e-mail)</span>}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                     <span className="flex items-center gap-1.5 font-medium text-white">
@@ -219,12 +248,22 @@ export default function VisitorChatAdminPage() {
                   {l.message && <p className="whitespace-pre-wrap text-zinc-300">{l.message}</p>}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {l.status !== 'contacted' && (
-                      <Button size="sm" variant="outline" className="border-zinc-700 bg-zinc-900" onClick={() => patch({ leadId: l.id, status: 'contacted' })}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-zinc-700 bg-zinc-900"
+                        onClick={() => patch({ leadId: l.id, status: 'contacted' })}
+                      >
                         <Check className="mr-1 h-4 w-4" /> Skontaktowano
                       </Button>
                     )}
                     {l.status !== 'closed' && (
-                      <Button size="sm" variant="outline" className="border-zinc-700 bg-zinc-900" onClick={() => patch({ leadId: l.id, status: 'closed' })}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-zinc-700 bg-zinc-900"
+                        onClick={() => patch({ leadId: l.id, status: 'closed' })}
+                      >
                         Zamknij
                       </Button>
                     )}
@@ -246,11 +285,14 @@ export default function VisitorChatAdminPage() {
         )
       ) : tab === 'unanswered' ? (
         unanswered.length === 0 ? (
-          <p className="py-8 text-center text-sm text-zinc-400">MiSKA odpowiedziała na wszystkie pytania w tym okresie.</p>
+          <p className="py-8 text-center text-sm text-zinc-400">
+            MiSKa odpowiedziała na wszystkie pytania w tym okresie.
+          </p>
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-zinc-400">
-              Pytania pogrupowane po treści, najczęstsze na górze. Odpowiedź warto dopisać do wiedzy czatu (lib/visitor-chat/knowledge.ts), a potem oznaczyć jako sprawdzone.
+              Pytania pogrupowane po treści, najczęstsze na górze. Odpowiedź warto dopisać do wiedzy czatu
+              (lib/visitor-chat/knowledge.ts), a potem oznaczyć jako sprawdzone.
             </p>
             {unanswered.map(u => (
               <Card key={u.norm} className={`border-zinc-800 bg-zinc-900 ${u.reviewed ? 'opacity-60' : ''}`}>
@@ -259,12 +301,17 @@ export default function VisitorChatAdminPage() {
                     <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                     <div className="min-w-0">
                       <p className="text-zinc-100">{u.question}</p>
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-zinc-400">
                         {u.count}× · ostatnio {fmt(u.last)}
                       </p>
                     </div>
                   </div>
-                  <Button size="sm" variant="outline" className="shrink-0 border-zinc-700 bg-zinc-900" onClick={() => patch({ questionNorm: u.norm, reviewed: !u.reviewed })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-zinc-700 bg-zinc-900"
+                    onClick={() => patch({ questionNorm: u.norm, reviewed: !u.reviewed })}
+                  >
                     {u.reviewed ? (
                       <>
                         <Undo2 className="mr-1 h-4 w-4" /> Cofnij
@@ -303,9 +350,11 @@ export default function VisitorChatAdminPage() {
                     {m.error ? (
                       <p className="text-red-400">Błąd: {m.error}</p>
                     ) : (
-                      <p className={`whitespace-pre-wrap ${m.answered ? 'text-zinc-300' : 'text-amber-300'}`}>{m.answer ?? '…'}</p>
+                      <p className={`whitespace-pre-wrap ${m.answered ? 'text-zinc-300' : 'text-amber-300'}`}>
+                        {m.answer ?? '…'}
+                      </p>
                     )}
-                    {m.sources?.length > 0 && <p className="text-xs text-zinc-500">Źródła: {m.sources.join(', ')}</p>}
+                    {m.sources?.length > 0 && <p className="text-xs text-zinc-400">Źródła: {m.sources.join(', ')}</p>}
                   </div>
                 ))}
               </CardContent>

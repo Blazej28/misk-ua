@@ -2,7 +2,14 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { contractorHref, loadContractors } from '@/lib/invoicing/contractors-list'
-import { recordMatches, safeInternalHref, type MiskaAssistantAction, type MiskaEmailKind } from '@/lib/si-msk/assistant-actions-core'
+import {
+  recordMatches,
+  safeInternalHref,
+  type MiskaAssistantAction,
+  type MiskaEmailKind,
+} from '@/lib/si-msk/assistant-actions-core'
+import { allRows } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * MiSKa-asystentka, etap 2: działania na danych firmy (faktury sprzedaży, kontrahenci).
@@ -12,7 +19,7 @@ import { recordMatches, safeInternalHref, type MiskaAssistantAction, type MiskaE
  */
 
 const MAX_ROWS = 8
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 const money = (v: unknown, cur: unknown) => `${(Number(v) || 0).toFixed(2)} ${String(cur || '')}`.trim()
 const dateOk = z
   .string()
@@ -48,28 +55,35 @@ function saleLine(r: SaleRow, i: number): string {
   ].join('\n')
 }
 
-const saleHref = (r: Pick<SaleRow, 'id' | 'source'>) => (r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`)
+const saleHref = (r: Pick<SaleRow, 'id' | 'source'>) =>
+  r.source === 'ksef' ? `/ksef/${r.id}` : `/invoices/sales/${r.id}`
 
 async function loadSales(supabase: SupabaseClient, companyId: string, from: string, to: string): Promise<SaleRow[]> {
   const [app, ksef] = await Promise.all([
-    supabase
-      .from('sales_invoices')
-      .select('id, number, status, buyer_name, buyer_nip, buyer_tax_id, buyer_email, gross_total, currency, issue_date, due_date, payment_status, ksef_number')
-      .eq('company_id', companyId)
-      .gte('issue_date', from)
-      .lte('issue_date', to)
-      .order('issue_date', { ascending: false })
-      .limit(3000),
-    supabase
-      .from('ksef_imported_invoices')
-      .select('id, invoice_number, buyer_name, buyer_nip, gross_amount, currency, issue_date, due_date, payment_status, ksef_number')
-      .eq('company_id', companyId)
-      .eq('subject_type', 'Subject1')
-      .neq('review_status', 'hidden')
-      .gte('issue_date', from)
-      .lte('issue_date', to)
-      .order('issue_date', { ascending: false })
-      .limit(3000),
+    allRows(
+      supabase
+        .from('sales_invoices')
+        .select(
+          'id, number, status, buyer_name, buyer_nip, buyer_tax_id, buyer_email, gross_total, currency, issue_date, due_date, payment_status, ksef_number',
+        )
+        .eq('company_id', companyId)
+        .gte('issue_date', from)
+        .lte('issue_date', to)
+        .order('issue_date', { ascending: false }),
+    ),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select(
+          'id, invoice_number, buyer_name, buyer_nip, gross_amount, currency, issue_date, due_date, payment_status, ksef_number',
+        )
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject1')
+        .neq('review_status', 'hidden')
+        .gte('issue_date', from)
+        .lte('issue_date', to)
+        .order('issue_date', { ascending: false }),
+    ),
   ])
   if (app.error) throw new Error(app.error.message)
   const own: SaleRow[] = (app.data ?? []).map(r => ({
@@ -146,7 +160,14 @@ export function assistantDataTools(o: DataToolsInput) {
               'Zwraca numer, nabywcę, kwotę, daty, status, zapłatę, e-mail nabywcy, id i link. Użyj przy „pokaż fakturę …”, „czy X zapłacił”, „ostatnia faktura dla Y”. ' +
               'Gdy osoba chce ZOBACZYĆ fakturę („pokaż”, „otwórz”), ustaw otworz=true – przy jednym wyniku faktura sama się otworzy.',
             inputSchema: z.object({
-              fraza: z.string().max(100).optional().nullable().describe('Numer faktury (np. „FV 12/2026” albo „12/12”), nazwa nabywcy, NIP / kod albo kwota brutto. Puste = najnowsze.'),
+              fraza: z
+                .string()
+                .max(100)
+                .optional()
+                .nullable()
+                .describe(
+                  'Numer faktury (np. „FV 12/2026” albo „12/12”), nazwa nabywcy, NIP / kod albo kwota brutto. Puste = najnowsze.',
+                ),
               od: dateOk.describe('Data wystawienia od, RRRR-MM-DD. Puste = 2 lata wstecz.'),
               do: dateOk.describe('Data wystawienia do, RRRR-MM-DD. Puste = dziś.'),
               otworz: z.boolean().optional().nullable().describe('true = otwórz fakturę, gdy wynik jest jeden'),
@@ -156,13 +177,21 @@ export function assistantDataTools(o: DataToolsInput) {
                 const from = od ?? new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10)
                 const rows = await loadSales(supabase, companyId, from, to ?? '9999-12-31')
                 const q = fraza?.trim() ?? ''
-                const hits = rows.filter(r => r.status !== 'cancelled' || q).filter(r => recordMatches(q, { number: r.number, name: r.buyer_name, ids: [r.buyer_nip], amount: r.gross }))
+                const hits = rows
+                  .filter(r => r.status !== 'cancelled' || q)
+                  .filter(r =>
+                    recordMatches(q, { number: r.number, name: r.buyer_name, ids: [r.buyer_nip], amount: r.gross }),
+                  )
                 if (!hits.length) return `Brak faktur sprzedaży${q ? ` pasujących do „${q}”` : ''} od ${from}.`
                 if (otworz && hits.length === 1) navigate(saleHref(hits[0]), hits[0].number ?? 'faktura')
                 return [
                   `Znaleziono ${hits.length}${hits.length > MAX_ROWS ? `, pokazuję ${MAX_ROWS} najnowszych` : ''}:`,
                   ...hits.slice(0, MAX_ROWS).map(saleLine),
-                  otworz && hits.length === 1 ? 'Faktura otwiera się w oknie tej osoby.' : otworz ? 'Kilka wyników – zapytaj, którą otworzyć (albo otwórz otworz_ekran z linkiem).' : '',
+                  otworz && hits.length === 1
+                    ? 'Faktura otwiera się w oknie tej osoby.'
+                    : otworz
+                      ? 'Kilka wyników – zapytaj, którą otworzyć (albo otwórz otworz_ekran z linkiem).'
+                      : '',
                 ]
                   .filter(Boolean)
                   .join('\n')
@@ -188,17 +217,22 @@ export function assistantDataTools(o: DataToolsInput) {
             execute: async ({ fraza, otworz }) => {
               try {
                 const all = await loadContractors(supabase, companyId)
-                const hits = all.filter(c => recordMatches(fraza, { name: c.name, ids: [c.nip, c.tax_id], email: c.email }))
-                if (!hits.length) return `Nie ma kontrahenta pasującego do „${fraza}” w dokumentach i kartotece tej firmy.`
+                const hits = all.filter(c =>
+                  recordMatches(fraza, { name: c.name, ids: [c.nip, c.tax_id], email: c.email }),
+                )
+                if (!hits.length)
+                  return `Nie ma kontrahenta pasującego do „${fraza}” w dokumentach i kartotece tej firmy.`
                 if (otworz && hits.length === 1) navigate(contractorHref(hits[0].key), hits[0].name)
                 return [
                   `Znaleziono ${hits.length}${hits.length > MAX_ROWS ? `, pokazuję ${MAX_ROWS}` : ''}:`,
-                  ...hits.slice(0, MAX_ROWS).map(
-                    (c, i) =>
-                      `${i + 1}. ${c.name}${c.nip ? `, NIP ${c.nip}` : c.tax_id ? `, nr ${c.tax_id}` : ''}${c.address || c.city ? `, ${[c.address, c.city].filter(Boolean).join(' ')}` : ''}\n` +
-                      `   e-mail: ${c.email ?? 'brak w danych'}; sprzedaż ${c.sales} szt. (${c.sales_gross.toFixed(2)}), zakupy ${c.purchases} szt. (${c.purchases_gross.toFixed(2)}), ostatni dokument ${c.last_date ?? '—'}\n` +
-                      `   link: ${contractorHref(c.key)}`,
-                  ),
+                  ...hits
+                    .slice(0, MAX_ROWS)
+                    .map(
+                      (c, i) =>
+                        `${i + 1}. ${c.name}${c.nip ? `, NIP ${c.nip}` : c.tax_id ? `, nr ${c.tax_id}` : ''}${c.address || c.city ? `, ${[c.address, c.city].filter(Boolean).join(' ')}` : ''}\n` +
+                        `   e-mail: ${c.email ?? 'brak w danych'}; sprzedaż ${c.sales} szt. (${c.sales_gross.toFixed(2)}), zakupy ${c.purchases} szt. (${c.purchases_gross.toFixed(2)}), ostatni dokument ${c.last_date ?? '—'}\n` +
+                        `   link: ${contractorHref(c.key)}`,
+                    ),
                 ].join('\n')
               } catch (e) {
                 o.missing.push(`Kontrahenci: ${(e as Error)?.message?.slice(0, 120) ?? 'błąd'}`)
@@ -217,19 +251,51 @@ export function assistantDataTools(o: DataToolsInput) {
               'szukaj_faktury_sprzedazy (id). Tylko wystawione faktury z aplikacji. Po użyciu powiedz krótko, że czeka na potwierdzenie – nigdy, że wysłano.',
             inputSchema: z.object({
               id: z.string().describe('id faktury z wyniku szukaj_faktury_sprzedazy'),
-              rodzaj: z.enum(['invoice', 'reminder', 'demand']).describe('invoice = faktura, reminder = przypomnienie o płatności, demand = wezwanie do zapłaty'),
-              do: z.string().optional().nullable().describe('Adres e-mail, tylko gdy osoba go podała; puste = e-mail nabywcy z faktury'),
+              rodzaj: z
+                .enum(['invoice', 'reminder', 'demand'])
+                .describe('invoice = faktura, reminder = przypomnienie o płatności, demand = wezwanie do zapłaty'),
+              do: z
+                .string()
+                .optional()
+                .nullable()
+                .describe('Adres e-mail, tylko gdy osoba go podała; puste = e-mail nabywcy z faktury'),
             }),
             execute: async ({ id, rodzaj, do: to }) => {
               const inv = await ownInvoice(supabase, companyId, id)
-              if (!inv) return { ok: false, blad: 'Nie ma takiej faktury w aplikacji tej firmy (faktur z KSeF wystawionych poza aplikacją nie wysyłam).' }
-              if (inv.status !== 'issued') return { ok: false, blad: 'Faktura nie jest wystawiona (szkic albo anulowana) – wysłać można tylko wystawioną.' }
+              if (!inv)
+                return {
+                  ok: false,
+                  blad: 'Nie ma takiej faktury w aplikacji tej firmy (faktur z KSeF wystawionych poza aplikacją nie wysyłam).',
+                }
+              if (inv.status !== 'issued')
+                return {
+                  ok: false,
+                  blad: 'Faktura nie jest wystawiona (szkic albo anulowana) – wysłać można tylko wystawioną.',
+                }
               const addr = (to ?? '').trim() || String(inv.buyer_email ?? '')
-              const list = addr.split(/[,;\s]+/).filter(a => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)).slice(0, 5)
-              if (!list.length) return { ok: false, blad: 'Brak adresu e-mail nabywcy – zapytaj, na jaki adres wysłać (albo sprawdź szukaj_kontrahenta).' }
+              const list = addr
+                .split(/[,;\s]+/)
+                .filter(a => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))
+                .slice(0, 5)
+              if (!list.length)
+                return {
+                  ok: false,
+                  blad: 'Brak adresu e-mail nabywcy – zapytaj, na jaki adres wysłać (albo sprawdź szukaj_kontrahenta).',
+                }
               const number = String(inv.number ?? '')
-              actions.push({ type: 'confirm', op: 'invoice-email', invoiceId: String(inv.id), number, kind: rodzaj as MiskaEmailKind, to: list.join(', '), href: `/invoices/sales/${inv.id}` })
-              return { ok: true, uwaga: `Przycisk „Wyślij” czeka w czacie: ${number} → ${list.join(', ')}. NIE wysłano – powiedz, że czeka na potwierdzenie.` }
+              actions.push({
+                type: 'confirm',
+                op: 'invoice-email',
+                invoiceId: String(inv.id),
+                number,
+                kind: rodzaj as MiskaEmailKind,
+                to: list.join(', '),
+                href: `/invoices/sales/${inv.id}`,
+              })
+              return {
+                ok: true,
+                uwaga: `Przycisk „Wyślij” czeka w czacie: ${number} → ${list.join(', ')}. NIE wysłano – powiedz, że czeka na potwierdzenie.`,
+              }
             },
           }),
           oznacz_zaplacona: tool({
@@ -243,11 +309,26 @@ export function assistantDataTools(o: DataToolsInput) {
             execute: async ({ id, zaplacona }) => {
               const inv = await ownInvoice(supabase, companyId, id)
               if (!inv) return { ok: false, blad: 'Nie ma takiej faktury w aplikacji tej firmy.' }
-              if (inv.status !== 'issued') return { ok: false, blad: 'Faktura nie jest wystawiona – płatność zaznacza się na wystawionej.' }
-              if ((inv.payment_status === 'paid') === zaplacona) return { ok: false, blad: zaplacona ? 'Ta faktura jest już zapłacona.' : 'Ta faktura już jest niezapłacona.' }
+              if (inv.status !== 'issued')
+                return { ok: false, blad: 'Faktura nie jest wystawiona – płatność zaznacza się na wystawionej.' }
+              if ((inv.payment_status === 'paid') === zaplacona)
+                return {
+                  ok: false,
+                  blad: zaplacona ? 'Ta faktura jest już zapłacona.' : 'Ta faktura już jest niezapłacona.',
+                }
               const number = String(inv.number ?? '')
-              actions.push({ type: 'confirm', op: 'invoice-paid', invoiceId: String(inv.id), number, paid: zaplacona, href: `/invoices/sales/${inv.id}` })
-              return { ok: true, uwaga: 'Przycisk potwierdzenia czeka w czacie. NIE zapisano – powiedz, że czeka na potwierdzenie.' }
+              actions.push({
+                type: 'confirm',
+                op: 'invoice-paid',
+                invoiceId: String(inv.id),
+                number,
+                paid: zaplacona,
+                href: `/invoices/sales/${inv.id}`,
+              })
+              return {
+                ok: true,
+                uwaga: 'Przycisk potwierdzenia czeka w czacie. NIE zapisano – powiedz, że czeka na potwierdzenie.',
+              }
             },
           }),
         }

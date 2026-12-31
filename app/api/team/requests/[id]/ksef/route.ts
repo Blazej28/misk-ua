@@ -1,15 +1,18 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
 import { fetchGrants, groupGrants, normName, storedPermissionsAccess } from '@/lib/ksef/permissions'
 import { isDemoCompany } from '@/lib/demo/guard'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
-const unavailable = (reason: string) => NextResponse.json({ success: true, available: false, reason }, { headers: NO_STORE })
+const unavailable = (reason: string) =>
+  NextResponse.json({ success: true, available: false, reason }, { headers: NO_STORE })
 
 /**
  * GET /api/team/requests/[id]/ksef – „Sprawdź w KSeF” przy prośbie o dostęp.
@@ -27,7 +30,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .eq('id', id)
     .eq('kind', 'request')
     .maybeSingle()
-  if (!req) return NextResponse.json({ success: false, error: 'Nie znaleziono prośby' }, { status: 404 })
+  if (!req) return apiError(404, 'request_not_found')
 
   const { access, error } = await getTeamAccess(req.company_id as string)
   if (error) return error
@@ -36,13 +39,18 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return forbidden('Sprawdzenie w KSeF jest dla właściciela albo administratora firmy')
   }
 
-  const name = ((req.users as unknown as { name?: string } | null)?.name || (req.requester_name as string | null) || '').trim()
+  const name = (
+    (req.users as unknown as { name?: string } | null)?.name ||
+    (req.requester_name as string | null) ||
+    ''
+  ).trim()
   const nip = String(access.company.nip ?? '').replace(/\D/g, '')
   if (nip.length !== 10) return unavailable('Firma nie ma poprawnego NIP-u.')
   if (await isDemoCompany(access.company.id)) return unavailable('Firma demo nie łączy się z KSeF.')
   const want = normName(name)
   const wantTokens = want.split(' ').filter(Boolean)
-  if (wantTokens.length < 2) return unavailable('Ta osoba nie podała imienia i nazwiska – nie ma czego porównać z KSeF.')
+  if (wantTokens.length < 2)
+    return unavailable('Ta osoba nie podała imienia i nazwiska – nie ma czego porównać z KSeF.')
 
   const token = await storedPermissionsAccess(access.company.id, nip, String(access.user.id), 'read')
   if (!token) {
@@ -55,7 +63,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   try {
     groups = groupGrants(await fetchGrants(token)).filter(g => g.kind === 'person')
   } catch (e) {
-    return NextResponse.json({ success: false, error: `KSeF nie pokazał uprawnień: ${(e as Error).message}` }, { status: 502 })
+    return NextResponse.json(
+      { success: false, error: `KSeF nie pokazał uprawnień: ${safeErrorText((e as Error).message)}` },
+      { status: 502 },
+    )
   }
   const matches = groups.flatMap(g => {
     const n = normName(g.name)
@@ -63,8 +74,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const exact = n === want
     // „Jan Kowalski” i „Jan Maria Kowalski” – podobne (wszystkie słowa z prośby są w KSeF)
     const similar = !exact && wantTokens.every(t => tokens.includes(t))
-    return exact || similar ? [{ name: g.name, id: g.idMasked, exact, permissions: [...new Set(g.permissions.map(p => p.scopePl))] }] : []
+    return exact || similar
+      ? [{ name: g.name, id: g.idMasked, exact, permissions: [...new Set(g.permissions.map(p => p.scopePl))] }]
+      : []
   })
 
-  return NextResponse.json({ success: true, available: true, name, matches, personsInKsef: groups.length }, { headers: NO_STORE })
+  return NextResponse.json(
+    { success: true, available: true, name, matches, personsInKsef: groups.length },
+    { headers: NO_STORE },
+  )
 }

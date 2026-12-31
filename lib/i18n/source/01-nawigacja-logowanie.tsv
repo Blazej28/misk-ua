@@ -222,3 +222,23 @@ Fakturowanie biura	Office invoicing	Büro-Rechnungen	Счета бюро	Рах�
 Dodaj pozycję	Add item	Position hinzufügen	Добавить позицию	Додати позицію
 Panel inwestora	Investor panel	Investoren-Panel	Панель инвестора	Панель інвестора
 Analiza plików Excel	Excel file analysis	Excel-Dateianalyse	Анализ файлов Excel	Аналіз файлів Excel
+Uproszczona ewidencja (NGO)	Simplified records (NGO)	Vereinfachte Aufzeichnungen (NGO)	Упрощённый учёт (НКО)	Спрощений облік (ГО)
+Uproszczona ewidencja	Simplified records	Vereinfachte Aufzeichnungen	Упрощённый учёт	Спрощений облік
+Przychody i koszty	Revenue and costs	Einnahmen und Kosten	Доходы и расходы	Доходи та витрати
+Przepływy finansowe	Financial flows	Finanzflüsse	Финансовые потоки	Фінансові потоки
+Środki trwałe	Fixed assets	Anlagevermögen	Основные средства	Основні засоби
+Zestawienie uzupełniające	Supplementary statement	Ergänzende Aufstellung	Дополнительная ведомость	Додаткова відомість
+Warunki i terminy	Conditions and deadlines	Bedingungen und Fristen	Условия и сроки	Умови та строки
+Podaj adres e-mail konta. Wyślemy na niego 6-cyfrowy kod, którym ustawisz nowe hasło	Enter your account e-mail address. We will send a 6-digit code to it, which you use to set a new password	Geben Sie die E-Mail-Adresse Ihres Kontos ein. Wir senden einen 6-stelligen Code, mit dem Sie ein neues Passwort festlegen	Укажите адрес электронной почты аккаунта. Мы отправим на него 6-значный код, с помощью которого вы установите новый пароль	Вкажіть адресу електронної пошти облікового запису. Ми надішлемо на неї 6-значний код, яким ви встановите новий пароль
+Wyślij kod	Send code	Code senden	Отправить код	Надіслати код
+Jeśli konto	If the account	Wenn das Konto	Если аккаунт	Якщо обліковий запис
+istnieje, przyszedł na nie kod (ważny 15 minut). Sprawdź też folder Spam	exists, a code has been sent to it (valid for 15 minutes). Also check your Spam folder	existiert, wurde ein Code dorthin gesendet (15 Minuten gültig). Prüfen Sie auch den Spam-Ordner	существует, на него пришёл код (действует 15 минут). Проверьте также папку «Спам»	існує, на нього надійшов код (дійсний 15 хвилин). Перевірте також папку «Спам»
+Kod z e-maila dla konta	The code from the e-mail for the account	Der Code aus der E-Mail für das Konto	Код из письма для аккаунта	Код із листа для облікового запису
+jest już wpisany. Podaj nowe hasło	is already filled in. Enter a new password	ist bereits eingetragen. Geben Sie ein neues Passwort ein	уже введён. Укажите новый пароль	вже введено. Вкажіть новий пароль
+Kod z e-maila	Code from the e-mail	Code aus der E-Mail	Код из письма	Код із листа
+Nowe hasło	New password	Neues Passwort	Новый пароль	Новий пароль
+Powtórz nowe hasło	Repeat the new password	Neues Passwort wiederholen	Повторите новый пароль	Повторіть новий пароль
+Ustaw nowe hasło	Set a new password	Neues Passwort festlegen	Установить новый пароль	Встановити новий пароль
+Wyślij kod ponownie	Send the code again	Code erneut senden	Отправить код ещё раз	Надіслати код ще раз
+Hasło zostało zmienione. Wszystkie wcześniejsze logowania na to konto zostały zakończone	Your password has been changed. All previous sign-ins to this account have been ended	Das Passwort wurde geändert. Alle bisherigen Anmeldungen bei diesem Konto wurden beendet	Пароль изменён. Все предыдущие входы в этот аккаунт завершены	Пароль змінено. Усі попередні входи до цього облікового запису завершено
+Hasła nie są identyczne	The passwords do not match	Die Passwörter stimmen nicht überein	Пароли не совпадают	Паролі не збігаються

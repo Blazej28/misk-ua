@@ -20,9 +20,15 @@ vi.mock('@/lib/supabase/server', () => ({
       const q = {
         select: () => q,
         eq: (k: string, v: unknown) => (filters.push(r => (r as unknown as Record<string, unknown>)[k] === v), q),
-        in: (k: string, vs: unknown[]) => (filters.push(r => vs.includes((r as unknown as Record<string, unknown>)[k])), q),
+        in: (k: string, vs: unknown[]) => (
+          filters.push(r => vs.includes((r as unknown as Record<string, unknown>)[k])),
+          q
+        ),
         is: () => q,
-        then: (res: (v: unknown) => void) => res({ data: db.company_users.filter(r => !r.deleted).filter(r => filters.every(f => f(r))), error: null }),
+        order: () => q,
+        range: () => q,
+        then: (res: (v: unknown) => void) =>
+          res({ data: db.company_users.filter(r => !r.deleted).filter(r => filters.every(f => f(r))), error: null }),
       }
       return q
     },
@@ -75,6 +81,9 @@ beforeEach(() => {
     // Konto księgowe z rolą „Tylko podgląd” w cudzej firmie C
     { user_id: 'biuro', company_id: 'C', role: 'viewer', permissions: null, deleted: false },
     { user_id: 'biuro', company_id: 'E', role: 'company_owner', permissions: null, deleted: false },
+    // Ta sama osoba Właścicielem i Księgową w swojej firmie F
+    { user_id: 'oboje', company_id: 'F', role: 'company_owner', permissions: null, deleted: false },
+    { user_id: 'oboje', company_id: 'F', role: 'accountant', permissions: null, deleted: false },
     // Usunięta firma: nie liczy się
     { user_id: 'ksiegowa', company_id: 'X', role: 'accountant', permissions: null, deleted: true },
   ]
@@ -86,7 +95,9 @@ describe('panel po zalogowaniu (każda rola)', () => {
     expect(landingPath({ ...base, role: 'super_admin' }, null)).toBe('/nimda')
   })
   it('księgowa z kontem księgowym → Panel księgowej', () => {
-    expect(landingPath({ ...base, role: 'accountant', company_accountant: true, client_companies: false }, null)).toBe('/')
+    expect(landingPath({ ...base, role: 'accountant', company_accountant: true, client_companies: false }, null)).toBe(
+      '/',
+    )
     expect(landingPath({ ...base, role: 'accountant_admin', client_companies: true }, null)).toBe('/')
   })
   it('księgowa z kontem „client” albo „company_owner” bez własnej firmy → Panel księgowej (BUG-003)', () => {
@@ -178,7 +189,11 @@ describe('księgowa widzi tylko przypisane firmy (serwer)', () => {
     expect(await companyIdsForUser(sessionUser!)).toEqual([])
   })
   it('narzędzia superadmina tylko dla superadmina', async () => {
-    for (const [id, role] of [['ksiegowa', 'accountant'], ['owner', 'company_owner'], ['biuro', 'accountant_admin']]) {
+    for (const [id, role] of [
+      ['ksiegowa', 'accountant'],
+      ['owner', 'company_owner'],
+      ['biuro', 'accountant_admin'],
+    ]) {
       as(id, role)
       expect((await requireSuperAdminUser()).error?.status).toBe(403)
     }
@@ -211,6 +226,9 @@ describe('narzędzia księgowej (zobowiązania, księgi, zamknięcia)', () => {
   it('konto księgowe z rolą „Tylko podgląd” w cudzej firmie: nie; we własnej firmie biura: tak', async () => {
     expect(isAccountantFor(await acc('biuro', 'accountant_admin', 'C'))).toBe(false)
     expect(isAccountantFor(await acc('biuro', 'accountant_admin', 'E'))).toBe(true)
+  })
+  it('Właściciel, który jest też Księgową tej firmy: tak', async () => {
+    expect(isAccountantFor(await acc('oboje', 'client', 'F'))).toBe(true)
   })
   it('superadmin: tak', async () => {
     expect(isAccountantFor(await acc('root', 'super_admin', 'C'))).toBe(true)

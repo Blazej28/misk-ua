@@ -2,7 +2,7 @@ import { onCustomerInboundMessage } from '@/lib/bookings/inbound'
 import type { CommChannel } from './core'
 
 /**
- * Rejestr modułów, które chcą obsłużyć wiadomość klienta przychodzącą na numer FIRMY (nie MiSKI),
+ * Rejestr modułów, które chcą obsłużyć wiadomość klienta przychodzącą na numer FIRMY (nie MiSKi),
  * np. umawianie wizyt (odpowiedź „1”, „2” na propozycję terminu). Wywoływane po zapisie w historii klienta.
  * Pierwszy hook, który zwróci handled: true, kończy obsługę; reply wysyłamy tym samym kanałem i numerem firmy.
  */

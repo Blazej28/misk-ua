@@ -54,7 +54,10 @@ export function cleanSteps(v: unknown): ApprovalStep[] {
 }
 
 /** Czy ścieżka pasuje do faktury (kwota brutto w PLN, kategoria kosztu). */
-export function pathMatches(p: Pick<ApprovalPath, 'active' | 'min_amount' | 'max_amount' | 'category_id' | 'steps'>, inv: { gross: number; category_id?: string | null }): boolean {
+export function pathMatches(
+  p: Pick<ApprovalPath, 'active' | 'min_amount' | 'max_amount' | 'category_id' | 'steps'>,
+  inv: { gross: number; category_id?: string | null },
+): boolean {
   if (!p.active || !p.steps?.length) return false
   if (p.min_amount !== null && p.min_amount !== undefined && inv.gross < Number(p.min_amount)) return false
   if (p.max_amount !== null && p.max_amount !== undefined && inv.gross > Number(p.max_amount)) return false
@@ -66,7 +69,10 @@ export function pathMatches(p: Pick<ApprovalPath, 'active' | 'min_amount' | 'max
  * Wybiera ścieżkę dla faktury: najpierw ścieżki z kategorią, potem z wyższym progiem kwoty,
  * przy remisie starsza. Brak pasującej = faktura nie wymaga akceptacji.
  */
-export function matchPath<T extends ApprovalPath>(paths: T[], inv: { gross: number; category_id?: string | null }): T | null {
+export function matchPath<T extends ApprovalPath>(
+  paths: T[],
+  inv: { gross: number; category_id?: string | null },
+): T | null {
   const fit = paths.filter(p => pathMatches(p, inv))
   fit.sort(
     (a, b) =>
@@ -78,21 +84,35 @@ export function matchPath<T extends ApprovalPath>(paths: T[], inv: { gross: numb
 }
 
 /** Czy osoba może zdecydować na bieżącym etapie (akceptujący etapu albo administrator firmy). */
-export function canActOnStep(path: Pick<ApprovalPath, 'steps'> | null, step: number | null, userId: string, isAdmin: boolean): boolean {
+export function canActOnStep(
+  path: Pick<ApprovalPath, 'steps'> | null,
+  step: number | null,
+  userId: string,
+  isAdmin: boolean,
+): boolean {
   if (!path || step === null || step < 0 || step >= path.steps.length) return false
   return isAdmin || path.steps[step].approver_ids.includes(userId)
 }
 
 /** Następny stan po decyzji na etapie. */
-export function nextState(path: Pick<ApprovalPath, 'steps'>, step: number, action: 'approve' | 'reject'): { status: ApprovalStatus; step: number } {
+export function nextState(
+  path: Pick<ApprovalPath, 'steps'>,
+  step: number,
+  action: 'approve' | 'reject',
+): { status: ApprovalStatus; step: number } {
   if (action === 'reject') return { status: 'rejected', step }
   if (step + 1 >= path.steps.length) return { status: 'approved', step }
   return { status: 'pending', step: step + 1 }
 }
 
 /** Krótki opis stanu do listy, np. „Akceptacja 1/2”. */
-export function approvalShortLabel(status: string | null | undefined, step: number | null | undefined, stepsCount: number | null | undefined): string | null {
-  if (status === 'pending') return stepsCount && stepsCount > 1 ? `Akceptacja ${Number(step ?? 0) + 1}/${stepsCount}` : 'Do akceptacji'
+export function approvalShortLabel(
+  status: string | null | undefined,
+  step: number | null | undefined,
+  stepsCount: number | null | undefined,
+): string | null {
+  if (status === 'pending')
+    return stepsCount && stepsCount > 1 ? `Akceptacja ${Number(step ?? 0) + 1}/${stepsCount}` : 'Do akceptacji'
   if (status === 'approved') return 'Zaakceptowana'
   if (status === 'rejected') return 'Odrzucona'
   return null

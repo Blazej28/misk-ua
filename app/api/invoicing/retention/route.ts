@@ -1,9 +1,11 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadTarget, parseRef, recalcPayments, tableFor } from '@/lib/invoicing/payments'
 import { assignInvoiceToProject, type Project } from '@/lib/invoicing/projects'
 import { moduleDisabledMessage } from '@/lib/modules/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,10 +16,10 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const ref = parseRef(body.source, body.id)
-  if (!ref) return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
+  if (!ref) return apiError(400, 'invoice_missing')
   const t = await loadTarget(ref)
-  if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
-  const g = await guardCompany(t.company_id, 'invoices')
+  if (!t) return apiError(404, 'sales_invoice_not_found')
+  const g = await guardCompany(t.company_id, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const setsRetention = ['retention_percent', 'retention_amount', 'retention_due_date'].some(k => k in body)
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
       let project: Project | null = null
       if (body.project_id) {
         const { data } = await supabase.from('projects').select('*').eq('id', String(body.project_id)).maybeSingle()
-        if (!data || data.company_id !== t.company_id) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+        if (!data || data.company_id !== t.company_id) return apiError(404, 'project_not_found')
         project = data as Project
       }
       await assignInvoiceToProject(ref, project)
@@ -40,7 +42,8 @@ export async function POST(request: NextRequest) {
     const update: Record<string, unknown> = {}
     if (body.retention_percent !== undefined && body.retention_percent !== null && body.retention_percent !== '') {
       const pct = Number(String(body.retention_percent).replace(',', '.'))
-      if (!Number.isFinite(pct) || pct < 0 || pct > 100) return NextResponse.json({ error: 'Procent kaucji 0–100' }, { status: 400 })
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100)
+        return NextResponse.json({ error: 'Procent kaucji 0–100' }, { status: 400 })
       update.retention_amount = Math.round(t.gross * pct) / 100
     } else if (body.retention_amount !== undefined) {
       const amt = Math.round(Number(String(body.retention_amount ?? 0).replace(',', '.')) * 100) / 100

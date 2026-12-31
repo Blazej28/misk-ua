@@ -37,7 +37,11 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const auth = await requireHrAccess(companyId)
   if (auth.error) return auth.error
-  const { data, error } = await createServiceRoleClient().from('hr_contract_templates').select(COLS).eq('company_id', companyId!).order('name')
+  const { data, error } = await createServiceRoleClient()
+    .from('hr_contract_templates')
+    .select(COLS)
+    .eq('company_id', companyId!)
+    .order('name')
   if (error) return NextResponse.json({ templates: [] })
   return NextResponse.json({ templates: data ?? [] })
 }
@@ -46,7 +50,7 @@ export async function POST(request: NextRequest) {
   const parsed = create.safeParse(await request.json().catch(() => ({})))
   if (!parsed.success) return jsonError(400, 'Wpisz nazwę i treść szablonu')
   const b = parsed.data
-  const auth = await requireHrAccess(b.company_id)
+  const auth = await requireHrAccess(b.company_id, { write: true })
   if (auth.error) return auth.error
   const { data, error } = await createServiceRoleClient()
     .from('hr_contract_templates')
@@ -61,7 +65,7 @@ export async function PATCH(request: NextRequest) {
   const parsed = patch.safeParse(await request.json().catch(() => ({})))
   if (!parsed.success) return jsonError(400, 'Nieprawidłowe dane szablonu')
   const b = parsed.data
-  const auth = await requireHrAccess(b.company_id)
+  const auth = await requireHrAccess(b.company_id, { write: true })
   if (auth.error) return auth.error
   const { data, error } = await createServiceRoleClient()
     .from('hr_contract_templates')
@@ -84,10 +88,14 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('companyId')
   const id = request.nextUrl.searchParams.get('id') ?? ''
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   if (!z.string().uuid().safeParse(id).success) return jsonError(400, 'Nieprawidłowy szablon')
-  const { error } = await createServiceRoleClient().from('hr_contract_templates').delete().eq('id', id).eq('company_id', companyId!)
+  const { error } = await createServiceRoleClient()
+    .from('hr_contract_templates')
+    .delete()
+    .eq('id', id)
+    .eq('company_id', companyId!)
   if (error) return jsonError(500, 'Nie udało się usunąć szablonu')
   return NextResponse.json({ ok: true })
 }

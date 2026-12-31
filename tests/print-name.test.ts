@@ -3,10 +3,12 @@ import { invoiceFileName, safeFilePart, shortPartyName } from '@/lib/invoicing/p
 
 describe('nazwa pliku PDF faktury', () => {
   it('numer z ukośnikami i nabywca', () => {
-    expect(invoiceFileName('FV/1/11/2026', 'Przykład Usługi Budowlane Jan Kowalski')).toBe('FV-1-11-2026_Przykład Usługi Budowlane')
+    expect(invoiceFileName('FV/1/11/2026', 'Przykład Usługi Budowlane Jan Kowalski')).toBe(
+      'FV-1-11-2026_Przykład Usługi Budowlane',
+    )
   })
   it('usuwa formę prawną i cudzysłowy', () => {
-    expect(shortPartyName('„PICO BELLO” Sp. z o.o.')).toBe('PICO BELLO')
+    expect(shortPartyName('„CZYSTO LUX” Sp. z o.o.')).toBe('CZYSTO LUX')
     expect(shortPartyName('Navigator S.A.')).toBe('Navigator')
     expect(safeFilePart('a:b*c?"d"<e>|f')).toBe('abcdef')
   })

@@ -24,7 +24,12 @@ describe('Historia dostępów: zaproszenie + przyjęcie = jeden wpis', () => {
     const rows = groupAccessHistory(
       [
         e('granted', '2026-12-07T13:19:00Z', { invitationId: 'i1', email: 'BIURO@x.pl', whom: 'Agnieszka' }),
-        e('invited', '2026-12-07T11:45:00Z', { invitationId: 'i1', email: 'biuro@x.pl', who: 'Błażej', inviteStatus: 'accepted' }),
+        e('invited', '2026-12-07T11:45:00Z', {
+          invitationId: 'i1',
+          email: 'biuro@x.pl',
+          who: 'Błażej',
+          inviteStatus: 'accepted',
+        }),
         e('invited', '2026-11-24T12:51:00Z', { invitationId: 'i2', email: 'm@x.pl', inviteStatus: 'accepted' }),
         e('granted', '2026-11-27T17:05:00Z', { invitationId: 'i2', email: 'm@x.pl' }),
         e('changed', '2026-11-28T10:00:00Z', { email: 'm@x.pl' }),
@@ -43,8 +48,18 @@ describe('Historia dostępów: zaproszenie + przyjęcie = jeden wpis', () => {
       [
         e('invited', '2026-12-01T10:00:00Z', { email: 'a@x.pl' }),
         e('granted', '2026-12-02T10:00:00Z', { email: 'A@x.pl', invitationId: 'z' }),
-        e('invited', '2026-12-09T10:00:00Z', { invitationId: 'p', email: 'p@x.pl', inviteStatus: 'pending', inviteExpiresAt: '2026-12-16T10:00:00Z' }),
-        e('invited', '2026-11-01T10:00:00Z', { invitationId: 'q', email: 'q@x.pl', inviteStatus: 'pending', inviteExpiresAt: '2026-11-08T10:00:00Z' }),
+        e('invited', '2026-12-09T10:00:00Z', {
+          invitationId: 'p',
+          email: 'p@x.pl',
+          inviteStatus: 'pending',
+          inviteExpiresAt: '2026-12-16T10:00:00Z',
+        }),
+        e('invited', '2026-11-01T10:00:00Z', {
+          invitationId: 'q',
+          email: 'q@x.pl',
+          inviteStatus: 'pending',
+          inviteExpiresAt: '2026-11-08T10:00:00Z',
+        }),
       ],
       NOW,
     )

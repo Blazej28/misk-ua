@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { GitBranch } from 'lucide-react'
@@ -48,11 +49,15 @@ export function MyApprovalsCard({ companyId, kind }: { companyId: string; kind: 
         <ul className="divide-y text-sm">
           {items.slice(0, 15).map(i => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-              <Link href={i.target === 'ksef' ? `/ksef/${i.id}` : `/invoices/sales/${i.id}`} className="min-w-0 font-medium text-primary hover:underline">
-                {i.number ?? 'bez numeru'} <span className="font-normal text-muted-foreground">· {i.counterparty ?? ''}</span>
+              <Link
+                href={i.target === 'ksef' ? `/ksef/${i.id}` : `/invoices/sales/${i.id}`}
+                className="min-w-0 font-medium text-primary hover:underline"
+              >
+                {i.number ?? 'bez numeru'}{' '}
+                <span className="font-normal text-muted-foreground">· {i.counterparty ?? ''}</span>
               </Link>
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                {i.gross.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} {i.currency}
+                {i.gross.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2 })} {i.currency}
                 <Badge variant="outline" className="font-normal">
                   {i.step_name}
                   {i.steps > 1 ? ` ${i.step + 1}/${i.steps}` : ''}

@@ -1,6 +1,8 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Miękkie usuwanie podmiotów i uprawnienia superadmina.
@@ -21,7 +23,7 @@ export async function requireSuperAdmin(): Promise<
 > {
   const user = await getSessionUser()
   if (!user) {
-    return { error: NextResponse.json({ success: false, error: 'Zaloguj się ponownie' }, { status: 401 }) }
+    return { error: apiError(401, 'login') }
   }
   if (user.role !== 'super_admin') {
     return {
@@ -78,7 +80,7 @@ export async function softDeleteCompany(
       updated_at: now.toISOString(),
     })
     .eq('id', companyId)
-  if (error) return { success: false, error: error.message, status: 500 }
+  if (error) return { success: false, error: safeErrorText(error.message), status: 500 }
 
   await logCompanyEvent({
     company,

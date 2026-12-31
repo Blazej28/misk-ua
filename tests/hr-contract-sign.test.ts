@@ -13,45 +13,94 @@ const workers = [
 
 describe('dopasowanie umowy do osoby', () => {
   it('PESEL jest pewny', () => {
-    expect(matchWorker({ pesel: '90010112345', first_name: 'Jan', last_name: 'Kowalski' }, workers)).toMatchObject({ worker_id: 'a', sure: true, reason: 'PESEL' })
+    expect(matchWorker({ pesel: '90010112345', first_name: 'Jan', last_name: 'Kowalski' }, workers)).toMatchObject({
+      worker_id: 'a',
+      sure: true,
+      reason: 'PESEL',
+    })
   })
   it('PESEL z innym nazwiskiem wymaga potwierdzenia', () => {
-    expect(matchWorker({ pesel: '90010112345', first_name: 'Anna', last_name: 'Kowalska' }, workers)).toMatchObject({ worker_id: 'a', sure: false })
+    expect(matchWorker({ pesel: '90010112345', first_name: 'Anna', last_name: 'Kowalska' }, workers)).toMatchObject({
+      worker_id: 'a',
+      sure: false,
+    })
   })
   it('numer umowy, bez względu na spacje i wielkość liter', () => {
     expect(matchWorker({ contract_number: 'uz 2 / 2026' }, workers)).toMatchObject({ worker_id: 'b', sure: true })
   })
   it('imię i nazwisko bez polskich znaków, nazwisko dwuczłonowe', () => {
-    expect(matchWorker({ first_name: 'PIOTR', last_name: 'Nowak-Lecki' }, workers)).toMatchObject({ worker_id: 'd', sure: true })
-    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popov' }, workers)).toMatchObject({ worker_id: 'c', sure: true })
+    expect(matchWorker({ first_name: 'PIOTR', last_name: 'Nowak-Lecki' }, workers)).toMatchObject({
+      worker_id: 'd',
+      sure: true,
+    })
+    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popov' }, workers)).toMatchObject({
+      worker_id: 'c',
+      sure: true,
+    })
   })
   it('inna pisownia (transliteracja) jest niepewna', () => {
-    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popow' }, workers)).toMatchObject({ worker_id: 'c', sure: false })
+    expect(matchWorker({ first_name: 'Oleksandr', last_name: 'Popow' }, workers)).toMatchObject({
+      worker_id: 'c',
+      sure: false,
+    })
   })
   it('samo nazwisko kilku osób = brak dopasowania', () => {
     expect(matchWorker({ last_name: 'Nowak' }, workers).worker_id).toBeNull()
-    expect(matchWorker({ first_name: 'Ewa', last_name: 'Nowak' }, workers)).toMatchObject({ worker_id: 'f', sure: true })
+    expect(matchWorker({ first_name: 'Ewa', last_name: 'Nowak' }, workers)).toMatchObject({
+      worker_id: 'f',
+      sure: true,
+    })
   })
   it('nazwa pliku jako ostatnia podpowiedź', () => {
-    expect(matchWorker({ file_name: 'umowa_kowalska_2026.pdf' }, workers)).toMatchObject({ worker_id: 'b', sure: false })
+    expect(matchWorker({ file_name: 'umowa_kowalska_2026.pdf' }, workers)).toMatchObject({
+      worker_id: 'b',
+      sure: false,
+    })
     expect(matchWorker({ file_name: 'skan001.pdf' }, workers).worker_id).toBeNull()
   })
 })
 
 describe('dane umowy do kartoteki', () => {
-  const cur = { contract_number: 'UZ/1/2026', contract_date: null, contract_start: '2026-10-01', contract_end: null, hourly_rate: 31.4 }
+  const cur = {
+    contract_number: 'UZ/1/2026',
+    contract_date: null,
+    contract_start: '2026-10-01',
+    contract_end: null,
+    hourly_rate: 31.4,
+  }
   it('nowsza umowa nadpisuje numer, daty i stawkę', () => {
-    const r = contractUpdate(cur, { contract_number: 'UZ/9/2026', contract_date: '2026-11-20', contract_start: '2026-12-01', contract_end: '2027-05-31', hourly_rate: 32 })
+    const r = contractUpdate(cur, {
+      contract_number: 'UZ/9/2026',
+      contract_date: '2026-11-20',
+      contract_start: '2026-12-01',
+      contract_end: '2027-05-31',
+      hourly_rate: 32,
+    })
     expect(r.older).toBe(false)
-    expect(r.update).toEqual({ contract_number: 'UZ/9/2026', contract_date: '2026-11-20', contract_start: '2026-12-01', contract_end: '2027-05-31', hourly_rate: 32 })
+    expect(r.update).toEqual({
+      contract_number: 'UZ/9/2026',
+      contract_date: '2026-11-20',
+      contract_start: '2026-12-01',
+      contract_end: '2027-05-31',
+      hourly_rate: 32,
+    })
   })
   it('starsza umowa uzupełnia tylko puste pola', () => {
-    const r = contractUpdate(cur, { contract_number: 'UZ/0/2025', contract_date: '2025-01-02', contract_start: '2025-01-02', contract_end: '2025-12-31', hourly_rate: 28 })
+    const r = contractUpdate(cur, {
+      contract_number: 'UZ/0/2025',
+      contract_date: '2025-01-02',
+      contract_start: '2025-01-02',
+      contract_end: '2025-12-31',
+      hourly_rate: 28,
+    })
     expect(r.older).toBe(true)
     expect(r.update).toEqual({ contract_date: '2025-01-02', contract_end: '2025-12-31' })
   })
   it('brak daty rozpoczęcia = data zawarcia', () => {
-    expect(contractUpdate({}, { contract_date: '2026-11-03' }).update).toEqual({ contract_date: '2026-11-03', contract_start: '2026-11-03' })
+    expect(contractUpdate({}, { contract_date: '2026-11-03' }).update).toEqual({
+      contract_date: '2026-11-03',
+      contract_start: '2026-11-03',
+    })
   })
 })
 
@@ -61,13 +110,21 @@ describe('przypomnienia o podpisie', () => {
   it('co 7 dni, dopóki nie ma skanu', () => {
     expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(6) }, now)).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: 'to_sign', contract_sign_since: ago(7) }, now)).toBe(true)
-    expect(dueSignatureReminder({ contract_sign_status: 'signed', contract_sign_since: ago(60), contract_sign_reminder_sent_at: ago(3) }, now)).toBe(false)
+    expect(
+      dueSignatureReminder(
+        { contract_sign_status: 'signed', contract_sign_since: ago(60), contract_sign_reminder_sent_at: ago(3) },
+        now,
+      ),
+    ).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: ago(60) }, now)).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: null }, now)).toBe(false)
   })
   it('treść w języku wersji: pracownik i firma, odpowiedź zdjęciem', async () => {
     const { SR } = await import('@/lib/hr/contracts/register-texts')
-    const one = signatureReminderMessage([{ first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' }], 'Firma Testowa')
+    const one = signatureReminderMessage(
+      [{ first_name: 'Jan', last_name: 'Kowalski', contract_sign_status: 'to_sign' }],
+      'Firma Testowa',
+    )
     expect(one.title).toBe(SR.notifTitle(1))
     expect(one.whatsapp).toBe(`${SR.message(['Jan Kowalski'], 'Firma Testowa')} ${SR.whatsappTail(1)}`)
     expect(one.body).toContain(SR.panelTail)
@@ -106,7 +163,14 @@ describe('odczyt AI dokumentu kadrowego', () => {
     expect(r.is_contract).toBe(false)
   })
   it('umowa: podpisy obu stron, zła data końca jest odrzucana', () => {
-    const r = toHrReading({ doc_kind: 'contract', contract_start: '2026-12-01', contract_end: '2026-11-01', signatures: 'both', hourly_rate: 31.4, deadline: 'jutro' })!
+    const r = toHrReading({
+      doc_kind: 'contract',
+      contract_start: '2026-12-01',
+      contract_end: '2026-11-01',
+      signatures: 'both',
+      hourly_rate: 31.4,
+      deadline: 'jutro',
+    })!
     expect(r.is_contract).toBe(true)
     expect(r.signed_by_both).toBe(true)
     expect(r.contract_end).toBeNull()
@@ -124,13 +188,21 @@ describe('generator umów z szablonów', async () => {
   const { buildContractPdf } = await import('@/lib/hr/contracts/generator')
   const T = await import('@/lib/hr/contracts/templates')
   const dir = path.resolve(__dirname, '../lib/hr/contracts/fonts')
-  const fonts = { regular: fs.readFileSync(path.join(dir, 'LiberationSans-Regular.ttf')), bold: fs.readFileSync(path.join(dir, 'LiberationSans-Bold.ttf')) }
+  const fonts = {
+    regular: fs.readFileSync(path.join(dir, 'LiberationSans-Regular.ttf')),
+    bold: fs.readFileSync(path.join(dir, 'LiberationSans-Bold.ttf')),
+  }
   const data = {
     kind: 'civil_law' as const,
     number: 'UZ 3/2026',
     contract_date: '2026-11-24',
     place: 'Łódź',
-    company: { name: 'FIRMA TESTOWA', address: T.formatAddress('ul. Długa 5, Łódź, 90-001'), nip: '1234567890', representative: 'Jan Nowak' },
+    company: {
+      name: 'FIRMA TESTOWA',
+      address: T.formatAddress('ul. Długa 5, Łódź, 90-001'),
+      nip: '1234567890',
+      representative: 'Jan Nowak',
+    },
     worker: { first_name: 'Żaneta', last_name: 'Gąsior', address: 'ul. Źródlana 1, 90-002 Łódź', pesel: '90010112347' },
     subject: T.DEFAULT_SUBJECT,
     start: '2026-12-01',
@@ -140,14 +212,17 @@ describe('generator umów z szablonów', async () => {
     payment_days: 7,
   }
   const head = { name: data.company.name, address: data.company.address, nip: data.company.nip, title: 'Umowa' }
-  const fill = (body: string, d: { worker: { pesel: string | null } } & Record<string, unknown>) => T.fillTemplate(body, T.contractValues(d as never), T.isFemale(d.worker.pesel))
+  const fill = (body: string, d: { worker: { pesel: string | null } } & Record<string, unknown>) =>
+    T.fillTemplate(body, T.contractValues(d as never), T.isFemale(d.worker.pesel))
 
   it('нумерація окремо для ЦПД і ТД, адреса і стать з РНОКПП', () => {
     expect(T.nextContractNumber(['ЦПД 5/2025', 'ЦПД 2/2026', 'ЦПД/11/2026', null], 2026)).toBe('ЦПД 12/2026')
     expect(T.nextContractNumber([], 2027)).toBe('ЦПД 1/2027')
     expect(T.nextContractNumber(['ЦПД 7/2026', 'ТД 2/2026'], 2026, 'employment_contract')).toBe('ТД 3/2026')
     expect(T.nextContractNumber(['ЦПД 7/2026', 'ТД 2/2026'], 2026, 'civil_law')).toBe('ЦПД 8/2026')
-    expect(T.formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe('ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski')
+    expect(T.formatAddress('ul. Juliusza Słowackiego 60, Piotrków Trybunalski, 97-300')).toBe(
+      'ul. Juliusza Słowackiego 60, 97-300 Piotrków Trybunalski',
+    )
     expect(T.isFemale('3012345628')).toBe(true)
     expect(T.isFemale('3012345678')).toBe(false)
   })
@@ -166,7 +241,16 @@ describe('generator umów z szablonów', async () => {
   })
 
   it('трудовий договір: випробування, посада, оклад у грн, місце роботи (КЗпП)', () => {
-    const d = { ...data, kind: 'employment_contract' as const, worker: { ...data.worker, pesel: '3012345678', first_name: 'Jan' }, employment_kind: 'trial' as const, end: '2027-02-28', position: 'комірник', salary: 18000, payment: 'transfer' as const }
+    const d = {
+      ...data,
+      kind: 'employment_contract' as const,
+      worker: { ...data.worker, pesel: '3012345678', first_name: 'Jan' },
+      employment_kind: 'trial' as const,
+      end: '2027-02-28',
+      position: 'комірник',
+      salary: 18000,
+      payment: 'transfer' as const,
+    }
     const text = fill(T.builtinTemplate('employment_contract').body, d)
     expect(text).toContain('# Трудовий договір')
     expect(text).toContain('Працівник приймається на посаду: **комірник**')
@@ -182,25 +266,45 @@ describe('generator umów z szablonów', async () => {
     const v = T.contractValues({ ...data, worker: { ...data.worker, pesel: null, address: null } } as never)
     const body = T.builtinTemplate('civil_law').body
     expect(T.missingFields(body, v)).toEqual(['Adres osoby', 'PESEL osoby', 'Stawka za godzinę'])
-    expect(T.missingFields('{{pracownik}}', T.contractValues({ ...data, worker: { first_name: '', last_name: '', address: null, pesel: null } } as never))).toEqual(['Imię i nazwisko osoby'])
+    expect(
+      T.missingFields(
+        '{{pracownik}}',
+        T.contractValues({ ...data, worker: { first_name: '', last_name: '', address: null, pesel: null } } as never),
+      ),
+    ).toEqual(['Imię i nazwisko osoby'])
     expect(T.missingFields(body, T.contractValues({ ...data, hourly_rate: 150 } as never))).toEqual([])
   })
 
   it('własna treść: nieznane pola zostają i są zgłaszane, znaczniki zamieniają się na bloki', () => {
     expect(T.unknownFields('Ala {{pracownik}} {{psel}} {{zrobił/zrobiła}}')).toEqual(['psel'])
-    const text = T.fillTemplate('# Tytuł\n## § 1\n1. Punkt **{{pracownik}}**\n> drobny\n[NOWA STRONA]\n[PODPISY: A | B]', T.contractValues(data as never), true)
+    const text = T.fillTemplate(
+      '# Tytuł\n## § 1\n1. Punkt **{{pracownik}}**\n> drobny\n[NOWA STRONA]\n[PODPISY: A | B]',
+      T.contractValues(data as never),
+      true,
+    )
     const blocks = T.parseContract(text)
     expect(blocks.map(b => b.kind)).toEqual(['title', 'heading', 'item', 'para', 'page', 'signatures'])
     expect(blocks[2]).toMatchObject({ label: '1.', segs: [{ t: 'Punkt ' }, { t: 'Żaneta Gąsior', b: true }] })
   })
 
   it('PDF: krótka umowa na jednej stronie, długa przechodzi na kolejne strony', async () => {
-    const short = await buildContractPdf(fill('# Umowa\nKrótka treść {{pracownik}}.\n[PODPISY: A | B]', data), head, fonts)
+    const short = await buildContractPdf(
+      fill('# Umowa\nKrótka treść {{pracownik}}.\n[PODPISY: A | B]', data),
+      head,
+      fonts,
+    )
     expect(short.pages).toBe(1)
     const zl = await buildContractPdf(fill(T.builtinTemplate('civil_law').body, data), head, fonts)
     expect(zl.pages).toBeGreaterThanOrEqual(1)
     expect(zl.pages).toBeLessThanOrEqual(2)
-    const long = await buildContractPdf(fill(T.builtinTemplate('civil_law').body, { ...data, subject: 'montaż płyt gipsowo-kartonowych, malowanie, '.repeat(120) }), head, fonts)
+    const long = await buildContractPdf(
+      fill(T.builtinTemplate('civil_law').body, {
+        ...data,
+        subject: 'montaż płyt gipsowo-kartonowych, malowanie, '.repeat(120),
+      }),
+      head,
+      fonts,
+    )
     expect(long.pages).toBeGreaterThan(1)
     expect(long.fontSize).toBe(10)
   })
@@ -218,7 +322,12 @@ describe('kto może generować i wgrywać umowy', async () => {
   })
   it('generator i wgrywanie sprawdzają uprawnienie Kadry', async () => {
     const fs = await import('fs')
-    for (const r of ['app/api/hr/contracts/generate/route.ts', 'app/api/hr/contracts/templates/route.ts', 'app/api/hr/attendance/documents/bulk/route.ts', 'app/api/hr/contracts/signature/route.ts']) {
+    for (const r of [
+      'app/api/hr/contracts/generate/route.ts',
+      'app/api/hr/contracts/templates/route.ts',
+      'app/api/hr/attendance/documents/bulk/route.ts',
+      'app/api/hr/contracts/signature/route.ts',
+    ]) {
       expect(fs.readFileSync(r, 'utf8')).toContain('requireHrAccess')
     }
   })
@@ -239,7 +348,11 @@ describe('data umowy na karcie dokumentu', () => {
     expect(r.actions).toHaveLength(1)
   })
   it('umowa bezterminowa nie ma daty, pismo komornicze zachowuje swój termin', () => {
-    expect(toHrReading({ doc_kind: 'contract', contract_start: '2026-07-22', deadline: '2026-07-29' })!.deadline).toBeNull()
-    expect(toHrReading({ doc_kind: 'garnishment', deadline: '2026-12-01', contract_end: '2027-01-01' })!).toMatchObject({ deadline: '2026-12-01', important: true })
+    expect(
+      toHrReading({ doc_kind: 'contract', contract_start: '2026-07-22', deadline: '2026-07-29' })!.deadline,
+    ).toBeNull()
+    expect(toHrReading({ doc_kind: 'garnishment', deadline: '2026-12-01', contract_end: '2027-01-01' })!).toMatchObject(
+      { deadline: '2026-12-01', important: true },
+    )
   })
 })

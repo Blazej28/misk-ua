@@ -25,7 +25,12 @@ export function dueTier(daysLeft: number, sent: TierStamps): ReminderTier | null
  * Znaczniki do zapisu po wysłaniu progu `tier`. `cols` to nazwy kolumn w tabeli
  * (np. medical_reminder_month_sent_at, medical_reminder_2w_sent_at, medical_reminder_week_sent_at).
  */
-export function tierStamp(tier: ReminderTier, sent: TierStamps, cols: { month: string; two_weeks: string; week: string }, now = new Date().toISOString()) {
+export function tierStamp(
+  tier: ReminderTier,
+  sent: TierStamps,
+  cols: { month: string; two_weeks: string; week: string },
+  now = new Date().toISOString(),
+) {
   const out: Record<string, string> = { [cols[tier]]: now }
   if (tier !== 'month' && !sent.month) out[cols.month] = now
   if (tier === 'week' && !sent.two_weeks) out[cols.two_weeks] = now
@@ -33,8 +38,24 @@ export function tierStamp(tier: ReminderTier, sent: TierStamps, cols: { month: s
 }
 
 /** Zerowanie znaczników po zmianie daty ważności (przypomnienia liczą się od nowa). */
-export const clearTiers = (cols: { month: string; two_weeks: string; week: string }) => ({ [cols.month]: null, [cols.two_weeks]: null, [cols.week]: null })
+export const clearTiers = (cols: { month: string; two_weeks: string; week: string }) => ({
+  [cols.month]: null,
+  [cols.two_weeks]: null,
+  [cols.week]: null,
+})
 
-export const MEDICAL_COLS = { month: 'medical_reminder_month_sent_at', two_weeks: 'medical_reminder_2w_sent_at', week: 'medical_reminder_week_sent_at' }
-export const LEGAL_COLS = { month: 'legal_reminder_month_sent_at', two_weeks: 'legal_reminder_2w_sent_at', week: 'legal_reminder_week_sent_at' }
-export const EXPIRY_COLS = { month: 'expiry_reminder_month_sent_at', two_weeks: 'expiry_reminder_2w_sent_at', week: 'expiry_reminder_week_sent_at' }
+export const MEDICAL_COLS = {
+  month: 'medical_reminder_month_sent_at',
+  two_weeks: 'medical_reminder_2w_sent_at',
+  week: 'medical_reminder_week_sent_at',
+}
+export const LEGAL_COLS = {
+  month: 'legal_reminder_month_sent_at',
+  two_weeks: 'legal_reminder_2w_sent_at',
+  week: 'legal_reminder_week_sent_at',
+}
+export const EXPIRY_COLS = {
+  month: 'expiry_reminder_month_sent_at',
+  two_weeks: 'expiry_reminder_2w_sent_at',
+  week: 'expiry_reminder_week_sent_at',
+}

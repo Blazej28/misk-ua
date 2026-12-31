@@ -6,6 +6,7 @@ import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { foodWarehouseCategory, isFoodBusiness } from '@/lib/warehouse/classify-food'
 import { inSalePeriod, saleOrIssueFilter } from '@/lib/invoicing/sale-period'
 import { ksefHasSaleDate } from '@/lib/invoicing/sale-date-column'
+import { round2 } from '@/lib/utils'
 
 /**
  * Zestawienie sprzedaży (faktury sprzedażowe z KSeF): według kontrahentów, rodzaju sprzedaży i stawek VAT.
@@ -55,17 +56,11 @@ export interface SalesReport {
   food: boolean
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
 const num = (v?: string | number | null) => {
   const n = Number(String(v ?? '').replace(',', '.'))
   return Number.isFinite(n) ? n : 0
 }
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
 
 const SERVICE = /transport|dowoz|dostaw[ay]|uslug|wynaj|catering|obslug|montaz|naprawa|serwis|abonament|prowizj/
 const CONFECTIONERY =
@@ -108,10 +103,19 @@ interface InvRow {
 /** Brakuje treści faktur: uruchom w tle pobieranie paczkowe z KSeF (cron sam pomija, gdy przebieg już trwa). */
 const startBackgroundFetch = () => startXmlFetch('sprzedaz')
 
-export async function salesReport(companyId: string, from: string, to: string, startFetch = false): Promise<SalesReport> {
+export async function salesReport(
+  companyId: string,
+  from: string,
+  to: string,
+  startFetch = false,
+): Promise<SalesReport> {
   await ensureKsefExchangeRatesQuietly(companyId)
   const supabase = createServiceRoleClient()
-  const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
+  const { data: comp } = await supabase
+    .from('companies')
+    .select('pkd_main, pkd_codes')
+    .eq('id', companyId)
+    .maybeSingle()
   const food = isFoodBusiness(comp ?? null)
 
   const rows: InvRow[] = []
@@ -119,7 +123,11 @@ export async function salesReport(companyId: string, from: string, to: string, s
   for (let off = 0; ; off += 1000) {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
-      .select((ksefSale ? 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status' : 'id, ksef_number, issue_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status') as 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status')
+      .select(
+        (ksefSale
+          ? 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status'
+          : 'id, ksef_number, issue_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status') as 'id, ksef_number, issue_date, sale_date, invoice_type, buyer_name, buyer_nip, buyer_identifier_value, net_amount, vat_amount, gross_amount, net_pln, vat_pln, gross_pln, exchange_rate, currency, xml_content, xml_attempts, review_status',
+      )
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
       // Zestawienie sprzedaży wg daty sprzedaży (P_6), a gdy jej brak – wg daty wystawienia
@@ -128,10 +136,11 @@ export async function salesReport(companyId: string, from: string, to: string, s
       .order('id')
       .range(off, off + 999)
     if (error) throw new Error(error.message)
-    for (const r of data ?? []) if (r.review_status !== 'hidden' && r.review_status !== 'rejected' && inSalePeriod(r, from, to)) rows.push(r as unknown as InvRow)
+    for (const r of data ?? [])
+      if (r.review_status !== 'hidden' && r.review_status !== 'rejected' && inSalePeriod(r, from, to))
+        rows.push(r as unknown as InvRow)
     if ((data ?? []).length < 1000) break
   }
-
 
   const totals = { net: 0, vat: 0, gross: 0, count: rows.length, buyers: 0, corrections: 0 }
   const buyers = new Map<string, SalesBuyerRow>()
@@ -154,7 +163,11 @@ export async function salesReport(companyId: string, from: string, to: string, s
 
   for (const inv of rows) {
     // Kwoty w PLN (faktury walutowe po kursie NBP z dnia roboczego przed wystawieniem)
-    const m: Money = { net: num(inv.net_pln ?? inv.net_amount), vat: num(inv.vat_pln ?? inv.vat_amount), gross: num(inv.gross_pln ?? inv.gross_amount) }
+    const m: Money = {
+      net: num(inv.net_pln ?? inv.net_amount),
+      vat: num(inv.vat_pln ?? inv.vat_amount),
+      gross: num(inv.gross_pln ?? inv.gross_amount),
+    }
     totals.net += m.net
     totals.vat += m.vat
     totals.gross += m.gross
@@ -194,7 +207,12 @@ export async function salesReport(companyId: string, from: string, to: string, s
     const lines = (fa?.lines ?? [])
       .map(l => {
         const qty = num(l.qty)
-        const net = l.net != null && l.net !== '' ? num(l.net) : l.gross ? num(l.gross) / (1 + num(l.rate) / 100) : qty * num(l.unitNet)
+        const net =
+          l.net != null && l.net !== ''
+            ? num(l.net)
+            : l.gross
+              ? num(l.gross) / (1 + num(l.rate) / 100)
+              : qty * num(l.unitNet)
         return { l, qty: l.before ? -qty : qty, net: l.before ? -net : net }
       })
       .filter(x => x.l.name)
@@ -220,25 +238,37 @@ export async function salesReport(companyId: string, from: string, to: string, s
   }
 
   const pct = (v: number) => (totals.net ? Math.round((v / totals.net) * 1000) / 10 : 0)
-  const round = <T extends Money>(o: T): T => ({ ...o, net: r2(o.net), vat: r2(o.vat), gross: r2(o.gross) })
+  const round = <T extends Money>(o: T): T => ({ ...o, net: round2(o.net), vat: round2(o.vat), gross: round2(o.gross) })
   const buyerRows = [...buyers.values()]
-    .map(b => ({ ...round(b), share: pct(b.net), kinds: Object.fromEntries(Object.entries(b.kinds).map(([k, v]) => [k, r2(v)])) }))
+    .map(b => ({
+      ...round(b),
+      share: pct(b.net),
+      kinds: Object.fromEntries(Object.entries(b.kinds).map(([k, v]) => [k, round2(v)])),
+    }))
     .sort((a, b) => b.net - a.net)
   totals.buyers = buyerRows.length
   return {
-    totals: { ...totals, net: r2(totals.net), vat: r2(totals.vat), gross: r2(totals.gross) },
+    totals: { ...totals, net: round2(totals.net), vat: round2(totals.vat), gross: round2(totals.gross) },
     buyers: buyerRows,
-    kinds: [...kinds.values()].map(k => ({ ...round(k), share: pct(k.net) })).sort((a, b) => (a.name === NO_DETAILS ? 1 : b.name === NO_DETAILS ? -1 : b.net - a.net)),
+    kinds: [...kinds.values()]
+      .map(k => ({ ...round(k), share: pct(k.net) }))
+      .sort((a, b) => (a.name === NO_DETAILS ? 1 : b.name === NO_DETAILS ? -1 : b.net - a.net)),
     rates: [...rates.values()].map(round).sort((a, b) => b.net - a.net),
     products: [...products.values()]
-      .map(p => ({ ...p, qty: Math.round(p.qty * 1000) / 1000, net: r2(p.net) }))
+      .map(p => ({ ...p, qty: Math.round(p.qty * 1000) / 1000, net: round2(p.net) }))
       .sort((a, b) => b.net - a.net)
       .slice(0, 200),
     details: {
       withXml,
       missing: rows.length - withXml,
       // pobieranie trwa (albo właśnie je uruchomiliśmy), gdy brakuje treści faktur z prawdziwym numerem KSeF
-      running: rows.some(r => !r.xml_content && r.ksef_number && KSEF_RE.test(r.ksef_number) && Number(r.xml_attempts ?? 0) < XML_MAX_ATTEMPTS)
+      running: rows.some(
+        r =>
+          !r.xml_content &&
+          r.ksef_number &&
+          KSEF_RE.test(r.ksef_number) &&
+          Number(r.xml_attempts ?? 0) < XML_MAX_ATTEMPTS,
+      )
         ? startFetch
           ? await startBackgroundFetch()
           : !!(await activeRun().catch(() => null))

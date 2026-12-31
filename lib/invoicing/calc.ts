@@ -1,4 +1,6 @@
 import { amountInWordsUa } from '@/lib/country/ua/words-uah'
+import { mulDivRound, mulRound, round2 } from '@/lib/utils'
+import { APP_LOCALE } from '@/lib/country'
 import { getVatRate, type VatRateDef } from './vat'
 
 /**
@@ -45,15 +47,24 @@ export interface CalcResult {
 export function num(v: number | string | null | undefined): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0
   if (!v) return 0
-  const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.'))
+  let s = String(v)
+    .replace(/\s/g, '')
+    .replace(/\u2212/g, '-')
+  const commas = s.split(',').length - 1
+  const dots = s.split('.').length - 1
+  // Oba separatory: ostatni jest dziesiętny, drugi to separator tysięcy („1.234,56”, „1,234.56”);
+  // kilka takich samych – separatory tysięcy („1.234.567”). Wcześniej „1.234,56” dawało 1,234 (test)
+  if (commas && dots)
+    s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
+  else if (commas > 1) s = s.replace(/,/g, '')
+  else if (dots > 1) s = s.replace(/\./g, '')
+  else s = s.replace(',', '.')
+  const n = parseFloat(s)
   return Number.isFinite(n) ? n : 0
 }
 
 /** Zaokrąglenie do groszy (połówki od zera), odporne na błędy float. */
-export function round2(v: number): number {
-  const sign = v < 0 ? -1 : 1
-  return (sign * Math.round(Math.abs(v) * 100 + 1e-9)) / 100
-}
+export { round2 }
 
 export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchangeRate?: number | null): CalcResult {
   // 1. Wartość pozycji w cenie wejściowej (netto albo brutto)
@@ -61,7 +72,8 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
     const q = num(it.quantity)
     const p = num(it.unit_price)
     const d = Math.min(Math.max(num(it.discount_pct), 0), 100)
-    return round2(q * p * (1 - d / 100))
+    // iloczyn dokładnie na zapisie dziesiętnym: 1 × 0,10 zł × 35% = 0,035 → 0,04 (float dawał 0,03)
+    return mulRound(2, q, p, (100 - d) / 100)
   })
 
   // 2. Grupowanie po stawce
@@ -82,11 +94,11 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
     let net: number, vat: number, gross: number
     if (calcFrom === 'gross') {
       gross = sumBase
-      vat = round2((gross * p) / (100 + p))
+      vat = mulDivRound(2, gross, p, 100 + p)
       net = round2(gross - vat)
     } else {
       net = sumBase
-      vat = round2((net * p) / 100)
+      vat = mulDivRound(2, net, p, 100)
       gross = round2(net + vat)
     }
 
@@ -96,24 +108,44 @@ export function calcInvoice(items: CalcItemInput[], calcFrom: CalcFrom, exchange
       const last = k === idx.length - 1
       let iv: number
       if (calcFrom === 'gross') {
-        iv = last ? vatLeft : round2((base[i] * p) / (100 + p))
+        iv = last ? vatLeft : mulDivRound(2, base[i], p, 100 + p)
         res[i] = { gross: base[i], vat: iv, net: round2(base[i] - iv) }
       } else {
-        iv = last ? vatLeft : round2((base[i] * p) / 100)
+        iv = last ? vatLeft : mulDivRound(2, base[i], p, 100)
         res[i] = { net: base[i], vat: iv, gross: round2(base[i] + iv) }
       }
       vatLeft = round2(vatLeft - iv)
     })
 
     const row: VatBreakdownRow = { rate: code, group: rate.group, net, vat, gross }
-    if (exchangeRate && exchangeRate > 0) row.vat_pln = round2(vat * exchangeRate)
+    if (exchangeRate && exchangeRate > 0) row.vat_pln = mulRound(2, vat, exchangeRate)
     breakdown.push(row)
   }
 
   // Kolejność jak na fakturze: od najwyższej stawki
-  const order = ['20', '14', '23', '22', '8', '7', '5', '4', '3', '0', 'bez', '0 KR', '0 WDT', '0 EX', 'zw', 'np I', 'np II', 'oo']
+  const order = [
+    '20',
+    '14',
+    '23',
+    '22',
+    '8',
+    '7',
+    '5',
+    '4',
+    '3',
+    '0',
+    'bez',
+    '0 KR',
+    '0 WDT',
+    '0 EX',
+    'zw',
+    'np I',
+    'np II',
+    'oo',
+  ]
   // Stawki OSS (np. 'OSS 19') na końcu, od najwyższej
-  const pos = (r: VatBreakdownRow) => (order.includes(r.rate) ? order.indexOf(r.rate) : order.length + 100 - getVatRate(r.rate).percent)
+  const pos = (r: VatBreakdownRow) =>
+    order.includes(r.rate) ? order.indexOf(r.rate) : order.length + 100 - getVatRate(r.rate).percent
   breakdown.sort((a, b) => pos(a) - pos(b))
 
   const net_total = round2(breakdown.reduce((s, r) => s + r.net, 0))
@@ -135,18 +167,18 @@ export function advanceBreakdown(
   advanceGross: number,
   exchangeRate?: number | null,
 ): VatBreakdownRow[] {
-  const orderGross = order.reduce((s, r) => s + r.gross, 0)
+  const orderGross = round2(order.reduce((s, r) => s + r.gross, 0))
   if (!orderGross || !advanceGross) return []
   let left = round2(advanceGross)
   return order.map((r, i) => {
     const last = i === order.length - 1
-    const gross = last ? left : round2((advanceGross * r.gross) / orderGross)
+    const gross = last ? left : mulDivRound(2, advanceGross, r.gross, orderGross)
     left = round2(left - gross)
     const def = getVatRate(r.rate)
     const p = def.taxed ? def.percent : 0
-    const vat = round2((gross * p) / (100 + p))
+    const vat = mulDivRound(2, gross, p, 100 + p)
     const row: VatBreakdownRow = { rate: r.rate, group: r.group, net: round2(gross - vat), vat, gross }
-    if (exchangeRate && exchangeRate > 0) row.vat_pln = round2(vat * exchangeRate)
+    if (exchangeRate && exchangeRate > 0) row.vat_pln = mulRound(2, vat, exchangeRate)
     return row
   })
 }
@@ -156,7 +188,14 @@ export function subtractBreakdown(a: VatBreakdownRow[], b: VatBreakdownRow[], wi
   const map = new Map<string, VatBreakdownRow>()
   for (const r of a) map.set(r.rate, { ...r })
   for (const r of b) {
-    const cur = map.get(r.rate) ?? { rate: r.rate, group: r.group, net: 0, vat: 0, gross: 0, vat_pln: withPln ? 0 : undefined }
+    const cur = map.get(r.rate) ?? {
+      rate: r.rate,
+      group: r.group,
+      net: 0,
+      vat: 0,
+      gross: 0,
+      vat_pln: withPln ? 0 : undefined,
+    }
     cur.net = round2(cur.net - r.net)
     cur.vat = round2(cur.vat - r.vat)
     cur.gross = round2(cur.gross - r.gross)
@@ -164,6 +203,40 @@ export function subtractBreakdown(a: VatBreakdownRow[], b: VatBreakdownRow[], wi
     map.set(r.rate, cur)
   }
   return [...map.values()]
+}
+
+/** Suma rozbić VAT wg stawek (faktura i jej korekty). */
+export function addBreakdown(a: VatBreakdownRow[], b: VatBreakdownRow[]): VatBreakdownRow[] {
+  const withPln = [...a, ...b].some(r => r.vat_pln != null)
+  const negative = b.map(r => ({
+    ...r,
+    net: -Number(r.net),
+    vat: -Number(r.vat),
+    gross: -Number(r.gross),
+    ...(r.vat_pln != null ? { vat_pln: -Number(r.vat_pln) } : {}),
+  }))
+  return subtractBreakdown(a, negative, withPln)
+}
+
+/** Podatek przeliczony na PLN (do groszy). */
+export const mulRate = (vat: number, rate: number) => mulRound(2, vat, rate)
+
+/**
+ * Różnica korekty (po − przed). `booked` = kwoty „przed” z podsumowania faktury z innego programu (mogły być inaczej
+ * zaokrąglone). Stawka, której pozycje się nie zmieniły, daje zero, a stawka bez kwot w `booked` liczy się z pozycji.
+ */
+export function correctionBreakdown(
+  after: VatBreakdownRow[],
+  before: VatBreakdownRow[],
+  booked: VatBreakdownRow[] | null | undefined,
+  withPln: boolean,
+): VatBreakdownRow[] {
+  const base = before.map(b => {
+    const a = after.find(r => r.rate === b.rate)
+    if (a && a.net === b.net && a.vat === b.vat && a.gross === b.gross) return b
+    return booked?.find(r => r.rate === b.rate) ?? b
+  })
+  return subtractBreakdown(after, base, withPln)
 }
 
 export function sumBreakdown(rows: VatBreakdownRow[]) {
@@ -177,11 +250,11 @@ export function sumBreakdown(rows: VatBreakdownRow[]) {
 
 export function formatMoney(v: number, currency = 'UAH'): string {
   return (
-    new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + ' ' + currency
+    new Intl.NumberFormat(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + ' ' + currency
   )
 }
 
-// ---------- Kwota słownie ----------
+// Kwota słownie
 
 const ONES = ['', 'jeden', 'dwa', 'trzy', 'cztery', 'pięć', 'sześć', 'siedem', 'osiem', 'dziewięć']
 const TEENS = [
@@ -196,13 +269,37 @@ const TEENS = [
   'osiemnaście',
   'dziewiętnaście',
 ]
-const TENS = ['', '', 'dwadzieścia', 'trzydzieści', 'czterdzieści', 'pięćdziesiąt', 'sześćdziesiąt', 'siedemdziesiąt', 'osiemdziesiąt', 'dziewięćdziesiąt']
-const HUNDREDS = ['', 'sto', 'dwieście', 'trzysta', 'czterysta', 'pięćset', 'sześćset', 'siedemset', 'osiemset', 'dziewięćset']
+const TENS = [
+  '',
+  '',
+  'dwadzieścia',
+  'trzydzieści',
+  'czterdzieści',
+  'pięćdziesiąt',
+  'sześćdziesiąt',
+  'siedemdziesiąt',
+  'osiemdziesiąt',
+  'dziewięćdziesiąt',
+]
+const HUNDREDS = [
+  '',
+  'sto',
+  'dwieście',
+  'trzysta',
+  'czterysta',
+  'pięćset',
+  'sześćset',
+  'siedemset',
+  'osiemset',
+  'dziewięćset',
+]
 const SCALES: [string, string, string][] = [
   ['', '', ''],
   ['tysiąc', 'tysiące', 'tysięcy'],
   ['milion', 'miliony', 'milionów'],
   ['miliard', 'miliardy', 'miliardów'],
+  ['bilion', 'biliony', 'bilionów'],
+  ['biliard', 'biliardy', 'biliardów'],
 ]
 
 function plural(n: number, forms: [string, string, string]): string {
@@ -224,8 +321,11 @@ function triple(n: number): string {
 }
 
 export function numberToWordsPl(n: number): string {
+  // Infinity dawało pętlę bez końca, a kwoty od biliona – wyjątek (brak nazwy rzędu); test
+  if (!Number.isFinite(n)) return ''
   n = Math.floor(Math.abs(n))
   if (n === 0) return 'zero'
+  if (n >= 1e18) return String(n)
   const out: string[] = []
   let scale = 0
   while (n > 0) {
@@ -241,7 +341,8 @@ export function numberToWordsPl(n: number): string {
   return out.join(' ')
 }
 
-/** MiSK Україна: сума прописом, np. „сто двадцять три гривні 45 копійок”. */
+/** Np. „sto dwadzieścia trzy PLN 45/100” */
 export function amountInWords(v: number, currency = 'UAH'): string {
+  if (!Number.isFinite(v)) return ''
   return amountInWordsUa(round2(v), currency)
 }

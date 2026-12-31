@@ -2,6 +2,7 @@ import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 import { ksefRateToCode, splitAddress } from '@/lib/invoicing/ksef-copy'
 import { getVatRate } from '@/lib/invoicing/vat'
 import type { FaInvoice } from './fa-xml'
+import { round2 } from '@/lib/utils'
 
 /**
  * Faktura z KSeF (sprzedaż wystawiona poza aplikacją albo zakup) w kształcie faktury z aplikacji,
@@ -22,13 +23,21 @@ export interface FaPreviewMeta {
   seller_logo?: string | null
 }
 
-const METHODS: Record<string, string> = { przelew: 'transfer', gotówka: 'cash', karta: 'card', kompensata: 'compensation' }
-
-const num = (v?: string | number | null) => {
-  const x = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'))
-  return Number.isFinite(x) ? x : null
+const METHODS: Record<string, string> = {
+  przelew: 'transfer',
+  gotówka: 'cash',
+  karta: 'card',
+  kompensata: 'compensation',
 }
-const r2 = (v: number) => Math.round(v * 100) / 100
+
+/** Pusta wartość to brak kwoty (null), a nie zero – inaczej VAT pozycji bez P_11A wychodził ujemny. */
+const num = (v?: string | number | null) => {
+  const t = String(v ?? '')
+    .replace(/\s/g, '')
+    .replace(',', '.')
+  const x = Number(t)
+  return t && Number.isFinite(x) ? x : null
+}
 
 export function faToPreview(fa: FaInvoice, meta: FaPreviewMeta): { invoice: SalesInvoice; items: SalesInvoiceItem[] } {
   const rawKind = (fa.kind ?? 'VAT').toUpperCase()
@@ -41,10 +50,13 @@ export function faToPreview(fa: FaInvoice, meta: FaPreviewMeta): { invoice: Sale
     const pct = getVatRate(code).percent ?? 0
     let net = num(l.net)
     let gross = num(l.gross)
-    if (net == null && gross != null) net = r2(gross / (1 + pct / 100))
-    if (gross == null && net != null) gross = r2(net * (1 + pct / 100))
+    if (net == null && gross != null) net = round2(gross / (1 + pct / 100))
+    if (gross == null && net != null) gross = round2(net * (1 + pct / 100))
     const qty = num(l.qty) ?? 1
-    const price = num(calcFrom === 'gross' ? l.unitGross : l.unitNet) ?? num(l.unitNet ?? l.unitGross) ?? (qty ? r2((calcFrom === 'gross' ? gross ?? 0 : net ?? 0) / qty) : 0)
+    const price =
+      num(calcFrom === 'gross' ? l.unitGross : l.unitNet) ??
+      num(l.unitNet ?? l.unitGross) ??
+      (qty ? round2((calcFrom === 'gross' ? (gross ?? 0) : (net ?? 0)) / qty) : 0)
     return {
       id: `fa-${i}`,
       position: i + 1,
@@ -56,7 +68,7 @@ export function faToPreview(fa: FaInvoice, meta: FaPreviewMeta): { invoice: Sale
       discount_pct: 0,
       vat_rate: code,
       net: net ?? 0,
-      vat: net != null && gross != null ? r2(gross - net) : 0,
+      vat: net != null && gross != null ? round2(gross - net) : 0,
       gross: gross ?? 0,
       pkwiu: null,
       gtu: null,
@@ -68,23 +80,27 @@ export function faToPreview(fa: FaInvoice, meta: FaPreviewMeta): { invoice: Sale
   for (const r of fa.vatRows) {
     const code = ksefRateToCode(r.rate, margin)
     const row = byRate.get(code) ?? { rate: code, net: 0, vat: 0, gross: 0 }
-    row.net = r2(row.net + r.net)
-    row.vat = r2(row.vat + r.vat)
-    row.gross = r2(row.net + row.vat)
+    row.net = round2(row.net + r.net)
+    row.vat = round2(row.vat + r.vat)
+    row.gross = round2(row.net + row.vat)
     byRate.set(code, row)
   }
   const vatRows = [...byRate.values()]
-  const netTotal = r2(vatRows.reduce((s, r) => s + r.net, 0))
-  const vatTotal = r2(vatRows.reduce((s, r) => s + r.vat, 0))
-  const grossTotal = fa.totalGross ?? r2(netTotal + vatTotal)
+  const netTotal = round2(vatRows.reduce((s, r) => s + r.net, 0))
+  const vatTotal = round2(vatRows.reduce((s, r) => s + r.vat, 0))
+  const grossTotal = fa.totalGross ?? round2(netTotal + vatTotal)
 
   const sellerAdr = splitAddress(fa.seller.address1, fa.seller.address2)
   const buyerAdr = splitAddress(fa.buyer.address1, fa.buyer.address2)
   const buyerNip = (fa.buyer.nip ?? '').replace(/\D/g, '')
   const method = (fa.payment?.method ?? '').toLowerCase()
-  const paidAmount = num(meta.paid_amount) ?? (fa.payment?.paid ? grossTotal : (fa.payment?.partial ?? []).reduce((s, p) => s + p.amount, 0))
+  const paidAmount =
+    num(meta.paid_amount) ??
+    (fa.payment?.paid ? grossTotal : (fa.payment?.partial ?? []).reduce((s, p) => s + p.amount, 0))
   const paymentStatus = meta.payment_status ?? (fa.payment?.paid ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid')
-  const notes = [...fa.notes, fa.footer, fa.wz.length ? `WZ: ${fa.wz.join(', ')}` : undefined].filter(Boolean).join('\n')
+  const notes = [...fa.notes, fa.footer, fa.wz.length ? `WZ: ${fa.wz.join(', ')}` : undefined]
+    .filter(Boolean)
+    .join('\n')
 
   const invoice = {
     id: meta.id,

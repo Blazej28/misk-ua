@@ -131,9 +131,11 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
       <CardHeader>
         <CardTitle className="text-lg">Stopki maili pracowników</CardTitle>
         <CardDescription>
-          Stopka dodawana na końcu odpowiedzi wysyłanych z adresu firmy („Odpowiedz” przy mailu). Każda osoba ma własną: imię, telefon, dane
-          firmy i logo.
-          {data && !data.canManageAll && ' Możesz zmienić swoją stopkę; stopki innych zmienia Właściciel albo Administrator.'}
+          Stopka dodawana na końcu odpowiedzi wysyłanych z adresu firmy („Odpowiedz” przy mailu). Każda osoba ma własną:
+          imię, telefon, dane firmy i logo.
+          {data &&
+            !data.canManageAll &&
+            ' Możesz zmienić swoją stopkę; stopki innych zmienia Właściciel albo Administrator.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -149,7 +151,7 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
               <div className="space-y-1.5">
                 <Label>Osoba</Label>
                 <Select value={userId} onValueChange={v => select(data.members.find(m => m.user_id === v)!)}>
-                  <SelectTrigger className="w-full sm:w-80">
+                  <SelectTrigger aria-label="Osoba" className="w-full sm:w-80">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -173,11 +175,22 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="sig-name">Imię i nazwisko</Label>
-                <Input id="sig-name" value={form.full_name} maxLength={120} onChange={e => setForm({ ...form, full_name: e.target.value })} />
+                <Input
+                  id="sig-name"
+                  value={form.full_name}
+                  maxLength={120}
+                  onChange={e => setForm({ ...form, full_name: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="sig-phone">Telefon</Label>
-                <Input id="sig-phone" value={form.phone} maxLength={60} placeholder="np. 733 987 008" onChange={e => setForm({ ...form, phone: e.target.value })} />
+                <Input
+                  id="sig-phone"
+                  value={form.phone}
+                  maxLength={60}
+                  placeholder="np. 733 987 008"
+                  onChange={e => setForm({ ...form, phone: e.target.value })}
+                />
               </div>
             </div>
 
@@ -189,9 +202,15 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
                 maxLength={1200}
                 value={form.company_lines}
                 onChange={e => setForm({ ...form, company_lines: e.target.value })}
-                placeholder={'FIRMA Sp. z o.o.\n00-000 Miasto\nul. Ulica 1\ntel. +48 …\nNIP: …\nKRS: …'}
+                placeholder={'ТОВ «ФІРМА»\n01001 Київ\nвул. Вулиця, 1\nтел. +380 …\nЄДРПОУ: …'}
               />
-              <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => setForm({ ...form, company_lines: data.defaults.company_lines })}>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto px-0 text-xs"
+                onClick={() => setForm({ ...form, company_lines: data.defaults.company_lines })}
+              >
                 Wstaw dane firmy z aplikacji
               </Button>
             </div>
@@ -199,14 +218,28 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <Switch id="sig-logo" checked={form.show_logo} onCheckedChange={v => setForm({ ...form, show_logo: v })} />
+                  <Switch
+                    id="sig-logo"
+                    checked={form.show_logo}
+                    onCheckedChange={v => setForm({ ...form, show_logo: v })}
+                  />
                   <Label htmlFor="sig-logo">Logo w stopce</Label>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {form.logo ? 'Własne logo tej stopki.' : data.companyLogo ? 'Logo firmy z Ustawień faktur.' : 'Firma nie ma logo w Ustawieniach faktur – wgraj własne.'}
+                  {form.logo
+                    ? 'Własne logo tej stopki.'
+                    : data.companyLogo
+                      ? 'Logo firmy z Ustawień faktur.'
+                      : 'Firma nie ma logo w Ustawieniach faktur – wgraj własne.'}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e => onFile(e.target.files?.[0])} />
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={e => onFile(e.target.files?.[0])}
+                  />
                   <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
                     <Upload className="mr-1.5 h-4 w-4" /> Wgraj logo
                   </Button>
@@ -228,7 +261,7 @@ export function EmailSignaturesCard({ companyId }: { companyId: string }) {
               <div className="space-y-1.5">
                 <Label>Tło stopki</Label>
                 <Select value={form.theme} onValueChange={v => setForm({ ...form, theme: v as SignatureTheme })}>
-                  <SelectTrigger className="w-full sm:w-48">
+                  <SelectTrigger aria-label="Tło stopki" className="w-full sm:w-48">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

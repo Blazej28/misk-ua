@@ -8,8 +8,12 @@ import type { WorkGroup } from './core'
 /**
  * Dostęp do list godzin: Kadry (uprawnienie „hr”) widzą wszystkie grupy firmy, brygadzista tylko grupy,
  * w których jest wpisany w leader_user_ids (może mieć nawet rolę Pracownik). Reszta – 403.
+ * `write: true` w trasach zmieniających listy: „Tylko podgląd” i zawieszone biuro nie przyjmują ani nie poprawiają list.
  */
-export async function timesheetAccess(companyId: string | null | undefined): Promise<
+export async function timesheetAccess(
+  companyId: string | null | undefined,
+  opts: { write?: boolean } = {},
+): Promise<
   | { error: Response }
   | {
       error?: undefined
@@ -18,7 +22,7 @@ export async function timesheetAccess(companyId: string | null | undefined): Pro
       leaderGroupIds: string[]
     }
 > {
-  const g = await requireCompanyAccess(companyId, { ownOnly: true, module: 'hr' })
+  const g = await requireCompanyAccess(companyId, { ownOnly: true, module: 'hr', write: opts.write })
   if (g.error) return { error: g.error }
   const access = g.access
   const hr = access.isSuperAdmin || (!access.ownOnly && access.permissions.includes('hr'))

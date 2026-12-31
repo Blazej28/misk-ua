@@ -13,6 +13,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (g.error) return g.error
   const body = await readBody(request)
   const status = body.status === 'skipped' ? 'skipped' : 'sent'
-  const { error } = await db().from('tire_messages').update({ status, sent_at: status === 'sent' ? new Date().toISOString() : null }).eq('id', id)
+  const { error } = await db()
+    .from('tire_messages')
+    .update({ status, sent_at: status === 'sent' ? new Date().toISOString() : null })
+    .eq('id', id)
   return error ? errorJson(error.message) : NextResponse.json({ ok: true })
 }

@@ -11,8 +11,13 @@ Dlatego **każdy PR, który dodaje albo zmienia coś, co widzi użytkownik** (no
 
 - pisz tak, jak użytkownik zobaczy to na ekranie: ścieżka w menu → nazwa przycisku/pola w cudzysłowie → co się stanie,
 - krótko, prostym językiem, po polsku; dopisuj do istniejącej linii modułu zamiast tworzyć duplikaty,
+- jeden moduł = jedna linia zaczynająca się od „- ” z nazwą ekranu przed pierwszym dwukropkiem: MiSKa dostaje w każdym pytaniu tylko spis tych linii i pełny opis linii pasujących do pytania (`lib/si-msk/app-guide-sections.ts`), więc nazwa na początku linii musi mówić, czego dotyczy,
 - gdy zmiana usuwa albo przenosi funkcję, popraw też stary opis (MiSKA nie może wskazywać nieistniejących przycisków),
 - w opisie PR dodaj linię „Wiedza MiSKI: …” (co dopisano) albo „Wiedza MiSKI: bez zmian (zmiana niewidoczna dla użytkownika)”.
+
+Test `tests/miska-brain/feature-registry.test.ts` (rejestr funkcji) pilnuje tego automatycznie: każda pozycja menu i każdy ekran panelu musi być w `app-guide.ts` (albo na liście wyjątków z powodem), a każdy adres ekranu z opisu musi istnieć w kodzie.
+
+Nowy moduł albo ważna nowa funkcja dostaje też krótki samouczek w `lib/tour/tours.ts` (moduł: `moduleTour({…})`); test `tests/tour/tours.test.ts` nie przepuści modułu bez samouczka.
 
 Zmiany czysto techniczne (refaktor, testy, wydajność, poprawka błędu bez zmiany ekranu) nie wymagają wpisu.
 
@@ -25,15 +30,24 @@ Workflow `.github/workflows/migracje-bazy.yml` po scaleniu do `main` uruchamia w
 - Plik wklejony już ręcznie: Actions → „Migracje bazy” → Run workflow → „Oznacz jako wykonane” = nazwa pliku.
 - Błąd w pliku: zmiany z niego są wycofane, kolejne pliki czekają; popraw plik w nowym PR.
 - Przed scaleniem workflow „Test migracji” uruchamia nowe pliki z PR na kopii schematu bazy (bez danych): 2× (idempotentność), `-ROLLBACK`, ponownie. Czerwony test = popraw migrację przed scaleniem.
+- Build produkcyjny na Vercelu czeka po `next build` na migracje z tego wdrożenia (`.github/scripts/czekaj-na-migracje.mjs`, najwyżej 8 min). Gdy ich nie ma w bazie, wdrożenie kończy się błędem i na stronie zostaje poprzednia wersja: napraw migrację, potem Redeploy.
 - Aktualny schemat bazy jest w `db/schemat-public.sql` (generuje go workflow „Schemat bazy” po migracjach – nie edytuj ręcznie).
+
+## Demo: nowa trasa API jest domyślnie zablokowana
+
+Trasa w `app/api/**`, która zmienia dane (POST, PUT, PATCH, DELETE), działa w demo tylko z listy `lib/demo/api-allowed.ts`. Dopisz ją tam, gdy zapisuje wyłącznie w firmie demo; gdy łączy się z urzędem, bankiem, prawdziwym kontem albo osobą, dopisz ją z powodem do `lib/demo/api-block.ts`. Pilnuje tego `tests/demo-allow-list.test.ts`.
 
 ## Scalanie PR
 
-Przed scaleniem musi być zielone „Sprawdzenie PR” (numery migracji, typy, testy vitest) i build Vercel. PR z migracją (`scripts/NNN-*.sql`) dostaje etykietę `migracja` i scala go człowiek.
+Przed scaleniem muszą być zielone „Sprawdzenie PR” (numery migracji, typy, formatowanie prettier, testy vitest), „Testy bazy”, „Testy e2e” i build Vercel. Test modułu tylko-PL pomijaj przez `skipIf(IS_UA)`, nie usuwaj. PR z migracją (`scripts/NNN-*.sql`) dostaje etykietę `migracja` i scala go człowiek.
 
 ## Kody firm i kraj
 
 Kod firmy to ЄДРПОУ (8 cyfr) albo РНОКПП (10), kontrahent może mieć też ІПН (12). Sprawdzaj funkcjami z `lib/country/ua/ids.ts`, nie polskim `isValidNip` ani długością 10. Rejestrów PL (GUS, CEIDG, KRS) nie wywołujemy: przyciski ukrywa `COMPANY_REGISTRY_LOOKUP`. Główna działalność to КВЕД `43.33`, bez litery.
+
+## Wersja ukraińska (synchronizacja z PL)
+
+Nowe funkcje powstają w wersji PL (`misk-pl`); UA dostaje je przy synchronizacji. Elementy krajowe są w `lib/country/index.ts` (`HOME_CURRENCY` = UAH, `CURRENCY_SYMBOL` = грн, `APP_LOCALE` = uk-UA, `APP_TIME_ZONE`) i `lib/country/ua/`. Moduły tylko-PL (KSeF, JPK, ZUS, PIT, KRS, pisma do urzędów…) blokuje `lib/country/ua/pl-only.ts`; nowa strona tylko-PL musi trafić też do `config.matcher` w `proxy.ts` (test `tests/country-ua.test.ts`). Synchronizacja nie może tego nadpisać.
 
 ## Nowości i opis programu do wysyłania (lib/marketing/features.ts)
 

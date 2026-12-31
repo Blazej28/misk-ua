@@ -1,4 +1,4 @@
-/** Тексти спільної кнопки «Відмінити» (версія UA). */
+/** Teksty wspólnego „Cofnij” (plik krajowy: SK/UA w języku wersji). */
 export const UNDO_TEXTS = {
   undo: 'Відмінити',
   undone: 'Зміну скасовано',

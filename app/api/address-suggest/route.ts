@@ -16,10 +16,7 @@ export async function GET(req: NextRequest) {
   const q = (req.nextUrl.searchParams.get('q') ?? '').slice(0, 120)
   try {
     const suggestions = await suggestAddresses(q)
-    return NextResponse.json(
-      { suggestions },
-      { headers: { 'Cache-Control': 'private, max-age=300' } },
-    )
+    return NextResponse.json({ suggestions }, { headers: { 'Cache-Control': 'private, max-age=300' } })
   } catch {
     return NextResponse.json({ suggestions: [] }, { headers: { 'Cache-Control': 'no-store' } })
   }

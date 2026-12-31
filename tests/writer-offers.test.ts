@@ -35,6 +35,14 @@ describe('Zostań protokolantem firmy', () => {
 
 describe('Zostań protokolantem firmy – REGON / IČO', () => {
   it('dopasowuje firmę też po REGON-ie (SK: IČO)', () => {
-    expect(suggestedCompany([{ id: 'x', nip: '2020123456', regon: '12345678' }, { id: 'y', nip: null }], '12 345 678')).toBe('x')
+    expect(
+      suggestedCompany(
+        [
+          { id: 'x', nip: '2020123456', regon: '12345678' },
+          { id: 'y', nip: null },
+        ],
+        '12 345 678',
+      ),
+    ).toBe('x')
   })
 })

@@ -3,8 +3,8 @@ import {
   cleanOfficeCommissionSettings,
   commissionAmount,
   commissionPlan,
-  correctionLines,
   homeNet,
+  officeCreditAmount,
   parseOfficeCommissionSettings,
 } from '@/lib/office-commission/core'
 
@@ -26,10 +26,8 @@ describe('prowizja MiSK od faktur biur', () => {
     expect(commissionPlan({ kind: 'PRO', status: 'issued', baseNet: 1000, pct: 11 })).toBeNull()
   })
 
-  it('korekta faktury biura zmniejsza prowizję, najwyżej do zera', () => {
+  it('korekta faktury biura zmniejsza prowizję', () => {
     expect(commissionPlan({ kind: 'KOR', status: 'issued', baseNet: -200, pct: 11 })).toEqual({ delta: -22 })
-    expect(correctionLines(110, -22)).toEqual({ before: 110, after: 88 })
-    expect(correctionLines(110, -500)).toEqual({ before: 110, after: 0 })
   })
 
   it('faktura w walucie obcej przeliczana kursem z faktury', () => {
@@ -39,7 +37,19 @@ describe('prowizja MiSK od faktur biur', () => {
   })
 
   it('walidacja ustawień', () => {
-    expect(cleanOfficeCommissionSettings({ pct: '11', startDate: '2026-12-08', enabled: true })).toMatchObject({ pct: 11, enabled: true })
+    expect(cleanOfficeCommissionSettings({ pct: '11', startDate: '2026-12-08', enabled: true })).toMatchObject({
+      pct: 11,
+      enabled: true,
+    })
     expect(cleanOfficeCommissionSettings({ pct: 120, startDate: '2026-12-08' })).toHaveProperty('error')
+  })
+})
+
+describe('officeCreditAmount – prowizje z poleceń biura na fakturze za 11%', () => {
+  it('odejmuje saldo, najwyżej do zera', () => {
+    expect(officeCreditAmount([{ quantity: 1, unit_price: 110 }], 40)).toBe(40)
+    expect(officeCreditAmount([{ quantity: 1, unit_price: 110 }], 500)).toBe(110)
+    expect(officeCreditAmount([{ quantity: 1, unit_price: 110 }], 0)).toBe(0)
+    expect(officeCreditAmount([{ quantity: 1, unit_price: 0 }], 10)).toBe(0)
   })
 })

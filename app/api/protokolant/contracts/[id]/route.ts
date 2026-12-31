@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireWriterContract } from '@/lib/invoicing/site-protocols-server'
@@ -14,7 +15,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const c = await requireWriterContract(id)
   if ('error' in c) return c.error
   if (!c.storage_path) return NextResponse.json({ error: 'Ta umowa nie ma pliku' }, { status: 404 })
-  const { data, error } = await createServiceRoleClient().storage.from(CONTRACTS_BUCKET).createSignedUrl(c.storage_path, 120)
-  if (error || !data) return NextResponse.json({ error: 'Nie udało się otworzyć pliku' }, { status: 500 })
+  const { data, error } = await createServiceRoleClient()
+    .storage.from(CONTRACTS_BUCKET)
+    .createSignedUrl(c.storage_path, 120)
+  if (error || !data) return apiError(500, 'file_open_failed')
   return NextResponse.redirect(data.signedUrl, { headers: { 'Cache-Control': 'no-store' } })
 }

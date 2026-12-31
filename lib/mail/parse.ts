@@ -47,13 +47,21 @@ export async function parseRawMail(source: Uint8Array): Promise<ParsedMail> {
     text: m.text ?? null,
     // obraz osadzony w treści (cid:) = inline; PDF czy dokument wysłany „inline” to zwykły plik (dawniej znikał z listy)
     attachments: (m.attachments ?? []).map((a, i) => {
-      const content = a.content instanceof Uint8Array ? a.content : typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)
+      const content =
+        a.content instanceof Uint8Array
+          ? a.content
+          : typeof a.content === 'string'
+            ? new TextEncoder().encode(a.content)
+            : new Uint8Array(a.content)
       return {
         id: String(i),
         filename: a.filename || `attachment-${i + 1}`,
         contentType: a.mimeType || 'application/octet-stream',
         size: content.byteLength,
-        inline: !!a.contentId && /^image\//i.test(a.mimeType || '') && (m.html ?? '').toLowerCase().includes(`cid:${a.contentId.replace(/^<|>$/g, '').toLowerCase()}`),
+        inline:
+          !!a.contentId &&
+          /^image\//i.test(a.mimeType || '') &&
+          (m.html ?? '').toLowerCase().includes(`cid:${a.contentId.replace(/^<|>$/g, '').toLowerCase()}`),
         contentId: a.contentId ? a.contentId.replace(/^<|>$/g, '') : null,
         content,
       }
@@ -64,7 +72,10 @@ export async function parseRawMail(source: Uint8Array): Promise<ParsedMail> {
 /** Adresy wpisane przez użytkownika: „Jan <jan@x.pl>, ola@y.pl” → lista; błędny adres = wyjątek z tym adresem. */
 export function parseRecipientList(raw: unknown): { list: MailAddress[]; bad: string | null } {
   const text = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join(',') : ''
-  const parts = text.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean)
+  const parts = text
+    .split(/[,;\n]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
   const list: MailAddress[] = []
   for (const p of parts.slice(0, 100)) {
     const m = p.match(/^(?:"?([^"<]*?)"?\s*)?<([^>]+)>$/)
@@ -78,7 +89,10 @@ export function parseRecipientList(raw: unknown): { list: MailAddress[]; bad: st
 export const formatAddress = (a: MailAddress) => (a.name ? `"${a.name.replace(/"/g, "'")}" <${a.address}>` : a.address)
 
 /** Obrazy osadzone w treści (cid:) → data: (podgląd w izolowanej ramce nie pobiera plików z aplikacji). Razem do ~3 MB. */
-export function inlineCidImages(html: string | null, parts: { contentId?: string | null; contentType: string; content: Uint8Array }[]): string | null {
+export function inlineCidImages(
+  html: string | null,
+  parts: { contentId?: string | null; contentType: string; content: Uint8Array }[],
+): string | null {
   if (!html || !/cid:/i.test(html)) return html
   let budget = 3 * 1024 * 1024
   const map = new Map<string, string>()

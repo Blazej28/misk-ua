@@ -24,17 +24,25 @@ describe('readActiveCompanyId / writeActiveCompanyId', () => {
     let cookies = ''
     const g = globalThis as Record<string, unknown>
     g.document = {
-      get cookie() { return cookies },
-      set cookie(v: string) { cookies = (cookies ? cookies + '; ' : '') + v.split(';')[0] },
+      get cookie() {
+        return cookies
+      },
+      set cookie(v: string) {
+        cookies = (cookies ? cookies + '; ' : '') + v.split(';')[0]
+      },
     }
     g.location = { protocol: 'https:' }
     g.localStorage = {
       getItem: () => null,
-      setItem: () => { throw new Error('QuotaExceededError') },
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      },
     }
     writeActiveCompanyId('u1', 'firma-b')
     expect(readActiveCompanyId('u1')).toBe('firma-b')
     expect(readActiveCompanyId('u2')).toBeNull()
-    delete g.document; delete g.location; delete g.localStorage
+    delete g.document
+    delete g.location
+    delete g.localStorage
   })
 })

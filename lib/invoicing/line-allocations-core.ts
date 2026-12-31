@@ -1,4 +1,5 @@
 import type { FaLine } from '@/lib/ksef/fa-xml'
+import { round2 } from '@/lib/utils'
 
 /** Pozycja faktury zakupowej z własnym projektem i kategorią (tabela invoice_line_allocations). */
 export interface LineAllocation {
@@ -15,7 +16,6 @@ export interface LineAllocation {
   scope_id?: string | null
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
 const toNum = (v?: string) => {
   if (v == null || v === '') return null
   const n = Number(String(v).replace(',', '.'))
@@ -29,7 +29,7 @@ const rateOf = (rate?: string) => {
 
 /**
  * Pozycje z XML (FaWiersz) → kwoty netto i brutto każdej pozycji.
- * Grosze z zaokrągleń VAT na poziomie faktury (do 1 грн) dopisujemy do największej pozycji,
+ * Grosze z zaokrągleń VAT na poziomie faktury (do 1 zł) dopisujemy do największej pozycji,
  * żeby suma pozycji równała się kwotom faktury. Gdy XML nie ma pozycji: jedna pozycja „Cała faktura”.
  */
 export function linesFromFa(
@@ -71,7 +71,17 @@ export function linesFromFa(
     seen.add(l.line_no)
   })
   if (!out.length) {
-    return [{ line_no: 1, name: 'Cała faktura', quantity: null, unit: null, vat_rate: null, net_amount: round2(Number(totals.net_amount) || 0), gross_amount: round2(Number(totals.gross_amount) || 0) }]
+    return [
+      {
+        line_no: 1,
+        name: 'Cała faktura',
+        quantity: null,
+        unit: null,
+        vat_rate: null,
+        net_amount: round2(Number(totals.net_amount) || 0),
+        gross_amount: round2(Number(totals.gross_amount) || 0),
+      },
+    ]
   }
   const fix = (key: 'net_amount' | 'gross_amount', target: number) => {
     const diff = round2((Number(target) || 0) - out.reduce((s, l) => s + l[key], 0))
@@ -118,7 +128,10 @@ export interface LineSummaryRow {
  * Podsumowanie pozycji faktury według kategorii, zakresu albo projektu:
  * suma netto i brutto oraz liczba pozycji, od największej kwoty brutto.
  */
-export function summarizeLines(lines: Pick<LineAllocation, 'net_amount' | 'gross_amount' | 'project_id' | 'category_id' | 'scope_id'>[], key: 'category_id' | 'scope_id' | 'project_id'): LineSummaryRow[] {
+export function summarizeLines(
+  lines: Pick<LineAllocation, 'net_amount' | 'gross_amount' | 'project_id' | 'category_id' | 'scope_id'>[],
+  key: 'category_id' | 'scope_id' | 'project_id',
+): LineSummaryRow[] {
   const map = new Map<string, LineSummaryRow>()
   for (const l of lines) {
     const id = l[key] ?? ''

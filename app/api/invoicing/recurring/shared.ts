@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { cleanUsageItems } from '@/lib/billing/usage'
+import { isVariable, WEEKLY_VARIABLE_ERROR, type ServiceSource } from '@/lib/invoicing/service-sources'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -10,10 +11,12 @@ export function scheduleFields(b: Record<string, unknown>, partial = false) {
   const has = (k: string) => !partial || k in b
   if (has('name')) out.name = typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 200) : null
   if (has('frequency')) {
-    if (!['weekly', 'monthly', 'quarterly', 'yearly'].includes(String(b.frequency ?? 'monthly'))) return { error: 'Nieznana częstotliwość' }
+    if (!['weekly', 'monthly', 'quarterly', 'yearly'].includes(String(b.frequency ?? 'monthly')))
+      return { error: 'Nieznana częstotliwość' }
     out.frequency = String(b.frequency ?? 'monthly')
   }
-  if (has('interval_count')) out.interval_count = Math.min(Math.max(Math.round(Number(b.interval_count ?? 1)) || 1, 1), 12)
+  if (has('interval_count'))
+    out.interval_count = Math.min(Math.max(Math.round(Number(b.interval_count ?? 1)) || 1, 1), 12)
   if (has('next_run')) {
     if (!DATE.test(String(b.next_run ?? ''))) return { error: 'Podaj datę pierwszej faktury' }
     out.next_run = String(b.next_run)
@@ -29,7 +32,9 @@ export function scheduleFields(b: Record<string, unknown>, partial = false) {
     out.max_count = Number.isFinite(n) && n > 0 ? n : null
   }
   if (has('sale_date_mode'))
-    out.sale_date_mode = ['issue', 'prev_month_end', 'month_end'].includes(String(b.sale_date_mode)) ? b.sale_date_mode : 'issue'
+    out.sale_date_mode = ['issue', 'prev_month_end', 'month_end'].includes(String(b.sale_date_mode))
+      ? b.sale_date_mode
+      : 'issue'
   if (has('payment_days')) out.payment_days = Math.min(Math.max(Math.round(Number(b.payment_days ?? 14)) || 0, 0), 365)
   for (const k of ['auto_issue', 'auto_ksef', 'auto_email', 'active']) if (k in b) out[k] = !!b[k]
   if (has('usage_company_id')) {
@@ -40,6 +45,16 @@ export function scheduleFields(b: Record<string, unknown>, partial = false) {
   if (!partial && !('auto_issue' in b)) out.auto_issue = true
   if (!partial && !out.name) delete out.name
   return out as Record<string, unknown> & { name?: string | null }
+}
+
+/** Pozycje z liczników liczą cały miesiąc, więc nie łączą się z fakturą co tydzień (BIL-05). */
+export function weeklyVariableError(s: {
+  frequency?: unknown
+  service_items?: unknown
+  [k: string]: unknown
+}): string | null {
+  const items = Array.isArray(s.service_items) ? (s.service_items as { source?: ServiceSource | null }[]) : []
+  return s.frequency === 'weekly' && items.some(i => isVariable(i.source)) ? WEEKLY_VARIABLE_ERROR : null
 }
 
 export async function loadSchedule(id: string) {
@@ -57,3 +72,8 @@ export async function usageCompanyError(f: Record<string, unknown>): Promise<str
   const g = await requireCompanyAccess(id)
   return g.error ? 'Nie masz dostępu do firmy, której zużycie chcesz doliczać' : null
 }
+
+/** Ten sam aktywny harmonogram już jest (blokada w bazie, migracja 498): powtórzony zapis zakładałby drugą fakturę co okres. */
+export const SCHEDULE_TAKEN = 'Taki sam aktywny harmonogram już jest na liście faktur cyklicznych'
+export const isScheduleTaken = (e: { message?: string } | null): boolean =>
+  !!e?.message && e.message.includes('recurring_schedule_exists')

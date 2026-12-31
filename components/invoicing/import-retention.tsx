@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -8,9 +9,11 @@ import type { ImportInvoice } from '@/lib/import/types'
 export const invoiceKeyOf = (i: Pick<ImportInvoice, 'number' | 'issue_date'>) => `${i.number}|${i.issue_date}`
 
 const fmtMoney = (n: number, cur = 'UAH') =>
-  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
-const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
-const pct = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%` : '')
+  n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+  (cur === 'UAH' ? ' грн' : ` ${cur}`)
+const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(APP_LOCALE) : '—')
+const pct = (part: number, whole: number) =>
+  whole > 0 ? `${((part / whole) * 100).toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })}%` : ''
 
 /**
  * Faktury zapłacone częściowo, pogrupowane wg kontrahenta: zaznaczasz, które pozostałe kwoty to kaucje
@@ -54,11 +57,12 @@ export function RetentionPicker({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="flex items-center gap-1.5 font-medium">
-            <ShieldCheck className="h-4 w-4 text-sky-600" /> Kaucje: co zostało do zapłaty
+            <ShieldCheck className="h-4 w-4 text-sky-700 dark:text-sky-400" /> Kaucje: co zostało do zapłaty
           </p>
           <p className="text-xs text-muted-foreground">
-            {all.length} faktur zapłaconych częściowo u {groups.length} kontrahentów. Zaznaczone reszty zapiszemy jako kaucję
-            (faktura pokaże „kaucja zatrzymana” i przypomni o zwrocie), niezaznaczone jako zwykłą niedopłatę. Teraz:{' '}
+            {all.length} faktur zapłaconych częściowo u {groups.length} kontrahentów. Zaznaczone reszty zapiszemy jako
+            kaucję (faktura pokaże „kaucja zatrzymana” i przypomni o zwrocie), niezaznaczone jako zwykłą niedopłatę.
+            Teraz:{' '}
             <b>
               {chosen.length} kaucji na {fmtMoney(chosenSum)}
             </b>
@@ -85,8 +89,16 @@ export function RetentionPicker({
                   onCheckedChange={v => setMany(g.list, v === true)}
                   aria-label={`Kaucje: ${g.name}`}
                 />
-                <button type="button" className="flex min-w-0 flex-1 items-center gap-1 text-left" onClick={() => setOpen(open === g.key ? null : g.key)}>
-                  {open === g.key ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                  onClick={() => setOpen(open === g.key ? null : g.key)}
+                >
+                  {open === g.key ? (
+                    <ChevronDown className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 shrink-0" />
+                  )}
                   <span className="truncate">{g.name}</span>
                   {g.nip && <span className="shrink-0 text-xs text-muted-foreground">{g.nip}</span>}
                 </button>
@@ -105,12 +117,14 @@ export function RetentionPicker({
                       <span className="font-medium">{i.number}</span>
                       <span className="text-muted-foreground">{fmtDate(i.issue_date)}</span>
                       <span>
-                        brutto {fmtMoney(i.gross_amount, i.currency)}, zapłacono {fmtMoney(i.payment!.paid_amount, i.currency)}
+                        brutto {fmtMoney(i.gross_amount, i.currency)}, zapłacono{' '}
+                        {fmtMoney(i.payment!.paid_amount, i.currency)}
                         {i.payment!.payment_date && ` (${fmtDate(i.payment!.payment_date)})`}, zostało{' '}
                         <b>{fmtMoney(i.payment!.remaining, i.currency)}</b>
                       </span>
                       <span className="text-muted-foreground">
-                        {pct(i.payment!.remaining, i.gross_amount)} brutto · {pct(i.payment!.remaining, i.net_amount)} netto
+                        {pct(i.payment!.remaining, i.gross_amount)} brutto · {pct(i.payment!.remaining, i.net_amount)}{' '}
+                        netto
                       </span>
                     </label>
                   ))}

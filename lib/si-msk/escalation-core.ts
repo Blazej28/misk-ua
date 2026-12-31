@@ -1,12 +1,12 @@
 /**
- * Pytania, na które MiSKA nie znała odpowiedzi, idą do administracji (panel superadmina).
+ * Pytania, na które MiSKa nie znała odpowiedzi, idą do administracji (panel superadmina).
  * Bez zależności serwerowych (testowalne).
  */
 import { ACCOUNTANT_HINT } from '@/lib/si-msk/scope'
 
 export type AnswerFlag = 'no_data' | 'unknown' | 'error' | null
 
-/** Czy pytanie przekazujemy administracji (MiSKA nie wiedziała albo nie pobrała danych; błąd techniczny osobno). */
+/** Czy pytanie przekazujemy administracji (MiSKa nie wiedziała albo nie pobrała danych; błąd techniczny osobno). */
 export function shouldEscalate(flag: AnswerFlag): boolean {
   return flag === 'unknown' || flag === 'no_data'
 }
@@ -27,5 +27,5 @@ export function withAdminHint(text: string, channel: 'app' | 'whatsapp'): string
 /** Treść odpowiedzi administracji dla użytkownika (powiadomienie, e-mail, WhatsApp). */
 export function adminReplyText(question: string, reply: string): string {
   const q = question.trim().replace(/\s+/g, ' ')
-  return `Odpowiedź administracji na Twoje pytanie do MiSKI:\n„${q.length > 300 ? `${q.slice(0, 300)}…` : q}”\n\n${reply.trim()}`
+  return `Odpowiedź administracji na Twoje pytanie do MiSKi:\n„${q.length > 300 ? `${q.slice(0, 300)}…` : q}”\n\n${reply.trim()}`
 }

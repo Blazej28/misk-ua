@@ -1,9 +1,10 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { maskPesel } from '@/lib/security/pii'
 import { z } from 'zod'
 import type { ParsedStatement, ParsedTx } from './parse'
 import { isEncryptedPdf, pageToLines, PdfPasswordError, readPdfText } from '@/lib/pdf/text'
 import { isPkoHistory, parsePkoHistory } from './pko-history'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Wyciąg w PDF. Wynik NIE jest zapisywany od razu — użytkownik ogląda podgląd i dopiero go zatwierdza.
@@ -22,7 +23,7 @@ export const PDF_MAX_TX = 1000
 export const HISTORY_MAX_TX = 10000
 export const HISTORY_MAX_PAGES = 1000
 
-const MODEL = process.env.BANK_PDF_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.BANK_PDF_MODEL || AI_MODELS.fast
 
 /** Błąd z komunikatem dla użytkownika (np. PDF z hasłem do otwarcia, za dużo stron). */
 export class PdfUserError extends Error {}
@@ -38,7 +39,8 @@ export function checkPdf(buf: Uint8Array, opts: { forStatement?: boolean } = {})
   if (opts.forStatement) return null
   const body = new TextDecoder('latin1').decode(buf)
   // Wywołujący zdejmuje wcześniej samą blokadę edycji (openPdfWithoutPassword) – tu zostaje tylko PDF z hasłem do otwarcia
-  if (/\/Encrypt\b/.test(body)) return 'PDF потребує пароля для відкриття. Збережіть його без пароля (напр. «Друк → Зберегти як PDF») і завантажте знову.'
+  if (/\/Encrypt\b/.test(body))
+    return 'PDF потребує пароля для відкриття. Збережіть його без пароля (напр. «Друк → Зберегти як PDF») і завантажте знову.'
   return tooManyPages(countPages(buf))
 }
 
@@ -46,7 +48,8 @@ export function checkPdf(buf: Uint8Array, opts: { forStatement?: boolean } = {})
 function tooManyPages(n: number): string | null {
   return n > PDF_MAX_PAGES ? `PDF ma ${n} stron (maks. ${PDF_MAX_PAGES}). Podziel wyciąg na krótsze okresy.` : null
 }
-const countPages = (buf: Uint8Array) => (new TextDecoder('latin1').decode(buf).match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length
+const countPages = (buf: Uint8Array) =>
+  (new TextDecoder('latin1').decode(buf).match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length
 
 const txSchema = z.object({
   booking_date: z.string().describe('Data księgowania w formacie RRRR-MM-DD'),
@@ -121,7 +124,13 @@ export function parseAiLines(text: string): ChunkResult {
     const f = line.split('|').map(x => x.trim())
     if (f[0] === 'X' && f.length === 1) r.notStatement = true
     else if (f[0] === 'A') r.account = r.account ?? (f[1] || null)
-    else if (f[0] === 'P' && /^\d{4}-\d{2}-\d{2}$/.test(f[1] ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(f[2] ?? '') && f[1] <= f[2]) r.period = r.period ?? { from: f[1], to: f[2] }
+    else if (
+      f[0] === 'P' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(f[1] ?? '') &&
+      /^\d{4}-\d{2}-\d{2}$/.test(f[2] ?? '') &&
+      f[1] <= f[2]
+    )
+      r.period = r.period ?? { from: f[1], to: f[2] }
     else if (f[0] === 'O') r.opening = r.opening ?? num(f[1])
     else if (f[0] === 'C') r.closing = num(f[1]) ?? r.closing
     else if (f[0] === 'T' && f.length >= 3) {
@@ -139,24 +148,35 @@ export function parseAiLines(text: string): ChunkResult {
   return r
 }
 
-async function readChunk(chunk: Uint8Array | string, signal: AbortSignal): Promise<ChunkResult> {
-  const { text } = await generateText({
-    model: MODEL,
-    abortSignal: signal,
-    maxOutputTokens: 32_000,
-    messages: [
-      {
-        role: 'user',
-        content:
-          typeof chunk === 'string'
-            ? [{ type: 'text', text: `${PROMPT}\n\nTekst stron dokumentu (kolumny rozdzielone podwójną spacją):\n\n${maskPesel(chunk)}` }]
-            : [
-                { type: 'file', data: chunk, mediaType: 'application/pdf' },
-                { type: 'text', text: PROMPT },
-              ],
-      },
-    ],
-  })
+/** Kogo obciąża odczyt AI: firmę albo osobę z kontem prywatnym. */
+export type PdfPayer = { companyId: string; userId?: string } | { userId: string; companyId?: undefined }
+
+async function readChunk(chunk: Uint8Array | string, signal: AbortSignal, payer: PdfPayer): Promise<ChunkResult> {
+  const { text } = await generateTextTracked(
+    { source: 'bank_pdf', ...payer },
+    {
+      model: MODEL,
+      abortSignal: signal,
+      maxOutputTokens: 32_000,
+      messages: [
+        {
+          role: 'user',
+          content:
+            typeof chunk === 'string'
+              ? [
+                  {
+                    type: 'text',
+                    text: `${PROMPT}\n\nTekst stron dokumentu (kolumny rozdzielone podwójną spacją):\n\n${maskPesel(chunk)}`,
+                  },
+                ]
+              : [
+                  { type: 'file', data: chunk, mediaType: 'application/pdf' },
+                  { type: 'text', text: PROMPT },
+                ],
+        },
+      ],
+    },
+  )
   return parseAiLines(text)
 }
 
@@ -166,7 +186,10 @@ const clean = (s: string | null | undefined, max: number) => {
 }
 
 /** Porządkuje i sprawdza operacje (zarówno z AI, jak i odesłane z podglądu przez przeglądarkę). */
-export function sanitizeTx(list: unknown[], max = PDF_MAX_TX): { transactions: ParsedTx[]; skipped: number; overLimit: number } {
+export function sanitizeTx(
+  list: unknown[],
+  max = PDF_MAX_TX,
+): { transactions: ParsedTx[]; skipped: number; overLimit: number } {
   const out: ParsedTx[] = []
   let skipped = 0
   for (const raw of list.slice(0, max)) {
@@ -177,7 +200,8 @@ export function sanitizeTx(list: unknown[], max = PDF_MAX_TX): { transactions: P
     }
     const t = r.data
     const d = t.booking_date.trim().slice(0, 10)
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= '2000-01-01' && d <= '2100-01-01'
+    const valid =
+      /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= '2000-01-01' && d <= '2100-01-01'
     const amount = Math.round(t.amount * 100) / 100
     if (!valid || !Number.isFinite(amount) || amount === 0 || Math.abs(amount) >= 1e10) {
       skipped++
@@ -210,14 +234,15 @@ export interface PdfPreview extends Omit<ParsedStatement, 'format'> {
 const HISTORY_NOTE =
   'To historia rachunku (zestawienie operacji), nie wyciąg. Operacje możesz zapisać już teraz — gdy później wgrasz wyciąg za ten okres, te same operacje nie zapiszą się drugi raz.'
 
-export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
+export async function parsePdfStatement(buf: Uint8Array, payer: PdfPayer): Promise<PdfPreview> {
   const encrypted = isEncryptedPdf(buf)
   // Warstwa tekstowa: rozpoznanie historii rachunku PKO i tekst zabezpieczonych PDF
   let text: Awaited<ReturnType<typeof readPdfText>> | null = null
   try {
     text = await readPdfText(buf, HISTORY_MAX_PAGES)
   } catch (e) {
-    if (e instanceof PdfPasswordError) throw new PdfUserError('PDF wymaga hasła do otwarcia. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.')
+    if (e instanceof PdfPasswordError)
+      throw new PdfUserError('PDF wymaga hasła do otwarcia. Pobierz z banku wersję bez hasła albo wyciąg w MT940/CSV.')
     if (encrypted) throw e
   }
   if (text && isPkoHistory(text.pages)) {
@@ -225,44 +250,87 @@ export async function parsePdfStatement(buf: Uint8Array): Promise<PdfPreview> {
     const { transactions, skipped, overLimit } = sanitizeTx(h.transactions, HISTORY_MAX_TX)
     const cut = (text.numPages ?? 0) > text.pages.length
     // Za duży plik: wyraźnie, a nie jako „wiersze bez daty” (PKO wypisuje od najnowszych — ucięte są najstarsze)
-    if (overLimit || cut) throw new PdfUserError(`Історія містить ${cut ? `${text.numPages} сторінок (макс. ${HISTORY_MAX_PAGES})` : `${h.transactions.length} операцій (макс. ${HISTORY_MAX_TX})`}. Завантажте з банку історію за коротші періоди (наприклад, по роках) і додайте файли по черзі — нічого не задублюється.`)
-    const warnings = [HISTORY_NOTE, ...h.warnings, ...(skipped ? [`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`] : [])]
-    return { format: 'pdf', source: 'history', account: h.account, transactions, opening_balance: null, closing_balance: null, period: h.period, warnings }
+    if (overLimit || cut)
+      throw new PdfUserError(
+        `Історія містить ${cut ? `${text.numPages} сторінок (макс. ${HISTORY_MAX_PAGES})` : `${h.transactions.length} операцій (макс. ${HISTORY_MAX_TX})`}. Завантажте з банку історію за коротші періоди (наприклад, по роках) і додайте файли по черзі — нічого не задублюється.`,
+      )
+    const warnings = [
+      HISTORY_NOTE,
+      ...h.warnings,
+      ...(skipped ? [`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`] : []),
+    ]
+    return {
+      format: 'pdf',
+      source: 'history',
+      account: h.account,
+      transactions,
+      opening_balance: null,
+      closing_balance: null,
+      period: h.period,
+      warnings,
+    }
   }
 
   let chunks: (Uint8Array | string)[]
   if (encrypted) {
     // Zaszyfrowany PDF (tylko blokada edycji): AI nie odczyta pliku, więc dostaje tekst stron
     const pages = (text?.pages ?? []).map(p => pageToLines(p).join('\n'))
-    if (!pages.join('').trim()) throw new PdfUserError('Nie udało się odczytać tekstu z zabezpieczonego PDF. Pobierz z banku wersję bez zabezpieczeń albo wyciąg w MT940/CSV.')
+    if (!pages.join('').trim())
+      throw new PdfUserError(
+        'Nie udało się odczytać tekstu z zabezpieczonego PDF. Pobierz z banku wersję bez zabezpieczeń albo wyciąg w MT940/CSV.',
+      )
     const tooMany = tooManyPages(pages.length)
     if (tooMany) throw new PdfUserError(tooMany)
     chunks = []
-    for (let i = 0; i < pages.length; i += PAGES_PER_CHUNK) chunks.push(pages.slice(i, i + PAGES_PER_CHUNK).join('\n\n--- następna strona ---\n\n'))
+    for (let i = 0; i < pages.length; i += PAGES_PER_CHUNK)
+      chunks.push(pages.slice(i, i + PAGES_PER_CHUNK).join('\n\n--- następna strona ---\n\n'))
   } else {
     const tooMany = tooManyPages(countPages(buf))
     if (tooMany) throw new PdfUserError(tooMany)
     chunks = await splitPdf(buf)
   }
   const signal = AbortSignal.timeout(AI_TIMEOUT_MS)
-  const parts = await Promise.all(chunks.map(c => readChunk(c, signal)))
+  const parts = await Promise.all(chunks.map(c => readChunk(c, signal, payer)))
   const warnings: string[] = []
   if (parts.every(p => p.notStatement || !p.rows.length) && parts.some(p => p.notStatement)) {
-    return { format: 'pdf', account: null, transactions: [], opening_balance: null, closing_balance: null, period: null, warnings: ['Ten PDF nie wygląda na wyciąg bankowy'] }
+    return {
+      format: 'pdf',
+      account: null,
+      transactions: [],
+      opening_balance: null,
+      closing_balance: null,
+      period: null,
+      warnings: ['Ten PDF nie wygląda na wyciąg bankowy'],
+    }
   }
   const { transactions, skipped, overLimit } = sanitizeTx(parts.flatMap(p => p.rows))
   if (skipped) warnings.push(`Pominięto ${skipped} wierszy bez poprawnej daty lub kwoty`)
-  if (overLimit) warnings.push(`У файлі понад ${PDF_MAX_TX} операцій — завантажено перші ${PDF_MAX_TX}. Розділіть виписку на коротші періоди й додайте решту окремо.`)
+  if (overLimit)
+    warnings.push(
+      `У файлі понад ${PDF_MAX_TX} операцій — завантажено перші ${PDF_MAX_TX}. Розділіть виписку на коротші періоди й додайте решту окремо.`,
+    )
   // Kontrola: saldo początkowe (pierwszy fragment, który je ma) + suma operacji = saldo końcowe (ostatni fragment)
   const ob = parts.find(p => p.opening !== null)?.opening ?? null
   const cb = [...parts].reverse().find(p => p.closing !== null)?.closing ?? null
   if (ob !== null && cb !== null && transactions.length) {
     const sum = transactions.reduce((s, t) => s + t.amount, 0)
     const diff = Math.round((ob + sum - cb) * 100) / 100
-    if (Math.abs(diff) > 0.01) warnings.push(`Suma operacji nie zgadza się z saldami wyciągu (różnica ${diff.toFixed(2)}). Sprawdź podgląd, czy niczego nie brakuje.`)
+    if (Math.abs(diff) > 0.01)
+      warnings.push(
+        `Suma operacji nie zgadza się z saldami wyciągu (różnica ${diff.toFixed(2)}). Sprawdź podgląd, czy niczego nie brakuje.`,
+      )
   }
   const accRaw = parts.find(p => p.account)?.account
   const acc = accRaw?.replace(/[\s-]/g, '').toUpperCase() || null
   const period = parts.find(p => p.period)?.period ?? null
-  return { format: 'pdf', source: 'ai', account: acc, transactions, opening_balance: ob, closing_balance: cb, period, warnings }
+  return {
+    format: 'pdf',
+    source: 'ai',
+    account: acc,
+    transactions,
+    opening_balance: ob,
+    closing_balance: cb,
+    period,
+    warnings,
+  }
 }

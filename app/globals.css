@@ -13,14 +13,14 @@
   --popover-foreground: oklch(0.21 0.04 262);
   --primary: oklch(0.31 0.11 262);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.60 0.13 166);
+  --secondary: oklch(0.53 0.12 166); /* biel na tym tle: kontrast 4,7:1 (WCAG AA dla małego tekstu; było 3,6:1) */
   --secondary-foreground: oklch(0.99 0 0);
   --muted: oklch(0.965 0.006 255);
   /* Podświetlenie wiersza listy/tabeli pod kursorem */
   --row-hover: oklch(0.93 0.05 232);
   --row-hover-bar: oklch(0.66 0.15 236);
-  --muted-foreground: oklch(0.50 0.03 260);
-  --accent: oklch(0.60 0.13 166);
+  --muted-foreground: oklch(0.5 0.03 260);
+  --accent: oklch(0.53 0.12 166);
   --accent-foreground: oklch(0.99 0 0);
   --destructive: oklch(0.577 0.215 27.3);
   --destructive-foreground: oklch(0.985 0 0);
@@ -30,21 +30,25 @@
   --chart-1: oklch(0.35 0.12 262);
   --chart-2: oklch(0.62 0.13 166);
   --chart-3: oklch(0.68 0.13 210);
-  --chart-4: oklch(0.80 0.12 85);
-  --chart-5: oklch(0.48 0.10 235);
+  --chart-4: oklch(0.8 0.12 85);
+  --chart-5: oklch(0.48 0.1 235);
   --radius: 0.75rem;
   --sidebar: oklch(0.205 0.055 262);
   --sidebar-foreground: oklch(0.95 0.01 250);
-  --sidebar-primary: oklch(0.70 0.14 166);
+  --sidebar-primary: oklch(0.7 0.14 166);
   --sidebar-primary-foreground: oklch(0.18 0.04 262);
   --sidebar-accent: oklch(0.27 0.06 262);
   --sidebar-accent-foreground: oklch(0.98 0.005 250);
-  --sidebar-border: oklch(0.30 0.05 262);
-  --sidebar-ring: oklch(0.70 0.14 166);
+  --sidebar-border: oklch(0.3 0.05 262);
+  --sidebar-ring: oklch(0.7 0.14 166);
 
   --gold: oklch(0.82 0.11 85);
-  --elev-soft: 0 1px 2px oklch(0.25 0.05 262 / 0.04), 0 2px 6px -1px oklch(0.25 0.05 262 / 0.04), 0 12px 32px -12px oklch(0.25 0.05 262 / 0.10);
-  --elev-lift: 0 1px 2px oklch(0.25 0.05 262 / 0.05), 0 8px 20px -6px oklch(0.25 0.05 262 / 0.12), 0 24px 48px -20px oklch(0.25 0.05 262 / 0.18);
+  --elev-soft:
+    0 1px 2px oklch(0.25 0.05 262 / 0.04), 0 2px 6px -1px oklch(0.25 0.05 262 / 0.04),
+    0 12px 32px -12px oklch(0.25 0.05 262 / 0.1);
+  --elev-lift:
+    0 1px 2px oklch(0.25 0.05 262 / 0.05), 0 8px 20px -6px oklch(0.25 0.05 262 / 0.12),
+    0 24px 48px -20px oklch(0.25 0.05 262 / 0.18);
   /* Tło pod kursorem na klikalnych elementach (wiersze, pozycje list, przyciski bez wypełnienia) */
   --hover: oklch(0.31 0.11 262 / 0.07);
   --hover-strong: oklch(0.31 0.11 262 / 0.11);
@@ -64,17 +68,17 @@
   --muted: oklch(0.235 0.03 262);
   --row-hover: oklch(0.33 0.07 242);
   --row-hover-bar: oklch(0.75 0.14 232);
-  --muted-foreground: oklch(0.70 0.02 255);
+  --muted-foreground: oklch(0.7 0.02 255);
   --accent: oklch(0.27 0.04 262);
   --accent-foreground: oklch(0.96 0.005 250);
-  --destructive: oklch(0.50 0.17 25.7);
-  --destructive-foreground: oklch(0.70 0.19 25.3);
+  --destructive: oklch(0.5 0.17 25.7);
+  --destructive-foreground: oklch(0.7 0.19 25.3);
   --border: oklch(0.28 0.035 262);
-  --input: oklch(0.30 0.035 262);
+  --input: oklch(0.3 0.035 262);
   --ring: oklch(0.72 0.14 166);
   --chart-1: oklch(0.65 0.15 255);
   --chart-2: oklch(0.72 0.14 166);
-  --chart-3: oklch(0.80 0.12 85);
+  --chart-3: oklch(0.8 0.12 85);
   --chart-4: oklch(0.68 0.18 300);
   --chart-5: oklch(0.68 0.19 20);
   --sidebar: oklch(0.13 0.025 262);
@@ -149,7 +153,9 @@
     font-feature-settings: 'cv11', 'ss01', 'ss03';
     text-rendering: optimizeLegibility;
   }
-  h1, h2, h3 {
+  h1,
+  h2,
+  h3 {
     letter-spacing: -0.02em;
   }
 
@@ -194,16 +200,16 @@
   input,
   textarea,
   select,
-  [contenteditable="true"] {
-    caret-color: hsl(var(--foreground));
+  [contenteditable='true'] {
+    caret-color: var(--foreground);
   }
 
   /* Dark mode caret styling */
   .dark input,
   .dark textarea,
   .dark select,
-  .dark [contenteditable="true"] {
-    caret-color: hsl(var(--foreground));
+  .dark [contenteditable='true'] {
+    caret-color: var(--foreground);
   }
 
   /* Natywne listy rozwijane (<select>), kalendarze i paski przewijania
@@ -275,20 +281,48 @@
   }
 }
 
+/* ───────────── Telefon/tablet w przeglądarce: stały pasek adresu i nagłówek ─────────────
+   Chrome/Safari chowają pasek adresu, gdy przewija się cały dokument, a przy tym zmienia się
+   wysokość okna i nagłówek MiSK „skacze”. To aplikacja użytkowa, nie strona do czytania: w przeglądarce
+   dokument stoi, a przewija się tylko treść (`main.dashboard-main`). Pasek przeglądarki i nagłówek są
+   widoczne cały czas. Pełny ekran bez paska = zainstalowana aplikacja (display-mode: standalone),
+   tam nic się nie zmienia. Komputer (mysz) też bez zmian. lib/list-scroll.ts i lib/nav-back.ts już
+   obsługują `main` jako element przewijany. */
+@media screen and (display-mode: browser) and (pointer: coarse) {
+  html:has(.dashboard-inset),
+  html:has(.dashboard-inset) body {
+    height: 100%;
+    overflow: hidden;
+  }
+  [data-slot='sidebar-wrapper']:has(> .dashboard-inset) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .dashboard-inset {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .dashboard-inset > div.flex-1 {
+    min-height: 0;
+  }
+  .dashboard-main {
+    overflow-y: auto;
+  }
+}
+
 /* ───────────────── Wygląd premium panelu ───────────────── */
 
 /* Tło obszaru roboczego: delikatna poświata u góry */
 .dashboard-inset {
   background:
-    radial-gradient(1200px 420px at 20% -120px, oklch(0.60 0.13 166 / 0.07), transparent 70%),
-    radial-gradient(900px 380px at 90% -160px, oklch(0.35 0.12 262 / 0.07), transparent 70%),
-    var(--background);
+    radial-gradient(1200px 420px at 20% -120px, oklch(0.6 0.13 166 / 0.07), transparent 70%),
+    radial-gradient(900px 380px at 90% -160px, oklch(0.35 0.12 262 / 0.07), transparent 70%), var(--background);
 }
 .dark .dashboard-inset {
   background:
-    radial-gradient(1200px 420px at 20% -120px, oklch(0.60 0.13 166 / 0.10), transparent 70%),
-    radial-gradient(900px 380px at 90% -160px, oklch(0.55 0.15 262 / 0.12), transparent 70%),
-    var(--background);
+    radial-gradient(1200px 420px at 20% -120px, oklch(0.6 0.13 166 / 0.1), transparent 70%),
+    radial-gradient(900px 380px at 90% -160px, oklch(0.55 0.15 262 / 0.12), transparent 70%), var(--background);
 }
 /* Strony, które same malują pełne tło, nie zasłaniają poświaty */
 .dashboard-main > .min-h-screen.bg-background {
@@ -342,7 +376,10 @@
   border-radius: 0.65rem;
   color: oklch(0.95 0.01 250 / 0.72);
   font-weight: 500;
-  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
 }
 .dashboard-sidebar .nav-item:hover {
   background: oklch(1 0 0 / 0.06);
@@ -350,12 +387,16 @@
 }
 .dashboard-sidebar .nav-item svg {
   opacity: 0.8;
-  transition: color 160ms ease, opacity 160ms ease;
+  transition:
+    color 160ms ease,
+    opacity 160ms ease;
 }
 .dashboard-sidebar .nav-item[data-active='true'] {
   color: oklch(1 0 0);
   background: linear-gradient(90deg, oklch(1 0 0 / 0.13), oklch(1 0 0 / 0.04));
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08), 0 8px 20px -10px oklch(0 0 0 / 0.5);
+  box-shadow:
+    inset 0 0 0 1px oklch(1 0 0 / 0.08),
+    0 8px 20px -10px oklch(0 0 0 / 0.5);
 }
 .dashboard-sidebar .nav-item[data-active='true'] svg {
   opacity: 1;
@@ -369,8 +410,8 @@
   bottom: 0.55rem;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, oklch(0.80 0.14 166), oklch(0.62 0.14 175));
-  box-shadow: 0 0 12px oklch(0.70 0.14 166 / 0.7);
+  background: linear-gradient(180deg, oklch(0.8 0.14 166), oklch(0.62 0.14 175));
+  box-shadow: 0 0 12px oklch(0.7 0.14 166 / 0.7);
 }
 
 /* Rozwijane grupy w menu klienta i księgowej: nagłówek świeci się, gdy grupa jest rozwinięta
@@ -396,7 +437,9 @@
   color: oklch(0.95 0.01 250 / 0.68);
   font-size: 0.8125rem;
   font-weight: 500;
-  transition: background-color 160ms ease, color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 .dashboard-sidebar .nav-subitem svg {
   opacity: 0.75;
@@ -465,7 +508,9 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) > [data-slot='card'] {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    > [data-slot='card'] {
     flex: 1 0 auto;
     min-width: 6.25rem;
     gap: 0.125rem;
@@ -473,24 +518,36 @@
     border-radius: 0.875rem;
     box-shadow: none;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) [data-slot='card-header'] {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    [data-slot='card-header'] {
     display: block;
     padding: 0;
     container-type: normal;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) [data-slot='card-header'] > svg {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    [data-slot='card-header']
+    > svg {
     display: none;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) [data-slot='card-title'] {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    [data-slot='card-title'] {
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--muted-foreground);
     white-space: nowrap;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) [data-slot='card-content'] {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    [data-slot='card-content'] {
     padding: 0;
   }
-  .dashboard-main .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child) [data-slot='card-content'] > .text-2xl {
+  .dashboard-main
+    .grid:has(> [data-slot='card'] > [data-slot='card-content'] > .text-2xl:only-child)
+    [data-slot='card-content']
+    > .text-2xl {
     font-size: 1.125rem;
     line-height: 1.5rem;
   }
@@ -515,9 +572,7 @@
   border-style: dashed;
   border-color: oklch(0.55 0.05 262 / 0.22);
   border-radius: 1.25rem;
-  background:
-    radial-gradient(420px 160px at 50% 0%, oklch(0.60 0.13 166 / 0.07), transparent 75%),
-    var(--card);
+  background: radial-gradient(420px 160px at 50% 0%, oklch(0.6 0.13 166 / 0.07), transparent 75%), var(--card);
   padding-block: 3.5rem;
 }
 .dashboard-main .border-dashed.text-center > svg:first-child {
@@ -528,11 +583,13 @@
   border-radius: 1.1rem;
   color: var(--primary);
   background: linear-gradient(145deg, oklch(0.97 0.02 166), oklch(0.94 0.02 255));
-  box-shadow: inset 0 0 0 1px oklch(0.35 0.08 262 / 0.08), 0 10px 24px -12px oklch(0.35 0.10 262 / 0.45);
+  box-shadow:
+    inset 0 0 0 1px oklch(0.35 0.08 262 / 0.08),
+    0 10px 24px -12px oklch(0.35 0.1 262 / 0.45);
   margin-bottom: 0.75rem;
 }
 .dark .dashboard-main .border-dashed.text-center > svg:first-child {
-  background: linear-gradient(145deg, oklch(0.30 0.05 166), oklch(0.25 0.04 262));
+  background: linear-gradient(145deg, oklch(0.3 0.05 166), oklch(0.25 0.04 262));
 }
 .dashboard-main .border-dashed.text-center > p:first-of-type {
   font-size: 1.05rem;
@@ -554,11 +611,11 @@
 
 /* Płynne przewijanie i zaznaczenie w kolorach marki */
 ::selection {
-  background: oklch(0.60 0.13 166 / 0.28);
+  background: oklch(0.6 0.13 166 / 0.28);
   color: var(--foreground);
 }
 .dark ::selection {
-  background: oklch(0.60 0.13 166 / 0.45);
+  background: oklch(0.6 0.13 166 / 0.45);
   color: var(--foreground);
 }
 
@@ -587,7 +644,11 @@ tr.cursor-pointer {
 /* Karta lub kafelek, który coś otwiera (sam albo opakowany w link) */
 .dashboard-main [data-slot='card'].cursor-pointer,
 .dashboard-main a[href] > [data-slot='card'] {
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease,
+    background-color 160ms ease;
 }
 .dashboard-main [data-slot='card'].cursor-pointer:hover,
 .dashboard-main a[href]:hover > [data-slot='card'] {
@@ -599,7 +660,9 @@ tr.cursor-pointer {
 /* Etykieta-filtr (np. statusy nad listą) */
 [data-slot='badge'].cursor-pointer,
 button > [data-slot='badge'] {
-  transition: box-shadow 140ms ease, filter 140ms ease;
+  transition:
+    box-shadow 140ms ease,
+    filter 140ms ease;
 }
 [data-slot='badge'].cursor-pointer:hover,
 button:hover > [data-slot='badge'] {
@@ -634,19 +697,19 @@ html[data-account='personal'] {
   --secondary: oklch(0.72 0.12 70);
   --secondary-foreground: oklch(0.22 0.03 45);
   --muted: oklch(0.955 0.016 75);
-  --muted-foreground: oklch(0.50 0.03 50);
+  --muted-foreground: oklch(0.5 0.03 50);
   --accent: oklch(0.72 0.12 70);
   --accent-foreground: oklch(0.22 0.03 45);
   --border: oklch(0.91 0.02 70);
   --input: oklch(0.89 0.025 70);
   --ring: oklch(0.62 0.13 50);
-  --sidebar: oklch(0.30 0.045 45);
+  --sidebar: oklch(0.3 0.045 45);
   --sidebar-foreground: oklch(0.96 0.015 75);
   --sidebar-primary: oklch(0.82 0.12 75);
   --sidebar-primary-foreground: oklch(0.25 0.04 45);
   --sidebar-accent: oklch(0.36 0.05 45);
   --sidebar-accent-foreground: oklch(0.98 0.01 75);
-  --sidebar-border: oklch(0.40 0.045 45);
+  --sidebar-border: oklch(0.4 0.045 45);
   --sidebar-ring: oklch(0.82 0.12 75);
   --hover: oklch(0.56 0.13 42 / 0.07);
   --hover-strong: oklch(0.56 0.13 42 / 0.11);
@@ -659,12 +722,12 @@ html.dark[data-account='personal'] {
   --popover: oklch(0.23 0.025 50);
   --popover-foreground: oklch(0.95 0.012 75);
   --primary: oklch(0.78 0.13 65);
-  --primary-foreground: oklch(0.20 0.03 45);
-  --secondary: oklch(0.30 0.035 50);
+  --primary-foreground: oklch(0.2 0.03 45);
+  --secondary: oklch(0.3 0.035 50);
   --secondary-foreground: oklch(0.95 0.012 75);
   --muted: oklch(0.26 0.025 50);
   --muted-foreground: oklch(0.72 0.03 70);
-  --accent: oklch(0.30 0.035 50);
+  --accent: oklch(0.3 0.035 50);
   --accent-foreground: oklch(0.95 0.012 75);
   --border: oklch(0.31 0.03 50);
   --input: oklch(0.33 0.03 50);
@@ -675,19 +738,16 @@ html.dark[data-account='personal'] {
 }
 html[data-account='personal'] .dashboard-inset {
   background:
-    radial-gradient(1200px 420px at 15% -120px, oklch(0.80 0.12 70 / 0.16), transparent 70%),
-    radial-gradient(900px 380px at 90% -160px, oklch(0.65 0.13 40 / 0.10), transparent 70%),
-    var(--background);
+    radial-gradient(1200px 420px at 15% -120px, oklch(0.8 0.12 70 / 0.16), transparent 70%),
+    radial-gradient(900px 380px at 90% -160px, oklch(0.65 0.13 40 / 0.1), transparent 70%), var(--background);
 }
 html.dark[data-account='personal'] .dashboard-inset {
-  background:
-    radial-gradient(1200px 420px at 15% -120px, oklch(0.70 0.12 65 / 0.10), transparent 70%),
-    var(--background);
+  background: radial-gradient(1200px 420px at 15% -120px, oklch(0.7 0.12 65 / 0.1), transparent 70%), var(--background);
 }
 html[data-account='personal'] .dashboard-sidebar [data-sidebar='sidebar'] {
   background:
-    radial-gradient(520px 260px at -10% -40px, oklch(0.80 0.12 75 / 0.20), transparent 70%),
-    radial-gradient(420px 320px at 120% 105%, oklch(0.60 0.13 35 / 0.25), transparent 70%),
+    radial-gradient(520px 260px at -10% -40px, oklch(0.8 0.12 75 / 0.2), transparent 70%),
+    radial-gradient(420px 320px at 120% 105%, oklch(0.6 0.13 35 / 0.25), transparent 70%),
     linear-gradient(180deg, oklch(0.34 0.05 45) 0%, oklch(0.25 0.04 40) 100%);
 }
 html.dark[data-account='personal'] .dashboard-sidebar [data-sidebar='sidebar'] {
@@ -697,7 +757,7 @@ html.dark[data-account='personal'] .dashboard-sidebar [data-sidebar='sidebar'] {
 }
 html[data-account='personal'] .dashboard-sidebar .nav-item[data-active='true']::before {
   background: linear-gradient(180deg, oklch(0.86 0.12 80), oklch(0.72 0.13 55));
-  box-shadow: 0 0 12px oklch(0.80 0.12 70 / 0.7);
+  box-shadow: 0 0 12px oklch(0.8 0.12 70 / 0.7);
 }
 
 /* ───────────────── Własna kolorystyka firmy (Ustawienia programu → Kolorystyka) ─────────────────
@@ -706,12 +766,20 @@ html[data-account='personal'] .dashboard-sidebar .nav-item[data-active='true']::
 html[data-brand-color] .dashboard-sidebar [data-sidebar='sidebar'] {
   background:
     radial-gradient(520px 260px at -10% -40px, color-mix(in oklch, var(--brand) 30%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in oklch, var(--brand) 48%, oklch(0.17 0.01 260)) 0%, color-mix(in oklch, var(--brand) 32%, oklch(0.13 0.01 260)) 100%);
+    linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--brand) 48%, oklch(0.17 0.01 260)) 0%,
+      color-mix(in oklch, var(--brand) 32%, oklch(0.13 0.01 260)) 100%
+    );
 }
 html.dark[data-brand-color] .dashboard-sidebar [data-sidebar='sidebar'] {
   background:
     radial-gradient(520px 260px at -10% -40px, color-mix(in oklch, var(--brand) 22%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in oklch, var(--brand) 26%, oklch(0.15 0.01 260)) 0%, color-mix(in oklch, var(--brand) 16%, oklch(0.11 0.01 260)) 100%);
+    linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--brand) 26%, oklch(0.15 0.01 260)) 0%,
+      color-mix(in oklch, var(--brand) 16%, oklch(0.11 0.01 260)) 100%
+    );
 }
 html[data-brand-color] .dashboard-sidebar .nav-item[data-active='true']::before {
   background: color-mix(in oklch, var(--brand) 60%, white);
@@ -734,6 +802,12 @@ html[data-brand-color] ::selection {
 }
 html[data-brand-color].dark ::selection {
   background: color-mix(in oklch, var(--brand) 45%, transparent);
+}
+/* Zaznaczony tekst na ciemnych panelach (np. nagłówek Panelu klienta) zostaje jasny, a nie ciemny na ciemnym */
+html [class*='text-white']::selection,
+html [class*='text-white'] > :not([class*='text-'])::selection {
+  color: #fff;
+  background: oklch(0.7 0.14 166 / 0.45);
 }
 
 /*
@@ -846,4 +920,113 @@ html[data-brand-color].dark ::selection {
 }
 [data-print-template='premium-2'] [data-amount-due] {
   border: 2px solid #0b1f3a;
+}
+
+/* Motywy sezonowe przy logo MiSK (components/brand/season-logo-decor.tsx) */
+.misk-bulb {
+  animation: misk-twinkle 1.6s ease-in-out infinite;
+}
+@keyframes misk-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 8px currentColor);
+  }
+  50% {
+    opacity: 0.35;
+    filter: none;
+  }
+}
+.misk-sun-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: misk-spin 40s linear infinite;
+}
+@keyframes misk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.misk-chick {
+  animation: misk-bob 2.4s ease-in-out infinite;
+}
+@keyframes misk-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .misk-bulb,
+  .misk-sun-rays,
+  .misk-chick {
+    animation: none;
+  }
+}
+
+/* Kontrast powiadomień (WCAG 2.2 AA 1.4.3, audyt 18.12.2026): kolory tekstu sonner w jasnym motywie
+   miały 3,2–4,3:1 na swoim tle; ciemniejsze odcienie dają ≥ 4,5:1. */
+html [data-sonner-toaster][data-theme='light'] {
+  --success-text: hsl(140, 100%, 23%);
+  --info-text: hsl(210, 92%, 35%);
+  --warning-text: hsl(31, 92%, 28%);
+  --error-text: hsl(360, 100%, 37%);
+}
+
+/* Samouczek krok po kroku: karta lekko drga po kliknięciu w przyciemnioną część ekranu (components/tour) */
+@keyframes tour-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+.tour-nudge {
+  animation: tour-nudge 0.35s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-nudge {
+    animation: none;
+  }
+}
+
+/* Dzwonek powiadomień: przy nieprzeczytanych co kilka sekund krótko się kołysze (components/notifications-bell.tsx) */
+@keyframes misk-bell-ring {
+  0%,
+  12%,
+  100% {
+    rotate: 0deg;
+  }
+  2% {
+    rotate: 14deg;
+  }
+  4% {
+    rotate: -12deg;
+  }
+  6% {
+    rotate: 9deg;
+  }
+  8% {
+    rotate: -6deg;
+  }
+  10% {
+    rotate: 3deg;
+  }
+}
+.misk-bell-ring {
+  transform-origin: 50% 10%;
+  animation: misk-bell-ring 5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .misk-bell-ring {
+    animation: none;
+  }
 }

@@ -7,10 +7,20 @@ import { signSession, verifySession } from '@/lib/auth/session-token'
 
 describe('historia logowań – urządzenie', () => {
   it('rozpoznaje telefon, tablet i komputer', () => {
-    expect(parseDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1')).toEqual({ kind: 'phone', browser: 'Safari' })
-    expect(parseDevice('Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36')).toEqual({ kind: 'phone', browser: 'Chrome' })
-    expect(parseDevice('Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 Chrome/120.0 Safari/537.36').kind).toBe('tablet')
-    expect(parseDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0')).toEqual({ kind: 'desktop', browser: 'Edge' })
+    expect(
+      parseDevice(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1',
+      ),
+    ).toEqual({ kind: 'phone', browser: 'Safari' })
+    expect(
+      parseDevice('Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'),
+    ).toEqual({ kind: 'phone', browser: 'Chrome' })
+    expect(
+      parseDevice('Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 Chrome/120.0 Safari/537.36').kind,
+    ).toBe('tablet')
+    expect(
+      parseDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0'),
+    ).toEqual({ kind: 'desktop', browser: 'Edge' })
     expect(deviceCode(null)).toBe('desktop|')
   })
 

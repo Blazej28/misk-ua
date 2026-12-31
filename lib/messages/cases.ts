@@ -21,7 +21,7 @@ import { CASE_NOTIFY, CASE_STATUS_LABELS, CASE_SYSTEM, CASE_TIME_UNITS } from '@
 
 /**
  * Sprawy w Wiadomościach (serwer): status, przejęcie przez księgową, licznik oczekiwania, przypomnienia.
- * Sprawa = rozmowa (message_threads) z kolumnami case_* z migracji 203. Bez migracji wszystko działa
+ * Sprawa = rozmowa (message_threads) z kolumnami case_* z migracji 218. Bez migracji wszystko działa
  * jak wcześniej – funkcje po cichu nic nie robią.
  */
 
@@ -62,17 +62,26 @@ export async function loadCase(threadId: string, db: Db = createServiceRoleClien
 async function rolesIn(db: Db, companyId: string): Promise<Map<string, string[]>> {
   const { data } = await db.from('company_users').select('user_id, role').eq('company_id', companyId)
   const out = new Map<string, string[]>()
-  for (const r of (data ?? []) as { user_id: string; role: string }[]) out.set(r.user_id, [...(out.get(r.user_id) ?? []), r.role])
+  for (const r of (data ?? []) as { user_id: string; role: string }[])
+    out.set(r.user_id, [...(out.get(r.user_id) ?? []), r.role])
   return out
 }
 
 /** Księgowe firmy; główna (zaproszona przez właściciela, bez shared_by) pierwsza. */
 export async function companyStaff(companyId: string, db: Db = createServiceRoleClient()): Promise<string[]> {
   let rows: { user_id: string; shared_by?: string | null }[] = []
-  const withShare = await db.from('company_users').select('user_id, shared_by').eq('company_id', companyId).in('role', [...STAFF_ROLES])
+  const withShare = await db
+    .from('company_users')
+    .select('user_id, shared_by')
+    .eq('company_id', companyId)
+    .in('role', [...STAFF_ROLES])
   if (!withShare.error) rows = (withShare.data ?? []) as typeof rows
   else {
-    const plain = await db.from('company_users').select('user_id').eq('company_id', companyId).in('role', [...STAFF_ROLES])
+    const plain = await db
+      .from('company_users')
+      .select('user_id')
+      .eq('company_id', companyId)
+      .in('role', [...STAFF_ROLES])
     rows = (plain.data ?? []) as typeof rows
   }
   rows.sort((a, b) => Number(!!a.shared_by) - Number(!!b.shared_by))
@@ -80,7 +89,11 @@ export async function companyStaff(companyId: string, db: Db = createServiceRole
 }
 
 /** Klient czy księgowa – wg roli nadawcy w firmie. */
-export async function authorKindFor(companyId: string, senderId: string | null, db: Db = createServiceRoleClient()): Promise<AuthorKind> {
+export async function authorKindFor(
+  companyId: string,
+  senderId: string | null,
+  db: Db = createServiceRoleClient(),
+): Promise<AuthorKind> {
   if (!senderId) return 'system'
   const roles = (await rolesIn(db, companyId)).get(senderId) ?? []
   return isCaseStaff(roles) ? 'accountant' : 'client'
@@ -90,7 +103,11 @@ export async function authorKindFor(companyId: string, senderId: string | null, 
  * Rozmowa staje się sprawą (gdy jeszcze nie jest): kanał, klient, przypisana księgowa (główna),
  * a księgowe firmy, których brakuje w rozmowie, dochodzą jako uczestniczki (widzą ją zgodnie z uprawnieniami).
  */
-export async function ensureCase(threadId: string, opts: { companyId: string; clientUserId: string; channel: CaseChannel }, db: Db = createServiceRoleClient()) {
+export async function ensureCase(
+  threadId: string,
+  opts: { companyId: string; clientUserId: string; channel: CaseChannel },
+  db: Db = createServiceRoleClient(),
+) {
   const c = await loadCase(threadId, db)
   if (!c) return
   const staff = await companyStaff(opts.companyId, db)
@@ -112,7 +129,8 @@ export async function ensureCase(threadId: string, opts: { companyId: string; cl
     const { data: members } = await db.from('message_thread_members').select('user_id').eq('thread_id', threadId)
     const have = new Set((members ?? []).map(m => m.user_id as string))
     const add = staff.filter(id => !have.has(id))
-    if (add.length) await db.from('message_thread_members').insert(add.map(user_id => ({ thread_id: threadId, user_id })))
+    if (add.length)
+      await db.from('message_thread_members').insert(add.map(user_id => ({ thread_id: threadId, user_id })))
   }
 }
 
@@ -125,7 +143,7 @@ export async function applyMessageToCase(input: {
   body: string
   senderId: string | null
   channel?: CaseChannel | null
-  /** bez dzwonka „nowa sprawa” (pytanie przekazane przez MiSKĘ ma już powiadomienie z Centrum AI) */
+  /** bez dzwonka „nowa sprawa” (pytanie przekazane przez MiSKę ma już powiadomienie z Centrum AI) */
   quiet?: boolean
 }) {
   const db = createServiceRoleClient()
@@ -142,7 +160,12 @@ export async function applyMessageToCase(input: {
     const assigned = staff.find(id => (members ?? []).some(m => m.user_id === id)) ?? null
     const { error } = await db
       .from('message_threads')
-      .update({ case_status: 'new', case_channel: input.channel ?? 'app', client_user_id: input.senderId, assigned_to: assigned })
+      .update({
+        case_status: 'new',
+        case_channel: input.channel ?? 'app',
+        client_user_id: input.senderId,
+        assigned_to: assigned,
+      })
       .eq('id', input.threadId)
     if (error) return
     c.case_status = 'new'
@@ -159,12 +182,20 @@ export async function applyMessageToCase(input: {
     if (!missingColumn(error)) console.error('[messages/cases] status:', error.message)
     return
   }
-  if (becameWaiting && !input.quiet) await notifyNewCase(db, { ...c, ...patch } as CaseRow, input.body, input.senderId).catch(e => console.error('[messages/cases] powiadomienie:', (e as Error).message))
+  if (becameWaiting && !input.quiet)
+    await notifyNewCase(db, { ...c, ...patch } as CaseRow, input.body, input.senderId).catch(e =>
+      console.error('[messages/cases] powiadomienie:', (e as Error).message),
+    )
   // Odpowiedź księgowej w rozmowie WhatsApp zamyka też pytania tego klienta czekające w Centrum AI (bez drugiej odpowiedzi)
   if (input.kind === 'accountant' && c.case_channel === 'whatsapp' && c.client_user_id) {
     await db
       .from('ai_assistant_answers')
-      .update({ accountant_reply: input.body.slice(0, 4000), accountant_replied_at: input.at, accountant_replied_by: input.senderId, proposal_verdict: 'edited' })
+      .update({
+        accountant_reply: input.body.slice(0, 4000),
+        accountant_replied_at: input.at,
+        accountant_replied_by: input.senderId,
+        proposal_verdict: 'edited',
+      })
       .eq('company_id', input.companyId)
       .eq('user_id', c.client_user_id)
       .not('forwarded_at', 'is', null)
@@ -175,11 +206,17 @@ export async function applyMessageToCase(input: {
 
 /** Dzwonek (i push) dla księgowej: nowa sprawa czeka na odpowiedź. */
 async function notifyNewCase(db: Db, c: CaseRow, body: string, senderId: string | null) {
-  const staff = c.taken_over_by ? [c.taken_over_by] : c.assigned_to ? [c.assigned_to] : await companyStaff(c.company_id, db)
+  const staff = c.taken_over_by
+    ? [c.taken_over_by]
+    : c.assigned_to
+      ? [c.assigned_to]
+      : await companyStaff(c.company_id, db)
   if (!staff.length) return
   const [{ data: company }, { data: client }] = await Promise.all([
     db.from('companies').select('name').eq('id', c.company_id).maybeSingle(),
-    senderId ? db.from('users').select('name, email').eq('id', senderId).maybeSingle() : Promise.resolve({ data: null }),
+    senderId
+      ? db.from('users').select('name, email').eq('id', senderId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ])
   const companyName = (company?.name as string) ?? ''
   const who = (client?.name as string) || (client?.email as string) || 'Klient'
@@ -201,7 +238,11 @@ async function notifyNewCase(db: Db, c: CaseRow, body: string, senderId: string 
 }
 
 /** Otwarta sprawa klienta na WhatsAppie w tej firmie (najnowsza). */
-export async function openWhatsAppCase(companyId: string, clientUserId: string, db: Db = createServiceRoleClient()): Promise<CaseRow | null> {
+export async function openWhatsAppCase(
+  companyId: string,
+  clientUserId: string,
+  db: Db = createServiceRoleClient(),
+): Promise<CaseRow | null> {
   const { data, error } = await db
     .from('message_threads')
     .select(CASE_COLUMNS)
@@ -216,10 +257,14 @@ export async function openWhatsAppCase(companyId: string, clientUserId: string, 
 }
 
 /**
- * Wiadomość klienta z WhatsAppa, gdy księgowa przejęła rozmowę: idzie do sprawy zamiast do MiSKI.
- * Zwraca sprawę, gdy wiadomość została tam zapisana (MiSKA wtedy nie odpowiada); null = normalnie odpowiada MiSKA.
+ * Wiadomość klienta z WhatsAppa, gdy księgowa przejęła rozmowę: idzie do sprawy zamiast do MiSKi.
+ * Zwraca sprawę, gdy wiadomość została tam zapisana (MiSKa wtedy nie odpowiada); null = normalnie odpowiada MiSKa.
  */
-export async function routeToTakenOverCase(input: { companyId: string; userId: string; body: string }): Promise<CaseRow | null> {
+export async function routeToTakenOverCase(input: {
+  companyId: string
+  userId: string
+  body: string
+}): Promise<CaseRow | null> {
   const c = await openWhatsAppCase(input.companyId, input.userId)
   if (!c || aiMayAnswer(c)) return null
   const r = await addMessage({
@@ -236,19 +281,26 @@ export async function routeToTakenOverCase(input: { companyId: string; userId: s
   return 'error' in r ? null : c
 }
 
-/** Pytanie z WhatsAppa i odpowiedź MiSKI trafiają do historii sprawy, która czeka na księgową (księgowa widzi, co odpisała MiSKA). */
+/** Pytanie z WhatsAppa i odpowiedź MiSKi trafiają do historii sprawy, która czeka na księgową (księgowa widzi, co odpisała MiSKa). */
 export async function mirrorAiTurn(input: { companyId: string; userId: string; question: string; answer: string }) {
   if (!input.answer.trim()) return
   const c = await openWhatsAppCase(input.companyId, input.userId)
   if (!c || !isWaiting(c.case_status)) return
-  const base = { companyId: input.companyId, threadId: c.id, files: [], needsSignature: false, skipWhatsAppForward: true, channel: 'whatsapp' as const }
+  const base = {
+    companyId: input.companyId,
+    threadId: c.id,
+    files: [],
+    needsSignature: false,
+    skipWhatsAppForward: true,
+    channel: 'whatsapp' as const,
+  }
   await addMessage({ ...base, senderId: input.userId, body: input.question.slice(0, 10000), authorKind: 'client' })
   await addMessage({ ...base, senderId: null, body: input.answer.slice(0, 10000), authorKind: 'ai', skipPush: true })
 }
 
 /**
- * MiSKA nie znała odpowiedzi i przekazała pytanie księgowej (Centrum AI): pytanie, informacja systemowa
- * i propozycja MiSKI (notatka wewnętrzna – klient jej nie widzi) trafiają do sprawy „WhatsApp: osoba”.
+ * MiSKa nie znała odpowiedzi i przekazała pytanie księgowej (Centrum AI): pytanie, informacja systemowa
+ * i propozycja MiSKi (notatka wewnętrzna – klient jej nie widzi) trafiają do sprawy „WhatsApp: osoba”.
  */
 export async function escalationToCase(input: {
   companyId: string
@@ -260,16 +312,38 @@ export async function escalationToCase(input: {
   const { whatsappThreadFor } = await import('@/lib/whatsapp/actions/message')
   const threadId = await whatsappThreadFor(input.companyId, input.user)
   if (!threadId) return
-  const base = { companyId: input.companyId, threadId, files: [], needsSignature: false, skipWhatsAppForward: true, channel: 'whatsapp' as const, aiAnswerId: input.answerId }
+  const base = {
+    companyId: input.companyId,
+    threadId,
+    files: [],
+    needsSignature: false,
+    skipWhatsAppForward: true,
+    channel: 'whatsapp' as const,
+    aiAnswerId: input.answerId,
+  }
   await addMessage({ ...base, senderId: input.user.id, body: input.question.slice(0, 10000), authorKind: 'client' })
   await addMessage({ ...base, senderId: null, body: CASE_SYSTEM.forwardedByAi, authorKind: 'system', skipPush: true })
   if (input.proposal?.trim()) {
-    await addMessage({ ...base, senderId: null, body: CASE_SYSTEM.proposal(input.proposal.trim()), authorKind: 'ai', internal: true, skipPush: true })
+    await addMessage({
+      ...base,
+      senderId: null,
+      body: CASE_SYSTEM.proposal(input.proposal.trim()),
+      authorKind: 'ai',
+      internal: true,
+      skipPush: true,
+    })
   }
 }
 
 /** Odpowiedź księgowej wysłana z Centrum AI → Pytania klientów trafia też do historii sprawy. */
-export async function recordAiCenterReply(input: { companyId: string; clientUserId: string | null; replierId: string; body: string; delivery: string | null; answerId: string }) {
+export async function recordAiCenterReply(input: {
+  companyId: string
+  clientUserId: string | null
+  replierId: string
+  body: string
+  delivery: string | null
+  answerId: string
+}) {
   if (!input.clientUserId) return
   const c = await openWhatsAppCase(input.companyId, input.clientUserId)
   if (!c) return
@@ -296,34 +370,71 @@ export type CaseAction =
   | { action: 'move'; companyId: string }
 
 /** Przejęcie, oddanie, zmiana statusu i przeniesienie sprawy przez księgową. Dostęp sprawdza trasa API. */
-export async function runCaseAction(c: CaseRow, a: CaseAction, me: { id: string; name: string }): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+export async function runCaseAction(
+  c: CaseRow,
+  a: CaseAction,
+  me: { id: string; name: string },
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const db = createServiceRoleClient()
   const now = new Date().toISOString()
   let patch: Record<string, unknown> | null = null
   let note: string | null = null
   if (a.action === 'take_over') {
     if (c.taken_over_by === me.id && c.case_status === 'in_progress') return { ok: true }
-    patch = { taken_over_by: me.id, taken_over_at: now, assigned_to: me.id, case_status: 'in_progress', status_changed_at: now, closed_at: null }
+    patch = {
+      taken_over_by: me.id,
+      taken_over_at: now,
+      assigned_to: me.id,
+      case_status: 'in_progress',
+      status_changed_at: now,
+      closed_at: null,
+    }
     note = CASE_SYSTEM.takenOver(me.name)
   } else if (a.action === 'release') {
     if (!c.taken_over_by) return { ok: true }
-    patch = { taken_over_by: null, taken_over_at: null, ...(c.case_status === 'in_progress' ? { case_status: c.waiting_since ? 'waiting_accountant' : 'answered', status_changed_at: now } : {}) }
+    patch = {
+      taken_over_by: null,
+      taken_over_at: null,
+      ...(c.case_status === 'in_progress'
+        ? { case_status: c.waiting_since ? 'waiting_accountant' : 'answered', status_changed_at: now }
+        : {}),
+    }
     note = CASE_SYSTEM.released(me.name)
   } else if (a.action === 'status') {
     patch = manualStatusChange(c, a.status, me.id, now)
     if (!patch) return { ok: true }
-    note = a.status === 'closed' ? CASE_SYSTEM.closed(me.name) : CASE_SYSTEM.status(me.name, CASE_STATUS_LABELS[a.status])
+    note =
+      a.status === 'closed' ? CASE_SYSTEM.closed(me.name) : CASE_SYSTEM.status(me.name, CASE_STATUS_LABELS[a.status])
   } else if (a.action === 'move') {
     return moveCase(c, a.companyId, me)
   }
   if (!patch) return { ok: false, status: 400, error: 'Nieznana operacja' }
   // Warunek na aktualny stan: dwie księgowe naraz nie przejmą tej samej rozmowy
   let q = db.from('message_threads').update(patch).eq('id', c.id)
-  if (a.action === 'take_over') q = c.taken_over_by ? q.eq('taken_over_by', c.taken_over_by) : q.is('taken_over_by', null)
+  if (a.action === 'take_over')
+    q = c.taken_over_by ? q.eq('taken_over_by', c.taken_over_by) : q.is('taken_over_by', null)
   const { data, error } = await q.select('id')
-  if (error) return { ok: false, status: missingColumn(error) ? 503 : 500, error: missingColumn(error) ? 'Statusy spraw nie są jeszcze włączone w bazie (migracja 203)' : 'Błąd bazy' }
-  if (!data?.length) return { ok: false, status: 409, error: 'Ktoś właśnie zmienił tę rozmowę. Odśwież i spróbuj ponownie.' }
-  if (note) await addMessage({ companyId: c.company_id, threadId: c.id, senderId: null, body: note, files: [], needsSignature: false, skipWhatsAppForward: true, authorKind: 'system', skipPush: true, skipCase: true })
+  if (error)
+    return {
+      ok: false,
+      status: missingColumn(error) ? 503 : 500,
+      error: missingColumn(error) ? 'Statusy spraw nie są jeszcze włączone w bazie (migracja 218)' : 'Błąd bazy',
+    }
+  if (!data?.length)
+    return { ok: false, status: 409, error: 'Ktoś właśnie zmienił tę rozmowę. Odśwież i spróbuj ponownie.' }
+  if (note)
+    await addMessage({
+      companyId: c.company_id,
+      threadId: c.id,
+      senderId: null,
+      body: note,
+      files: [],
+      needsSignature: false,
+      skipWhatsAppForward: true,
+      authorKind: 'system',
+      skipPush: true,
+      skipCase: true,
+    })
   return { ok: true }
 }
 
@@ -332,17 +443,27 @@ export async function moveTargets(c: CaseRow, meId: string): Promise<{ id: strin
   if (!c.client_user_id) return []
   const db = createServiceRoleClient()
   const [{ data: mine }, { data: client }] = await Promise.all([
-    db.from('company_users').select('company_id, role').eq('user_id', meId).in('role', [...STAFF_ROLES]),
+    db
+      .from('company_users')
+      .select('company_id, role')
+      .eq('user_id', meId)
+      .in('role', [...STAFF_ROLES]),
     db.from('company_users').select('company_id').eq('user_id', c.client_user_id),
   ])
   const clientIds = new Set((client ?? []).map(r => r.company_id as string))
-  const ids = [...new Set((mine ?? []).map(r => r.company_id as string))].filter(id => id !== c.company_id && clientIds.has(id))
+  const ids = [...new Set((mine ?? []).map(r => r.company_id as string))].filter(
+    id => id !== c.company_id && clientIds.has(id),
+  )
   if (!ids.length) return []
   const { data: companies } = await db.from('companies').select('id, name').in('id', ids).is('deleted_at', null)
   return ((companies ?? []) as { id: string; name: string }[]).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-async function moveCase(c: CaseRow, targetId: string, me: { id: string; name: string }): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+async function moveCase(
+  c: CaseRow,
+  targetId: string,
+  me: { id: string; name: string },
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const targets = await moveTargets(c, me.id)
   const target = targets.find(t => t.id === targetId)
   if (!target) return { ok: false, status: 403, error: 'Nie możesz przenieść rozmowy do tej firmy' }
@@ -354,8 +475,23 @@ async function moveCase(c: CaseRow, targetId: string, me: { id: string; name: st
     db.from('message_attachments').update({ company_id: targetId }).eq('thread_id', c.id),
   ])
   // Uczestnicy spoza nowej firmy tracą dostęp (requireThreadMember sprawdza firmę), księgowe nowej firmy dochodzą
-  await ensureCase(c.id, { companyId: targetId, clientUserId: c.client_user_id ?? me.id, channel: c.case_channel ?? 'app' }, db)
-  await addMessage({ companyId: targetId, threadId: c.id, senderId: null, body: CASE_SYSTEM.moved(me.name, target.name), files: [], needsSignature: false, skipWhatsAppForward: true, authorKind: 'system', skipPush: true, skipCase: true })
+  await ensureCase(
+    c.id,
+    { companyId: targetId, clientUserId: c.client_user_id ?? me.id, channel: c.case_channel ?? 'app' },
+    db,
+  )
+  await addMessage({
+    companyId: targetId,
+    threadId: c.id,
+    senderId: null,
+    body: CASE_SYSTEM.moved(me.name, target.name),
+    files: [],
+    needsSignature: false,
+    skipWhatsAppForward: true,
+    authorKind: 'system',
+    skipPush: true,
+    skipCase: true,
+  })
   return { ok: true }
 }
 
@@ -377,27 +513,53 @@ export async function remindOverdueCases(now = Date.now()): Promise<{ checked: n
   let reminded = 0
   for (const c of rows) {
     if (!needsReminder(c, now)) continue
-    const staff = c.taken_over_by ? [c.taken_over_by] : c.assigned_to ? [c.assigned_to] : await companyStaff(c.company_id, db)
+    const staff = c.taken_over_by
+      ? [c.taken_over_by]
+      : c.assigned_to
+        ? [c.assigned_to]
+        : await companyStaff(c.company_id, db)
     if (!staff.length) continue
     const [{ data: company }, { data: client }] = await Promise.all([
       db.from('companies').select('name').eq('id', c.company_id).maybeSingle(),
-      c.client_user_id ? db.from('users').select('name, email').eq('id', c.client_user_id).maybeSingle() : Promise.resolve({ data: null }),
+      c.client_user_id
+        ? db.from('users').select('name, email').eq('id', c.client_user_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ])
     const who = (client?.name as string) || (client?.email as string) || 'Klient'
     const waited = formatWaiting(waitingMinutes(c.waiting_since, now), CASE_TIME_UNITS)
     const body = CASE_NOTIFY.overdueBody(who, (company?.name as string) ?? '', waited)
     const link = `/messages?rozmowa=${c.id}`
     await db.from('client_notifications').insert(
-      staff.map(id => ({ company_id: c.company_id, user_id: id, assigned_to: id, title: CASE_NOTIFY.overdueTitle, body, type: 'system', status: 'unread', metadata: { kind: 'message_case_overdue', thread_id: c.id, link } })),
+      staff.map(id => ({
+        company_id: c.company_id,
+        user_id: id,
+        assigned_to: id,
+        title: CASE_NOTIFY.overdueTitle,
+        body,
+        type: 'system',
+        status: 'unread',
+        metadata: { kind: 'message_case_overdue', thread_id: c.id, link },
+      })),
     )
-    for (const id of staff) await sendPushToUser(id, { title: CASE_NOTIFY.overdueTitle, body, url: link, companyId: c.company_id, tag: `case-${c.id}` }).catch(() => 0)
-    await db.from('message_threads').update({ reminded_at: new Date(now).toISOString() }).eq('id', c.id)
+    for (const id of staff)
+      await sendPushToUser(id, {
+        title: CASE_NOTIFY.overdueTitle,
+        body,
+        url: link,
+        companyId: c.company_id,
+        tag: `case-${c.id}`,
+        urgent: true,
+      }).catch(() => 0)
+    await db
+      .from('message_threads')
+      .update({ reminded_at: new Date(now).toISOString() })
+      .eq('id', c.id)
     reminded++
   }
   return { checked: rows.length, reminded }
 }
 
-/** Okno 24 h WhatsApp klienta: czy napisał do MiSKI w ostatniej dobie (null = brak numeru przy koncie). */
+/** Okno 24 h WhatsApp klienta: czy napisał do MiSKi w ostatniej dobie (null = brak numeru przy koncie). */
 export async function clientWhatsAppWindowOpen(userId: string): Promise<boolean | null> {
   const db = createServiceRoleClient()
   const { data: u } = await db.from('users').select('phone').eq('id', userId).maybeSingle()

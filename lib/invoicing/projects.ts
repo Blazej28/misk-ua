@@ -1,7 +1,20 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { retentionEnabled } from '@/lib/modules/server'
 import { groupLinesByInvoiceProject } from './line-allocations-core'
-import { addYearsMonths, paymentSummary, recalcPayments, tableFor, toTarget, TARGET_COLUMNS, type InvoiceRef, type PaymentTarget } from './payments'
+import { projectCountryOf, projectKindOf } from './project-kinds'
+import {
+  addYearsMonths,
+  paymentSummary,
+  recalcPayments,
+  tableFor,
+  toTarget,
+  TARGET_COLUMNS,
+  type InvoiceRef,
+  type PaymentTarget,
+} from './payments'
+import { round2 } from '@/lib/utils'
+import { rowsIn } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 export interface Project {
   id: string
@@ -21,8 +34,14 @@ export interface Project {
   notes: string | null
   /** Projekt prywatny, poza księgami firmy (np. remont własnego domu): wydatki bez faktur */
   off_books?: boolean
+  /** Projekt, budowa, zlecenie albo centrum kosztów */
+  kind?: string
   /** Adres realizacji (budowy) – mapa na karcie projektu */
   site_address?: string | null
+  /** Kraj realizacji (kod ISO, np. DE); brak = Polska */
+  country?: string | null
+  /** Projekt nadrzędny: ten projekt jest jego częścią (np. budowa w projekcie agencji) */
+  parent_id?: string | null
   created_at: string
 }
 
@@ -42,13 +61,17 @@ export interface ProjectExpense {
 export async function projectExpenses(projectIds: string[]): Promise<ProjectExpense[]> {
   if (!projectIds.length) return []
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
-    .from('project_expenses')
-    .select('id, project_id, expense_date, title, contractor, payment_method, amount, notes, created_at')
-    .in('project_id', projectIds)
-    .order('expense_date', { ascending: true })
-    .order('created_at', { ascending: true })
-  return ((data ?? []) as ProjectExpense[]).map(e => ({ ...e, amount: Number(e.amount) || 0 }))
+  const { data } = await rowsIn(projectIds, part =>
+    supabase
+      .from('project_expenses')
+      .select('id, project_id, expense_date, title, contractor, payment_method, amount, notes, created_at')
+      .in('project_id', part)
+      .order('expense_date', { ascending: true })
+      .order('created_at', { ascending: true }),
+  )
+  return ((data ?? []) as ProjectExpense[])
+    .map(e => ({ ...e, amount: Number(e.amount) || 0 }))
+    .sort((a, b) => String(a.expense_date ?? '').localeCompare(String(b.expense_date ?? '')))
 }
 
 export function expenseTotals(expenses: Pick<ProjectExpense, 'amount'>[]) {
@@ -60,20 +83,25 @@ const PAYMENT_METHODS = ['cash', 'transfer', 'card', 'other'] as const
 /** Pola wydatku z body żądania; null, gdy brak opisu albo kwoty. */
 export function expenseFields(body: Record<string, unknown>) {
   const title = textOrNull(body.title, 300)
-  const amount = round2(Number(String(body.amount ?? '').replace(/\s/g, '').replace(',', '.')))
+  const amount = round2(
+    Number(
+      String(body.amount ?? '')
+        .replace(/\s/g, '')
+        .replace(',', '.'),
+    ),
+  )
   if (!title || !Number.isFinite(amount) || amount <= 0) return null
   const pm = String(body.payment_method ?? '')
   return {
     title,
     amount,
-    expense_date: dateOrNull(body.expense_date) ?? new Date().toISOString().slice(0, 10),
+    expense_date: dateOrNull(body.expense_date) ?? todayInCountry(),
     contractor: textOrNull(body.contractor, 200),
     payment_method: (PAYMENT_METHODS as readonly string[]).includes(pm) ? pm : null,
     notes: textOrNull(body.notes, 1000),
   }
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
 const dateOrNull = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
 const textOrNull = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 const intOr0 = (v: unknown) => {
@@ -97,12 +125,20 @@ export function projectFields(body: Record<string, unknown>) {
     retention_percent: Number.isFinite(pct) && pct > 0 && pct <= 100 ? round2(pct) : null,
     reminder_years,
     reminder_months,
-    retention_due_date: end_date && (reminder_years || reminder_months) ? addYearsMonths(end_date, reminder_years, reminder_months) : null,
+    retention_due_date:
+      end_date && (reminder_years || reminder_months)
+        ? addYearsMonths(end_date, reminder_years, reminder_months)
+        : null,
     status: ['active', 'finished', 'settled'].includes(String(body.status)) ? String(body.status) : 'active',
     notes: textOrNull(body.notes, 2000),
     off_books: body.off_books === true,
-    // Adres realizacji (migracja harmonogramu budżetu); tylko gdy formularz go wysyła
+    kind: projectKindOf(body.kind),
+    // Adres realizacji (migracja 253); tylko gdy formularz go wysyła
     ...('site_address' in body ? { site_address: textOrNull(body.site_address, 300) } : {}),
+    // Kraj realizacji (migracja 469); tylko gdy formularz go wysyła; Polska = null
+    // Projekt nadrzędny (migracja 541); firmę i poziom sprawdza parentError
+    ...('parent_id' in body ? { parent_id: textOrNull(body.parent_id, 40) } : {}),
+    ...('country' in body ? { country: projectCountryOf(body.country) } : {}),
   }
 }
 
@@ -120,7 +156,7 @@ function effectiveDueDate(t: Pick<PaymentTarget, 'due_date' | 'issue_date' | 'so
 }
 
 /** Kwota po terminie: niezapłacona część (bez kaucji), gdy termin płatności minął. */
-export function overdueOf(t: PaymentTarget, summary: ReturnType<typeof paymentSummary>, todayIso = new Date().toISOString().slice(0, 10)) {
+export function overdueOf(t: PaymentTarget, summary: ReturnType<typeof paymentSummary>, todayIso = todayInCountry()) {
   const due = effectiveDueDate(t)
   const overdue = !!due && due < todayIso && summary.remainingNow > 0 ? summary.remainingNow : 0
   return { effective_due_date: due, overdue_amount: overdue }
@@ -137,13 +173,23 @@ export async function projectInvoices(projectIds: string[]): Promise<ProjectInvo
   if (!projectIds.length) return []
   const supabase = createServiceRoleClient()
   const [app, ksef] = await Promise.all([
-    supabase.from('sales_invoices').select(TARGET_COLUMNS.app).in('project_id', projectIds).neq('status', 'cancelled').neq('kind', 'PRO'),
-    supabase.from('ksef_imported_invoices').select(TARGET_COLUMNS.ksef).in('project_id', projectIds).eq('subject_type', 'Subject1'),
+    rowsIn(projectIds, part =>
+      supabase
+        .from('sales_invoices')
+        .select(TARGET_COLUMNS.app)
+        .in('project_id', part)
+        .neq('status', 'cancelled')
+        .neq('kind', 'PRO'),
+    ),
+    rowsIn(projectIds, part =>
+      supabase
+        .from('ksef_imported_invoices')
+        .select(TARGET_COLUMNS.ksef)
+        .in('project_id', part)
+        .eq('subject_type', 'Subject1'),
+    ),
   ])
-  return [
-    ...(app.data ?? []).map(r => toTarget('app', r)),
-    ...(ksef.data ?? []).map(r => toTarget('ksef', r)),
-  ]
+  return [...(app.data ?? []).map(r => toTarget('app', r)), ...(ksef.data ?? []).map(r => toTarget('ksef', r))]
     .map(t => {
       const summary = paymentSummary(t)
       return { ...t, summary, ...overdueOf(t, summary) }
@@ -168,7 +214,24 @@ export interface ProjectCost {
   lines?: string[]
 }
 
-const COST_COLUMNS = 'id, project_id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, payment_status'
+const COST_COLUMNS =
+  'id, project_id, invoice_number, seller_name, seller_nip, issue_date, net_amount, vat_amount, gross_amount, payment_status, net_pln, vat_pln, gross_pln'
+
+type CostRow = ProjectCost & Partial<Record<'net_pln' | 'vat_pln' | 'gross_pln', number | null>>
+
+/** Kwoty kosztu w walucie firmy: faktura w obcej walucie po kursie NBP (kolumny *_pln liczy baza). */
+export function costInHome({ net_pln, vat_pln, gross_pln, ...c }: CostRow): ProjectCost {
+  return {
+    ...c,
+    net_amount: Number(net_pln ?? c.net_amount) || 0,
+    vat_amount: Number(vat_pln ?? c.vat_amount) || 0,
+    gross_amount: Number(gross_pln ?? c.gross_amount) || 0,
+  }
+}
+
+/** Część faktury przeliczona tym samym kursem co cała faktura. */
+export const partInHome = (part: number, whole: unknown, wholeHome: unknown) =>
+  Number(whole) && wholeHome != null ? round2((part * Number(wholeHome)) / Number(whole)) : part
 
 /**
  * Faktury zakupowe (koszty) przypisane do projektów. Bez projektu = koszt ogólny firmy.
@@ -178,30 +241,48 @@ export async function projectCosts(projectIds: string[]): Promise<ProjectCost[]>
   if (!projectIds.length) return []
   const supabase = createServiceRoleClient()
   const [whole, parts] = await Promise.all([
-    supabase.from('ksef_imported_invoices').select(COST_COLUMNS).in('project_id', projectIds).eq('subject_type', 'Subject2'),
-    supabase
-      .from('invoice_line_allocations')
-      .select('invoice_id, project_id, name, net_amount, gross_amount, ksef_imported_invoices!inner(' + COST_COLUMNS + ', cost_split)')
-      .in('project_id', projectIds)
-      .eq('ksef_imported_invoices.cost_split', true),
+    rowsIn(projectIds, part =>
+      supabase
+        .from('ksef_imported_invoices')
+        .select(COST_COLUMNS)
+        .in('project_id', part)
+        .eq('subject_type', 'Subject2')
+        .not('review_status', 'in', '(hidden,rejected)'),
+    ),
+    rowsIn(projectIds, part =>
+      supabase
+        .from('invoice_line_allocations')
+        .select(
+          'invoice_id, project_id, name, net_amount, gross_amount, ksef_imported_invoices!inner(' +
+            COST_COLUMNS +
+            ', cost_split)',
+        )
+        .in('project_id', part)
+        .eq('ksef_imported_invoices.cost_split', true)
+        .not('ksef_imported_invoices.review_status', 'in', '(hidden,rejected)'),
+    ),
   ])
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const partRows = (parts.data ?? []) as any[]
   const invById = new Map<string, Record<string, unknown>>()
   for (const r of partRows) invById.set(r.invoice_id, r.ksef_imported_invoices)
   const split: ProjectCost[] = groupLinesByInvoiceProject(partRows).map(g => {
-    const inv = invById.get(g.invoice_id) as unknown as ProjectCost
+    const inv = invById.get(g.invoice_id) as unknown as CostRow
+    const net = partInHome(g.net, inv.net_amount, inv.net_pln)
+    const gross = partInHome(g.gross, inv.gross_amount, inv.gross_pln)
     return {
-      ...inv,
+      ...costInHome(inv),
       project_id: g.project_id,
-      net_amount: g.net,
-      gross_amount: g.gross,
-      vat_amount: round2(g.gross - g.net),
+      net_amount: net,
+      gross_amount: gross,
+      vat_amount: round2(gross - net),
       split: true,
       lines: g.names,
     }
   })
-  return [...((whole.data ?? []) as ProjectCost[]), ...split].sort((a, b) => String(a.issue_date ?? '').localeCompare(String(b.issue_date ?? '')))
+  return [...((whole.data ?? []) as unknown as CostRow[]).map(costInHome), ...split].sort((a, b) =>
+    String(a.issue_date ?? '').localeCompare(String(b.issue_date ?? '')),
+  )
 }
 
 export function costTotals(costs: ProjectCost[]) {
@@ -216,7 +297,8 @@ export function costTotals(costs: ProjectCost[]) {
 
 export function projectTotals(invoices: { summary: ReturnType<typeof paymentSummary>; overdue_amount?: number }[]) {
   const overdueList = invoices.filter(i => (i.overdue_amount ?? 0) > 0)
-  const sum = (k: keyof ReturnType<typeof paymentSummary>) => round2(invoices.reduce((s, i) => s + Number(i.summary[k]), 0))
+  const sum = (k: keyof ReturnType<typeof paymentSummary>) =>
+    round2(invoices.reduce((s, i) => s + Number(i.summary[k]), 0))
   return {
     count: invoices.length,
     gross: sum('gross'),
@@ -238,7 +320,11 @@ export function projectTotals(invoices: { summary: ReturnType<typeof paymentSumm
  */
 export async function assignInvoiceToProject(ref: InvoiceRef, project: Project | null) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from(tableFor(ref.source)).select(TARGET_COLUMNS[ref.source]).eq('id', ref.id).maybeSingle()
+  const { data } = await supabase
+    .from(tableFor(ref.source))
+    .select(TARGET_COLUMNS[ref.source])
+    .eq('id', ref.id)
+    .maybeSingle()
   if (!data) throw new Error('Nie znaleziono faktury')
   const t = toTarget(ref.source, data)
   const update: Record<string, unknown> = { project_id: project?.id ?? null }
@@ -258,8 +344,14 @@ export async function assignInvoiceToProject(ref: InvoiceRef, project: Project |
 export async function syncProjectDueDate(project: Project) {
   const supabase = createServiceRoleClient()
   await Promise.all([
-    supabase.from('sales_invoices').update({ retention_due_date: project.retention_due_date }).eq('project_id', project.id),
-    supabase.from('ksef_imported_invoices').update({ retention_due_date: project.retention_due_date }).eq('project_id', project.id),
+    supabase
+      .from('sales_invoices')
+      .update({ retention_due_date: project.retention_due_date })
+      .eq('project_id', project.id),
+    supabase
+      .from('ksef_imported_invoices')
+      .update({ retention_due_date: project.retention_due_date })
+      .eq('project_id', project.id),
   ])
 }
 

@@ -2,7 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
 
 /**
- * Prywatność rozmów z MiSKA na WhatsApp: każdy widzi tylko swoją rozmowę (wiadomości z własnego numeru
+ * Prywatność rozmów z MiSKa na WhatsApp: każdy widzi tylko swoją rozmowę (wiadomości z własnego numeru
  * i odpowiedzi na nie). Cudze rozmowy widzi wyłącznie superadmin w trybie superadmina, czyli w firmie,
  * której nie jest członkiem (albo w widoku wszystkich firm). We własnej firmie superadmin widzi tylko
  * swoje rozmowy, jak każdy inny użytkownik.

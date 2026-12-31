@@ -31,11 +31,17 @@ export interface GoogleEvent {
   extendedProperties?: { private?: Record<string, string> }
 }
 
-export const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+export const isDate = (v: unknown): v is string =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
 export const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 
 const clean = (v: unknown, max: number) =>
-  typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : ''
+  typeof v === 'string'
+    ? v
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+        .trim()
+        .slice(0, max)
+    : ''
 
 /** Godzina „9:5”, „9.30”, „930” → „09:30” (albo null). */
 export function normTime(v: unknown): string | null {
@@ -49,14 +55,18 @@ export function normTime(v: unknown): string | null {
 /** Dzień + minuty (przez północ i koniec miesiąca). */
 export function addMinutes(date: string, time: string, minutes: number): { date: string; time: string } {
   const [h, m] = time.split(':').map(Number)
-  const d = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), h, m) + minutes * 60000)
+  const d = new Date(
+    Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), h, m) + minutes * 60000,
+  )
   return { date: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16) }
 }
 
 export const nextDay = (date: string) => addMinutes(date, '00:00', 1440).date
 
 /** Sprawdzone dane spotkania albo błąd (klucz tekstu). */
-export function cleanEventInput(raw: Partial<Record<keyof CalEventInput, unknown>>): { ok: true; event: CalEventInput } | { ok: false; error: 'input' | 'endBeforeStart' } {
+export function cleanEventInput(
+  raw: Partial<Record<keyof CalEventInput, unknown>>,
+): { ok: true; event: CalEventInput } | { ok: false; error: 'input' | 'endBeforeStart' } {
   const title = clean(raw.title, 200)
   const date = isDate(raw.date) ? raw.date : null
   const allDay = raw.allDay === true || (!raw.start && raw.allDay !== false && !!date && !raw.end)
@@ -98,7 +108,10 @@ export function toGoogleEvent(e: CalEventInput, timeZone: string, extra?: Record
     ...(e.location ? { location: e.location } : {}),
     ...(e.description ? { description: e.description } : {}),
     start: e.allDay || !e.start ? { date: e.date } : { dateTime: `${e.date}T${e.start}:00`, timeZone },
-    end: e.allDay || !e.start ? { date: nextDay(e.endDate && e.endDate > e.date ? e.endDate : e.date) } : { dateTime: `${e.endDate ?? e.date}T${e.end}:00`, timeZone },
+    end:
+      e.allDay || !e.start
+        ? { date: nextDay(e.endDate && e.endDate > e.date ? e.endDate : e.date) }
+        : { dateTime: `${e.endDate ?? e.date}T${e.end}:00`, timeZone },
   }
   if (extra && Object.keys(extra).length) body.extendedProperties = { private: extra }
   return body
@@ -106,7 +119,16 @@ export function toGoogleEvent(e: CalEventInput, timeZone: string, extra?: Record
 
 /** Przesunięcie strefy (minuty) w danej chwili, np. Europe/Warsaw zimą = 60. */
 export function tzOffsetMinutes(at: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at)
   const get = (t: string) => Number(parts.find(p => p.type === t)?.value)
   const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'))
   return Math.round((asUtc - at.getTime()) / 60000)
@@ -124,9 +146,19 @@ export function zonedToDate(date: string, time: string, timeZone: string): Date 
 
 /** Dzień i godzina chwili w strefie. */
 export function localParts(at: Date, timeZone: string): { date: string; time: string } {
-  const s = new Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(at)
+  const s = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(at)
   const m = /(\d{4}-\d{2}-\d{2}),?\s*(\d{2}):(\d{2})/.exec(s)
-  return m ? { date: m[1], time: `${m[2] === '24' ? '00' : m[2]}:${m[3]}` } : { date: at.toISOString().slice(0, 10), time: at.toISOString().slice(11, 16) }
+  return m
+    ? { date: m[1], time: `${m[2] === '24' ? '00' : m[2]}:${m[3]}` }
+    : { date: at.toISOString().slice(0, 10), time: at.toISOString().slice(11, 16) }
 }
 
 /** Początek i koniec wydarzenia jako chwile (cały dzień = od północy do północy w strefie). */
@@ -138,7 +170,11 @@ export function eventRange(e: GoogleEvent, timeZone: string): { start: Date; end
   }
   if (e.start?.date && isDate(e.start.date)) {
     const endDay = e.end?.date && isDate(e.end.date) ? e.end.date : nextDay(e.start.date)
-    return { start: zonedToDate(e.start.date, '00:00', timeZone), end: zonedToDate(endDay, '00:00', timeZone), allDay: true }
+    return {
+      start: zonedToDate(e.start.date, '00:00', timeZone),
+      end: zonedToDate(endDay, '00:00', timeZone),
+      allDay: true,
+    }
   }
   return null
 }
@@ -146,7 +182,13 @@ export function eventRange(e: GoogleEvent, timeZone: string): { start: Date; end
 export const overlaps = (aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) => aStart < bEnd && bStart < aEnd
 
 /** Wydarzenia z Google nachodzące na dany czas (bez odwołanych i bez całodniowych). */
-export function conflictsWith(events: GoogleEvent[], start: Date, end: Date, timeZone: string, skipId?: string | null): GoogleEvent[] {
+export function conflictsWith(
+  events: GoogleEvent[],
+  start: Date,
+  end: Date,
+  timeZone: string,
+  skipId?: string | null,
+): GoogleEvent[] {
   return events.filter(ev => {
     if (ev.status === 'cancelled' || (skipId && ev.id === skipId)) return false
     const r = eventRange(ev, timeZone)
@@ -158,9 +200,12 @@ export function conflictsWith(events: GoogleEvent[], start: Date, end: Date, tim
 export function whenLabel(e: GoogleEvent, timeZone: string, locale: string, allDayWord: string): string {
   const r = eventRange(e, timeZone)
   if (!r) return ''
-  const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short', day: '2-digit', month: '2-digit' }).format(r.start)
+  const day = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short', day: '2-digit', month: '2-digit' }).format(
+    r.start,
+  )
   if (r.allDay) return `${day} (${allDayWord})`
-  const t = (d: Date) => new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+  const t = (d: Date) =>
+    new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
   return `${day} ${t(r.start)}–${t(r.end)}`
 }
 
@@ -173,11 +218,18 @@ export function inputWhenLabel(e: CalEventInput, timeZone: string, locale: strin
 export function eventLines(events: GoogleEvent[], timeZone: string, locale: string, allDayWord: string): string[] {
   return events
     .filter(e => e.status !== 'cancelled')
-    .map(e => `- ${whenLabel(e, timeZone, locale, allDayWord)}: ${e.summary || '(bez tytułu)'}${e.location ? ` @ ${e.location}` : ''}`)
+    .map(
+      e =>
+        `- ${whenLabel(e, timeZone, locale, allDayWord)}: ${e.summary || '(bez tytułu)'}${e.location ? ` @ ${e.location}` : ''}`,
+    )
 }
 
 /** Klucz wizyty z maila rezerwacji: numer rezerwacji, a bez niego klient + usługa (ten sam klient i usługa = ta sama wizyta). */
-export function bookingKey(b: { bookingId?: string | null; client?: string | null; service?: string | null }): string | null {
+export function bookingKey(b: {
+  bookingId?: string | null
+  client?: string | null
+  service?: string | null
+}): string | null {
   const norm = (s: string | null | undefined) =>
     (s ?? '')
       .toLowerCase()

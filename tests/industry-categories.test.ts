@@ -4,7 +4,12 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) })
 vi.mock('@/lib/ai/private', () => ({ generateText: vi.fn() }))
 vi.mock('@/lib/billing/usage', () => ({ recordAiTokens: vi.fn() }))
 
-import { categoriesForIndustry, industryForCompany, industryForPkd, INDUSTRY_TEMPLATES } from '@/lib/invoicing/industry-categories'
+import {
+  categoriesForIndustry,
+  industryForCompany,
+  industryForPkd,
+  INDUSTRY_TEMPLATES,
+} from '@/lib/invoicing/industry-categories'
 import { buildPrompt, parseAnswer } from '@/lib/invoicing/ai-categorize'
 
 describe('branża z PKD', () => {
@@ -35,7 +40,9 @@ describe('branża z PKD', () => {
 
   it('firma: główne PKD, potem kody z rejestru, potem ogólna', () => {
     expect(industryForCompany({ pkd_main: '47.11.Z' })).toBe('sklep_spozywczy')
-    expect(industryForCompany({ pkd_main: null, pkd_codes: [{ code: '99.00.Z', main: true }, { code: '62.01.Z' }] })).toBe('it')
+    expect(
+      industryForCompany({ pkd_main: null, pkd_codes: [{ code: '99.00.Z', main: true }, { code: '62.01.Z' }] }),
+    ).toBe('it')
     expect(industryForCompany({ pkd_main: null, pkd_codes: [] })).toBe('ogolna')
   })
 })
@@ -52,7 +59,7 @@ describe('zestawy kategorii', () => {
     }
   })
 
-  it('sklep spożywczy ma kategorie jak ADBAL, budowlanka nie ma spożywczych', () => {
+  it('sklep spożywczy ma kategorie jak SMAKOL, budowlanka nie ma spożywczych', () => {
     const shop = categoriesForIndustry('sklep_spozywczy').map(c => c.name)
     expect(shop).toContain('Nabiał')
     expect(shop).toContain('Energia elektryczna i gaz')

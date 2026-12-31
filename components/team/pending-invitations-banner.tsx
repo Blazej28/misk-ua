@@ -87,7 +87,9 @@ export function PendingInvitationsBanner() {
             <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div className="min-w-0">
               <div className="font-medium">{T.title(inv.company)}</div>
-              <div className="text-xs text-muted-foreground">{T.details(T.roles[inv.role] ?? inv.role, inv.from)} · {T.linkOnly}</div>
+              <div className="text-xs text-muted-foreground">
+                {T.details(T.roles[inv.role] ?? inv.role, inv.from)} · {T.linkOnly}
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 gap-2">

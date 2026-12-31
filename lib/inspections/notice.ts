@@ -1,7 +1,9 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { cleanNoticeProposal, detectTemplate, parsePeriod, type NoticeProposal } from './core'
 import { FALLBACK_KIND, IS, ITEMS, PERIOD_WORDS, TEMPLATES } from './texts'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Kontrola z urzędu – odczyt pisma albo maila o kontroli (zawiadomienie o zamiarze wszczęcia kontroli, wezwanie,
@@ -9,7 +11,7 @@ import { FALLBACK_KIND, IS, ITEMS, PERIOD_WORDS, TEMPLATES } from './texts'
  * Bez AI (błąd, brak odpowiedzi) – rozpoznanie po słowach z tekstu. Plik identyczny w PL, SK i UA.
  */
 
-const MODEL = process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 export const NOTICE_MAX_BYTES = 15 * 1024 * 1024
 
 function prompt(today: string): string {
@@ -75,6 +77,7 @@ export async function analyzeNotice(o: {
   if (!content.length) return { proposal: fallback(), ai: false }
   content.push({ type: 'text', text: prompt(o.today) })
   try {
+    await assertAiBudget(o.companyId)
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(60_000),

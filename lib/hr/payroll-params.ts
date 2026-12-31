@@ -84,7 +84,12 @@ export const PAYROLL_DEFAULTS: Record<number, PayrollParams> = {
 /** Pola do edycji w Ustawieniach wynagrodzeń: ścieżka, etykieta, jednostka. */
 export const PAYROLL_FIELDS: { path: string; label: string; unit: 'zł' | '%'; group: string }[] = [
   { path: 'minWage', label: 'Minimalne wynagrodzenie', unit: 'zł', group: 'Kwoty' },
-  { path: 'annualCap', label: 'Roczny limit podstawy emerytalnej i rentowej (30-krotność)', unit: 'zł', group: 'Kwoty' },
+  {
+    path: 'annualCap',
+    label: 'Roczny limit podstawy emerytalnej i rentowej (30-krotność)',
+    unit: 'zł',
+    group: 'Kwoty',
+  },
   { path: 'taxThreshold', label: 'Próg podatkowy (roczna podstawa)', unit: 'zł', group: 'Kwoty' },
   { path: 'youthLimit', label: 'Limit ulgi dla młodych (rocznie)', unit: 'zł', group: 'Kwoty' },
   { path: 'costs.standard', label: 'Koszty uzyskania przychodu (miesięcznie)', unit: 'zł', group: 'Kwoty' },
@@ -118,8 +123,10 @@ function setPath(p: PayrollParams, path: string, v: number) {
 
 /** Domyślne parametry roku (z najbliższego wcześniejszego, gdy brak) i informacja, czy są wprost na ten rok. */
 export function defaultPayrollParams(year: number): { params: PayrollParams; exact: boolean } {
-  const years = Object.keys(PAYROLL_DEFAULTS).map(Number).sort((a, b) => a - b)
-  const y = PAYROLL_DEFAULTS[year] ? year : years.filter(x => x <= year).pop() ?? years[0]
+  const years = Object.keys(PAYROLL_DEFAULTS)
+    .map(Number)
+    .sort((a, b) => a - b)
+  const y = PAYROLL_DEFAULTS[year] ? year : (years.filter(x => x <= year).pop() ?? years[0])
   const src = PAYROLL_DEFAULTS[y]
   return { params: { ...src, year, costs: { ...src.costs }, rates: { ...src.rates } }, exact: y === year }
 }

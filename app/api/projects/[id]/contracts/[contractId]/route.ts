@@ -1,4 +1,5 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -29,7 +30,7 @@ const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.tes
 export async function GET(request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
-  if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
+  if (!x) return apiError(404, 'contract_not_found')
   const g = await guardCompany(x.project.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   if (request.nextUrl.searchParams.get('download') && x.contract.storage_path) {
@@ -48,8 +49,8 @@ export async function GET(request: NextRequest, { params }: Params) {
 export async function PUT(request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
-  if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
-  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects')
+  if (!x) return apiError(404, 'contract_not_found')
+  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const merged = { ...x.contract, ...body }
@@ -74,7 +75,12 @@ export async function PUT(request: NextRequest, { params }: Params) {
     ...(confirm ? { status: 'confirmed', confirmed_at: new Date().toISOString(), confirmed_by: g.user.id } : {}),
   }
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('project_contracts').update(update).eq('id', contractId).select('*').single()
+  const { data, error } = await supabase
+    .from('project_contracts')
+    .update(update)
+    .eq('id', contractId)
+    .select('*')
+    .single()
   if (error) return dbError(error.message)
   const contract = toContract(data)
 
@@ -100,8 +106,8 @@ export async function PUT(request: NextRequest, { params }: Params) {
 export async function DELETE(_request: NextRequest, { params }: Params) {
   const { id, contractId } = await params
   const x = await load(id, contractId)
-  if (!x) return NextResponse.json({ error: 'Nie znaleziono umowy' }, { status: 404 })
-  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects')
+  if (!x) return apiError(404, 'contract_not_found')
+  const g = await guardCompany(x.project.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('project_contracts').delete().eq('id', contractId)

@@ -1,3 +1,5 @@
+import { round2 } from '@/lib/utils'
+
 const r4 = (x: number) => Math.round(x * 10000) / 10000
 
 export interface Stocktake {
@@ -24,7 +26,6 @@ export interface StocktakeLine {
   unit_price: number | null
 }
 
-
 /** Różnica i wartości remanentu (do podsumowania i wydruku). */
 export function stocktakeTotals(lines: Pick<StocktakeLine, 'expected' | 'counted' | 'unit_price'>[]) {
   let expectedValue = 0
@@ -44,7 +45,12 @@ export function stocktakeTotals(lines: Pick<StocktakeLine, 'expected' | 'counted
       diffValue += d * p
     }
   }
-  const r2 = (x: number) => Math.round(x * 100) / 100
-  return { lines: lines.length, counted, differences, expectedValue: r2(expectedValue), countedValue: r2(countedValue), diffValue: r2(diffValue) }
+  return {
+    lines: lines.length,
+    counted,
+    differences,
+    expectedValue: round2(expectedValue),
+    countedValue: round2(countedValue),
+    diffValue: round2(diffValue),
+  }
 }
-

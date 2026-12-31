@@ -1,28 +1,30 @@
 /**
  * KSeF Client - Real KSeF API 2.0 Implementation
- * 
+ *
  * This module provides a real interface to communicate with the Polish KSeF (Krajowy System e-Faktur) API 2.0.
- * 
+ *
  * Documentation: https://www.podatki.gov.pl/ksef/
  * API Reference: https://www.podatki.gov.pl/ksef/api-ksef/
- * 
+ *
  * Environments:
  * - test: https://api-test.ksef.mf.gov.pl
  * - demo: https://api-demo.ksef.mf.gov.pl
  * - production: https://api.ksef.mf.gov.pl
  */
 
-import axios from 'axios'
+import { ksefApiBase } from '@/lib/ksef/environment'
+import { ksefHttp } from '@/lib/ksef/http'
 import { fetchAllInvoiceMetadata, splitRange } from '@/lib/ksef/metadata'
 import { buildAuthTokenRequest, signAuthTokenRequest } from '@/lib/ksef/xades'
 import { downloadCredentials, markCredentialUsed, type StoredCredential } from '@/lib/ksef/credentials'
 import { encryptKsefToken, ksefTokenPublicKey } from '@/lib/ksef/token-crypto'
+import { sleep } from '@/lib/utils'
 
-// ============= Types & Interfaces =============
+// Types & Interfaces
 
 export type KsefEnvironment = 'test' | 'demo' | 'production'
 export type KsefAuthMethod = 'certificate' | 'token'
-export type KsefErrorCode = 
+export type KsefErrorCode =
   | 'KSEF_CERTIFICATE_MISSING'
   | 'KSEF_AUTH_FAILED'
   | 'KSEF_PERMISSION_DENIED'
@@ -110,11 +112,13 @@ export interface KsefError extends Error {
   details?: string
 }
 
-// ============= Configuration & Endpoints =============
+// Configuration & Endpoints
 
-const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
+const KSEF_BASE = ksefApiBase()
 const POLL_INTERVAL = 5000
-const POLL_TIMEOUT = 600000
+// Status logowania: najwyżej 2 min (dawniej 10 min – dłużej niż maxDuration funkcji, zawieszona firma
+// blokowała całą partię crona, A3-02 z przeglądu architektury)
+const POLL_TIMEOUT = 120_000
 
 const envPem = (v: string | undefined) => (v ? v.replace(/\\n/g, '\n') : '')
 
@@ -165,18 +169,16 @@ export function ksefCredentials(): KsefCredential[] {
   if (!platformCertEnabled()) return out
   const ePem = envPem(process.env.KSEF_ENTITY_CERT_PEM)
   const eKey = envPem(process.env.KSEF_ENTITY_CERT_KEY)
-  if (ePem && eKey) out.push({ kind: 'entity', certPem: ePem, keyPem: eKey, password: process.env.KSEF_ENTITY_CERT_PASSWORD ?? '' })
+  if (ePem && eKey)
+    out.push({ kind: 'entity', certPem: ePem, keyPem: eKey, password: process.env.KSEF_ENTITY_CERT_PASSWORD ?? '' })
   const pPem = envPem(process.env.KSEF_CERT_PEM)
   const pKey = envPem(process.env.KSEF_CERT_KEY)
-  if (pPem && pKey) out.push({ kind: 'personal', certPem: pPem, keyPem: pKey, password: process.env.KSEF_CERT_PASSWORD ?? '' })
+  if (pPem && pKey)
+    out.push({ kind: 'personal', certPem: pPem, keyPem: pKey, password: process.env.KSEF_CERT_PASSWORD ?? '' })
   return out
 }
 
-function sleep(ms: number) {
-  return new Promise(r => setTimeout(r, ms))
-}
-
-// ============= KSeF Client Class =============
+// KSeF Client Class
 
 export class KsefClient {
   private config: KsefConfig
@@ -243,10 +245,14 @@ export class KsefClient {
       } catch (e: any) {
         lastError = e
         if (creds[i].storedId) {
-          markCredentialUsed(creds[i].storedId!, { companyId: this.config.companyId, error: String(e?.message ?? e) }).catch(() => undefined)
+          markCredentialUsed(creds[i].storedId!, {
+            companyId: this.config.companyId,
+            error: String(e?.message ?? e),
+          }).catch(() => undefined)
         }
         // Własne poświadczenie, które nie zadziałało (np. unieważniony token), nie blokuje kolejnych
-        const retry = i < creds.length - 1 && (!!creds[i].storedId || e?.noPermissions || e?.certInvalid || e?.statusCode === 415)
+        const retry =
+          i < creds.length - 1 && (!!creds[i].storedId || e?.noPermissions || e?.certInvalid || e?.statusCode === 415)
         if (!retry) throw e
         console.warn(`[KSeF] Poświadczenie ${creds[i].kind} nie zadziałało dla NIP ${contextNip} – próbuję następnego`)
       }
@@ -255,11 +261,10 @@ export class KsefClient {
   }
 
   private async _authenticateWith(contextNip: string, cred: KsefCredential): Promise<Omit<AuthResult, 'credential'>> {
-    console.log('[KSeF] authenticateXades called with NIP:', contextNip)
     if (!contextNip || contextNip === 'undefined') {
       throw new Error(`authenticateXades: contextNip is required, received: "${contextNip}"`)
     }
-    const { data: ch } = await axios.post(`${KSEF_BASE}/auth/challenge`)
+    const { data: ch } = await ksefHttp.post(`${KSEF_BASE}/auth/challenge`)
 
     // Step 3: submit XAdES (certyfikat) albo token KSeF firmy — tu wychodzi, czy poświadczenie jest ważne
     let authData: any
@@ -267,7 +272,7 @@ export class KsefClient {
       if (cred.token) {
         const timestampMs = Number(ch.timestampMs ?? Date.parse(ch.timestamp))
         const encryptedToken = encryptKsefToken(cred.token, timestampMs, await ksefTokenPublicKey())
-        const { data } = await axios.post(
+        const { data } = await ksefHttp.post(
           `${KSEF_BASE}/auth/ksef-token`,
           { challenge: ch.challenge, contextIdentifier: { type: 'Nip', value: contextNip }, encryptedToken },
           { headers: { 'Content-Type': 'application/json', Accept: 'application/json' } },
@@ -275,8 +280,8 @@ export class KsefClient {
         authData = data
       } else {
         const signedXml = this._buildXadesXml(ch.challenge, contextNip, cred)
-        const { data } = await axios.post(`${KSEF_BASE}/auth/xades-signature`, signedXml, {
-          headers: { 'Content-Type': 'application/xml', Accept: 'application/json' }
+        const { data } = await ksefHttp.post(`${KSEF_BASE}/auth/xades-signature`, signedXml, {
+          headers: { 'Content-Type': 'application/xml', Accept: 'application/json' },
         })
         authData = data
       }
@@ -294,20 +299,22 @@ export class KsefClient {
     // Step 4: poll status
     while (Date.now() < deadline) {
       await sleep(POLL_INTERVAL)
-      const { data: st } = await axios.get(`${KSEF_BASE}/auth/${referenceNumber}`, {
-        headers: { Authorization: `Bearer ${authenticationToken.token}` }
+      const { data: st } = await ksefHttp.get(`${KSEF_BASE}/auth/${referenceNumber}`, {
+        headers: { Authorization: `Bearer ${authenticationToken.token}` },
       })
 
       finalStatusCode = st?.status?.code
 
-      if (finalStatusCode === 200) break  // success
+      if (finalStatusCode === 200) break // success
       if (finalStatusCode === 415) {
         // Certificate is VALID but no permissions for this context
         console.warn('[KSeF] Auth 415: Certificate valid but no permissions for this client')
-        throw Object.assign(
-          new Error(NO_PERMISSION_MESSAGE),
-          { noPermissions: true, certValid: true, hasPermissions: false, statusCode: 415 }
-        )
+        throw Object.assign(new Error(NO_PERMISSION_MESSAGE), {
+          noPermissions: true,
+          certValid: true,
+          hasPermissions: false,
+          statusCode: 415,
+        })
       }
       if (finalStatusCode !== 100) {
         console.error('[KSeF] Auth failed with status:', finalStatusCode, st?.status?.description)
@@ -316,9 +323,13 @@ export class KsefClient {
     }
 
     // Step 5: redeem tokens
-    const { data: tokens } = await axios.post(`${KSEF_BASE}/auth/token/redeem`, {}, {
-      headers: { Authorization: `Bearer ${authenticationToken.token}` }
-    })
+    const { data: tokens } = await ksefHttp.post(
+      `${KSEF_BASE}/auth/token/redeem`,
+      {},
+      {
+        headers: { Authorization: `Bearer ${authenticationToken.token}` },
+      },
+    )
 
     this._accessToken = tokens.accessToken.token
     this._refreshToken = tokens.refreshToken.token
@@ -333,8 +344,6 @@ export class KsefClient {
       const jwtPayload = tokens.accessToken.token.split('.')[1]
       const decoded = JSON.parse(Buffer.from(jwtPayload, 'base64url').toString('utf8'))
 
-      console.log('[KSeF] JWT decoded:', JSON.stringify(decoded))
-
       // KSeF uses "per" field — JSON string containing array of permission strings
       // Known values: "Owner", "InvoiceRead", "InvoiceWrite", "InvoiceReadWrite"
       let permissions: string[] = []
@@ -347,7 +356,6 @@ export class KsefClient {
         permissions = []
       }
 
-      console.log('[KSeF] Permissions from JWT:', permissions)
       grantedPermissions = Array.isArray(permissions) ? permissions.map(String) : []
 
       // "Owner" has all permissions
@@ -355,18 +363,16 @@ export class KsefClient {
         canReceiveInvoices = true
         canSendInvoices = true
       } else {
-        canReceiveInvoices = permissions.some(p =>
-          p.includes('InvoiceRead') || p.includes('InvoiceReadWrite') || p.includes('Read')
+        canReceiveInvoices = permissions.some(
+          p => p.includes('InvoiceRead') || p.includes('InvoiceReadWrite') || p.includes('Read'),
         )
-        canSendInvoices = permissions.some(p =>
-          p.includes('InvoiceWrite') || p.includes('InvoiceReadWrite') || p.includes('Write')
+        canSendInvoices = permissions.some(
+          p => p.includes('InvoiceWrite') || p.includes('InvoiceReadWrite') || p.includes('Write'),
         )
       }
 
       // Fallback: if JWT parsing gives nothing but auth passed — use probe results
       if (!canReceiveInvoices && !canSendInvoices) {
-        console.log('[KSeF] No permissions in JWT per/pec — running invoice probe')
-        
         const now = new Date()
         const ago = new Date(now)
         ago.setDate(ago.getDate() - 1)
@@ -381,24 +387,27 @@ export class KsefClient {
         }
 
         try {
-          await axios.post(`${KSEF_BASE}/invoices/query/metadata`,
+          await ksefHttp.post(
+            `${KSEF_BASE}/invoices/query/metadata`,
             { subjectType: 'Subject2', dateRange },
-            { headers: probeHeaders }
+            { headers: probeHeaders },
           )
           canReceiveInvoices = true
-        } catch { canReceiveInvoices = false }
+        } catch {
+          canReceiveInvoices = false
+        }
 
         try {
-          await axios.post(`${KSEF_BASE}/invoices/query/metadata`,
+          await ksefHttp.post(
+            `${KSEF_BASE}/invoices/query/metadata`,
             { subjectType: 'Subject1', dateRange },
-            { headers: probeHeaders }
+            { headers: probeHeaders },
           )
           canSendInvoices = true
-        } catch { canSendInvoices = false }
+        } catch {
+          canSendInvoices = false
+        }
       }
-
-      console.log('[KSeF] Final permissions:', { canReceiveInvoices, canSendInvoices, contextNip })
-
     } catch (jwtError: any) {
       console.error('[KSeF] JWT decode failed:', jwtError.message)
       // Last resort fallback — auth passed so assume at least read
@@ -421,9 +430,13 @@ export class KsefClient {
   async refreshAccessToken(): Promise<string> {
     if (!this._refreshToken) throw new Error('No refresh token')
 
-    const { data } = await axios.post(`${KSEF_BASE}/auth/token/refresh`, {}, {
-      headers: { Authorization: `Bearer ${this._refreshToken}` }
-    })
+    const { data } = await ksefHttp.post(
+      `${KSEF_BASE}/auth/token/refresh`,
+      {},
+      {
+        headers: { Authorization: `Bearer ${this._refreshToken}` },
+      },
+    )
 
     this._accessToken = data.accessToken.token
     this._tokenValidUntil = new Date(data.accessToken.validUntil)
@@ -438,11 +451,14 @@ export class KsefClient {
     return r.accessToken
   }
 
-  async fetchInvoiceMetadata(contextNip: string, options?: {
-    dateFrom?: string
-    dateTo?: string
-    subjectTypes?: string[]
-  }): Promise<Array<{ subjectType: string; invoices: any[]; hasMore: boolean; isTruncated: boolean }>> {
+  async fetchInvoiceMetadata(
+    contextNip: string,
+    options?: {
+      dateFrom?: string
+      dateTo?: string
+      subjectTypes?: string[]
+    },
+  ): Promise<Array<{ subjectType: string; invoices: any[]; hasMore: boolean; isTruncated: boolean }>> {
     const token = await this._ensureToken(contextNip)
 
     const now = new Date()
@@ -472,7 +488,7 @@ export class KsefClient {
 
   async downloadInvoiceXml(contextNip: string, ksefNumber: string): Promise<string> {
     const token = await this._ensureToken(contextNip)
-    const { data } = await axios.get(`${KSEF_BASE}/invoices/ksef/${ksefNumber}`, {
+    const { data } = await ksefHttp.get(`${KSEF_BASE}/invoices/ksef/${ksefNumber}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/xml' },
       responseType: 'text',
     })
@@ -487,7 +503,7 @@ export class KsefClient {
           authenticated: false,
           authorized: false,
           errorCode: 'KSEF_CERTIFICATE_MISSING',
-          errorMessage: 'Brak certyfikatu'
+          errorMessage: 'Brak certyfikatu',
         }
       }
 
@@ -499,7 +515,7 @@ export class KsefClient {
         authenticated: false,
         authorized: false,
         errorCode: 'KSEF_CONNECTION_FAILED',
-        errorMessage: e.message
+        errorMessage: e.message,
       }
     }
   }
@@ -509,7 +525,7 @@ export class KsefClient {
       const results = await this.fetchInvoiceMetadata(this.config.nip, {
         dateFrom,
         dateTo,
-        subjectTypes: ['Subject2']
+        subjectTypes: ['Subject2'],
       })
       const invoices = results.flatMap(r => r.invoices.map((inv: any) => this._mapInvoice(inv)))
       return { success: true, invoices, totalCount: invoices.length, hasMore: false }
@@ -519,7 +535,7 @@ export class KsefClient {
         invoices: [],
         totalCount: 0,
         hasMore: false,
-        error: { code: 'KSEF_INVOICE_FETCH_FAILED', message: e.message }
+        error: { code: 'KSEF_INVOICE_FETCH_FAILED', message: e.message },
       }
     }
   }
@@ -529,7 +545,7 @@ export class KsefClient {
       const results = await this.fetchInvoiceMetadata(this.config.nip, {
         dateFrom,
         dateTo,
-        subjectTypes: ['Subject1']
+        subjectTypes: ['Subject1'],
       })
       const invoices = results.flatMap(r => r.invoices.map((inv: any) => this._mapInvoice(inv)))
       return { success: true, invoices, totalCount: invoices.length, hasMore: false }
@@ -539,7 +555,7 @@ export class KsefClient {
         invoices: [],
         totalCount: 0,
         hasMore: false,
-        error: { code: 'KSEF_INVOICE_FETCH_FAILED', message: e.message }
+        error: { code: 'KSEF_INVOICE_FETCH_FAILED', message: e.message },
       }
     }
   }
@@ -583,13 +599,13 @@ export class KsefClient {
   }
 }
 
-// ============= Factory Function =============
+// Factory Function
 
 export function createKsefClient(config: KsefConfig): KsefClient {
   return new KsefClient(config)
 }
 
-// ============= Helper Function =============
+// Helper Function
 
 export function mapKsefInvoiceToDocument(invoice: KsefInvoice) {
   return {

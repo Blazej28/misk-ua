@@ -2,20 +2,42 @@
 
 import { matchesSearch } from '@/lib/search-text'
 import { useMemo, useState, type DragEvent } from 'react'
-import { Archive, Eye, EyeOff, FolderOpen, GripVertical, Inbox, PanelLeftClose, PanelLeftOpen, Pencil, Search, Send, ShieldAlert, Star, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  GripVertical,
+  Inbox,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Search,
+  Send,
+  ShieldAlert,
+  Star,
+  Trash2,
+} from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MT } from '@/lib/mail/texts'
 import type { FolderRole, MailFolder } from '@/lib/mail/types'
 import type { MailFolderPrefs } from '@/lib/mail/prefs'
 import { compactCount, IconAction } from './mail-ui'
 
-const ROLE_ICON: Record<FolderRole, typeof Inbox> = { inbox: Inbox, sent: Send, drafts: Pencil, trash: Trash2, junk: ShieldAlert, archive: Archive }
+const ROLE_ICON: Record<FolderRole, typeof Inbox> = {
+  inbox: Inbox,
+  sent: Send,
+  drafts: Pencil,
+  trash: Trash2,
+  junk: ShieldAlert,
+  archive: Archive,
+}
 const ROLE_ORDER: FolderRole[] = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash']
 const DRAG = 'text/x-misk-folder'
 
 const iconOf = (f: MailFolder) => (f.role ? ROLE_ICON[f.role] : FolderOpen)
 /** Liczba nieprzeczytanych ma sens poza Wysłanymi, Koszem i Kopiami roboczymi (tam to liczba wszystkich). */
-const countOf = (f: MailFolder) => (f.role === 'sent' || f.role === 'trash' ? 0 : f.unread ?? 0)
+const countOf = (f: MailFolder) => (f.role === 'sent' || f.role === 'trash' ? 0 : (f.unread ?? 0))
 
 export function FolderPane({
   folders,
@@ -54,8 +76,18 @@ export function FolderPane({
   const visibleCustom = custom.filter(f => showHidden || !hiddenSet.has(f.id))
   const hiddenCount = custom.filter(f => hiddenSet.has(f.id)).length
 
-  const toggleFav = (id: string) => onChange(p => (p.fav.includes(id) ? { ...p, fav: p.fav.filter(x => x !== id) } : { ...p, fav: [...p.fav, id], hidden: p.hidden.filter(x => x !== id) }))
-  const toggleHidden = (id: string) => onChange(p => (p.hidden.includes(id) ? { ...p, hidden: p.hidden.filter(x => x !== id) } : { ...p, hidden: [...p.hidden, id], fav: p.fav.filter(x => x !== id) }))
+  const toggleFav = (id: string) =>
+    onChange(p =>
+      p.fav.includes(id)
+        ? { ...p, fav: p.fav.filter(x => x !== id) }
+        : { ...p, fav: [...p.fav, id], hidden: p.hidden.filter(x => x !== id) },
+    )
+  const toggleHidden = (id: string) =>
+    onChange(p =>
+      p.hidden.includes(id)
+        ? { ...p, hidden: p.hidden.filter(x => x !== id) }
+        : { ...p, hidden: [...p.hidden, id], fav: p.fav.filter(x => x !== id) },
+    )
   /** Upuszczenie folderu w Ulubionych: przed wskazanym folderem albo na koniec. */
   const dropInFav = (e: DragEvent, beforeId: string | null) => {
     e.preventDefault()
@@ -91,7 +123,9 @@ export function FolderPane({
                   className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${f.id === current ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'}`}
                 >
                   <Icon className="h-[18px] w-[18px]" />
-                  {n > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-card" />}
+                  {n > 0 && (
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-card" />
+                  )}
                 </button>
               </TooltipTrigger>
               <TooltipContent side="right">
@@ -112,6 +146,7 @@ export function FolderPane({
     return (
       <div
         key={f.id}
+        data-context-row
         draggable
         onDragStart={e => {
           e.dataTransfer.setData(DRAG, f.id)
@@ -131,11 +166,17 @@ export function FolderPane({
             side
               ? `nav-subitem flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[0.55rem] px-2 text-left ${opts.dim ? 'opacity-50' : ''}`
               : `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-[7px] text-left text-[13.5px] transition ${
-                  active ? 'bg-primary/12 font-semibold text-primary' : `${opts.dim ? 'text-muted-foreground/60' : 'text-foreground/80'} hover:bg-foreground/[0.05] hover:text-foreground`
+                  active
+                    ? 'bg-primary/12 font-semibold text-primary'
+                    : `${opts.dim ? 'text-muted-foreground' : 'text-foreground/80'} hover:bg-foreground/[0.05] hover:text-foreground`
                 }`
           }
         >
-          {opts.inFav ? <GripVertical className={`-ml-1 h-3.5 w-3.5 shrink-0 cursor-grab opacity-0 group-hover/frow:opacity-100 ${side ? '' : 'text-muted-foreground/40'}`} /> : null}
+          {opts.inFav ? (
+            <GripVertical
+              className={`-ml-1 h-3.5 w-3.5 shrink-0 cursor-grab opacity-0 group-hover/frow:opacity-100 ${side ? '' : 'text-muted-foreground/40'}`}
+            />
+          ) : null}
           <Icon className={`h-4 w-4 shrink-0 ${active || side ? '' : 'text-muted-foreground'}`} />
           <span className="flex-1 truncate">{f.name}</span>
           {n > 0 && (
@@ -158,7 +199,7 @@ export function FolderPane({
             onClick={() => toggleFav(f.id)}
             className={`inline-flex h-6 w-6 items-center justify-center rounded-md shadow-sm hover:text-amber-500 ${side ? 'bg-[oklch(0.25_0.03_262)] text-white/70' : 'bg-card text-muted-foreground'}`}
           >
-            <Star className={`h-3.5 w-3.5 ${opts.inFav ? 'fill-amber-400 text-amber-500' : ''}`} />
+            <Star className={`h-3.5 w-3.5 ${opts.inFav ? 'fill-amber-400 text-amber-700 dark:text-amber-400' : ''}`} />
           </button>
           {!f.role && !opts.inFav && (
             <button
@@ -176,7 +217,11 @@ export function FolderPane({
   }
 
   const heading = (t: string) => (
-    <div className={`px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] ${side ? 'pt-2 text-white/40' : 'text-muted-foreground/70'}`}>{t}</div>
+    <div
+      className={`px-2.5 pb-1 pt-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] ${side ? 'pt-2 text-white/55' : 'text-muted-foreground'}`}
+    >
+      {t}
+    </div>
   )
 
   if (side) {
@@ -189,10 +234,14 @@ export function FolderPane({
             onDragOver={e => (e.preventDefault(), setDropAt(cur => cur ?? '__end'))}
             onDragLeave={() => setDropAt(null)}
             onDrop={e => (dropInFav(e, null), setDragging(false))}
-            className={`mb-1 rounded-lg pb-1 transition ${dropAt ? 'bg-white/[0.05] outline-dashed outline-1 outline-white/30' : ''}`}
+            className={`mb-1 rounded-lg pb-1 transition ${dropAt ? 'bg-white/[0.05] outline-dashed outline-1 -outline-offset-1 outline-white/30' : ''}`}
           >
             {heading(MT.favorites)}
-            {fav.length ? fav.map(f => row(f, { inFav: true })) : <p className="px-2.5 pb-1 text-[11px] leading-snug text-white/45">{MT.favoritesHint}</p>}
+            {fav.length ? (
+              fav.map(f => row(f, { inFav: true }))
+            ) : (
+              <p className="px-2.5 pb-1 text-[11px] leading-snug text-white/55">{MT.favoritesHint}</p>
+            )}
           </div>
         )}
         {system.map(f => row(f))}
@@ -209,7 +258,11 @@ export function FolderPane({
             )}
             {visibleCustom.map(f => row(f, { dim: hiddenSet.has(f.id) }))}
             {hiddenCount > 0 && (
-              <button type="button" onClick={() => setShowHidden(v => !v)} className="mt-0.5 rounded-md px-2.5 py-1 text-left text-[11.5px] text-white/45 hover:bg-white/[0.06] hover:text-white/80">
+              <button
+                type="button"
+                onClick={() => setShowHidden(v => !v)}
+                className="mt-0.5 rounded-md px-2.5 py-1 text-left text-[11.5px] text-white/55 hover:bg-white/[0.06] hover:text-white/80"
+              >
                 {showHidden ? MT.folderHideHidden : MT.folderShowHidden(hiddenCount)}
               </button>
             )}
@@ -227,15 +280,19 @@ export function FolderPane({
           <PanelLeftClose className="h-4 w-4" />
         </IconAction>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 pt-1">
         <div
           onDragOver={e => (e.preventDefault(), setDropAt(cur => cur ?? '__end'))}
           onDragLeave={() => setDropAt(null)}
           onDrop={e => dropInFav(e, null)}
-          className={`rounded-xl transition ${dropAt ? 'bg-primary/[0.04] outline-dashed outline-1 outline-primary/40' : ''}`}
+          className={`rounded-xl transition ${dropAt ? 'bg-primary/[0.04] outline-dashed outline-1 -outline-offset-1 outline-primary/40' : ''}`}
         >
           {heading(MT.favorites)}
-          {fav.length ? fav.map(f => row(f, { inFav: true })) : <p className="px-2.5 pb-2 text-[11.5px] leading-snug text-muted-foreground/70">{MT.favoritesHint}</p>}
+          {fav.length ? (
+            fav.map(f => row(f, { inFav: true }))
+          ) : (
+            <p className="px-2.5 pb-2 text-[11.5px] leading-snug text-muted-foreground">{MT.favoritesHint}</p>
+          )}
         </div>
         {heading(MT.mailbox)}
         {system.map(f => row(f))}
@@ -255,7 +312,11 @@ export function FolderPane({
             )}
             {visibleCustom.map(f => row(f, { dim: hiddenSet.has(f.id) }))}
             {hiddenCount > 0 && (
-              <button type="button" onClick={() => setShowHidden(v => !v)} className="mt-1 w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-foreground/[0.05]">
+              <button
+                type="button"
+                onClick={() => setShowHidden(v => !v)}
+                className="mt-1 w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-foreground/[0.05]"
+              >
                 {showHidden ? MT.folderHideHidden : MT.folderShowHidden(hiddenCount)}
               </button>
             )}

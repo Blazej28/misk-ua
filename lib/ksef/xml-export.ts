@@ -1,5 +1,7 @@
+import { readChecked } from '@/lib/supabase/checked'
+import { ksefApiBase } from '@/lib/ksef/environment'
 import crypto from 'crypto'
-import axios from 'axios'
+import { ksefHttp } from '@/lib/ksef/http'
 import { unzipSync, strFromU8 } from 'fflate'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getToken } from '@/lib/ksef/sync-company'
@@ -8,6 +10,7 @@ import { KSEF_START_DATE } from '@/lib/ksef/metadata'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS } from '@/lib/ksef/xml-backfill'
 import { extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
+import { sleep } from '@/lib/utils'
 
 /**
  * Hurtowe pobieranie treści (XML) faktur zakupowych, a potem sprzedażowych, przez eksport KSeF (POST /invoices/exports).
@@ -16,7 +19,7 @@ import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
  * Stan (okno dat, numer eksportu, klucz AES) trzyma przebieg w ksef_xml_runs.companies[firma].export,
  * więc kolejna partia (funkcja Vercela trwa najwyżej 300 s) kontynuuje od miejsca, w którym skończyła poprzednia.
  */
-const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
+const KSEF_BASE = ksefApiBase()
 const WINDOW_DAYS = 99
 const KSEF_NO = /\d{10}-\d{8}-[0-9A-F]{6,}-[0-9A-F]{2}/i
 
@@ -55,7 +58,11 @@ async function auth(companyId: string) {
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: integration }] = await Promise.all([
     supabase.from('companies').select('nip').eq('id', companyId).maybeSingle(),
-    supabase.from('ksef_integrations').select('access_token, refresh_token, token_valid_until').eq('company_id', companyId).maybeSingle(),
+    supabase
+      .from('ksef_integrations')
+      .select('access_token, refresh_token, token_valid_until')
+      .eq('company_id', companyId)
+      .maybeSingle(),
   ])
   if (!company?.nip || !integration) throw new Error('Brak NIP firmy albo integracji KSeF')
   const token = await getToken(supabase, companyId, company.nip, integration as Record<string, string | null>)
@@ -79,8 +86,6 @@ function decrypt(buf: Buffer, key: Buffer, iv: Buffer) {
   const d = crypto.createDecipheriv('aes-256-cbc', key, iv)
   return Buffer.concat([d.update(buf), d.final()])
 }
-
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
   let i = 0
@@ -106,7 +111,8 @@ async function missingRows(companyId: string, subject: string) {
       .order('id')
       .range(from, from + 999)
     if (error) throw new Error(error.message)
-    for (const r of data ?? []) map.set(String(r.ksef_number).toUpperCase(), { id: r.id as string, due_date: r.due_date as string | null })
+    for (const r of data ?? [])
+      map.set(String(r.ksef_number).toUpperCase(), { id: r.id as string, due_date: r.due_date as string | null })
     if (!data || data.length < 1000) break
   }
   return map
@@ -116,17 +122,23 @@ async function missingRows(companyId: string, subject: string) {
  * Stan eksportu od najstarszej brakującej faktury danego rodzaju (data zapisu w KSeF, z dniem zapasu),
  * albo null, gdy firmie nie brakuje treści żadnej takiej faktury.
  */
-async function startFor(companyId: string, subject: 'Subject1' | 'Subject2', packaged: number): Promise<ExportState | null> {
-  const { data } = await createServiceRoleClient()
-    .from('ksef_imported_invoices')
-    .select('permanent_storage_date, issue_date')
-    .eq('company_id', companyId)
-    .eq('subject_type', subject)
-    .is('xml_content', null)
-    .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
-    .lt('xml_attempts', XML_MAX_ATTEMPTS)
-    .order('permanent_storage_date', { ascending: true, nullsFirst: true })
-    .limit(1)
+async function startFor(
+  companyId: string,
+  subject: 'Subject1' | 'Subject2',
+  packaged: number,
+): Promise<ExportState | null> {
+  const { data } = await readChecked(
+    createServiceRoleClient()
+      .from('ksef_imported_invoices')
+      .select('permanent_storage_date, issue_date')
+      .eq('company_id', companyId)
+      .eq('subject_type', subject)
+      .is('xml_content', null)
+      .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
+      .lt('xml_attempts', XML_MAX_ATTEMPTS)
+      .order('permanent_storage_date', { ascending: true, nullsFirst: true })
+      .limit(1),
+  )
   const row = data?.[0]
   if (!row) return null
   const since = row.permanent_storage_date ?? row.issue_date
@@ -165,7 +177,8 @@ export async function runCompanyExport(
     const now = new Date()
     // Do teraźniejszości zostało mniej niż 15 min: nie zlecaj kolejnego eksportu (limit 20/h)
     if (now.getTime() - new Date(state.cursor).getTime() < 15 * 60_000) {
-      const sales = (state.subject ?? 'Subject2') === 'Subject2' ? await salesStart(companyId, state.packaged ?? 0) : null
+      const sales =
+        (state.subject ?? 'Subject2') === 'Subject2' ? await salesStart(companyId, state.packaged ?? 0) : null
       if (sales && now.getTime() - new Date(sales.cursor).getTime() >= 15 * 60_000) {
         state = sales
         continue
@@ -201,11 +214,14 @@ export async function runCompanyExport(
       const mf = await getMfKey()
       const enc = encryptionData(mf.certificate)
       try {
-        const { data } = await axios.post(
+        const { data } = await ksefHttp.post(
           `${KSEF_BASE}/invoices/exports`,
           {
             encryption: { encryptedSymmetricKey: enc.encryptedKey, initializationVector: enc.ivB64 },
-            filters: { subjectType: state.subject ?? 'Subject2', dateRange: { dateType: 'PermanentStorage', from: from.toISOString(), to: to.toISOString() } },
+            filters: {
+              subjectType: state.subject ?? 'Subject2',
+              dateRange: { dateType: 'PermanentStorage', from: from.toISOString(), to: to.toISOString() },
+            },
           },
           { headers: await h(), timeout: 25_000 },
         )
@@ -216,7 +232,8 @@ export async function runCompanyExport(
         throw ksefError(e)
       }
       const period = `${from.toISOString().slice(0, 10)} – ${to.toISOString().slice(0, 10)}`
-      if (!(await cb.save(state, { downloaded, note: `KSeF przygotowuje paczkę faktur (${period})…` }))) return { state, downloaded, stopped: true }
+      if (!(await cb.save(state, { downloaded, note: `KSeF przygotowuje paczkę faktur (${period})…` })))
+        return { state, downloaded, stopped: true }
     }
 
     // 2. Czekaj na paczkę
@@ -224,7 +241,10 @@ export async function runCompanyExport(
     let pkg: any = null
     while (Date.now() < deadline - 15_000) {
       try {
-        const { data } = await axios.get(`${KSEF_BASE}/invoices/exports/${state.ref}`, { headers: await h(), timeout: 20_000 })
+        const { data } = await ksefHttp.get(`${KSEF_BASE}/invoices/exports/${state.ref}`, {
+          headers: await h(),
+          timeout: 20_000,
+        })
         const code = Number(data?.status?.code)
         if (code === 200) {
           pkg = data.package
@@ -240,7 +260,8 @@ export async function runCompanyExport(
         }
         throw e instanceof Error && !('response' in e) ? e : ksefError(e)
       }
-      if (!(await cb.save(state, { downloaded, note: 'KSeF przygotowuje paczkę faktur…' }))) return { state, downloaded, stopped: true }
+      if (!(await cb.save(state, { downloaded, note: 'KSeF przygotowuje paczkę faktur…' })))
+        return { state, downloaded, stopped: true }
       await sleep(4_000)
     }
     if (!pkg) {
@@ -258,7 +279,11 @@ export async function runCompanyExport(
       await cb.save(state, { downloaded, note: `Pobieram paczkę (${pkg.invoiceCount ?? '?'} faktur)…` })
       const enc: Buffer[] = []
       for (const p of parts) {
-        const res = await axios.get(p.url, { responseType: 'arraybuffer', timeout: 120_000, headers: p.headers ?? undefined })
+        const res = await ksefHttp.get(p.url, {
+          responseType: 'arraybuffer',
+          timeout: 120_000,
+          headers: p.headers ?? undefined,
+        })
         enc.push(Buffer.from(res.data))
       }
       let zip: Buffer
@@ -300,7 +325,8 @@ export async function runCompanyExport(
       downloaded++
       if (Date.now() - last > 2_500) {
         last = Date.now()
-        if (!(await cb.save(state, { downloaded, note: `Zapisuję faktury z paczki (${downloaded}/${todo.length})…` }))) stopped = true
+        if (!(await cb.save(state, { downloaded, note: `Zapisuję faktury z paczki (${downloaded}/${todo.length})…` })))
+          stopped = true
       }
     })
     if (stopped) return { state, downloaded, stopped: true }
@@ -316,7 +342,8 @@ export async function runCompanyExport(
       if (sales) state = sales
       else state.done = true
     }
-    if (!(await cb.save(state, { downloaded, note: state.done ? 'Paczki pobrane' : 'Zlecam kolejną paczkę…' }))) return { state, downloaded, stopped: true }
+    if (!(await cb.save(state, { downloaded, note: state.done ? 'Paczki pobrane' : 'Zlecam kolejną paczkę…' })))
+      return { state, downloaded, stopped: true }
   }
   return { state, downloaded, stopped: false }
 }

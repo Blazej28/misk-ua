@@ -3,6 +3,8 @@
  * Teksty, progi i rejestry kraju: lib/aml/texts.ts. Testy: tests/aml-core.test.ts.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type RiskLevel = 'low' | 'standard' | 'high'
 export type CardStatus = 'missing' | 'incomplete' | 'ok' | 'due_soon' | 'overdue' | 'ended'
 
@@ -82,7 +84,10 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000)
 }
 
-export function nextReviewDate(lastReview: string | null | undefined, level: RiskLevel | null | undefined): string | null {
+export function nextReviewDate(
+  lastReview: string | null | undefined,
+  level: RiskLevel | null | undefined,
+): string | null {
   if (!lastReview || !level) return null
   return addMonths(lastReview, REVIEW_MONTHS[level])
 }
@@ -98,10 +103,15 @@ export interface CardLike {
   relationship_end: string | null
 }
 
-export const effectiveRisk = (c: Pick<CardLike, 'risk_level' | 'risk_override'>): RiskLevel | null => c.risk_override ?? c.risk_level ?? null
+export const effectiveRisk = (c: Pick<CardLike, 'risk_level' | 'risk_override'>): RiskLevel | null =>
+  c.risk_override ?? c.risk_level ?? null
 
 /** Czego brakuje w karcie (klucze tekstów w texts.ts → missing). */
-export function missingSteps(c: CardLike | null, clientType: 'company' | 'person' = 'company', beneficialOwners = 0): string[] {
+export function missingSteps(
+  c: CardLike | null,
+  clientType: 'company' | 'person' = 'company',
+  beneficialOwners = 0,
+): string[] {
   if (!c) return ['identified', 'registry', 'pep', 'sanctions', 'risk']
   const out: string[] = []
   if (!c.identified_at) out.push('identified')
@@ -112,7 +122,12 @@ export function missingSteps(c: CardLike | null, clientType: 'company' | 'person
   return out
 }
 
-export function cardStatus(c: CardLike | null, today: string, clientType: 'company' | 'person' = 'company', beneficialOwners = 0): CardStatus {
+export function cardStatus(
+  c: CardLike | null,
+  today: string,
+  clientType: 'company' | 'person' = 'company',
+  beneficialOwners = 0,
+): CardStatus {
   if (!c) return 'missing'
   if (c.relationship_end && c.relationship_end <= today) return 'ended'
   if (missingSteps(c, clientType, beneficialOwners).length) return 'incomplete'
@@ -128,11 +143,19 @@ export function retentionUntil(relationshipEnd: string | null | undefined): stri
   return relationshipEnd ? addMonths(relationshipEnd, RETENTION_YEARS * 12) : null
 }
 
+/**
+ * Wniosek biura rachunkowego o dostęp do systemu GIIF (SIGIIF), Dz.U. 2026 poz. 1801, art. 9 ust. 1 pkt 4 i 5.
+ * Termin zależy od tego, czy biuro do 31.12.2026 przekazało GIIF formularz identyfikujący. null = terminy minęły.
+ */
+export type SigiifStage = 'before' | 'registered' | 'others'
+export const sigiifStage = (today: string): SigiifStage | null =>
+  today < '2027-02-16' ? 'before' : today <= '2027-03-02' ? 'registered' : today <= '2027-05-31' ? 'others' : null
+
 export function trainingDue(lastTraining: string | null | undefined, today: string): boolean {
   return !lastTraining || addMonths(lastTraining, TRAINING_MONTHS) < today
 }
 
-// --- Transakcje gotówkowe ---------------------------------------------------------------------------
+// Transakcje gotówkowe
 
 export type AmlFlagKind = 'cash_threshold' | 'cash_linked' | 'cash_limit'
 
@@ -172,7 +195,27 @@ export interface AmlRules {
 const TRADE_SOURCES = new Set(['sale', 'purchase', 'document'])
 
 /** Słowa formy prawnej pomijane przy porównaniu kontrahentów (po usunięciu kropek i spacji między literami). */
-const LEGAL_WORDS = new Set(['sp', 'z', 'o', 'oo', 'zoo', 'spzoo', 'spółka', 'spolka', 'j', 'sa', 's', 'a', 'as', 'r', 'sro', 'тов', 'фоп', 'пп', 'ат'])
+const LEGAL_WORDS = new Set([
+  'sp',
+  'z',
+  'o',
+  'oo',
+  'zoo',
+  'spzoo',
+  'spółka',
+  'spolka',
+  'j',
+  'sa',
+  's',
+  'a',
+  'as',
+  'r',
+  'sro',
+  'тов',
+  'фоп',
+  'пп',
+  'ат',
+])
 
 export const counterpartyKey = (s: string | null | undefined) =>
   (s ?? '')
@@ -197,12 +240,28 @@ export function detectCashFlags(moves: AmlCashMove[], rules: AmlRules): AmlFlag[
   for (const m of moves) {
     if (!m.amount || !m.date) continue
     if (abs(m.amount) >= rules.threshold) {
-      flags.push({ key: `th:${m.key}`, kind: 'cash_threshold', date: m.date, amount: round2(abs(m.amount)), direction: dir(m), counterparty: m.counterparty ?? null, moves: [m] })
+      flags.push({
+        key: `th:${m.key}`,
+        kind: 'cash_threshold',
+        date: m.date,
+        amount: round2(abs(m.amount)),
+        direction: dir(m),
+        counterparty: m.counterparty ?? null,
+        moves: [m],
+      })
       continue
     }
     small.push(m)
     if (rules.paymentLimit && TRADE_SOURCES.has(m.source) && abs(m.amount) > rules.paymentLimit) {
-      flags.push({ key: `lim:${m.key}`, kind: 'cash_limit', date: m.date, amount: round2(abs(m.amount)), direction: dir(m), counterparty: m.counterparty ?? null, moves: [m] })
+      flags.push({
+        key: `lim:${m.key}`,
+        kind: 'cash_limit',
+        date: m.date,
+        amount: round2(abs(m.amount)),
+        direction: dir(m),
+        counterparty: m.counterparty ?? null,
+        moves: [m],
+      })
     }
   }
   // Powiązane: grupy po kontrahencie i kierunku, okno przesuwne od najstarszej pozycji
@@ -245,8 +304,6 @@ export function detectCashFlags(moves: AmlCashMove[], rules: AmlRules): AmlFlag[
   }
   return flags.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount)
 }
-
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Ruchy z ostatnich `months` miesięcy. */
 export const recentMoves = <T extends { date: string }>(moves: T[], today: string, months = 12) => {

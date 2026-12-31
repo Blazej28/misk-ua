@@ -17,7 +17,44 @@ const ts = require('typescript')
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const DIRS = ['app', 'components', 'lib']
 const SKIP_DIRS = new Set(['node_modules', '.next', 'dict'])
-const SKIP_ATTR = new Set(['className', 'href', 'src', 'id', 'key', 'value', 'type', 'name', 'variant', 'size', 'side', 'align', 'htmlFor', 'role', 'inputMode', 'autoComplete', 'method', 'target', 'rel', 'pattern', 'accept', 'lang', 'dir', 'fill', 'stroke', 'd', 'viewBox', 'xmlns', 'sizes', 'as', 'orientation', 'defaultValue', 'step', 'min', 'max', 'form'])
+const SKIP_ATTR = new Set([
+  'className',
+  'href',
+  'src',
+  'id',
+  'key',
+  'value',
+  'type',
+  'name',
+  'variant',
+  'size',
+  'side',
+  'align',
+  'htmlFor',
+  'role',
+  'inputMode',
+  'autoComplete',
+  'method',
+  'target',
+  'rel',
+  'pattern',
+  'accept',
+  'lang',
+  'dir',
+  'fill',
+  'stroke',
+  'd',
+  'viewBox',
+  'xmlns',
+  'sizes',
+  'as',
+  'orientation',
+  'defaultValue',
+  'step',
+  'min',
+  'max',
+  'form',
+])
 
 function textKey(s) {
   const m = s.match(/^([\s\p{P}\p{S}\d]*?)(\p{L}[\s\S]*\p{L}|\p{L})([\s\p{P}\p{S}\d]*)$/u)
@@ -31,7 +68,13 @@ function looksUi(s) {
   if (/^(https?:|\/|\.\/|#|@|mailto:|use client|use server)/.test(s)) return false
   if (/[{}<>;]|=>|\$\{/.test(s)) return false
   if (/^[a-z0-9_\-.:/]+$/.test(s)) return false
-  if (/^[\w-]+(\s[\w:/[\]().%-]+)*$/.test(s) && /(^|\s)!?(flex|grid|text-|bg-|px-|py-|p-|m[trblxy]?-|h-|w-|border|rounded|items-|gap-|font-|hidden|block|inline|absolute|relative|shadow|ring|space-|justify-|truncate|min-|max-|sm:|md:|lg:|hover:|dark:)/.test(s)) return false
+  if (
+    /^[\w-]+(\s[\w:/[\]().%-]+)*$/.test(s) &&
+    /(^|\s)!?(flex|grid|text-|bg-|px-|py-|p-|m[trblxy]?-|h-|w-|border|rounded|items-|gap-|font-|hidden|block|inline|absolute|relative|shadow|ring|space-|justify-|truncate|min-|max-|sm:|md:|lg:|hover:|dark:)/.test(
+      s,
+    )
+  )
+    return false
   if (/\[&|data-\[|oklch|var\(--|--[a-z]/.test(s)) return false
   // Klasy CSS: większość słów z myślnikiem, dwukropkiem albo ukośnikiem
   const words = s.split(' ')
@@ -45,8 +88,21 @@ function looksUi(s) {
 const out = new Set()
 /** Zdania rozbite na kawałki (np. tekst z <br/> albo pogrubieniem): tłumaczymy je razem. */
 const groups = new Map()
-const ENTITIES = { nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', ndash: '–', mdash: '—', hellip: '…', bdquo: '„', rdquo: '”' }
-const decode = s => s.replace(/&(#\d+|[a-z]+);/g, (m, e) => (e[0] === '#' ? String.fromCharCode(Number(e.slice(1))) : ENTITIES[e] ?? m))
+const ENTITIES = {
+  nbsp: ' ',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  bdquo: '„',
+  rdquo: '”',
+}
+const decode = s =>
+  s.replace(/&(#\d+|[a-z]+);/g, (m, e) => (e[0] === '#' ? String.fromCharCode(Number(e.slice(1))) : (ENTITIES[e] ?? m)))
 
 function keyOf(raw) {
   const s = decode(raw).replace(/\s+/g, ' ').trim()
@@ -120,16 +176,29 @@ function templateKey(n) {
 
 function scan(file) {
   const src = fs.readFileSync(file, 'utf8')
-  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const sf = ts.createSourceFile(
+    file,
+    src,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
   const visit = n => {
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return
     if (ts.isJsxAttribute(n) && SKIP_ATTR.has(n.name.getText(sf))) return
-    if ((ts.isJsxElement(n) || ts.isJsxFragment(n)) && !(ts.isJsxElement(n) && INLINE.has(tagName(n)) && n.parent && ts.isJsxElement(n.parent))) {
+    if (
+      (ts.isJsxElement(n) || ts.isJsxFragment(n)) &&
+      !(ts.isJsxElement(n) && INLINE.has(tagName(n)) && n.parent && ts.isJsxElement(n.parent))
+    ) {
       const parts = sentenceParts(n, sf)
       if (parts) {
         const keys = parts.map(p => p.key).filter(Boolean)
         if (keys.length >= 2) {
-          const sentence = parts.map(p => p.text).join('').replace(/\s+/g, ' ').trim()
+          const sentence = parts
+            .map(p => p.text)
+            .join('')
+            .replace(/\s+/g, ' ')
+            .trim()
           groups.set(sentence, [...new Set(keys)])
         }
       }
@@ -153,6 +222,8 @@ function scan(file) {
 
 for (const d of DIRS) walk(path.join(ROOT, d))
 const list = [...out].sort()
-const groupList = [...groups.entries()].map(([sentence, keys]) => ({ sentence, keys })).sort((a, b) => a.sentence.localeCompare(b.sentence))
+const groupList = [...groups.entries()]
+  .map(([sentence, keys]) => ({ sentence, keys }))
+  .sort((a, b) => a.sentence.localeCompare(b.sentence))
 fs.writeFileSync(path.join(ROOT, 'lib/i18n/catalog.json'), JSON.stringify({ keys: list, groups: groupList }) + '\n')
 console.log(`i18n: ${list.length} napisów, ${groupList.length} zdań w kawałkach`)

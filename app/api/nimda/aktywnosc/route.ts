@@ -1,7 +1,9 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
 import { activityPathLabel, knownPanels, panelGroup } from '@/lib/activity/labels'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,8 +39,33 @@ function rankActions(rows: ActionRow[], limit: number) {
   return [...m.values()]
     .sort((a, b) => b.clicks - a.clicks)
     .slice(0, limit)
-    .map(a => ({ path: a.path, label: activityPathLabel(a.path), action: a.action, clicks: a.clicks, users: a.users.size }))
+    .map(a => ({
+      path: a.path,
+      label: activityPathLabel(a.path),
+      action: a.action,
+      clicks: a.clicks,
+      users: a.users.size,
+    }))
 }
+
+interface NavRow {
+  user_id: string
+  company_id: string | null
+  from_path: string
+  to_path: string
+  via: string
+  moves: number
+}
+/** Przejście osoby między panelami: skąd → dokąd, ile razy i którędy (menu, przycisk na stronie…). */
+interface NavItem {
+  from: string
+  from_label: string
+  to: string
+  to_label: string
+  moves: number
+  via: Record<string, number>
+}
+const navLabel = (p: string) => (p === '(start)' ? 'Wejście do programu' : activityPathLabel(p))
 
 interface Agg {
   visits: number
@@ -111,8 +138,9 @@ export async function GET(request: NextRequest) {
       .order('id')
       .range(from, from + 999)
     if (error) {
-      if (error.code === 'PGRST205' || error.code === '42P01') return jsonError(503, 'Brak tabeli aktywności (migracja 056)')
-      return jsonError(500, 'Błąd bazy')
+      if (error.code === 'PGRST205' || error.code === '42P01')
+        return jsonError(503, 'Brak tabeli aktywności (migracja 056)')
+      return apiError(500, 'database')
     }
     rows.push(...((data ?? []) as Row[]))
     if (!data || data.length < 1000) break
@@ -133,17 +161,25 @@ export async function GET(request: NextRequest) {
   }
   const catalogTabs: Record<string, string[]> = {}
   {
-    const { data } = await supabase.from('activity_tab_catalog').select('path, tab').limit(5000)
+    const { data } = await allRows(supabase.from('activity_tab_catalog').select('path, tab'), { key: ['path', 'tab'] })
     for (const c of (data ?? []) as { path: string; tab: string }[]) (catalogTabs[c.path] ??= []).push(c.tab)
   }
 
   const userIds = [...new Set([...rows.map(r => r.user_id), ...actionRows.map(r => r.user_id)])]
   const companyIds = [...new Set([...rows, ...actionRows].map(r => r.company_id).filter((x): x is string => !!x))]
   const [usersRes, companiesRes] = await Promise.all([
-    userIds.length ? supabase.from('users').select('id, name, email, role').in('id', userIds) : Promise.resolve({ data: [] }),
-    companyIds.length ? supabase.from('companies').select('id, name').in('id', companyIds) : Promise.resolve({ data: [] }),
+    userIds.length
+      ? supabase.from('users').select('id, name, email, role').in('id', userIds)
+      : Promise.resolve({ data: [] }),
+    companyIds.length
+      ? supabase.from('companies').select('id, name').in('id', companyIds)
+      : Promise.resolve({ data: [] }),
   ])
-  const users = new Map(((usersRes.data ?? []) as { id: string; name: string | null; email: string | null; role: string | null }[]).map(u => [u.id, u]))
+  const users = new Map(
+    ((usersRes.data ?? []) as { id: string; name: string | null; email: string | null; role: string | null }[]).map(
+      u => [u.id, u],
+    ),
+  )
   const companies = new Map(((companiesRes.data ?? []) as { id: string; name: string | null }[]).map(c => [c.id, c]))
   // superadmin nie powinien się pojawiać (zapis go pomija), ale na wszelki wypadek odfiltrowujemy
   const visible = rows.filter(r => users.get(r.user_id)?.role !== 'super_admin')
@@ -238,11 +274,45 @@ export async function GET(request: NextRequest) {
   const actionScope = userFilter ? actionsInCompany.filter(r => r.user_id === userFilter) : actionsInCompany
   const actions = rankActions(actionScope, 150)
 
+  // Przejścia między panelami (migracja 338) – ścieżki każdej osoby; brak tabeli nie blokuje reszty
+  const navByUser = new Map<string, Map<string, NavItem>>()
+  for (let from = 0; from < 100_000; from += 1000) {
+    const { data, error } = await supabase
+      .from('user_nav_daily')
+      .select('user_id, company_id, from_path, to_path, via, moves')
+      .gte('day', since)
+      .order('id')
+      .range(from, from + 999)
+    if (error) break
+    for (const r of (data ?? []) as NavRow[]) {
+      if (!inCompanyFilter(r) || users.get(r.user_id)?.role === 'super_admin') continue
+      const m = navByUser.get(r.user_id) ?? new Map<string, NavItem>()
+      const k = `${r.from_path}|${r.to_path}`
+      const x = m.get(k) ?? {
+        from: r.from_path,
+        from_label: navLabel(r.from_path),
+        to: r.to_path,
+        to_label: navLabel(r.to_path),
+        moves: 0,
+        via: {},
+      }
+      x.moves += r.moves
+      x.via[r.via] = (x.via[r.via] ?? 0) + r.moves
+      m.set(k, x)
+      navByUser.set(r.user_id, m)
+    }
+    if (!data || data.length < 1000) break
+  }
+
   // Szczegóły każdej osoby (rozwijane po kliknięciu w tabeli i karty pracowników firmy)
   const perUser = userList.map(u => ({
     user_id: u.id,
     panels: rankPanels(inCompany.filter(r => r.user_id === u.id)),
-    actions: rankActions(actionsInCompany.filter(r => r.user_id === u.id), 30),
+    actions: rankActions(
+      actionsInCompany.filter(r => r.user_id === u.id),
+      30,
+    ),
+    moves: [...(navByUser.get(u.id)?.values() ?? [])].sort((a, b) => b.moves - a.moves).slice(0, 20),
   }))
 
   // Katalog: wszystkie znane panele i zakładki (także nigdy nieużywane)

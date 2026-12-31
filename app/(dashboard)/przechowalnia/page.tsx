@@ -9,12 +9,21 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime, money } from '@/lib/przechowalnia/country'
 import { daysBetween, matchesQuery, occupancy } from '@/lib/przechowalnia/core'
 import { describeReading } from '@/lib/przechowalnia/reading'
-import { MigrationNotice, Page, SeasonBadge, Stat, StatusBadge, TiresHeader, placeLabel, tiresText } from '@/components/przechowalnia/ui'
+import {
+  MigrationNotice,
+  Page,
+  SeasonBadge,
+  Stat,
+  StatusBadge,
+  TiresHeader,
+  placeLabel,
+  tiresText,
+} from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
 
 /** Przechowalnia opon – panel właściciela: liczby, wyszukiwarka, najbliższe wymiany, wiadomości do wysłania. */
@@ -36,16 +45,30 @@ export default function TiresPanel() {
     const paid = data.charges.filter(c => c.status === 'paid' && c.paid_at)
     const overdue = data.charges.filter(c => c.status === 'unpaid' && c.due_date && c.due_date < data.today)
     const vehicleOf = (id: string | null) => data.vehicles.find(v => v.id === id)?.plate ?? ''
-    const results = q.trim().length >= 2
-      ? {
-          customers: data.customers
-            .filter(c => matchesQuery([c.name, c.phone, c.email, ...(plates.get(c.id) ?? [])], q))
-            .slice(0, 20),
-          sets: data.sets
-            .filter(s => matchesQuery([s.number, s.size, s.brand, cust.get(s.customer_id)?.name, cust.get(s.customer_id)?.phone, vehicleOf(s.vehicle_id), ...(plates.get(s.customer_id) ?? [])], q))
-            .slice(0, 30),
-        }
-      : null
+    const results =
+      q.trim().length >= 2
+        ? {
+            customers: data.customers
+              .filter(c => matchesQuery([c.name, c.phone, c.email, ...(plates.get(c.id) ?? [])], q))
+              .slice(0, 20),
+            sets: data.sets
+              .filter(s =>
+                matchesQuery(
+                  [
+                    s.number,
+                    s.size,
+                    s.brand,
+                    cust.get(s.customer_id)?.name,
+                    cust.get(s.customer_id)?.phone,
+                    vehicleOf(s.vehicle_id),
+                    ...(plates.get(s.customer_id) ?? []),
+                  ],
+                  q,
+                ),
+              )
+              .slice(0, 30),
+          }
+        : null
     return {
       cust,
       vehicleOf,
@@ -57,7 +80,9 @@ export default function TiresPanel() {
       overdue,
       overdueSum: overdue.reduce((a, c) => a + Number(c.amount), 0),
       replace: stored.filter(s => s.needs_replacement),
-      ending: stored.filter(s => s.storage_until && daysBetween(data.today, s.storage_until) <= 30).sort((a, b) => (a.storage_until! < b.storage_until! ? -1 : 1)),
+      ending: stored
+        .filter(s => s.storage_until && daysBetween(data.today, s.storage_until) <= 30)
+        .sort((a, b) => (a.storage_until! < b.storage_until! ? -1 : 1)),
       requests: data.appointments.filter(a => a.status === 'requested'),
       upcoming: data.appointments.filter(a => a.status === 'confirmed').slice(0, 10),
       results,
@@ -108,7 +133,13 @@ export default function TiresPanel() {
       <MigrationNotice show={needsMigration} />
       <div className="relative">
         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-        <Input className="h-10 pl-9 text-base" placeholder={T.searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} autoFocus />
+        <Input
+          className="h-10 pl-9 text-base"
+          placeholder={T.searchPlaceholder}
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          autoFocus
+        />
       </div>
 
       {!data || !view ? (
@@ -119,20 +150,34 @@ export default function TiresPanel() {
             <CardTitle className="text-base">{T.panel.searchResults}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {!view.results.customers.length && !view.results.sets.length && <p className="text-sm text-muted-foreground">{T.nothingFound}</p>}
+            {!view.results.customers.length && !view.results.sets.length && (
+              <p className="text-sm text-muted-foreground">{T.nothingFound}</p>
+            )}
             {view.results.sets.map(s => (
-              <Link key={s.id} href={`/przechowalnia/komplety/${s.id}`} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm hover:bg-muted">
+              <Link
+                key={s.id}
+                href={`/przechowalnia/komplety/${s.id}`}
+                className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm hover:bg-muted"
+              >
                 <span className="font-mono font-semibold">{s.number}</span>
                 <SeasonBadge season={s.season} />
                 <StatusBadge status={s.status} />
                 <span>{view.cust.get(s.customer_id)?.name}</span>
                 <span className="text-muted-foreground">{view.vehicleOf(s.vehicle_id)}</span>
                 <span className="text-muted-foreground">{tiresText(s)}</span>
-                {s.status === 'stored' && <span className="ml-auto font-mono">{placeLabel(data.locations, s.location_id) || T.sets.noPlace}</span>}
+                {s.status === 'stored' && (
+                  <span className="ml-auto font-mono">
+                    {placeLabel(data.locations, s.location_id) || T.sets.noPlace}
+                  </span>
+                )}
               </Link>
             ))}
             {view.results.customers.map(c => (
-              <Link key={c.id} href={`/przechowalnia/klienci/${c.id}`} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm hover:bg-muted">
+              <Link
+                key={c.id}
+                href={`/przechowalnia/klienci/${c.id}`}
+                className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm hover:bg-muted"
+              >
                 <span className="font-medium">{c.name}</span>
                 <span className="text-muted-foreground">{[c.phone, c.email].filter(Boolean).join(' · ')}</span>
               </Link>
@@ -143,10 +188,27 @@ export default function TiresPanel() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Stat label={T.panel.stored} value={String(view.stored.length)} />
-            <Stat label={T.panel.activeCustomers} value={String(view.activeCustomers)} hint={T.panel.activeCustomersHint} />
-            <Stat label={T.panel.freePlaces} value={String(view.occ.free)} hint={T.panel.freePlacesHint(view.occ.capacity, view.occ.withoutPlace)} />
-            <Stat label={T.panel.revenue} value={money(view.revenueYear)} hint={T.panel.revenueHint(money(view.revenueMonth))} />
-            <Stat label={T.panel.overdue} value={money(view.overdueSum)} hint={T.panel.overdueHint(view.overdue.length)} danger={view.overdue.length > 0} />
+            <Stat
+              label={T.panel.activeCustomers}
+              value={String(view.activeCustomers)}
+              hint={T.panel.activeCustomersHint}
+            />
+            <Stat
+              label={T.panel.freePlaces}
+              value={String(view.occ.free)}
+              hint={T.panel.freePlacesHint(view.occ.capacity, view.occ.withoutPlace)}
+            />
+            <Stat
+              label={T.panel.revenue}
+              value={money(view.revenueYear)}
+              hint={T.panel.revenueHint(money(view.revenueMonth))}
+            />
+            <Stat
+              label={T.panel.overdue}
+              value={money(view.overdueSum)}
+              hint={T.panel.overdueHint(view.overdue.length)}
+              danger={view.overdue.length > 0}
+            />
             <Stat label={T.panel.toReplace} value={String(view.replace.length)} hint={T.panel.toReplaceHint} />
           </div>
 
@@ -166,7 +228,8 @@ export default function TiresPanel() {
                     <p className="mb-1 font-medium">{T.panel.requests}</p>
                     {view.requests.map(a => (
                       <p key={a.id}>
-                        {fmtDateTime(a.starts_at)} – {view.cust.get(a.customer_id ?? '')?.name ?? a.contact_name} {a.plate}
+                        {fmtDateTime(a.starts_at)} – {view.cust.get(a.customer_id ?? '')?.name ?? a.contact_name}{' '}
+                        {a.plate}
                       </p>
                     ))}
                   </div>
@@ -196,12 +259,22 @@ export default function TiresPanel() {
                     <div key={d.id} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
                       {d.photo_count > 0 && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`/api/przechowalnia/drafts/${d.id}/photos/0`} alt="" className="h-12 w-12 rounded object-cover" />
+                        <img
+                          src={`/api/przechowalnia/drafts/${d.id}/photos/0`}
+                          alt=""
+                          className="h-12 w-12 rounded object-cover"
+                        />
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{describeReading(d.reading)}</p>
                         <p className="text-xs text-muted-foreground">
-                          {[view.cust.get(d.customer_id ?? '')?.name, d.plate, T.photo.draftFrom(d.user_name ?? 'WhatsApp', fmtDateTime(d.created_at))].filter(Boolean).join(' · ')}
+                          {[
+                            view.cust.get(d.customer_id ?? '')?.name,
+                            d.plate,
+                            T.photo.draftFrom(d.user_name ?? 'WhatsApp', fmtDateTime(d.created_at)),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
                       <Button size="sm" asChild>
@@ -279,7 +352,9 @@ export default function TiresPanel() {
                   <Link key={s.id} href={`/przechowalnia/komplety/${s.id}`} className="flex gap-2 hover:underline">
                     <span className="font-mono">{s.number}</span>
                     <span>{view.cust.get(s.customer_id)?.name}</span>
-                    <span className="ml-auto text-muted-foreground">{s.tread_mm.length ? `${Math.min(...s.tread_mm)} mm` : T.condition[s.condition as 'worn']}</span>
+                    <span className="ml-auto text-muted-foreground">
+                      {s.tread_mm.length ? `${Math.min(...s.tread_mm)} mm` : T.condition[s.condition as 'worn']}
+                    </span>
                   </Link>
                 ))}
               </CardContent>

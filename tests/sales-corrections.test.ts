@@ -16,7 +16,10 @@ const base = {
 
 describe('korekta sprzedaży z pliku', () => {
   it('rozpoznaje korektę i numer faktury korygowanej', () => {
-    const p = toPhotoInvoice(PhotoAi.parse({ ...base, is_correction: true, corrected_number: 'FV/1/2026', net_total: -100, vat_total: -23 }), '1111111111')
+    const p = toPhotoInvoice(
+      PhotoAi.parse({ ...base, is_correction: true, corrected_number: 'FV/1/2026', net_total: -100, vat_total: -23 }),
+      '1111111111',
+    )
     expect(p.isCorrection).toBe(true)
     expect(p.correctedNumber).toBe('FV/1/2026')
     expect(p.grossTotal).toBe(-123)
@@ -38,7 +41,11 @@ describe('korekta sprzedaży z pliku', () => {
     expect(correctionPaymentNote(' KOR/3/2026 ')).toBe('Коригування KOR/3/2026')
   })
   it('komunikat mówi, co się stało', () => {
-    expect(fileCorrectionMessage({ number: 'KOR/3', correctedNumber: 'FV/1', originalNumber: 'FV/1', reduced: 123 })).toContain('зменшено на 123,00 грн')
-    expect(fileCorrectionMessage({ number: 'KOR/3', correctedNumber: 'FV/1', originalNumber: null, reduced: 0 })).toContain('з’єднається само')
+    expect(
+      fileCorrectionMessage({ number: 'KOR/3', correctedNumber: 'FV/1', originalNumber: 'FV/1', reduced: 123 }),
+    ).toContain('зменшено на 123,00 грн')
+    expect(
+      fileCorrectionMessage({ number: 'KOR/3', correctedNumber: 'FV/1', originalNumber: null, reduced: 0 }),
+    ).toContain('з’єднається само')
   })
 })

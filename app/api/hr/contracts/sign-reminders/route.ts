@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireHrAccess } from '@/lib/hr/access'
@@ -23,8 +24,8 @@ const schema = z.object({ company_id: z.string().min(1), worker_ids: z.array(z.s
 
 export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json().catch(() => ({})))
-  if (!parsed.success) return jsonError(400, 'Nieprawidłowe dane')
-  const auth = await requireHrAccess(parsed.data.company_id)
+  if (!parsed.success) return apiError(400, 'invalid_data')
+  const auth = await requireHrAccess(parsed.data.company_id, { write: true })
   if (auth.error) return auth.error
   try {
     const r = await remindNow(parsed.data.company_id, parsed.data.worker_ids ?? null, auth.access.user.id)

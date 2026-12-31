@@ -9,13 +9,14 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 /**
  * Firma biura księgowej w Panelu biura (Czas pracy i rentowność, Liczniki dokumentów, Fakturowanie biura).
  * Ten sam wybór co w „Przesyłkach biura” (localStorage `misk_office_company:<userId>`, per konto, ta przeglądarka).
- * NONE = „У мене немає окремої компанії бюро”.
+ * NONE = „Nie mam osobnej firmy biura”.
  */
 export type OfficeCompany = { id: string; name: string; nip: string | null; role: string }
 export const OFFICE_NONE = '__none__'
 
 /** Lista firm biura raz na kartę (Poczta wczytuje ją w menu i na stronie). */
-let cachedList: OfficeCompany[] | null = null
+type OfficeList = { companies: OfficeCompany[]; suggested: string | null }
+let cachedList: OfficeList | null = null
 
 const keyFor = (userId: string) => `misk_office_company:${userId}`
 const EVENT = 'misk-office-company'
@@ -32,7 +33,7 @@ function readChoice(userId: string): string | null {
 export function useOfficeCompany(enabled = true) {
   const { currentUser } = useApp()
   const userId = currentUser?.id ?? null
-  const [list, setList] = useState<OfficeCompany[] | null>(() => cachedList)
+  const [loaded, setLoaded] = useState<OfficeList | null>(() => cachedList)
   const [error, setError] = useState<string | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [chosenFor, setChosenFor] = useState<string | null>(null)
@@ -42,10 +43,10 @@ export function useOfficeCompany(enabled = true) {
     let alive = true
     fetch('/api/office/my-office', { cache: 'no-store' })
       .then(r => r.json())
-      .then((d: { success?: boolean; companies?: OfficeCompany[]; error?: string }) => {
+      .then((d: { success?: boolean; companies?: OfficeCompany[]; suggested?: string | null; error?: string }) => {
         if (!d.success) throw new Error(d.error || 'Не вдалося завантажити компанії')
-        cachedList = d.companies ?? []
-        if (alive) setList(cachedList)
+        cachedList = { companies: d.companies ?? [], suggested: d.suggested ?? null }
+        if (alive) setLoaded(cachedList)
       })
       .catch((e: Error) => alive && setError(e.message))
     return () => {
@@ -74,26 +75,29 @@ export function useOfficeCompany(enabled = true) {
     [userId],
   )
 
+  const list = loaded?.companies ?? null
+  // Bez wyboru tylko firma, co do której serwer ma pewność. Jedyna firma Właściciela bywa klientem dodanym przez
+  // księgową, a wtedy faktury biura wystawiałby klient
   const office = useMemo(() => {
-    if (!list || chosen === OFFICE_NONE) return null
-    const picked = list.find(c => c.id === chosen)
-    if (picked) return picked
-    return list.length === 1 ? list[0] : null
-  }, [list, chosen])
+    if (!loaded || chosen === OFFICE_NONE) return null
+    return loaded.companies.find(c => c.id === chosen) ?? loaded.companies.find(c => c.id === loaded.suggested) ?? null
+  }, [loaded, chosen])
 
-  /** Trzeba zapytać: kilka firm Właściciela i jeszcze bez wyboru. */
-  const needsChoice = !!list && list.length > 1 && !office && chosen !== OFFICE_NONE
-  return { list, office, loading: enabled && ((!list && !error) || (!!userId && chosenFor !== userId)), error, needsChoice, none: chosen === OFFICE_NONE, choose }
+  /** Trzeba zapytać, która firma to biuro: nie ma wyboru ani pewnej podpowiedzi. */
+  const needsChoice = !!list && list.length > 0 && !office && chosen !== OFFICE_NONE
+  return {
+    list,
+    office,
+    loading: enabled && ((!list && !error) || (!!userId && chosenFor !== userId)),
+    error,
+    needsChoice,
+    none: chosen === OFFICE_NONE,
+    choose,
+  }
 }
 
-/** Pasek „Firma biura: …” z wyborem, gdy osoba ma kilka firm Właściciela. */
-export function OfficeCompanyBar({
-  state,
-  hint,
-}: {
-  state: ReturnType<typeof useOfficeCompany>
-  hint?: string
-}) {
+/** Pasek „Firma biura: … · NIP …” z wyborem, gdy nie wiadomo, która firma to biuro. */
+export function OfficeCompanyBar({ state, hint }: { state: ReturnType<typeof useOfficeCompany>; hint?: string }) {
   const [changing, setChanging] = useState(false)
   const { list, office, needsChoice, choose } = state
   if (!list || list.length === 0) return null
@@ -102,8 +106,8 @@ export function OfficeCompanyBar({
       <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
         <p className="font-medium">Яка компанія – ваше бюро?</p>
         <p className="text-muted-foreground">
-          Компанія бюро не рахується клієнтом. У вас кілька компаній, де ви Власник або Адміністратор – виберіть ту, яка є
-          бюро. Компанії клієнтів залишаються без змін.
+          Компанія бюро виставляє рахунки клієнтам і сама не рахується клієнтом. Виберіть своє бюро, а не компанію, яку
+          обслуговуєте. Компанії клієнтів залишаються без змін.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-64">
@@ -111,7 +115,10 @@ export function OfficeCompanyBar({
               aria-label="Компанія бюро"
               placeholder="Виберіть компанію бюро"
               value={office?.id ?? ''}
-              options={list.map(c => ({ value: c.id, label: c.name, keywords: c.nip ?? undefined }))}
+              options={list.map(c => ({
+                value: c.id,
+                label: c.nip ? `${c.name} · NIP ${c.nip}` : c.name,
+              }))}
               onChange={id => {
                 choose(id)
                 setChanging(false)
@@ -138,12 +145,13 @@ export function OfficeCompanyBar({
       {office ? (
         <span>
           Компанія бюро: <b className="text-foreground">{office.name}</b>
+          {office.nip ? ` · код ${office.nip}` : ''}
           {hint ? ` – ${hint}` : ''}
         </span>
       ) : (
         <span>Без окремої компанії бюро – усі компанії рахуються клієнтами.</span>
       )}
-      {list.length > 1 && (
+      {(list.length > 1 || !office) && (
         <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setChanging(true)}>
           Змінити компанію бюро
         </Button>

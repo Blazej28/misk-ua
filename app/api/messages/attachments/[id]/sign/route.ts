@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError } from '@/lib/auth/company-access'
@@ -15,14 +16,14 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  if (!/^[0-9a-f-]{36}$/.test(id)) return jsonError(404, 'Nie znaleziono pliku')
+  if (!/^[0-9a-f-]{36}$/.test(id)) return apiError(404, 'file_not_found')
   const supabase = createServiceRoleClient()
   const { data: att } = await supabase
     .from('message_attachments')
     .select('id, thread_id, company_id, uploaded_by, needs_signature')
     .eq('id', id)
     .maybeSingle()
-  if (!att) return jsonError(404, 'Nie znaleziono pliku')
+  if (!att) return apiError(404, 'file_not_found')
 
   // firma i uczestnictwo sprawdzane na podstawie rozmowy z bazy, nie danych z żądania
   const g = await requireThreadMember(att.thread_id)
@@ -32,9 +33,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (att.uploaded_by === me) return jsonError(400, 'Nie można podpisać własnego pliku')
 
   const fd = await request.formData().catch(() => null)
-  if (!fd) return jsonError(400, 'Nieprawidłowe dane formularza')
+  if (!fd) return apiError(400, 'invalid_form')
   const action = fd.get('action')
-  if (action !== 'sign' && action !== 'reject') return jsonError(400, 'Nieznana operacja')
+  if (action !== 'sign' && action !== 'reject') return apiError(400, 'unknown_operation')
   const note = cleanText(fd.get('note'), 1000) || null
   const files = filesFromForm(fd, 'file').slice(0, 1)
   const fileErr = checkFiles(files)

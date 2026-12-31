@@ -5,7 +5,14 @@ import { Eraser, Loader2, PenLine, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -173,7 +180,13 @@ export function StampEditor({
         r = await fetch(`/api/stamps/${stamp.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label, person_name: person, person_function: fn, width_mm: Number(width), allowed_user_ids: allowed }),
+          body: JSON.stringify({
+            label,
+            person_name: person,
+            person_function: fn,
+            width_mm: Number(width),
+            allowed_user_ids: allowed,
+          }),
         })
       } else {
         if (!prepared) throw new Error(mode === 'draw' ? ST.drawEmpty : ST.errImage)
@@ -211,7 +224,12 @@ export function StampEditor({
         <div className="space-y-4">
           {!stamp && (
             <div className="flex gap-2">
-              <Button type="button" variant={mode === 'upload' ? 'default' : 'outline'} size="sm" onClick={() => (setMode('upload'), setSrc(null), setPrepared(null))}>
+              <Button
+                type="button"
+                variant={mode === 'upload' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => (setMode('upload'), setSrc(null), setPrepared(null))}
+              >
                 <Upload className="mr-1.5 h-4 w-4" /> {ST.modeUpload}
               </Button>
               <Button
@@ -229,7 +247,9 @@ export function StampEditor({
               </Button>
             </div>
           )}
-          {!stamp && mode === 'draw' && <SignaturePad onChange={img => (img ? setSrc(img) : (setSrc(null), setPrepared(null)))} />}
+          {!stamp && mode === 'draw' && (
+            <SignaturePad onChange={img => (img ? setSrc(img) : (setSrc(null), setPrepared(null)))} />
+          )}
           {!stamp && mode === 'upload' && (
             <>
               <input
@@ -273,7 +293,7 @@ export function StampEditor({
             <div className="space-y-1">
               <Label>{ST.kind}</Label>
               <Select value={kind} onValueChange={setKind}>
-                <SelectTrigger>
+                <SelectTrigger aria-label={ST.kind}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -288,23 +308,49 @@ export function StampEditor({
           )}
           <div className="space-y-1">
             <Label>{ST.label}</Label>
-            <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={ST.labelPh} maxLength={120} />
+            <Input
+              aria-label={ST.label}
+              value={label}
+              onChange={e => setLabel(e.target.value)}
+              placeholder={ST.labelPh}
+              maxLength={120}
+            />
           </div>
           {kind !== 'stamp' && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>{ST.person}</Label>
-                <Input value={person} onChange={e => setPerson(e.target.value)} placeholder={ST.personPh} maxLength={120} />
+                <Input
+                  aria-label={ST.person}
+                  value={person}
+                  onChange={e => setPerson(e.target.value)}
+                  placeholder={ST.personPh}
+                  maxLength={120}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{ST.fn}</Label>
-                <Input value={fn} onChange={e => setFn(e.target.value)} placeholder={ST.fnPh} maxLength={120} />
+                <Input
+                  aria-label={ST.fn}
+                  value={fn}
+                  onChange={e => setFn(e.target.value)}
+                  placeholder={ST.fnPh}
+                  maxLength={120}
+                />
               </div>
             </div>
           )}
           <div className="space-y-1">
             <Label>{ST.width}</Label>
-            <Input type="number" min={10} max={150} value={width} onChange={e => setWidth(e.target.value)} className="w-28" />
+            <Input
+              aria-label={ST.width}
+              type="number"
+              min={10}
+              max={150}
+              value={width}
+              onChange={e => setWidth(e.target.value)}
+              className="w-28"
+            />
           </div>
           <div className="space-y-2">
             <Label>{ST.whoCanUse}</Label>
@@ -314,7 +360,9 @@ export function StampEditor({
                 <label key={m.user_id} className="flex cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
                     checked={allowed.includes(m.user_id)}
-                    onCheckedChange={c => setAllowed(a => (c ? [...new Set([...a, m.user_id])] : a.filter(x => x !== m.user_id)))}
+                    onCheckedChange={c =>
+                      setAllowed(a => (c ? [...new Set([...a, m.user_id])] : a.filter(x => x !== m.user_id)))
+                    }
                   />
                   <span>{m.name}</span>
                   {m.email && <span className="truncate text-xs text-muted-foreground">{m.email}</span>}

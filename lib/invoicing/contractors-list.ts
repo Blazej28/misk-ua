@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export interface ContractorRow {
   key: string
@@ -22,23 +23,53 @@ export interface ContractorRow {
  */
 export async function loadContractors(supabase: SupabaseClient, companyId: string): Promise<ContractorRow[]> {
   const [ra, rk, rc] = await Promise.all([
-    supabase
-      .from('sales_invoices')
-      .select('buyer_nip, buyer_tax_id, buyer_name, buyer_address, buyer_postal_code, buyer_city, buyer_email, gross_total, issue_date, ksef_number, status')
-      .eq('company_id', companyId)
-      .not('buyer_name', 'is', null)
-      .limit(10000),
-    supabase.from('ksef_imported_invoices').select('subject_type, seller_name, seller_nip, buyer_name, buyer_nip, gross_amount, issue_date, ksef_number').eq('company_id', companyId).limit(20000),
-    supabase.from('invoice_contractors').select('name, nip, tax_id, address, postal_code, city, email').eq('company_id', companyId).limit(2000),
+    allRows(
+      supabase
+        .from('sales_invoices')
+        .select(
+          'buyer_nip, buyer_tax_id, buyer_name, buyer_address, buyer_postal_code, buyer_city, buyer_email, gross_total, issue_date, ksef_number, status',
+        )
+        .eq('company_id', companyId)
+        .not('buyer_name', 'is', null),
+    ),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select('subject_type, seller_name, seller_nip, buyer_name, buyer_nip, gross_amount, issue_date, ksef_number')
+        .eq('company_id', companyId),
+    ),
+    allRows(
+      supabase
+        .from('invoice_contractors')
+        .select('name, nip, tax_id, address, postal_code, city, email')
+        .eq('company_id', companyId),
+    ),
   ])
-  if (ra.error) throw new Error(ra.error.message)
+  // Kod błędu (np. PGRST301 – odrzucony token) przekazujemy dalej: withUserRead wraca wtedy do service role.
+  // Błędy KSeF i kartoteki jak dawniej nie zatrzymują listy – chyba że to odrzucony token albo brak uprawnień.
+  const fail = (e: { message: string; code?: string }) => Object.assign(new Error(e.message), { code: e.code })
+  if (ra.error) throw fail(ra.error)
+  for (const r of [rk, rc]) if (r.error && /^(PGRST30|42501)/.test(r.error.code ?? '')) throw fail(r.error)
   const map = new Map<string, ContractorRow>()
   const digits = (v: unknown) => (v ? String(v).replace(/\D/g, '') || null : null)
   const get = (name: string, nip: string | null, taxId: string | null) => {
     const key = nip ? `nip:${nip}` : taxId ? `tax:${taxId}` : `name:${name.toLowerCase().replace(/\s+/g, ' ').trim()}`
     let r = map.get(key)
     if (!r) {
-      r = { key, name, nip, tax_id: taxId, address: null, city: null, email: null, sales: 0, sales_gross: 0, purchases: 0, purchases_gross: 0, last_date: null }
+      r = {
+        key,
+        name,
+        nip,
+        tax_id: taxId,
+        address: null,
+        city: null,
+        email: null,
+        sales: 0,
+        sales_gross: 0,
+        purchases: 0,
+        purchases_gross: 0,
+        last_date: null,
+      }
       map.set(key, r)
     }
     return r
@@ -81,8 +112,14 @@ export async function loadContractors(supabase: SupabaseClient, companyId: strin
     r.city ??= c.city
     r.email ??= c.email
   }
-  const contractors = [...map.values()].map(r => ({ ...r, sales_gross: Math.round(r.sales_gross * 100) / 100, purchases_gross: Math.round(r.purchases_gross * 100) / 100 }))
-  contractors.sort((x, y) => String(y.last_date ?? '').localeCompare(String(x.last_date ?? '')) || x.name.localeCompare(y.name, 'pl'))
+  const contractors = [...map.values()].map(r => ({
+    ...r,
+    sales_gross: Math.round(r.sales_gross * 100) / 100,
+    purchases_gross: Math.round(r.purchases_gross * 100) / 100,
+  }))
+  contractors.sort(
+    (x, y) => String(y.last_date ?? '').localeCompare(String(x.last_date ?? '')) || x.name.localeCompare(y.name, 'pl'),
+  )
   return contractors
 }
 

@@ -1,8 +1,9 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { KSEF_OTHER_ROLES } from '@/lib/ksef/subjects'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,9 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('ksef_imported_invoices')
-    .select('id, ksef_number, invoice_number, issue_date, seller_name, seller_nip, buyer_name, buyer_nip, net_amount, vat_amount, gross_amount, currency, subject_type')
+    .select(
+      'id, ksef_number, invoice_number, issue_date, seller_name, seller_nip, buyer_name, buyer_nip, net_amount, vat_amount, gross_amount, currency, subject_type',
+    )
     .eq('company_id', companyId!)
     .in('subject_type', KSEF_OTHER_ROLES)
     .neq('review_status', 'hidden')
@@ -36,11 +39,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const companyId: string | undefined = body.company_id
-  const g = await requireCompanyAccess(companyId ?? null, { permission: 'invoices' })
+  const g = await requireCompanyAccess(companyId ?? null, { permission: 'invoices', write: true })
   if (g.error) return g.error
   const action = body.action
   if (!body.id || (action !== 'purchase' && action !== 'hide')) {
-    return NextResponse.json({ error: 'Nieprawidłowe dane' }, { status: 400 })
+    return apiError(400, 'invalid_data')
   }
   const supabase = createServiceRoleClient()
   const { data: row } = await supabase
@@ -55,6 +58,7 @@ export async function POST(request: NextRequest) {
   // „Przenieś do zakupów”: od teraz zwykła faktura zakupowa (opis, kategoria, KPiR, VAT); rola w KSeF zostaje w ksef_role
   const patch = action === 'purchase' ? { subject_type: 'Subject2', review_status: 'new' } : { review_status: 'hidden' }
   const { error } = await supabase.from('ksef_imported_invoices').update(patch).eq('id', row.id)
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ success: true })
 }

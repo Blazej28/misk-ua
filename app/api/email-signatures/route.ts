@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/http/api-errors'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -24,17 +26,25 @@ export async function GET(request: NextRequest) {
   await ensureDefaultSignatures(companyId!, canManageAll ? undefined : [me])
 
   const [membersRes, sigRes, companyRes, logoRes] = await Promise.all([
-    supabase.from('company_users').select('user_id, role, users!inner(id, name, email, phone)').eq('company_id', companyId!),
+    supabase
+      .from('company_users')
+      .select('user_id, role, users!company_users_user_id_fkey!inner(id, name, email, phone)')
+      .eq('company_id', companyId!),
     supabase
       .from('email_signatures')
       .select('user_id, enabled, full_name, phone, company_lines, show_logo, theme, logo_data, updated_at')
       .eq('company_id', companyId!),
-    supabase.from('companies').select('name, street, address, postal_code, city, nip, krs').eq('id', companyId!).maybeSingle(),
+    supabase
+      .from('companies')
+      .select('name, street, address, postal_code, city, nip, krs')
+      .eq('id', companyId!)
+      .maybeSingle(),
     supabase.from('invoice_settings').select('logo_data').eq('company_id', companyId!).maybeSingle(),
   ])
   if (sigRes.error && MISSING.test(sigRes.error.message)) {
     return NextResponse.json({ error: 'Stopki maili nie są jeszcze włączone (brak SQL 115).' }, { status: 503 })
   }
+  if (membersRes.error) return apiError(500, 'server')
   type U = { id: string; name: string | null; email: string | null; phone: string | null }
   const seen = new Set<string>()
   const people = ((membersRes.data ?? []) as unknown as { user_id: string; role: string; users: U | U[] }[])
@@ -43,7 +53,10 @@ export async function GET(request: NextRequest) {
     .filter(r => canManageAll || r.u.id === me)
   // Superadmin spoza firmy: też może mieć stopkę (gdy odpisuje w imieniu firmy)
   if (!people.some(p => p.u.id === me)) {
-    people.unshift({ role: 'super_admin', u: { id: me, name: g.access.user.name, email: g.access.user.email, phone: g.access.user.phone ?? null } })
+    people.unshift({
+      role: 'super_admin',
+      u: { id: me, name: g.access.user.name, email: g.access.user.email, phone: g.access.user.phone ?? null },
+    })
   }
   const sigs = new Map((sigRes.data ?? []).map(s => [String(s.user_id), s]))
   const defaults = { company_lines: defaultCompanyLines(companyRes.data ?? {}) }
@@ -72,7 +85,12 @@ export async function GET(request: NextRequest) {
       }
     })
     .sort((a, b) => Number(b.is_me) - Number(a.is_me) || a.name.localeCompare(b.name, 'pl'))
-  return NextResponse.json({ canManageAll, members, defaults, companyLogo: (logoRes.data?.logo_data as string | null) ?? null })
+  return NextResponse.json({
+    canManageAll,
+    members,
+    defaults,
+    companyLogo: (logoRes.data?.logo_data as string | null) ?? null,
+  })
 }
 
 /**
@@ -87,11 +105,19 @@ export async function PUT(request: NextRequest) {
   const userId = typeof b.userId === 'string' && b.userId ? b.userId : g.access.user.id
   const canManageAll = g.access.isSuperAdmin || isTeamAdminRole(g.access.role)
   if (userId !== g.access.user.id && !canManageAll) {
-    return NextResponse.json({ error: 'Stopki innych osób zmienia tylko Właściciel albo Administrator firmy.' }, { status: 403 })
+    return NextResponse.json(
+      { error: 'Stopki innych osób zmienia tylko Właściciel albo Administrator firmy.' },
+      { status: 403 },
+    )
   }
   const supabase = createServiceRoleClient()
   if (userId !== g.access.user.id) {
-    const { data: m } = await supabase.from('company_users').select('user_id').eq('company_id', companyId!).eq('user_id', userId).limit(1)
+    const { data: m } = await supabase
+      .from('company_users')
+      .select('user_id')
+      .eq('company_id', companyId!)
+      .eq('user_id', userId)
+      .limit(1)
     if (!m?.length) return NextResponse.json({ error: 'Ta osoba nie należy do firmy.' }, { status: 400 })
   }
   const str = (v: unknown, max: number) => String(v ?? '').slice(0, max)
@@ -116,8 +142,10 @@ export async function PUT(request: NextRequest) {
   }
   const { error } = await supabase.from('email_signatures').upsert(row, { onConflict: 'company_id,user_id' })
   if (error) {
-    const msg = MISSING.test(error.message) ? 'Stopki maili nie są jeszcze włączone (brak SQL 115).' : error.message
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const msg = MISSING.test(error.message)
+      ? 'Stopki maili nie są jeszcze włączone (brak SQL 115).'
+      : safeErrorText(error.message)
+    return NextResponse.json({ error: safeErrorText(msg) }, { status: safeErrorStatus(msg) })
   }
   return NextResponse.json({ ok: true })
 }

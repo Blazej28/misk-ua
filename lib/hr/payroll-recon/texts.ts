@@ -1,20 +1,19 @@
 /**
- * Звірка виплат – тексти екрана, Excel і листа (єдиний файл модуля, що відрізняється між країнами).
- * UA: рахунок 661 «Розрахунки за заробітною платою», кореспонденція з витратами 23/91/92/93/94, гривня.
+ * Rozliczenie wypłat – teksty ekranu, Excela i pisma (jedyny plik krajowy modułu; SK/UA mają tu swoje wersje).
  */
 
-import type { LedgerOptions, MatchHow, UnassignedReason } from './core'
+import { APP_LOCALE } from '@/lib/country'
+import { type LedgerOptions, type MatchHow, type UnassignedReason } from './core'
 
 export type MarkStatus = 'demand_sent' | 'deduct_next' | 'settled'
 
-/** Рахунок розрахунків з працівниками у виписці з бухгалтерської програми (UA: 661, нарахування – 23/91–94). */
+/** Konto rozrachunków z pracownikami w wydruku z programu księgowego (PL: 231, przeciwstawne 404). */
 export const LEDGER: LedgerOptions = { account: '661', payrollContra: /^(23|9[1-4])/ }
 
 export const PR = {
   title: 'Звірка виплат',
   intro:
     'Скільки кожній людині належало за відомостями та актами і скільки вона отримала переказом або з каси. Програма сама пов’язує виплати з відомостями – також аванси раніше, виплати в іншому місяці і кілька відомостей одним переказом.',
-  source: 'Джерело',
   sourceMisk: 'З MiSK (відомості, акти, виписки, каса)',
   sourceImport: 'Виписка рахунку 661 з бухгалтерської програми',
   from: 'Від місяця',
@@ -47,6 +46,7 @@ export const PR = {
   date: 'Дата',
   amount: 'Сума',
   titleCol: 'Призначення платежу',
+  source: 'Джерело',
   how: 'Зіставлення',
   overpaid: 'переплата',
   underpaid: 'недоплата',

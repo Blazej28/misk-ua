@@ -11,7 +11,7 @@
  */
 export const PRINT_TEMPLATES = {
   'premium-1': { label: 'Elegancki: granat i złote linie' },
-  // 9.12.2026: to samo + wyraźniejszy na papierze: ciemniejsze opisy, mocniejsze ramki, linie kolumn i wierszy w tabelach
+  // Jak premium-1, ale wyraźniejszy na papierze: ciemniejsze opisy, mocniejsze ramki, linie kolumn i wierszy w tabelach
   // (style w app/globals.css pod [data-print-template="premium-2"])
   'premium-2': { label: 'Elegancki, wyraźny w druku: ramki i linie tabeli' },
 } as const
@@ -27,7 +27,8 @@ export const DEFAULT_PRINT_TEMPLATE: PrintTemplate = 'premium-2'
  */
 export const LEGACY_PRINT_TEMPLATE: PrintTemplate = 'premium-1'
 
-export const isPrintTemplate = (v: unknown): v is PrintTemplate => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PRINT_TEMPLATES, v)
+export const isPrintTemplate = (v: unknown): v is PrintTemplate =>
+  typeof v === 'string' && Object.prototype.hasOwnProperty.call(PRINT_TEMPLATES, v)
 
 /** Którym szablonem narysować fakturę: zapisany przy fakturze, a bez zapisu – szkic domyślnym, wystawiona szablonem z wdrożenia. */
 export function invoicePrintTemplate(inv: { print_template?: string | null; status?: string | null }): PrintTemplate {

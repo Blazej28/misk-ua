@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { ruleForBuyer, type PaymentRule } from './payment-terms'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export interface PaymentTermRow {
   contractor_key: string
@@ -11,11 +12,12 @@ export interface PaymentTermRow {
 
 /** Zapisane terminy płatności kontrahentów firmy (pusta lista, gdy tabeli jeszcze nie ma). */
 export async function loadPaymentTerms(companyId: string): Promise<PaymentTermRow[]> {
-  const { data, error } = await createServiceRoleClient()
-    .from('contractor_payment_terms')
-    .select('contractor_key, contractor_name, rule, note, updated_at')
-    .eq('company_id', companyId)
-    .limit(2000)
+  const { data, error } = await allRows(
+    createServiceRoleClient()
+      .from('contractor_payment_terms')
+      .select('contractor_key, contractor_name, rule, note, updated_at')
+      .eq('company_id', companyId),
+  )
   if (error) return []
   return (data ?? []) as PaymentTermRow[]
 }

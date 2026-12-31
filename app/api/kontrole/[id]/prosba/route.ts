@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { keyRateLimited } from '@/lib/security/ip-rate-limit'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { clientEmails } from '@/lib/office/server'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
 import { withCompany } from '@/lib/company-link'
 import { dateLabel, periodLabel } from '@/lib/inspections/core'
-import { buildView, getInspection, updateInspection } from '@/lib/inspections/store'
+import { buildView, getInspection, updateItemState } from '@/lib/inspections/store'
 import { IS } from '@/lib/inspections/texts'
 
 export const dynamic = 'force-dynamic'
@@ -21,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const db = createServiceRoleClient()
   const row = await getInspection(db, id)
   if (!row) return jsonError(404, IS.notFound)
-  const g = await requireCompanyAccess(row.company_id, { permission: 'documents' })
+  const g = await requireCompanyAccess(row.company_id, { permission: 'documents', write: true })
   if (g.error) return g.error
   if (g.access.previewBy) return jsonError(403, IS.noAccess)
   const b = (await request.json().catch(() => ({}))) as { note?: unknown }
@@ -48,7 +50,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   })
   if (error) return jsonError(500, IS.noticeFailed)
   let emailed = 0
-  if (emailConfigured()) {
+  // Powiadomienie w aplikacji zawsze, e-mail najwyżej 10 razy na godzinę od jednej osoby (audyt A1-06)
+  if (emailConfigured() && !(await keyRateLimited('inspection-request-email', g.access.user.id, 10, 60 * 60_000))) {
     const to = (await clientEmails(row.company_id, 'documents')).filter(e => e !== g.access.user.email)
     if (to.length) {
       const base = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '')
@@ -56,14 +59,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         to,
         subject: title,
         text: body,
-        html: textToHtml(body, { label: IS.requestEmailButton, url: withCompany(`${base}${link}`, row.company_id) }),
+        html: notificationEmailHtml(title, body, {
+          label: IS.requestEmailButton,
+          url: withCompany(`${base}${link}`, row.company_id),
+        }),
       })
       if (!('error' in r)) emailed = to.length
     }
   }
   const now = new Date().toISOString()
-  const state = { ...row.item_state }
-  for (const i of missing) state[i.key] = { ...(state[i.key] ?? {}), requested_at: now }
-  await updateInspection(db, id, { item_state: state })
+  await updateItemState(db, id, state => {
+    for (const i of missing) state[i.key] = { ...(state[i.key] ?? {}), requested_at: now }
+    return state
+  })
   return NextResponse.json({ ok: true, count: missing.length, emailed })
 }

@@ -20,6 +20,55 @@ type Node = Record<string, unknown>
 
 const MAX_CELLS = 2_000_000
 
+/**
+ * Ochrona przed „bombą zip” (mały plik, który po rozpakowaniu ma gigabajty): limit rozpakowanego rozmiaru
+ * jednego pliku XML i wszystkich razem. Rozmiar bierzemy z nagłówka zip, a fflate nie rozpakuje więcej, niż tam podano.
+ */
+const MAX_PART_BYTES = 300 * 1024 * 1024
+const MAX_TOTAL_BYTES = 600 * 1024 * 1024
+
+/**
+ * Rozpakowujemy WYŁĄCZNIE części XML z danymi (skoroszyt, arkusze, teksty). Makra (vbaProject.bin), osadzone
+ * obiekty (embeddings, activeX, oleObject), obrazy i łącza zewnętrzne nie są nawet rozpakowywane, więc nic z nich
+ * nie może się uruchomić. Formuły też nie są liczone – bierzemy tylko zapisaną w pliku wartość komórki.
+ */
+const DATA_PART = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i
+
+/** Co niebezpiecznego było w pliku (pominięte przy odczycie) – do informacji dla użytkownika. */
+export interface XlsxSafety {
+  /** makra VBA (.xlsm, vbaProject.bin) */
+  macros: boolean
+  /** osadzone obiekty i kontrolki (OLE, ActiveX), np. ukryty program albo dokument w arkuszu */
+  embedded: boolean
+  /** łącza do innych plików albo adresów (externalLinks) */
+  external: boolean
+}
+
+const MACRO_PART = /(^|\/)vbaProject[^/]*\.bin$|(^|\/)vbaData\.xml$/i
+const EMBED_PART = /^xl\/(embeddings|activeX|ctrlProps)\//i
+const EXTERNAL_PART = /^xl\/externalLinks\//i
+
+/** Przegląd zawartości pliku Excel bez rozpakowywania (tylko spis plików w archiwum). */
+export function inspectXlsx(bytes: Uint8Array): XlsxSafety {
+  const out: XlsxSafety = { macros: false, embedded: false, external: false }
+  try {
+    unzipSync(bytes, {
+      filter: f => {
+        if (MACRO_PART.test(f.name)) out.macros = true
+        if (EMBED_PART.test(f.name)) out.embedded = true
+        if (EXTERNAL_PART.test(f.name)) out.external = true
+        return false
+      },
+    })
+  } catch {
+    /* uszkodzony plik – błąd zgłosi odczyt */
+  }
+  return out
+}
+
+/** XML z DOCTYPE/ENTITY (atak „billion laughs”, XXE) – w prawdziwym pliku Excel ich nie ma. */
+const DOCTYPE = /<!(DOCTYPE|ENTITY)/i
+
 /** Tekst z elementu <si>/<is> (zwykły <t> albo kilka fragmentów <r><t>). */
 function richText(n: unknown): string {
   if (n === null || n === undefined) return ''
@@ -45,12 +94,28 @@ function colIndex(ref: string): number {
 
 function openBook(bytes: Uint8Array) {
   let files: Record<string, Uint8Array>
+  let total = 0
+  let tooBig = false
   try {
-    files = unzipSync(bytes, { filter: f => f.name.startsWith('xl/') })
+    files = unzipSync(bytes, {
+      filter: f => {
+        if (!DATA_PART.test(f.name)) return false
+        total += f.originalSize
+        if (f.originalSize > MAX_PART_BYTES || total > MAX_TOTAL_BYTES) tooBig = true
+        return !tooBig
+      },
+    })
   } catch {
     throw new Error('Nie udało się otworzyć pliku Excel. Zapisz go ponownie jako .xlsx albo .csv.')
   }
-  const xml = (path: string): Node | null => (files[path] ? (parser.parse(strFromU8(files[path])) as Node) : null)
+  if (tooBig) throw new Error('Plik Excel po rozpakowaniu jest za duży. Podziel go na mniejsze części.')
+  const xml = (path: string): Node | null => {
+    if (!files[path]) return null
+    const src = strFromU8(files[path])
+    if (DOCTYPE.test(src.slice(0, 4096)))
+      throw new Error('Plik Excel ma nietypową, podejrzaną budowę. Otwórz go w Excelu i zapisz ponownie jako .xlsx.')
+    return parser.parse(src) as Node
+  }
   const wb = xml('xl/workbook.xml')
   const rels = xml('xl/_rels/workbook.xml.rels')
   const list = (((wb?.workbook as Node)?.sheets as Node)?.sheet as Node[] | undefined) ?? []

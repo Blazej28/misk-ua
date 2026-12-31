@@ -1,18 +1,30 @@
 'use client'
 
+import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
+
 import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { Employee, HRAlert } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Plus, AlertTriangle, Users, Briefcase, Clock, ClipboardList, ClipboardCheck, Globe, Scale } from 'lucide-react'
+import {
+  Plus,
+  AlertTriangle,
+  Users,
+  Briefcase,
+  Clock,
+  ClipboardList,
+  ClipboardCheck,
+  Globe,
+  Scale,
+  Dumbbell,
+} from 'lucide-react'
 import Link from 'next/link'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { endingContracts } from '@/lib/hr/attendance/contracts'
 import { legalAlerts, legalText } from '@/lib/hr/legalization/assess'
 import { todayPl } from '@/lib/hr/attendance/medical'
 import { useModuleEnabled } from '@/lib/use-company-access'
-import { isPlOnlyPath } from '@/lib/country/ua/pl-only'
 
 export default function HRDashboard() {
   const { activeCompany } = useApp()
@@ -89,7 +101,7 @@ export default function HRDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Aktywni</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{activeEmployees}</div>
+            <div className="text-2xl font-bold text-green-700 dark:text-green-400">{activeEmployees}</div>
           </CardContent>
         </Card>
 
@@ -107,7 +119,9 @@ export default function HRDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Alerty</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">{alerts.length + ending.length + legal.length}</div>
+            <div className="text-2xl font-bold text-orange-700 dark:text-orange-400">
+              {alerts.length + ending.length + legal.length}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -116,13 +130,17 @@ export default function HRDashboard() {
         <Card className="border-amber-300">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-600" />
+              <AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-400" />
               Kończące się umowy
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1 text-sm">
             {ending.map(e => (
-              <Link key={e.worker.id} href={`/hr/attendance?tab=workers&edit=${e.worker.id}`} className="block hover:underline">
+              <Link
+                key={e.worker.id}
+                href={`/hr/attendance?tab=workers&edit=${e.worker.id}`}
+                className="block hover:underline"
+              >
                 {e.worker.last_name} {e.worker.first_name}:{' '}
                 {e.days < 0 ? 'umowa wygasła' : e.days === 0 ? 'kończy się dziś' : `kończy się za ${e.days} dni`} (
                 {e.worker.contract_end!.split('-').reverse().join('.')})
@@ -142,7 +160,11 @@ export default function HRDashboard() {
           </CardHeader>
           <CardContent className="space-y-1 text-sm">
             {legal.map(e => (
-              <Link key={e.worker.id} href={`/hr/attendance?tab=workers&edit=${e.worker.id}`} className="block hover:underline">
+              <Link
+                key={e.worker.id}
+                href={`/hr/attendance?tab=workers&edit=${e.worker.id}`}
+                className="block hover:underline"
+              >
                 {e.worker.last_name} {e.worker.first_name}: {legalText(e)}
               </Link>
             ))}
@@ -155,7 +177,7 @@ export default function HRDashboard() {
         <Card className="border-orange-200 bg-orange-50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-orange-600" />
+              <AlertTriangle className="h-5 w-5 text-orange-700 dark:text-orange-400" />
               Ważne alerty
             </CardTitle>
           </CardHeader>
@@ -167,9 +189,7 @@ export default function HRDashboard() {
                     <p className="font-medium">{alert.title}</p>
                     <p className="text-sm text-muted-foreground">{alert.description}</p>
                   </div>
-                  <span className="text-xs px-2 py-1 bg-orange-100 text-orange-700 rounded">
-                    {alert.priority}
-                  </span>
+                  <span className="text-xs px-2 py-1 bg-orange-100 text-orange-700 rounded">{alert.priority}</span>
                 </div>
               ))}
             </div>
@@ -210,7 +230,9 @@ export default function HRDashboard() {
                 <Scale className="h-5 w-5" />
                 Звірка виплат
               </CardTitle>
-              <CardDescription>Нараховано за відомостями ↔ перекази і каса: переплати до повернення і недоплати</CardDescription>
+              <CardDescription>
+                Нараховано за відомостями ↔ перекази і каса: переплати до повернення і недоплати
+              </CardDescription>
             </CardHeader>
           </Link>
         </Card>

@@ -1,12 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, describeItems, itemMatches, mergeItems, searchPeriod, selectItems, whereText, type DsDocument, type DsPurchase, type DsTexts } from '@/lib/si-msk/doc-search-core'
+import {
+  amountOf,
+  describeItems,
+  itemMatches,
+  mergeItems,
+  searchPeriod,
+  selectItems,
+  whereText,
+  type DsDocument,
+  type DsPurchase,
+  type DsTexts,
+} from '@/lib/si-msk/doc-search-core'
 
 const T: DsTexts = {
   eInvoice: 'KSeF',
   currency: 'PLN',
   movedNote: 'przeniesiono',
   taxId: 'NIP',
-  statusLabels: { received: 'Otrzymany', to_verify: 'Do weryfikacji', to_clarify: 'Wymaga wyjaśnienia', approved: 'Zatwierdzony', booked: 'Zaksięgowany', rejected: 'Odrzucony' },
+  statusLabels: {
+    received: 'Otrzymany',
+    to_verify: 'Do weryfikacji',
+    to_clarify: 'Wymaga wyjaśnienia',
+    approved: 'Zatwierdzony',
+    booked: 'Zaksięgowany',
+    rejected: 'Odrzucony',
+  },
 }
 
 const purchase = (o: Partial<DsPurchase>): DsPurchase => ({
@@ -56,7 +74,7 @@ const doc = (o: Partial<DsDocument>): DsDocument => ({
   ...o,
 })
 
-describe('MiSKA – szukaj_dokumentow', () => {
+describe('MiSKa – szukaj_dokumentow', () => {
   it('domyślny okres to 4 miesiące, nie tydzień', () => {
     expect(searchPeriod(null, null, '2026-12-10')).toEqual({ from: '2026-08-12', to: '2026-12-10' })
     expect(searchPeriod('2026-12-31', '2026-12-01', '2026-12-10')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
@@ -104,19 +122,47 @@ describe('MiSKA – szukaj_dokumentow', () => {
   })
 
   it('wynik podaje firmę, przeszukane firmy, przeniesienie i link', () => {
-    const all = mergeItems([purchase({ company_id: 'dop', id: 'p2', seller_name: 'Bricomarche Kapiri', gross: 90.39, document_id: 'd2' })], [doc({ id: 'd2', company_id: 'dop', ksef_invoice_id: 'p2', counterparty: 'Bricomarche Kapiri', amount: 90.39, document_type: 'cost_invoice', verification_note: 'przeniesiono' })])
+    const all = mergeItems(
+      [purchase({ company_id: 'dop', id: 'p2', seller_name: 'Bricomarche Kapiri', gross: 90.39, document_id: 'd2' })],
+      [
+        doc({
+          id: 'd2',
+          company_id: 'dop',
+          ksef_invoice_id: 'p2',
+          counterparty: 'Bricomarche Kapiri',
+          amount: 90.39,
+          document_type: 'cost_invoice',
+          verification_note: 'przeniesiono',
+        }),
+      ],
+    )
     const r = selectItems(all, { query: 'bricomarche', from: '2026-08-12', to: '2026-12-10' })
     const companies = [
-      { id: 'fach', name: 'FACHOWCY' },
-      { id: 'dop', name: 'DOPIESZCZANIE WNĘTRZ' },
-      { id: 'gold', name: 'THE GOLDFISH' },
+      { id: 'fach', name: 'KUPCY' },
+      { id: 'dop', name: 'MALOWANIE WNĘTRZ' },
+      { id: 'gold', name: 'ZEFIR' },
     ]
-    const text = describeItems(r, { query: 'bricomarche', from: '2026-08-12', to: '2026-12-10', companies, searched: companies, link: it => `/x/${it.company_id}` }, T)
-    expect(text).toContain('Przeszukane firmy: FACHOWCY, DOPIESZCZANIE WNĘTRZ, THE GOLDFISH')
-    expect(text).toContain('[DOPIESZCZANIE WNĘTRZ] Faktura zakupu – Bricomarche Kapiri')
+    const text = describeItems(
+      r,
+      {
+        query: 'bricomarche',
+        from: '2026-08-12',
+        to: '2026-12-10',
+        companies,
+        searched: companies,
+        link: it => `/x/${it.company_id}`,
+      },
+      T,
+    )
+    expect(text).toContain('Przeszukane firmy: KUPCY, MALOWANIE WNĘTRZ, ZEFIR')
+    expect(text).toContain('[MALOWANIE WNĘTRZ] Faktura zakupu – Bricomarche Kapiri')
     expect(text).toContain('jest TYLKO tutaj')
     expect(text).toContain('Link: /x/dop')
-    const empty = describeItems(selectItems(all, { query: 'leroy', from: '2026-08-12', to: '2026-12-10' }), { query: 'leroy', from: '2026-08-12', to: '2026-12-10', companies, searched: companies, link: () => '' }, T)
+    const empty = describeItems(
+      selectItems(all, { query: 'leroy', from: '2026-08-12', to: '2026-12-10' }),
+      { query: 'leroy', from: '2026-08-12', to: '2026-12-10', companies, searched: companies, link: () => '' },
+      T,
+    )
     expect(empty).toContain('nic nie znaleziono w żadnej z przeszukanych firm')
   })
 })

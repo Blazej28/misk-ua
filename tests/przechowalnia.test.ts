@@ -22,7 +22,16 @@ import {
   stayPeriod,
   storageEndDue,
 } from '@/lib/przechowalnia/core'
-import { cleanDot, cleanReading, cleanSize, describeReading, matchCustomer, mergeReadings, platesInText, readingPatch } from '@/lib/przechowalnia/reading'
+import {
+  cleanDot,
+  cleanReading,
+  cleanSize,
+  describeReading,
+  matchCustomer,
+  mergeReadings,
+  platesInText,
+  readingPatch,
+} from '@/lib/przechowalnia/reading'
 import { COUNTRY } from '@/lib/przechowalnia/country'
 import { T } from '@/lib/przechowalnia/texts'
 
@@ -71,15 +80,31 @@ describe('daty i sezony', () => {
   })
   it('przypomnienie sezonowe przez 30 dni od daty z ustawień', () => {
     const s = { spring_reminder: '03-01', autumn_reminder: '10-01' }
-    expect(seasonReminderToday('2026-10-05', s)).toEqual({ key: 'season:2026-autumn', season: 'winter', kind: 'autumn' })
+    expect(seasonReminderToday('2026-10-05', s)).toEqual({
+      key: 'season:2026-autumn',
+      season: 'winter',
+      kind: 'autumn',
+    })
     expect(seasonReminderToday('2026-03-29', s)?.season).toBe('summer')
     expect(seasonReminderToday('2026-12-01', s)).toBeNull()
   })
   it('koniec przechowywania – raz na datę', () => {
-    expect(storageEndDue({ status: 'stored', storage_until: '2026-12-15', end_notified_for: null }, '2026-12-07', 14)).toBe(true)
-    expect(storageEndDue({ status: 'stored', storage_until: '2026-12-15', end_notified_for: '2026-12-15' }, '2026-12-07', 14)).toBe(false)
-    expect(storageEndDue({ status: 'stored', storage_until: '2027-03-15', end_notified_for: null }, '2026-12-07', 14)).toBe(false)
-    expect(storageEndDue({ status: 'released', storage_until: '2026-12-10', end_notified_for: null }, '2026-12-07', 14)).toBe(false)
+    expect(
+      storageEndDue({ status: 'stored', storage_until: '2026-12-15', end_notified_for: null }, '2026-12-07', 14),
+    ).toBe(true)
+    expect(
+      storageEndDue(
+        { status: 'stored', storage_until: '2026-12-15', end_notified_for: '2026-12-15' },
+        '2026-12-07',
+        14,
+      ),
+    ).toBe(false)
+    expect(
+      storageEndDue({ status: 'stored', storage_until: '2027-03-15', end_notified_for: null }, '2026-12-07', 14),
+    ).toBe(false)
+    expect(
+      storageEndDue({ status: 'released', storage_until: '2026-12-10', end_notified_for: null }, '2026-12-07', 14),
+    ).toBe(false)
   })
 })
 
@@ -141,8 +166,35 @@ describe('treści wiadomości', () => {
 
 describe('opony ze zdjęcia', () => {
   it('czyści odpowiedź AI', () => {
-    const r = cleanReading({ is_tire: true, season: 'Winter', quantity: '4', brand: ' Michelin ', model: 'Alpin 6', size: '205/55r16 91h', dot: 'DOT XB 4F 2321', tread_mm: ['6,5', 7, 'x'], condition: 'worn', damages: 'null', rims: 'alloy', tpms: 'true', plate: 'wx 12345' })
-    expect(r).toMatchObject({ is_tire: true, season: 'winter', quantity: 4, brand: 'Michelin', size: '205/55 R16 91H', dot: '2321', tread_mm: [6.5, 7], condition: 'worn', damages: null, rims: 'alloy', tpms: true, plate: 'WX12345' })
+    const r = cleanReading({
+      is_tire: true,
+      season: 'Winter',
+      quantity: '4',
+      brand: ' Michelin ',
+      model: 'Alpin 6',
+      size: '205/55r16 91h',
+      dot: 'DOT XB 4F 2321',
+      tread_mm: ['6,5', 7, 'x'],
+      condition: 'worn',
+      damages: 'null',
+      rims: 'alloy',
+      tpms: 'true',
+      plate: 'wx 12345',
+    })
+    expect(r).toMatchObject({
+      is_tire: true,
+      season: 'winter',
+      quantity: 4,
+      brand: 'Michelin',
+      size: '205/55 R16 91H',
+      dot: '2321',
+      tread_mm: [6.5, 7],
+      condition: 'worn',
+      damages: null,
+      rims: 'alloy',
+      tpms: true,
+      plate: 'WX12345',
+    })
   })
   it('nie zgaduje: zły DOT, brak opon, śmieci', () => {
     expect(cleanDot('DOT 6021')).toBeNull()
@@ -153,8 +205,21 @@ describe('opony ze zdjęcia', () => {
   })
   it('łączy kilka zdjęć: pierwsze pole wygrywa, gorszy stan, bieżnik razem', () => {
     const a = cleanReading({ is_tire: true, brand: 'Continental', condition: 'good', tread_mm: [6] })
-    const b = cleanReading({ is_tire: true, brand: 'Inny', size: '195/65 R15', condition: 'damaged', tread_mm: [5.5], damages: 'guz na boku' })
-    expect(mergeReadings([a, b])).toMatchObject({ brand: 'Continental', size: '195/65 R15', condition: 'damaged', tread_mm: [6, 5.5], damages: 'guz na boku' })
+    const b = cleanReading({
+      is_tire: true,
+      brand: 'Inny',
+      size: '195/65 R15',
+      condition: 'damaged',
+      tread_mm: [5.5],
+      damages: 'guz na boku',
+    })
+    expect(mergeReadings([a, b])).toMatchObject({
+      brand: 'Continental',
+      size: '195/65 R15',
+      condition: 'damaged',
+      tread_mm: [6, 5.5],
+      damages: 'guz na boku',
+    })
   })
   it('pola formularza tylko z odczytanych danych', () => {
     const p = readingPatch(cleanReading({ is_tire: true, size: '205/55 R16', rims: 'steel', tread_mm: [4.5] }))
@@ -182,6 +247,9 @@ describe('opony ze zdjęcia', () => {
     expect(matchCustomer('opony 600-100-200', null, customers, vehicles).customerId).toBe('a')
     expect(matchCustomer('opony Kowalski', null, customers, vehicles).customerId).toBe('a')
     expect(matchCustomer('opony Nowak', null, customers, vehicles).customerId).toBeNull()
-    expect(matchCustomer('opony Anna Nowak PO 1234A', null, customers, vehicles)).toEqual({ customerId: 'b', plate: 'PO1234A' })
+    expect(matchCustomer('opony Anna Nowak PO 1234A', null, customers, vehicles)).toEqual({
+      customerId: 'b',
+      plate: 'PO1234A',
+    })
   })
 })

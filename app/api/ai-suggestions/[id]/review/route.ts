@@ -1,17 +1,15 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
 // PATCH - Review/approve AI suggestion
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   const { id } = await params
   const supabase = createServiceRoleClient()
-  
+
   try {
     const suggestionId = id
     const body = await request.json().catch(() => ({}))
@@ -20,7 +18,7 @@ export async function PATCH(
     if (!status || !['approved', 'rejected', 'applied'].includes(status)) {
       return NextResponse.json(
         { success: false, error: 'Valid status is required (approved, rejected, applied)' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -32,10 +30,7 @@ export async function PATCH(
       .single()
 
     if (fetchError || !suggestion) {
-      return NextResponse.json(
-        { success: false, error: 'Suggestion not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ success: false, error: 'Suggestion not found' }, { status: 404 })
     }
 
     // Aktualizuj status sugestii
@@ -56,12 +51,8 @@ export async function PATCH(
 
     if (updateError) {
       console.error('Error updating AI suggestion:', updateError)
-      return NextResponse.json(
-        { success: false, error: 'Failed to update suggestion' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Failed to update suggestion' }, { status: 500 })
     }
-
 
     return NextResponse.json({
       success: true,
@@ -70,9 +61,6 @@ export async function PATCH(
     })
   } catch (error) {
     console.error('Error in PATCH AI suggestion:', error)
-    return NextResponse.json(
-      { success: false, error: 'Server error' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

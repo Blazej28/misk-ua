@@ -38,7 +38,19 @@ function loadSdk(appId: string): Promise<void> {
  * wybiera / zakłada konto WhatsApp Business i numer; z „współistnieniem” numer zostaje też w aplikacji
  * WhatsApp Business na telefonie. Kod i identyfikatory idą do serwera, token nigdy nie trafia do przeglądarki.
  */
-export function MetaSignupButton({ cid, appId, configId, disabled, onDone }: { cid: string; appId: string; configId: string; disabled?: boolean; onDone: () => void }) {
+export function MetaSignupButton({
+  cid,
+  appId,
+  configId,
+  disabled,
+  onDone,
+}: {
+  cid: string
+  appId: string
+  configId: string
+  disabled?: boolean
+  onDone: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [coexistence, setCoexistence] = useState(true)
   const session = useRef<{ phone_number_id?: string; waba_id?: string }>({})
@@ -48,7 +60,8 @@ export function MetaSignupButton({ cid, appId, configId, disabled, onDone }: { c
       if (!/(^|\.)facebook\.com$/.test(new URL(event.origin).hostname)) return
       try {
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
-        if (data?.type === 'WA_EMBEDDED_SIGNUP' && data.data) session.current = { phone_number_id: data.data.phone_number_id, waba_id: data.data.waba_id }
+        if (data?.type === 'WA_EMBEDDED_SIGNUP' && data.data)
+          session.current = { phone_number_id: data.data.phone_number_id, waba_id: data.data.waba_id }
       } catch {
         /* inne wiadomości z okna Meta */
       }
@@ -82,7 +95,11 @@ export function MetaSignupButton({ cid, appId, configId, disabled, onDone }: { c
         config_id: configId,
         response_type: 'code',
         override_default_response_type: true,
-        extras: { setup: {}, sessionInfoVersion: '3', ...(coexistence ? { featureType: 'whatsapp_business_app_onboarding' } : {}) },
+        extras: {
+          setup: {},
+          sessionInfoVersion: '3',
+          ...(coexistence ? { featureType: 'whatsapp_business_app_onboarding' } : {}),
+        },
       },
     )
   }

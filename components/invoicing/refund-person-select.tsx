@@ -78,12 +78,7 @@ async function addPerson(companyId: string, name: string): Promise<RefundPerson 
   return person
 }
 
-const fold = (s: string) =>
-  s
-    .toLocaleLowerCase('pl')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
+const fold = (s: string) => s.toLocaleLowerCase('pl').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
 
 const GROUPS: { source: RefundPerson['source']; label: string }[] = [
   { source: 'team', label: 'Zespół w aplikacji' },
@@ -124,9 +119,13 @@ export function RefundPersonSelect({
   const addRef = useRef<HTMLInputElement>(null)
   const company = companyId || companyOfList.get(people) || null
 
-  const sender = submittedBy ? people.find(p => p.key === `u:${submittedBy}`)?.name ?? 'osoba, która przesłała' : null
+  const sender = submittedBy ? (people.find(p => p.key === `u:${submittedBy}`)?.name ?? 'osoba, która przesłała') : null
   const current = value ? people.find(p => p.key === value) : null
-  const label = value ? current?.name ?? 'Osoba spoza listy' : sender ? `${sender} (przesłał/a)` : (placeholder ?? 'Komu zwrócić? – wybierz')
+  const label = value
+    ? (current?.name ?? 'Osoba spoza listy')
+    : sender
+      ? `${sender} (przesłał/a)`
+      : (placeholder ?? 'Komu zwrócić? – wybierz')
 
   const filtered = useMemo(() => {
     const q = fold(query.trim())
@@ -191,7 +190,8 @@ export function RefundPersonSelect({
           disabled={disabled}
           onClick={e => e.stopPropagation()}
           className={
-            (className ?? 'h-7 max-w-[11rem] rounded-md border border-input bg-background px-1.5 text-[11px] text-foreground') +
+            (className ??
+              'h-7 max-w-[11rem] rounded-md border border-input bg-background px-1.5 text-[11px] text-foreground') +
             ' inline-flex items-center justify-between gap-1 text-left disabled:opacity-60'
           }
         >
@@ -227,20 +227,25 @@ export function RefundPersonSelect({
           />
         </div>
         <div role="listbox" className="max-h-64 overflow-y-auto p-1">
-          {!query.trim() && item(null, sender ? `${sender} (przesłał/a)` : 'Nie wybrano – osoba, która przesłała', !value)}
+          {!query.trim() &&
+            item(null, sender ? `${sender} (przesłał/a)` : 'Nie wybrano – osoba, która przesłała', !value)}
           {value && !current && item(value, 'Osoba spoza listy', true)}
           {GROUPS.map(g => {
             const list = filtered.filter(p => p.source === g.source)
             if (!list.length) return null
             return (
               <div key={g.source} className="pt-1">
-                <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{g.label}</div>
+                <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {g.label}
+                </div>
                 {list.map(p => item(p.key, p.name, p.key === value))}
               </div>
             )
           })}
           {!filtered.length && (
-            <p className="px-2 py-2 text-xs text-muted-foreground">{people.length ? 'Nikt nie pasuje do wyszukiwania' : 'Brak osób – dodaj pracownika poniżej'}</p>
+            <p className="px-2 py-2 text-xs text-muted-foreground">
+              {people.length ? 'Nikt nie pasuje do wyszukiwania' : 'Brak osób – dodaj pracownika poniżej'}
+            </p>
           )}
         </div>
         {company && (
@@ -265,7 +270,12 @@ export function RefundPersonSelect({
                   className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring"
                 />
                 <div className="flex justify-end gap-1.5">
-                  <button type="button" className="rounded-md px-2 py-1 text-xs hover:bg-accent" onClick={() => setAdding(false)} disabled={saving}>
+                  <button
+                    type="button"
+                    className="rounded-md px-2 py-1 text-xs hover:bg-accent"
+                    onClick={() => setAdding(false)}
+                    disabled={saving}
+                  >
                     Anuluj
                   </button>
                   <button

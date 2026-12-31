@@ -1,7 +1,12 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
+
 /** Pomocnicze funkcje do odczytu plików z innych programów (CSV, liczby, daty, NIP). */
 
 /** Dekoduje bajty pliku: UTF-8 (także z BOM), a gdy to nie UTF-8 — Windows-1250 (polski Excel). */
 export function decodeText(bytes: Uint8Array): string {
+  // „Tekst Unicode” z Excela to UTF-16 z BOM
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2))
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2))
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '')
   } catch {
@@ -11,7 +16,10 @@ export function decodeText(bytes: Uint8Array): string {
 
 /** Rozpoznaje separator CSV po pierwszych wierszach (; , tab |). */
 export function detectDelimiter(text: string): string {
-  const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 5)
+  const lines = text
+    .split(/\r?\n/)
+    .filter(l => l.trim())
+    .slice(0, 5)
   const candidates = [';', '\t', ',', '|']
   let best = ';'
   let bestScore = -1
@@ -118,12 +126,12 @@ function valid(y: number, mo: number, d: number): string | null {
   return `${y}-${pad(mo)}-${pad(d)}`
 }
 
-/** NIP: same cyfry (10). Prefiks PL jest usuwany; inne wartości zwraca jako null. */
+/** Kod ЄДРПОУ (8), РНОКПП (10) albo ІПН (12): same cyfry. Prefiks UA jest usuwany; inne wartości zwraca jako null. */
 export function normalizeNip(v: unknown): string | null {
   if (v === null || v === undefined) return null
-  const s = String(v).trim().toUpperCase().replace(/^PL/, '')
+  const s = String(v).trim().toUpperCase().replace(/^UA/, '')
   const digits = s.replace(/[\s-]/g, '')
-  return /^\d{10}$/.test(digits) ? digits : null
+  return /^\d+$/.test(digits) && hasTaxIdLength(digits) ? digits : null
 }
 
 /** Pusty tekst → null, przycięty i skrócony do rozsądnej długości. */
@@ -137,7 +145,8 @@ export function clean(v: unknown, max = 500): string | null {
 export function normalizeVatRate(v: unknown): string | null {
   const s = clean(v, 20)?.toLowerCase().replace('%', '').trim()
   if (!s) return null
-  if (/^zw/.test(s)) return 'zw'
+  if (/^(bez|без)/.test(s)) return 'bez'
+  if (/^(zw|звільн)/.test(s)) return 'zw'
   if (/^np/.test(s)) return /ii|uue|art\.? ?100/.test(s) ? 'np II' : 'np I'
   if (/^oo/.test(s)) return 'oo'
   if (/wdt/.test(s)) return '0 WDT'
@@ -145,6 +154,6 @@ export function normalizeVatRate(v: unknown): string | null {
   const n = parseAmount(s)
   if (n === null) return null
   const pct = n > 0 && n < 1 ? Math.round(n * 100) : n
-  if (pct === 0) return '0 KR'
-  return ['23', '22', '8', '7', '5', '4', '3'].includes(String(pct)) ? String(pct) : null
+  if (pct === 0) return '0'
+  return ['20', '14', '7'].includes(String(pct)) ? String(pct) : null
 }

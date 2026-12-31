@@ -9,6 +9,8 @@
  *  - student / uczeń do 26 lat: bez składek ZUS i zdrowotnej.
  */
 
+import { APP_TIME_ZONE } from '@/lib/country'
+
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 const r0 = (v: number) => Math.round(v + Number.EPSILON)
 
@@ -18,6 +20,22 @@ export const COST_RATE = 0.2
 export const PIT_RATE = 0.12
 export const PIT2_MONTHLY = 300
 export const MIN_HOURLY_RATE_2026 = 31.4
+
+/**
+ * Minimalna stawka godzinowa (umowy zlecenia, usługi) wg roku – podpowiedź przy nowej osobie na liście obecności.
+ * 2027: 32,30 zł (rozporządzenie RM o minimalnym wynagrodzeniu 4950 zł) – DO POTWIERDZENIA przez księgowego
+ * (audyt architektury 20.12.2026, AR5-N07). Rok bez kwoty = ostatnia znana.
+ */
+export const MIN_HOURLY_RATE: Record<number, number> = { 2026: MIN_HOURLY_RATE_2026, 2027: 32.3 }
+
+export function minHourlyRate(date: Date = new Date()): number {
+  const year = Number(date.toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE }).slice(0, 4))
+  const known = Object.keys(MIN_HOURLY_RATE)
+    .map(Number)
+    .filter(y => y <= year)
+    .sort((a, b) => b - a)
+  return known.length ? MIN_HOURLY_RATE[known[0]] : MIN_HOURLY_RATE_2026
+}
 
 export interface BillInput {
   hours: number
@@ -62,7 +80,11 @@ export function computeBill(input: BillInput): BillResult {
   const studentExempt = !!input.student && under26
   const zus = studentExempt
     ? 0
-    : r2(r2(gross * ZUS_RATES.pension) + r2(gross * ZUS_RATES.disability) + (input.sickness ? r2(gross * ZUS_RATES.sickness) : 0))
+    : r2(
+        r2(gross * ZUS_RATES.pension) +
+          r2(gross * ZUS_RATES.disability) +
+          (input.sickness ? r2(gross * ZUS_RATES.sickness) : 0),
+      )
   const health = studentExempt ? 0 : r2((gross - zus) * HEALTH_RATE)
 
   let costs = 0

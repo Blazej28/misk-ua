@@ -32,7 +32,7 @@ export function CommentCount({ counts }: { counts?: CommentCounts }) {
       {counts.client}
       {counts.internal > 0 && (
         <>
-          <Lock className="ml-0.5 h-2.5 w-2.5 text-amber-600" />
+          <Lock className="ml-0.5 h-2.5 w-2.5 text-amber-700 dark:text-amber-400" />
           <span className="text-amber-700 dark:text-amber-400">{counts.internal}</span>
         </>
       )}

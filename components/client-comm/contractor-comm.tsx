@@ -8,7 +8,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { CHANNELS, EVENTS, REF_TYPES, TEMPLATE_VARS, type CommChannel, type CommEvent, type RefType, type TemplateVar } from '@/lib/client-comm/core'
+import {
+  CHANNELS,
+  EVENTS,
+  REF_TYPES,
+  TEMPLATE_VARS,
+  type CommChannel,
+  type CommEvent,
+  type RefType,
+  type TemplateVar,
+} from '@/lib/client-comm/core'
 import { CC_T, fmtDateTime } from '@/lib/client-comm/texts'
 import { CB_T } from '@/lib/comm-billing/texts'
 import { MessageList, type CommMessage } from './message-list'
@@ -39,7 +48,17 @@ interface Att {
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
 /** Zakładka „Komunikacja” w kartotece kontrahenta (28B): kontakt i zgody, nowa wiadomość / powiadomienie, historia. */
-export function ContractorComm({ cid, contractorKey, contractorName, defaultEmail }: { cid: string; contractorKey: string; contractorName: string; defaultEmail?: string | null }) {
+export function ContractorComm({
+  cid,
+  contractorKey,
+  contractorName,
+  defaultEmail,
+}: {
+  cid: string
+  contractorKey: string
+  contractorName: string
+  defaultEmail?: string | null
+}) {
   const [messages, setMessages] = useState<CommMessage[] | null>(null)
   const [denied, setDenied] = useState<string | null>(null)
   const [contact, setContact] = useState<Contact | null>(null)
@@ -69,8 +88,21 @@ export function ContractorComm({ cid, contractorKey, contractorName, defaultEmai
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
       <div className="space-y-4">
-        <ContactCard cid={cid} contractorKey={contractorKey} contractorName={contractorName} defaultEmail={defaultEmail} contact={contact} onSaved={c => setContact(c)} />
-        <Composer cid={cid} contractorKey={contractorKey} contractorName={contractorName} contact={contact} onSent={loadMessages} />
+        <ContactCard
+          cid={cid}
+          contractorKey={contractorKey}
+          contractorName={contractorName}
+          defaultEmail={defaultEmail}
+          contact={contact}
+          onSaved={c => setContact(c)}
+        />
+        <Composer
+          cid={cid}
+          contractorKey={contractorKey}
+          contractorName={contractorName}
+          contact={contact}
+          onSent={loadMessages}
+        />
       </div>
       <Card>
         <CardHeader className="pb-2">
@@ -94,8 +126,23 @@ function consentLabel(v: boolean | null) {
   return v === true ? CC_T.card.consentYes : v === false ? CC_T.card.consentNo : CC_T.card.consentUnknown
 }
 
-function ContactCard(p: { cid: string; contractorKey: string; contractorName: string; defaultEmail?: string | null; contact: Contact | null; onSaved: (c: Contact) => void }) {
-  const [f, setF] = useState({ name: '', phone: '', email: '', preferred_channel: '', consent_service: '', consent_marketing: '', notes: '' })
+function ContactCard(p: {
+  cid: string
+  contractorKey: string
+  contractorName: string
+  defaultEmail?: string | null
+  contact: Contact | null
+  onSaved: (c: Contact) => void
+}) {
+  const [f, setF] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    preferred_channel: '',
+    consent_service: '',
+    consent_marketing: '',
+    notes: '',
+  })
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const c = p.contact
@@ -116,7 +163,13 @@ function ContactCard(p: { cid: string; contractorKey: string; contractorName: st
     const res = await fetch('/api/client-comm/contacts', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ company_id: p.cid, key: p.contractorKey, ...f, consent_service: fromTri(f.consent_service), consent_marketing: fromTri(f.consent_marketing) }),
+      body: JSON.stringify({
+        company_id: p.cid,
+        key: p.contractorKey,
+        ...f,
+        consent_service: fromTri(f.consent_service),
+        consent_marketing: fromTri(f.consent_marketing),
+      }),
     })
     const j = await res.json().catch(() => ({}))
     setBusy(false)
@@ -124,10 +177,15 @@ function ContactCard(p: { cid: string; contractorKey: string; contractorName: st
     toast.success(CC_T.saved)
     p.onSaved(j.contact)
   }
-  const tri = (k: 'consent_service' | 'consent_marketing', label: string, at: string | null | undefined, src: string | null | undefined) => (
+  const tri = (
+    k: 'consent_service' | 'consent_marketing',
+    label: string,
+    at: string | null | undefined,
+    src: string | null | undefined,
+  ) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      <select className={sel} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })}>
+      <select aria-label={label} className={sel} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })}>
         <option value="">{CC_T.card.consentUnknown}</option>
         <option value="yes">{CC_T.card.consentYes}</option>
         <option value="no">{CC_T.card.consentNo}</option>
@@ -141,26 +199,47 @@ function ContactCard(p: { cid: string; contractorKey: string; contractorName: st
         <CardTitle className="text-base">{CC_T.card.contact}</CardTitle>
         {p.contact && (
           <CardDescription className="text-xs">
-            {CC_T.card.consentService}: {consentLabel(p.contact.consent_service)} · {CC_T.card.consentMarketing}: {consentLabel(p.contact.consent_marketing)}
+            {CC_T.card.consentService}: {consentLabel(p.contact.consent_service)} · {CC_T.card.consentMarketing}:{' '}
+            {consentLabel(p.contact.consent_marketing)}
           </CardDescription>
         )}
       </CardHeader>
       <CardContent className="grid gap-2 sm:grid-cols-2">
         <div className="space-y-1">
           <Label className="text-xs">{CC_T.card.name}</Label>
-          <Input value={f.name} placeholder={p.contractorName} onChange={e => setF({ ...f, name: e.target.value })} />
+          <Input
+            aria-label={CC_T.card.name}
+            value={f.name}
+            placeholder={p.contractorName}
+            onChange={e => setF({ ...f, name: e.target.value })}
+          />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">{CC_T.card.phone}</Label>
-          <Input type="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
+          <Input
+            aria-label={CC_T.card.phone}
+            type="tel"
+            value={f.phone}
+            onChange={e => setF({ ...f, phone: e.target.value })}
+          />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">{CC_T.card.email}</Label>
-          <Input type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
+          <Input
+            aria-label={CC_T.card.email}
+            type="email"
+            value={f.email}
+            onChange={e => setF({ ...f, email: e.target.value })}
+          />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">{CC_T.card.preferred}</Label>
-          <select className={sel} value={f.preferred_channel} onChange={e => setF({ ...f, preferred_channel: e.target.value })}>
+          <select
+            aria-label={CC_T.card.preferred}
+            className={sel}
+            value={f.preferred_channel}
+            onChange={e => setF({ ...f, preferred_channel: e.target.value })}
+          >
             <option value="">{CC_T.card.preferredNone}</option>
             {CHANNELS.map(c => (
               <option key={c} value={c}>
@@ -169,11 +248,21 @@ function ContactCard(p: { cid: string; contractorKey: string; contractorName: st
             ))}
           </select>
         </div>
-        {tri('consent_service', CC_T.card.consentService, p.contact?.consent_service_at, p.contact?.consent_service_source)}
-        {tri('consent_marketing', CC_T.card.consentMarketing, p.contact?.consent_marketing_at, p.contact?.consent_marketing_source)}
+        {tri(
+          'consent_service',
+          CC_T.card.consentService,
+          p.contact?.consent_service_at,
+          p.contact?.consent_service_source,
+        )}
+        {tri(
+          'consent_marketing',
+          CC_T.card.consentMarketing,
+          p.contact?.consent_marketing_at,
+          p.contact?.consent_marketing_source,
+        )}
         <div className="space-y-1 sm:col-span-2">
           <Label className="text-xs">{CC_T.card.notes}</Label>
-          <Input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
+          <Input aria-label={CC_T.card.notes} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
         </div>
         <div>
           <Button size="sm" disabled={busy} onClick={save}>
@@ -185,7 +274,13 @@ function ContactCard(p: { cid: string; contractorKey: string; contractorName: st
   )
 }
 
-function Composer(p: { cid: string; contractorKey: string; contractorName: string; contact: Contact | null; onSent: () => void }) {
+function Composer(p: {
+  cid: string
+  contractorKey: string
+  contractorName: string
+  contact: Contact | null
+  onSent: () => void
+}) {
   const [channel, setChannel] = useState<CommChannel>('whatsapp')
   const [text, setText] = useState('')
   const [subject, setSubject] = useState('')
@@ -202,7 +297,12 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
   const [aiText, setAiText] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [manual, setManual] = useState<{ link: string | null; reason?: string; id?: string; channel: CommChannel } | null>(null)
+  const [manual, setManual] = useState<{
+    link: string | null
+    reason?: string
+    id?: string
+    channel: CommChannel
+  } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
 
@@ -210,7 +310,9 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
     if (p.contact?.preferred_channel) setChannel(p.contact.preferred_channel)
   }, [p.contact?.preferred_channel])
   useEffect(() => {
-    fetch(`/api/client-comm/refs?company_id=${encodeURIComponent(p.cid)}&key=${encodeURIComponent(p.contractorKey)}`, { cache: 'no-store' })
+    fetch(`/api/client-comm/refs?company_id=${encodeURIComponent(p.cid)}&key=${encodeURIComponent(p.contractorKey)}`, {
+      cache: 'no-store',
+    })
       .then(r => (r.ok ? r.json() : null))
       .then(j => setRefs(j))
       .catch(() => undefined)
@@ -236,7 +338,15 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
       const res = await fetch('/api/client-comm/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company_id: p.cid, key: p.contractorKey, name: p.contractorName, event, vars, preview: true, ...refPayload() }),
+        body: JSON.stringify({
+          company_id: p.cid,
+          key: p.contractorKey,
+          name: p.contractorName,
+          event,
+          vars,
+          preview: true,
+          ...refPayload(),
+        }),
       })
       const j = await res.json().catch(() => ({}))
       if (res.ok) {
@@ -269,7 +379,14 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
     const res = await fetch('/api/client-comm/ai-draft', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ company_id: p.cid, key: p.contractorKey, name: p.contractorName, instruction: aiText, channel, draft: text }),
+      body: JSON.stringify({
+        company_id: p.cid,
+        key: p.contractorKey,
+        name: p.contractorName,
+        instruction: aiText,
+        channel,
+        draft: text,
+      }),
     })
     const j = await res.json().catch(() => ({}))
     setAiBusy(false)
@@ -282,8 +399,16 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
     setBusy(true)
     const common = { company_id: p.cid, key: p.contractorKey, channel, text, attachments: atts, ...refPayload() }
     const res = event
-      ? await fetch('/api/client-comm/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...common, name: p.contractorName, event, vars }) })
-      : await fetch('/api/client-comm/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...common, subject }) })
+      ? await fetch('/api/client-comm/notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...common, name: p.contractorName, event, vars }),
+        })
+      : await fetch('/api/client-comm/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...common, subject }),
+        })
     const j = await res.json().catch(() => ({}))
     setBusy(false)
     if (j.status === 'duplicate') return toast.warning(CC_T.compose.duplicate)
@@ -305,7 +430,11 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
 
   const confirmManual = async () => {
     if (!manual?.id) return setManual(null)
-    await fetch(`/api/client-comm/messages/${manual.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: p.cid, action: 'confirm_manual' }) })
+    await fetch(`/api/client-comm/messages/${manual.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: p.cid, action: 'confirm_manual' }),
+    })
     setManual(null)
     p.onSent()
   }
@@ -319,7 +448,13 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
         {manual && (
           <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
             <p className="font-medium">{CC_T.compose.manualTitle}</p>
-            {manual.reason && <p className="text-xs">{manual.reason.startsWith('billing_') ? `${CB_T.manualBilling}: ${CB_T.reason[manual.reason.slice(8)] ?? ''}` : CC_T.compose.manualWhy[manual.reason] ?? ''}</p>}
+            {manual.reason && (
+              <p className="text-xs">
+                {manual.reason.startsWith('billing_')
+                  ? `${CB_T.manualBilling}: ${CB_T.reason[manual.reason.slice(8)] ?? ''}`
+                  : (CC_T.compose.manualWhy[manual.reason] ?? '')}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {manual.link && (
                 <Button size="sm" variant="outline" asChild>
@@ -331,7 +466,7 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
               <Button size="sm" onClick={confirmManual}>
                 {CC_T.compose.manualConfirm}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setManual(null)}>
+              <Button aria-label="Zamknij" size="sm" variant="ghost" onClick={() => setManual(null)}>
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -340,7 +475,12 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="space-y-1">
             <Label className="text-xs">{CC_T.compose.channel}</Label>
-            <select className={sel} value={channel} onChange={e => setChannel(e.target.value as CommChannel)}>
+            <select
+              aria-label={CC_T.compose.channel}
+              className={sel}
+              value={channel}
+              onChange={e => setChannel(e.target.value as CommChannel)}
+            >
               {CHANNELS.map(c => (
                 <option key={c} value={c}>
                   {CC_T.channel[c]}
@@ -350,7 +490,12 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           </div>
           <div className="space-y-1">
             <Label className="text-xs">{CC_T.compose.event}</Label>
-            <select className={sel} value={event} onChange={e => setEvent(e.target.value as CommEvent | '')}>
+            <select
+              aria-label={CC_T.compose.event}
+              className={sel}
+              value={event}
+              onChange={e => setEvent(e.target.value as CommEvent | '')}
+            >
               <option value="">{CC_T.compose.eventPick}</option>
               {EVENTS.map(ev => (
                 <option key={ev} value={ev}>
@@ -365,6 +510,7 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           <div className="space-y-1">
             <Label className="text-xs">{CC_T.compose.ref}</Label>
             <select
+              aria-label={CC_T.compose.ref}
               className={sel}
               value={refType}
               onChange={e => {
@@ -383,7 +529,12 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           {refType === 'invoice' && refs?.invoices.length ? (
             <div className="space-y-1">
               <Label className="text-xs">{CC_T.refTypes.invoice}</Label>
-              <select className={sel} value={refId} onChange={e => setRefId(e.target.value)}>
+              <select
+                aria-label={CC_T.refTypes.invoice}
+                className={sel}
+                value={refId}
+                onChange={e => setRefId(e.target.value)}
+              >
                 <option value="">—</option>
                 {refs.invoices.map(i => (
                   <option key={i.id} value={i.id}>
@@ -395,7 +546,12 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           ) : refType === 'project' && refs?.projects.length ? (
             <div className="space-y-1">
               <Label className="text-xs">{CC_T.refTypes.project}</Label>
-              <select className={sel} value={refId} onChange={e => setRefId(e.target.value)}>
+              <select
+                aria-label={CC_T.refTypes.project}
+                className={sel}
+                value={refId}
+                onChange={e => setRefId(e.target.value)}
+              >
                 <option value="">—</option>
                 {refs.projects.map(i => (
                   <option key={i.id} value={i.id}>
@@ -407,7 +563,7 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           ) : refType ? (
             <div className="space-y-1">
               <Label className="text-xs">{CC_T.compose.refLabel}</Label>
-              <Input value={refLabel} onChange={e => setRefLabel(e.target.value)} />
+              <Input aria-label={CC_T.compose.refLabel} value={refLabel} onChange={e => setRefLabel(e.target.value)} />
             </div>
           ) : null}
         </div>
@@ -417,20 +573,42 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
             <p className="text-xs font-medium">{CC_T.compose.eventFill}</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {TEMPLATE_VARS.filter(v => v !== 'company' && v !== 'name').map(v => (
-                <Input key={v} placeholder={CC_T.vars[v]} value={vars[v] ?? ''} onChange={e => setVars({ ...vars, [v]: e.target.value })} />
+                <Input
+                  key={v}
+                  placeholder={CC_T.vars[v]}
+                  value={vars[v] ?? ''}
+                  onChange={e => setVars({ ...vars, [v]: e.target.value })}
+                />
               ))}
             </div>
             <p className="text-xs text-muted-foreground">{CC_T.compose.eventPreview}</p>
-            {missing.length > 0 && <p className="text-xs text-amber-700">{CC_T.compose.eventMissing(missing.map(m => CC_T.vars[m as TemplateVar] ?? m).join(', '))}</p>}
+            {missing.length > 0 && (
+              <p className="text-xs text-amber-700">
+                {CC_T.compose.eventMissing(missing.map(m => CC_T.vars[m as TemplateVar] ?? m).join(', '))}
+              </p>
+            )}
           </div>
         )}
 
-        {channel === 'email' && <Input placeholder={CC_T.compose.subject} value={subject} onChange={e => setSubject(e.target.value)} />}
-        <Textarea rows={5} placeholder={CC_T.compose.placeholder} value={text} onChange={e => setText(e.target.value)} />
+        {channel === 'email' && (
+          <Input placeholder={CC_T.compose.subject} value={subject} onChange={e => setSubject(e.target.value)} />
+        )}
+        <Textarea
+          rows={5}
+          placeholder={CC_T.compose.placeholder}
+          value={text}
+          onChange={e => setText(e.target.value)}
+        />
 
         {aiOpen ? (
           <div className="flex gap-2">
-            <Input autoFocus placeholder={CC_T.compose.aiPlaceholder} value={aiText} onChange={e => setAiText(e.target.value)} onKeyDown={e => e.key === 'Enter' && ai()} />
+            <Input
+              autoFocus
+              placeholder={CC_T.compose.aiPlaceholder}
+              value={aiText}
+              onChange={e => setAiText(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && ai()}
+            />
             <Button size="sm" disabled={aiBusy || !aiText.trim()} onClick={ai}>
               {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             </Button>
@@ -450,7 +628,14 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
           </div>
         )}
         <input ref={fileRef} type="file" multiple hidden onChange={e => upload(e.target.files)} />
-        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={e => upload(e.target.files)} />
+        <input
+          ref={camRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          onChange={e => upload(e.target.files)}
+        />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy || !text.trim()} onClick={send}>
             {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
@@ -463,7 +648,8 @@ function Composer(p: { cid: string; contractorKey: string; contractorName: strin
             <Camera className="mr-1 h-4 w-4" /> {CC_T.compose.camera}
           </Button>
           <Button size="sm" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
-            {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Paperclip className="mr-1 h-4 w-4" />} {CC_T.compose.attach}
+            {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Paperclip className="mr-1 h-4 w-4" />}{' '}
+            {CC_T.compose.attach}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{CC_T.compose.attachHint}</p>

@@ -44,13 +44,18 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const str = (v: unknown, max = 20000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
   const reply = str(body.email_reply_to, 200)
-  if (reply && parseEmails(reply).bad.length) return NextResponse.json({ error: 'Nieprawidłowy adres „Odpowiedz do”' }, { status: 400 })
+  if (reply && parseEmails(reply).bad.length)
+    return NextResponse.json({ error: 'Nieprawidłowy adres „Odpowiedz do”' }, { status: 400 })
   const before = Math.round(Number(body.reminder_before_days ?? 0))
-  const after = (Array.isArray(body.reminder_after_days) ? body.reminder_after_days : String(body.reminder_after_days ?? '').split(/[\s,;]+/))
+  const after = (
+    Array.isArray(body.reminder_after_days)
+      ? body.reminder_after_days
+      : String(body.reminder_after_days ?? '').split(/[\s,;]+/)
+  )
     .map(v => Math.round(Number(v)))
     .filter(n => Number.isFinite(n) && n > 0 && n <= 365)
   const row = {

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Loader2, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,9 +11,16 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
-import { GAP_THRESHOLD, VALUATION_CRITERIA, score, type CriterionKey, type payGapReport } from '@/lib/hr/pay-transparency'
+import {
+  GAP_THRESHOLD,
+  VALUATION_CRITERIA,
+  score,
+  type CriterionKey,
+  type payGapReport,
+} from '@/lib/hr/pay-transparency'
 
 interface Valuation {
   id: string
@@ -33,14 +41,25 @@ interface Data {
   missing: boolean
 }
 
-const EMPTY = { position: '', skills: 3, effort: 3, responsibility: 3, conditions: 3, pay_from: '', pay_to: '', notes: '' }
-const zl = (n: number | null | undefined) => (n ? `${Number(n).toLocaleString('pl-PL', { maximumFractionDigits: 0 })} zł` : '–')
-const pct = (n: number | null) => (n === null ? '–' : `${n.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%`)
+const EMPTY = {
+  position: '',
+  skills: 3,
+  effort: 3,
+  responsibility: 3,
+  conditions: 3,
+  pay_from: '',
+  pay_to: '',
+  notes: '',
+}
+const zl = (n: number | null | undefined) =>
+  n ? `${Number(n).toLocaleString(APP_LOCALE, { maximumFractionDigits: 0 })} грн` : '–'
+const pct = (n: number | null) => (n === null ? '–' : `${n.toLocaleString(APP_LOCALE, { maximumFractionDigits: 1 })}%`)
 
 export default function JobValuationPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const [data, setData] = useState<Data | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
 
@@ -48,7 +67,10 @@ export default function JobValuationPage() {
     if (!companyId) return
     api<Data>(`/api/hr/pay-transparency?companyId=${companyId}`)
       .then(setData)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        setLoadError((e as Error).message)
+        toast.error((e as Error).message)
+      })
   }, [companyId])
   useEffect(load, [load])
 
@@ -56,7 +78,10 @@ export default function JobValuationPage() {
     if (!companyId) return
     setBusy(true)
     try {
-      await api('/api/hr/pay-transparency', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...form }) })
+      await api('/api/hr/pay-transparency', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, ...form }),
+      })
       toast.success('Zapisano wartościowanie stanowiska')
       setForm(EMPTY)
       load()
@@ -69,12 +94,14 @@ export default function JobValuationPage() {
 
   const remove = async (id: string) => {
     if (!companyId) return
-    await api(`/api/hr/pay-transparency?companyId=${companyId}&id=${id}`, { method: 'DELETE' }).catch(e => toast.error((e as Error).message))
+    await api(`/api/hr/pay-transparency?companyId=${companyId}&id=${id}`, { method: 'DELETE' }).catch(e =>
+      toast.error((e as Error).message),
+    )
     load()
   }
 
   if (!companyId) return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę.</p>
-  if (!data) return <Loader2 className="m-6 h-5 w-5 animate-spin" />
+  if (!data) return <RecordLoading error={loadError} />
   const r = data.report
   const points = score(form as unknown as Record<CriterionKey, number>)
 
@@ -83,7 +110,8 @@ export default function JobValuationPage() {
       <div>
         <h1 className="text-2xl font-semibold">Stanowiska i jawność wynagrodzeń</h1>
         <p className="text-sm text-muted-foreground">
-          Przygotowanie do jawności płac (dyrektywa UE 2023/970, polska ustawa – od 2027 r.): wartościowanie stanowisk, widełki dla kandydatów i luka płacowa kobiet i mężczyzn.
+          Przygotowanie do jawności płac (dyrektywa UE 2023/970, polska ustawa – od 2027 r.): wartościowanie stanowisk,
+          widełki dla kandydatów i luka płacowa kobiet i mężczyzn.
         </p>
       </div>
       {data.missing && (
@@ -96,7 +124,8 @@ export default function JobValuationPage() {
         <CardHeader>
           <CardTitle>Luka płacowa</CardTitle>
           <CardDescription>
-            Z aktywnych umów o pracę ({data.employees}): pensja zasadnicza przeliczona na pełny etat, płeć z numeru PESEL. Luka = (średnia mężczyzn − średnia kobiet) / średnia mężczyzn.
+            Z aktywnych umów o pracę ({data.employees}): pensja zasadnicza przeliczona na pełny etat, płeć z numeru
+            PESEL. Luka = (średnia mężczyzn − średnia kobiet) / średnia mężczyzn.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
@@ -116,11 +145,16 @@ export default function JobValuationPage() {
               </p>
             </div>
           </div>
-          {r.unknownGender > 0 && <p className="text-xs text-muted-foreground">Bez PESEL (płeć nieznana): {r.unknownGender} os. – nie liczone do luki.</p>}
+          {r.unknownGender > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Bez PESEL (płeć nieznana): {r.unknownGender} os. – nie liczone do luki.
+            </p>
+          )}
           {r.byValue.some(g => g.alert) && (
             <p className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-2 text-red-800">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              W grupie pracy o tej samej wartości luka wynosi co najmniej {GAP_THRESHOLD}%. Jeśli nie ma obiektywnego uzasadnienia (np. staż, wyniki), dyrektywa wymaga wspólnej oceny wynagrodzeń z przedstawicielami pracowników.
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />W grupie pracy o tej samej wartości luka wynosi co
+              najmniej {GAP_THRESHOLD}%. Jeśli nie ma obiektywnego uzasadnienia (np. staż, wyniki), dyrektywa wymaga
+              wspólnej oceny wynagrodzeń z przedstawicielami pracowników.
             </p>
           )}
           {r.byValue.length > 0 && (
@@ -141,7 +175,9 @@ export default function JobValuationPage() {
                     </TableCell>
                     <TableCell className="text-right">{g.women ? `${g.women} · ${zl(g.avgWomen)}` : '–'}</TableCell>
                     <TableCell className="text-right">{g.men ? `${g.men} · ${zl(g.avgMen)}` : '–'}</TableCell>
-                    <TableCell className="text-right">{g.alert ? <Badge variant="destructive">{pct(g.mean)}</Badge> : pct(g.mean)}</TableCell>
+                    <TableCell className="text-right">
+                      {g.alert ? <Badge variant="destructive">{pct(g.mean)}</Badge> : pct(g.mean)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -162,7 +198,9 @@ export default function JobValuationPage() {
                 <TableRow key={p.position}>
                   <TableCell>
                     {p.position}
-                    {p.outsideRange > 0 && <span className="ml-2 text-xs text-amber-700">poza widełkami: {p.outsideRange}</span>}
+                    {p.outsideRange > 0 && (
+                      <span className="ml-2 text-xs text-amber-700">poza widełkami: {p.outsideRange}</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">{p.points ?? 'brak'}</TableCell>
                   <TableCell className="text-right">{p.women ? `${p.women} · ${zl(p.avgWomen)}` : '–'}</TableCell>
@@ -186,28 +224,47 @@ export default function JobValuationPage() {
         <CardHeader>
           <CardTitle>Wartościowanie stanowiska</CardTitle>
           <CardDescription>
-            Oceń każde kryterium od 1 do 5. Stanowiska z podobną sumą punktów to praca o tej samej wartości – tam porównuje się płace kobiet i mężczyzn. Widełki pokażesz kandydatom w ogłoszeniu.
+            Oceń każde kryterium od 1 do 5. Stanowiska z podobną sumą punktów to praca o tej samej wartości – tam
+            porównuje się płace kobiet i mężczyzn. Widełki pokażesz kandydatom w ogłoszeniu.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1 sm:col-span-1">
               <Label>Stanowisko</Label>
-              <Input list="job-positions" value={form.position} onChange={e => setForm({ ...form, position: e.target.value })} placeholder="np. Specjalista ds. kadr" />
+              <Input
+                aria-label="Stanowisko"
+                list="job-positions"
+                value={form.position}
+                onChange={e => setForm({ ...form, position: e.target.value })}
+                placeholder="np. Specjalista ds. kadr"
+              />
               <datalist id="job-positions">
                 {data.positions.map(p => (
                   <option key={p} value={p} />
                 ))}
               </datalist>
-              {data.report.notValued.length > 0 && <p className="text-xs text-muted-foreground">Bez oceny: {data.report.notValued.join(', ')}</p>}
+              {data.report.notValued.length > 0 && (
+                <p className="text-xs text-muted-foreground">Bez oceny: {data.report.notValued.join(', ')}</p>
+              )}
             </div>
             <div className="space-y-1">
-              <Label>Widełki od (zł brutto)</Label>
-              <Input inputMode="decimal" value={form.pay_from} onChange={e => setForm({ ...form, pay_from: e.target.value })} />
+              <Label>Widełki od (грн brutto)</Label>
+              <Input
+                aria-label="Widełki od (грн brutto)"
+                inputMode="decimal"
+                value={form.pay_from}
+                onChange={e => setForm({ ...form, pay_from: e.target.value })}
+              />
             </div>
             <div className="space-y-1">
-              <Label>Widełki do (zł brutto)</Label>
-              <Input inputMode="decimal" value={form.pay_to} onChange={e => setForm({ ...form, pay_to: e.target.value })} />
+              <Label>Widełki do (грн brutto)</Label>
+              <Input
+                aria-label="Widełki do (грн brutto)"
+                inputMode="decimal"
+                value={form.pay_to}
+                onChange={e => setForm({ ...form, pay_to: e.target.value })}
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-4">
@@ -215,7 +272,7 @@ export default function JobValuationPage() {
               <div key={c.key} className="space-y-1">
                 <Label>{c.label}</Label>
                 <Select value={String(form[c.key])} onValueChange={v => setForm({ ...form, [c.key]: Number(v) })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={c.label}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -230,7 +287,11 @@ export default function JobValuationPage() {
               </div>
             ))}
           </div>
-          <Input placeholder="Uwagi (np. uzasadnienie różnic w płacy)" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
+          <Input
+            placeholder="Uwagi (np. uzasadnienie różnic w płacy)"
+            value={form.notes}
+            onChange={e => setForm({ ...form, notes: e.target.value })}
+          />
           <div className="flex items-center gap-3">
             <Button disabled={busy || !form.position.trim()} onClick={save}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Zapisz stanowisko
@@ -271,7 +332,13 @@ export default function JobValuationPage() {
                         variant="ghost"
                         aria-label="Edytuj"
                         onClick={() =>
-                          setForm({ ...EMPTY, ...v, pay_from: v.pay_from ? String(v.pay_from) : '', pay_to: v.pay_to ? String(v.pay_to) : '', notes: v.notes ?? '' })
+                          setForm({
+                            ...EMPTY,
+                            ...v,
+                            pay_from: v.pay_from ? String(v.pay_from) : '',
+                            pay_to: v.pay_to ? String(v.pay_to) : '',
+                            notes: v.notes ?? '',
+                          })
                         }
                       >
                         <Pencil className="h-4 w-4" />

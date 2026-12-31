@@ -23,7 +23,15 @@ const hasPostal = (s: string) => /\b\d{2}-\d{3}\b/.test(s)
  * Pole adresu z podpowiedziami: wpisz kawałek ulicy, miejscowości albo kod pocztowy,
  * a lista zaproponuje pełny adres z kodem (dane OSM + GUGiK, przez /api/address-suggest).
  */
-export function AddressAutocomplete({ value, onChange, onPick, fill = 'full', warnNoPostal = false, className, ...rest }: Props) {
+export function AddressAutocomplete({
+  value,
+  onChange,
+  onPick,
+  fill = 'full',
+  warnNoPostal = false,
+  className,
+  ...rest
+}: Props) {
   const [items, setItems] = useState<AddressSuggestion[]>([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -80,25 +88,25 @@ export function AddressAutocomplete({ value, onChange, onPick, fill = 'full', wa
         aria-expanded={show}
         aria-controls={listId}
         aria-autocomplete="list"
-        onChange={(e) => {
+        onChange={e => {
           typed.current = true
           onChange(e.target.value)
         }}
-        onFocus={(e) => {
+        onFocus={e => {
           if (items.length) setOpen(true)
           rest.onFocus?.(e)
         }}
-        onBlur={(e) => {
+        onBlur={e => {
           setTimeout(() => setOpen(false), 150)
           rest.onBlur?.(e)
         }}
-        onKeyDown={(e) => {
+        onKeyDown={e => {
           if (show && e.key === 'ArrowDown') {
             e.preventDefault()
-            setActive((a) => Math.min(a + 1, items.length - 1))
+            setActive(a => Math.min(a + 1, items.length - 1))
           } else if (show && e.key === 'ArrowUp') {
             e.preventDefault()
-            setActive((a) => Math.max(a - 1, 0))
+            setActive(a => Math.max(a - 1, 0))
           } else if (show && e.key === 'Enter' && active >= 0) {
             e.preventDefault()
             pick(items[active])
@@ -123,8 +131,11 @@ export function AddressAutocomplete({ value, onChange, onPick, fill = 'full', wa
               key={`${s.full}-${i}`}
               role="option"
               aria-selected={i === active}
-              className={cn('flex cursor-pointer items-start gap-2 rounded px-2 py-1.5', i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60')}
-              onMouseDown={(e) => {
+              className={cn(
+                'flex cursor-pointer items-start gap-2 rounded px-2 py-1.5',
+                i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60',
+              )}
+              onMouseDown={e => {
                 e.preventDefault()
                 pick(s)
               }}
@@ -137,7 +148,7 @@ export function AddressAutocomplete({ value, onChange, onPick, fill = 'full', wa
               </span>
               {s.verified && (
                 <span title="Kod pocztowy potwierdzony w bazie adresów GUGiK">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                 </span>
               )}
             </li>
@@ -146,7 +157,9 @@ export function AddressAutocomplete({ value, onChange, onPick, fill = 'full', wa
         </ul>
       )}
       {warnNoPostal && value.trim().length > 0 && !hasPostal(value) && !show && (
-        <p className="mt-1 text-xs text-amber-600">Brak kodu pocztowego. Zacznij pisać ulicę i numer albo kod, a podpowiem pełny adres.</p>
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+          Brak kodu pocztowego. Zacznij pisać ulicę i numer albo kod, a podpowiem pełny adres.
+        </p>
       )}
     </div>
   )

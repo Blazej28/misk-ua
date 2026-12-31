@@ -1,3 +1,4 @@
+import { ksefEnvironment } from '@/lib/ksef/environment'
 import { isMiskKsefNumber } from '@/lib/invoicing/misk-delivery-core'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
@@ -41,20 +42,30 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
     const client = createKsefClient({
       companyId: invoice.company_id,
       nip: company.nip,
-      environment: 'production',
+      environment: ksefEnvironment(),
       authMethod: 'certificate',
       canReceiveInvoices: true,
       canSendInvoices: false,
     })
     if (integration?.access_token) {
-      client.setTokens(integration.access_token, integration.refresh_token ?? '', integration.token_valid_until ?? new Date(0).toISOString())
+      client.setTokens(
+        integration.access_token,
+        integration.refresh_token ?? '',
+        integration.token_valid_until ?? new Date(0).toISOString(),
+      )
     }
     if (!client.isTokenValid()) {
       const t = await client.authenticateXades(company.nip)
       client.setTokens(t.accessToken, t.refreshToken, t.validUntil)
       await supabase
         .from('ksef_integrations')
-        .update(sealKsefTokens({ access_token: t.accessToken, refresh_token: t.refreshToken, token_valid_until: t.validUntil }))
+        .update(
+          sealKsefTokens({
+            access_token: t.accessToken,
+            refresh_token: t.refreshToken,
+            token_valid_until: t.validUntil,
+          }),
+        )
         .eq('company_id', invoice.company_id)
     }
     const xml = await client.downloadInvoiceXml(company.nip, invoice.ksef_number)
@@ -67,7 +78,9 @@ export async function ensureInvoiceXml(invoice: XmlInvoiceRef): Promise<string> 
         ...(invoice.due_date ? {} : { due_date: extractDueDate(xml), due_date_checked_at: new Date().toISOString() }),
       })
       .eq('id', invoice.id)
-    await applyPaidOnSpotToInvoice(invoice.id).catch(e => console.error('[invoice-xml] paid-on-spot:', (e as Error).message))
+    await applyPaidOnSpotToInvoice(invoice.id).catch(e =>
+      console.error('[invoice-xml] paid-on-spot:', (e as Error).message),
+    )
     return xml
   } catch (e: unknown) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -20,6 +20,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
@@ -66,6 +67,8 @@ export default function InspectionPage({ params }: { params: Promise<{ id: strin
   const [picker, setPicker] = useState<string | null>(null)
   const [request, setRequest] = useState(false)
   const [zip, setZip] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(data?.inspection), '/client/kontrole')
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/kontrole/${id}`).catch(() => null)
@@ -113,6 +116,7 @@ export default function InspectionPage({ params }: { params: Promise<{ id: strin
     }
   }
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
   if (error) return <p className="p-6 text-sm text-red-600">{error}</p>
   if (!data)
     return (
@@ -287,7 +291,11 @@ function ItemCard(p: {
           <Icon
             className={cn(
               'mt-0.5 h-5 w-5 shrink-0',
-              it.status === 'ok' ? 'text-emerald-600' : it.status === 'na' ? 'text-muted-foreground' : 'text-red-500',
+              it.status === 'ok'
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : it.status === 'na'
+                  ? 'text-muted-foreground'
+                  : 'text-red-500',
             )}
           />
           <div className="min-w-0 flex-1">

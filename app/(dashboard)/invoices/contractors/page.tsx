@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -12,8 +13,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/lib/context'
 import type { ContractorRow } from '@/app/api/invoicing/contractors/route'
 import { CC_T } from '@/lib/client-comm/texts'
+import { CLIENT_COMM_ENABLED } from '@/lib/client-comm/enabled'
 
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const zl = (n: number) => `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /** Kontrahenci: odbiorcy i dostawcy z faktur sprzedaży, zakupu (KSeF, zdjęcia) i z importu z innego programu. */
 function ContractorsList() {
@@ -42,11 +44,15 @@ function ContractorsList() {
     return (rows ?? []).filter(
       r =>
         (kind === 'all' || (kind === 'buyers' ? r.sales > 0 : r.purchases > 0)) &&
-        (!t || r.name.toLowerCase().includes(t) || (tn.length >= 3 && (r.nip ?? '').includes(tn)) || (r.city ?? '').toLowerCase().includes(t)),
+        (!t ||
+          r.name.toLowerCase().includes(t) ||
+          (tn.length >= 3 && (r.nip ?? '').includes(tn)) ||
+          (r.city ?? '').toLowerCase().includes(t)),
     )
   }, [rows, q, kind])
 
-  if (!cid) return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę u góry, żeby zobaczyć kontrahentów.</p>
+  if (!cid)
+    return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę u góry, żeby zobaczyć kontrahentów.</p>
   const buyers = (rows ?? []).filter(r => r.sales > 0).length
   const suppliers = (rows ?? []).filter(r => r.purchases > 0).length
 
@@ -54,15 +60,29 @@ function ContractorsList() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><Users className="h-6 w-6" /> Kontrahenci</h1>
-          <p className="text-sm text-muted-foreground">Odbiorcy i dostawcy firmy {activeCompany?.name}, zebrani z faktur sprzedaży, faktur zakupu (KSeF, zdjęcia) i z importu z innego programu.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <Users className="h-6 w-6" /> Kontrahenci
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Odbiorcy i dostawcy firmy {activeCompany?.name}, zebrani z faktur sprzedaży, faktur zakupu (KSeF, zdjęcia) i
+            z importu z innego programu.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" asChild><Link href="/ksiegowosc/rozrachunki">Rozrachunki i windykacja</Link></Button>
-          <Button size="sm" asChild><Link href="/invoices/new"><FilePlus2 className="mr-2 h-4 w-4" /> Wystaw fakturę</Link></Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/ksiegowosc/rozrachunki">Rozrachunki i windykacja</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/ksiegowosc/potwierdzenia-sald">Potwierdzenia sald</Link>
+          </Button>
+          <Button size="sm" asChild>
+            <Link href="/invoices/new" data-tour="contractors-new">
+              <FilePlus2 className="mr-2 h-4 w-4" /> Wystaw fakturę
+            </Link>
+          </Button>
         </div>
       </div>
-      <Card>
+      <Card data-tour="contractors-list">
         <CardHeader className="space-y-2 pb-2">
           <Tabs value={kind} onValueChange={v => setKind(v as typeof kind)}>
             <TabsList>
@@ -73,21 +93,41 @@ function ContractorsList() {
           </Tabs>
           <div className="relative">
             <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="Szukaj po nazwie, NIP albo mieście…" value={q} onChange={e => setQ(e.target.value)} className="pl-8" />
+            <Input
+              placeholder="Szukaj po nazwie, NIP albo mieście…"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              className="pl-8"
+            />
           </div>
-          <CardDescription>Nowy odbiorca pojawi się tu po wystawieniu mu pierwszej faktury (dane z GUS podpowiada pole NIP na fakturze). Kontrahentów z innego programu przeniesiesz w Ustawienia faktur → „Import”.</CardDescription>
+          <CardDescription>
+            Nowy odbiorca pojawi się tu po wystawieniu mu pierwszej faktury (dane z GUS podpowiada pole NIP na
+            fakturze). Kontrahentów z innego programu przeniesiesz w Ustawienia faktur → „Import”.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {rows === null ? (
-            <p className="py-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Wczytywanie…</p>
+            <p className="py-6 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+              Wczytywanie…
+            </p>
           ) : shown.length === 0 ? (
-            <p className="py-6 text-sm text-muted-foreground">{rows.length ? 'Nic nie pasuje do wyszukiwania.' : 'Brak kontrahentów. Wystaw pierwszą fakturę albo pobierz faktury z KSeF.'}</p>
+            <p className="py-6 text-sm text-muted-foreground">
+              {rows.length
+                ? 'Nic nie pasuje do wyszukiwania.'
+                : 'Brak kontrahentów. Wystaw pierwszą fakturę albo pobierz faktury z KSeF.'}
+            </p>
           ) : (
             <ul className="divide-y text-sm">
               {shown.slice(0, 500).map(r => (
                 <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}`} className="font-medium hover:underline">{r.name}</Link>
+                    <Link
+                      href={`/invoices/contractors/${encodeURIComponent(r.key)}`}
+                      className="font-medium hover:underline"
+                    >
+                      {r.name}
+                    </Link>
                     <div className="text-xs text-muted-foreground">
                       {r.nip ? `NIP ${r.nip}` : r.tax_id ? `ID ${r.tax_id}` : 'bez NIP'}
                       {r.address || r.city ? ` · ${[r.address, r.city].filter(Boolean).join(' ')}` : ''}
@@ -95,17 +135,33 @@ function ContractorsList() {
                     </div>
                   </div>
                   <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    {r.sales > 0 && <Badge variant="outline" className="font-normal">sprzedaż: {r.sales} fakt. · {zl(r.sales_gross)}</Badge>}
-                    {r.purchases > 0 && <Badge variant="outline" className="font-normal">zakupy: {r.purchases} fakt. · {zl(r.purchases_gross)}</Badge>}
-                    {r.last_date && <span>ostatnia {new Date(r.last_date).toLocaleDateString('pl-PL')}</span>}
-                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}?tab=komunikacja`} className="underline">{CC_T.card.tabComm}</Link>
-                    <Link href={`/invoices/contractors/${encodeURIComponent(r.key)}?tab=komunikacja`} className="underline">{CC_T.card.tabComm}</Link>
+                    {r.sales > 0 && (
+                      <Badge variant="outline" className="font-normal">
+                        sprzedaż: {r.sales} fakt. · {zl(r.sales_gross)}
+                      </Badge>
+                    )}
+                    {r.purchases > 0 && (
+                      <Badge variant="outline" className="font-normal">
+                        zakupy: {r.purchases} fakt. · {zl(r.purchases_gross)}
+                      </Badge>
+                    )}
+                    {r.last_date && <span>ostatnia {new Date(r.last_date).toLocaleDateString(APP_LOCALE)}</span>}
+                    {CLIENT_COMM_ENABLED && (
+                      <Link
+                        href={`/invoices/contractors/${encodeURIComponent(r.key)}?tab=komunikacja`}
+                        className="underline"
+                      >
+                        {CC_T.card.tabComm}
+                      </Link>
+                    )}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          {shown.length > 500 && <p className="pt-2 text-xs text-muted-foreground">Pokazujemy 500 pierwszych. Zawęź wyszukiwanie.</p>}
+          {shown.length > 500 && (
+            <p className="pt-2 text-xs text-muted-foreground">Pokazujemy 500 pierwszych. Zawęź wyszukiwanie.</p>
+          )}
         </CardContent>
       </Card>
     </div>

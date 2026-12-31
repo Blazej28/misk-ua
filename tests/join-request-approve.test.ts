@@ -7,8 +7,16 @@ const updates: { table: string; row: Record<string, unknown> }[] = []
 const whatsapp: { to: string; body: string }[] = []
 const emails: { to: string[]; subject: string; text: string }[] = []
 const request = {
-  id: 'r1', company_id: 'B', kind: 'request', email: 'nowy@x.pl', user_id: null, status: 'pending',
-  requester_name: 'Marian Nowy', requester_phone: '+48500100200', created_at: '2026-11-26', users: null,
+  id: 'r1',
+  company_id: 'B',
+  kind: 'request',
+  email: 'nowy@x.pl',
+  user_id: null,
+  status: 'pending',
+  requester_name: 'Marian Nowy',
+  requester_phone: '+48500100200',
+  created_at: '2026-11-26',
+  users: null,
 }
 
 vi.mock('@/lib/team-server', async orig => {
@@ -44,21 +52,44 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {}
       let inserted: Record<string, unknown> | null = null
-      const chain = (op: string) => (...args: unknown[]) => {
-        if (op === 'insert') {
-          inserted = args[0] as Record<string, unknown>
-          inserts.push({ table, row: inserted })
+      const chain =
+        (op: string) =>
+        (...args: unknown[]) => {
+          if (op === 'insert') {
+            inserted = args[0] as Record<string, unknown>
+            inserts.push({ table, row: inserted })
+          }
+          if (op === 'update') updates.push({ table, row: args[0] as Record<string, unknown> })
+          return q
         }
-        if (op === 'update') updates.push({ table, row: args[0] as Record<string, unknown> })
-        return q
-      }
-      for (const op of ['select', 'eq', 'in', 'is', 'order', 'limit', 'update', 'insert', 'ilike', 'gte', 'maybeSingle', 'single'])
+      for (const op of [
+        'select',
+        'eq',
+        'in',
+        'is',
+        'order',
+        'limit',
+        'update',
+        'insert',
+        'ilike',
+        'gte',
+        'maybeSingle',
+        'single',
+      ])
         q[op] = chain(op)
       q.then = (res: (v: unknown) => void) => {
         if (inserted) return res({ data: { id: 'new', ...inserted }, error: null })
         if (table === 'company_invitations') return res({ data: request, error: null })
         if (table === 'company_admin_events')
-          return res({ data: [{ created_at: '2026-11-26T10:00:00Z', details: { email: 'nowy@x.pl', ip: '203.0.113.7', device: 'Chrome, Windows' } }], error: null })
+          return res({
+            data: [
+              {
+                created_at: '2026-11-26T10:00:00Z',
+                details: { email: 'nowy@x.pl', ip: '203.0.113.7', device: 'Chrome, Windows' },
+              },
+            ],
+            error: null,
+          })
         res({ data: [], error: null })
       }
       return q
@@ -74,12 +105,18 @@ beforeEach(() => {
 })
 
 const post = (body: unknown) =>
-  new NextRequest(new URL('/api/team/requests/r1', 'https://x'), { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  new NextRequest(new URL('/api/team/requests/r1', 'https://x'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json' },
+  })
 
 describe('Oczekująca osoba na liście „Osoby z dostępem”', () => {
   it('Zatwierdź: zaproszenie z zaznaczonymi dostępami, link tylko e-mailem, WhatsApp bez linku', async () => {
     const { POST } = await import('@/app/api/team/requests/[id]/route')
-    const res = await POST(post({ action: 'approve', role: 'viewer', permissions: ['invoices'] }), { params: Promise.resolve({ id: 'r1' }) })
+    const res = await POST(post({ action: 'approve', role: 'viewer', permissions: ['invoices'] }), {
+      params: Promise.resolve({ id: 'r1' }),
+    })
     const json = await res.json()
     expect(json.success).toBe(true)
     expect(json.needsPassword).toBe(true)
@@ -100,7 +137,14 @@ describe('Oczekująca osoba na liście „Osoby z dostępem”', () => {
     expect(updates.some(u => u.table === 'company_invitations' && u.row.status === 'rejected')).toBe(true)
     const ev = inserts.find(i => i.table === 'company_admin_events')?.row
     expect(ev).toMatchObject({ action: 'nip_attempt', company_id: 'B' })
-    expect(ev?.details).toMatchObject({ abuse_report: true, email: 'nowy@x.pl', ip: '203.0.113.7', device: 'Chrome, Windows', attempts: 1, note: 'nie znam' })
+    expect(ev?.details).toMatchObject({
+      abuse_report: true,
+      email: 'nowy@x.pl',
+      ip: '203.0.113.7',
+      device: 'Chrome, Windows',
+      attempts: 1,
+      note: 'nie znam',
+    })
     expect(whatsapp).toHaveLength(0)
     expect(emails.some(e => e.to.includes('nowy@x.pl'))).toBe(false)
   })

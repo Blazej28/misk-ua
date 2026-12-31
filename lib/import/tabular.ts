@@ -18,23 +18,90 @@ export interface FieldDef {
 
 export const FIELDS: Record<ImportDataset, FieldDef[]> = {
   invoices: [
-    { key: 'number', label: 'Numer faktury', required: true, synonyms: ['numerfaktury', 'nrfaktury', 'numer', 'nr', 'numerdokumentu', 'nrdokumentu', 'dokument', 'number'] },
-    { key: 'issue_date', label: 'Data wystawienia', required: true, synonyms: ['datawystawienia', 'datadokumentu', 'data', 'wystawiona', 'issuedate'] },
-    { key: 'sale_date', label: 'Data sprzedaży', synonyms: ['datasprzedazy', 'datadostawy', 'datawykonania', 'datadostawyuslugi', 'selldate'] },
+    {
+      key: 'number',
+      label: 'Numer faktury',
+      required: true,
+      synonyms: ['numerfaktury', 'nrfaktury', 'numer', 'nr', 'numerdokumentu', 'nrdokumentu', 'dokument', 'number'],
+    },
+    {
+      key: 'issue_date',
+      label: 'Data wystawienia',
+      required: true,
+      synonyms: ['datawystawienia', 'datadokumentu', 'data', 'wystawiona', 'issuedate'],
+    },
+    {
+      key: 'sale_date',
+      label: 'Data sprzedaży',
+      synonyms: ['datasprzedazy', 'datadostawy', 'datawykonania', 'datadostawyuslugi', 'selldate'],
+    },
     { key: 'due_date', label: 'Termin płatności', synonyms: ['terminplatnosci', 'termin', 'platnoscdo', 'paymentto'] },
-    { key: 'nip', label: 'NIP nabywcy', synonyms: ['nipnabywcy', 'nipkontrahenta', 'nipklienta', 'nip', 'buyertaxno', 'taxno'] },
-    { key: 'name', label: 'Nabywca', synonyms: ['nabywca', 'nazwanabywcy', 'kontrahent', 'nazwakontrahenta', 'klient', 'nazwaklienta', 'buyername', 'client', 'odbiorca'] },
+    {
+      key: 'nip',
+      label: 'NIP nabywcy',
+      synonyms: ['nipnabywcy', 'nipkontrahenta', 'nipklienta', 'nip', 'buyertaxno', 'taxno'],
+    },
+    {
+      key: 'name',
+      label: 'Nabywca',
+      synonyms: [
+        'nabywca',
+        'nazwanabywcy',
+        'kontrahent',
+        'nazwakontrahenta',
+        'klient',
+        'nazwaklienta',
+        'buyername',
+        'client',
+        'odbiorca',
+      ],
+    },
     { key: 'address', label: 'Adres nabywcy', synonyms: ['adresnabywcy', 'adreskontrahenta', 'adres', 'buyerstreet'] },
-    { key: 'net', label: 'Kwota netto', synonyms: ['wartoscnetto', 'kwotanetto', 'razemnetto', 'sumanetto', 'netto', 'pricenet'] },
-    { key: 'vat', label: 'Kwota VAT', synonyms: ['kwotavat', 'wartoscvat', 'sumavat', 'razemvat', 'podatek', 'vat', 'pricetax'] },
-    { key: 'gross', label: 'Kwota brutto', synonyms: ['wartoscbrutto', 'kwotabrutto', 'razembrutto', 'sumabrutto', 'dozaplaty', 'brutto', 'pricegross'] },
+    {
+      key: 'net',
+      label: 'Kwota netto',
+      synonyms: ['wartoscnetto', 'kwotanetto', 'razemnetto', 'sumanetto', 'netto', 'pricenet'],
+    },
+    {
+      key: 'vat',
+      label: 'Kwota VAT',
+      synonyms: ['kwotavat', 'wartoscvat', 'sumavat', 'razemvat', 'podatek', 'vat', 'pricetax'],
+    },
+    {
+      key: 'gross',
+      label: 'Kwota brutto',
+      synonyms: ['wartoscbrutto', 'kwotabrutto', 'razembrutto', 'sumabrutto', 'dozaplaty', 'brutto', 'pricegross'],
+    },
     { key: 'currency', label: 'Waluta', synonyms: ['waluta', 'currency'] },
-    { key: 'type', label: 'Rodzaj (VAT/korekta)', synonyms: ['rodzajdokumentu', 'rodzajfaktury', 'rodzaj', 'typ', 'kind'] },
+    {
+      key: 'type',
+      label: 'Rodzaj (VAT/korekta)',
+      synonyms: ['rodzajdokumentu', 'rodzajfaktury', 'rodzaj', 'typ', 'kind'],
+    },
   ],
   contractors: [
     { key: 'nip', label: 'NIP', synonyms: ['nip', 'nipkontrahenta', 'taxno', 'numernip'] },
-    { key: 'name', label: 'Nazwa', required: true, synonyms: ['nazwa', 'nazwafirmy', 'pelnanazwa', 'firma', 'kontrahent', 'klient', 'name', 'nazwakontrahenta', 'nazwaskrocona'] },
-    { key: 'postal_code', label: 'Kod pocztowy', synonyms: ['kodpocztowy', 'kodpoczt', 'kod', 'postcode', 'postalcode'] },
+    {
+      key: 'name',
+      label: 'Nazwa',
+      required: true,
+      synonyms: [
+        'nazwa',
+        'nazwafirmy',
+        'pelnanazwa',
+        'firma',
+        'kontrahent',
+        'klient',
+        'name',
+        'nazwakontrahenta',
+        'nazwaskrocona',
+      ],
+    },
+    {
+      key: 'postal_code',
+      label: 'Kod pocztowy',
+      synonyms: ['kodpocztowy', 'kodpoczt', 'kod', 'postcode', 'postalcode'],
+    },
     { key: 'city', label: 'Miasto', synonyms: ['miasto', 'miejscowosc', 'city', 'poczta'] },
     { key: 'address', label: 'Ulica i numer', synonyms: ['ulicainumer', 'ulicainr', 'ulica', 'adres', 'street'] },
     { key: 'country', label: 'Kraj', synonyms: ['kraj', 'country', 'kodkraju'] },
@@ -42,9 +109,18 @@ export const FIELDS: Record<ImportDataset, FieldDef[]> = {
     { key: 'phone', label: 'Telefon', synonyms: ['telefon', 'nrtelefonu', 'tel', 'phone', 'komorka'] },
   ],
   products: [
-    { key: 'name', label: 'Nazwa', required: true, synonyms: ['nazwaproduktu', 'nazwatowaru', 'nazwauslugi', 'nazwa', 'produkt', 'towar', 'usluga', 'name'] },
+    {
+      key: 'name',
+      label: 'Nazwa',
+      required: true,
+      synonyms: ['nazwaproduktu', 'nazwatowaru', 'nazwauslugi', 'nazwa', 'produkt', 'towar', 'usluga', 'name'],
+    },
     { key: 'unit', label: 'Jednostka', synonyms: ['jm', 'jednostkamiary', 'jednostka', 'miara', 'unit'] },
-    { key: 'net_price', label: 'Cena netto', synonyms: ['cenanetto', 'cenajednostkowanetto', 'netto', 'cena', 'pricenet'] },
+    {
+      key: 'net_price',
+      label: 'Cena netto',
+      synonyms: ['cenanetto', 'cenajednostkowanetto', 'netto', 'cena', 'pricenet'],
+    },
     { key: 'gross_price', label: 'Cena brutto', synonyms: ['cenabrutto', 'brutto', 'pricegross'] },
     { key: 'vat_rate', label: 'Stawka VAT', synonyms: ['stawkavat', 'stawkapodatku', 'stawka', 'vat', 'tax'] },
     { key: 'pkwiu', label: 'PKWiU', synonyms: ['pkwiu', 'kodpkwiu', 'pkwiucn', 'cn'] },
@@ -80,7 +156,9 @@ function matchFields(headers: string[], fields: FieldDef[]): Mapping {
       if (map[f.key] !== undefined && map[f.key] >= 0) continue
       let found = -1
       for (const syn of f.synonyms) {
-        found = norm.findIndex((h, i) => !used.has(i) && h && (pass === 0 ? h === syn : syn.length >= 5 && h.includes(syn)))
+        found = norm.findIndex(
+          (h, i) => !used.has(i) && h && (pass === 0 ? h === syn : syn.length >= 5 && h.includes(syn)),
+        )
         if (found >= 0) break
       }
       map[f.key] = found
@@ -95,8 +173,11 @@ const has = (m: Mapping, k: string) => (m[k] ?? -1) >= 0
 function scoreDataset(m: Mapping, ds: ImportDataset): number {
   if (ds === 'invoices')
     return has(m, 'number') && has(m, 'issue_date') && (has(m, 'net') || has(m, 'gross')) ? 10 + count(m) : 0
-  if (ds === 'products') return has(m, 'name') && (has(m, 'net_price') || has(m, 'gross_price') || has(m, 'unit')) ? 5 + count(m) : 0
-  return has(m, 'name') && (has(m, 'nip') || has(m, 'city') || has(m, 'email') || has(m, 'postal_code')) ? 5 + count(m) : 0
+  if (ds === 'products')
+    return has(m, 'name') && (has(m, 'net_price') || has(m, 'gross_price') || has(m, 'unit')) ? 5 + count(m) : 0
+  return has(m, 'name') && (has(m, 'nip') || has(m, 'city') || has(m, 'email') || has(m, 'postal_code'))
+    ? 5 + count(m)
+    : 0
 }
 const count = (m: Mapping) => Object.values(m).filter(v => v >= 0).length
 
@@ -109,7 +190,12 @@ export interface TableAnalysis {
 
 /** Rozpoznaje wiersz nagłówka (w pierwszych 15 wierszach), rodzaj danych i dopasowanie kolumn. */
 export function analyzeTable(rows: Cell[][], forced?: ImportDataset): TableAnalysis {
-  let best: TableAnalysis = { dataset: null, headerRow: 0, headers: (rows[0] ?? []).map(c => String(c ?? '')), mapping: {} }
+  let best: TableAnalysis = {
+    dataset: null,
+    headerRow: 0,
+    headers: (rows[0] ?? []).map(c => String(c ?? '')),
+    mapping: {},
+  }
   let bestScore = 0
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
     const headers = rows[r].map(c => String(c ?? '').trim())
@@ -211,7 +297,11 @@ function invoiceRow(row: Cell[], m: Mapping): ImportInvoice | string {
     net_amount: net,
     vat_amount: vat,
     gross_amount: gross,
-    currency: (str(row, m, 'currency', 10) ?? 'UAH').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'UAH',
+    currency:
+      (str(row, m, 'currency', 10) ?? 'UAH')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .slice(0, 3) || 'UAH',
     corrected_number: null,
     items: [],
   }
@@ -257,7 +347,7 @@ function contractorRow(row: Cell[], m: Mapping): ImportContractor | string {
 
 /** „Polska”, „PL”, puste → PL; inne dwuliterowe kody zostają; pełne nazwy innych krajów → bez zmian (max 2 litery nie da się zgadnąć). */
 function countryCode(v: string | null): string {
-  if (!v) return 'PL'
+  if (!v) return 'UA'
   const s = v.trim()
   if (/^pl$|^polska$|^poland$/i.test(s)) return 'PL'
   if (/^[a-z]{2}$/i.test(s)) return s.toUpperCase()

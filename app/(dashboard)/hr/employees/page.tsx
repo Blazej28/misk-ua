@@ -5,16 +5,10 @@ import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { Employee } from '@/lib/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Plus, Search, Mail, Phone } from 'lucide-react'
 import Link from 'next/link'
@@ -100,7 +94,7 @@ export default function EmployeesPage() {
             <Input
               placeholder="Szukaj po imieniu, nazwisku lub e-mailu..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={e => setSearch(e.target.value)}
               className="pl-10"
             />
           </div>
@@ -135,8 +129,12 @@ export default function EmployeesPage() {
                   </TableRow>
                 ) : total === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-4">
-                      Brak pracowników
+                    <TableCell colSpan={7}>
+                      <EmptyState
+                        title="Brak pracowników"
+                        hint="Dodaj pierwszą osobę: imię, nazwisko i rodzaj umowy wystarczą, resztę uzupełnisz później."
+                        actions={[{ label: 'Nowy pracownik', href: '/hr/attendance?tab=workers&add=1' }]}
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -149,9 +147,13 @@ export default function EmployeesPage() {
                       <TableCell>{employee.department || contractLabel(employee.contract_type)}</TableCell>
                       <TableCell>-</TableCell>
                       <TableCell>
-                        <a href={`mailto:${employee.email}`} className="text-blue-600 hover:underline">
-                          {employee.email}
-                        </a>
+                        {employee.email ? (
+                          <a href={`mailto:${employee.email}`} className="text-blue-600 hover:underline">
+                            {employee.email}
+                          </a>
+                        ) : (
+                          '-'
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge className={statusBadgeColor[employee.status]}>
@@ -163,7 +165,9 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Link href={`/hr/employees/${employee.id}`}>
-                          <Button variant="ghost" size="sm">Edytuj</Button>
+                          <Button variant="ghost" size="sm">
+                            Edytuj
+                          </Button>
                         </Link>
                       </TableCell>
                     </TableRow>
@@ -185,13 +189,18 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell>-</TableCell>
                       <TableCell>
-                        <Badge className={statusBadgeColor[c.active ? 'active' : 'terminated']}>{c.active ? 'Aktywny' : 'Nieaktywny'}</Badge>
+                        <Badge className={statusBadgeColor[c.active ? 'active' : 'terminated']}>
+                          {c.active ? 'Aktywny' : 'Nieaktywny'}
+                        </Badge>
                         {c.active &&
                           (() => {
                             const ms = medicalStatus(c)
-                            if (ms.status !== 'missing' && ms.status !== 'expired' && ms.status !== 'expiring') return null
+                            if (ms.status !== 'missing' && ms.status !== 'expired' && ms.status !== 'expiring')
+                              return null
                             return (
-                              <div className={`mt-1 text-xs ${ms.status === 'expiring' ? 'text-amber-600' : 'text-rose-600'}`}>
+                              <div
+                                className={`mt-1 text-xs ${ms.status === 'expiring' ? 'text-amber-700 dark:text-amber-400' : 'text-rose-600'}`}
+                              >
                                 {medicalText(ms, c.medical_exam_valid_until)}
                               </div>
                             )
@@ -200,9 +209,12 @@ export default function EmployeesPage() {
                           legalOn &&
                           (() => {
                             const ls = legalStatus(c, todayPl())
-                            if (ls.status !== 'missing' && ls.status !== 'expired' && ls.status !== 'expiring') return null
+                            if (ls.status !== 'missing' && ls.status !== 'expired' && ls.status !== 'expiring')
+                              return null
                             return (
-                              <div className={`mt-1 text-xs ${ls.status === 'expiring' ? 'text-amber-600' : 'text-rose-600'}`}>
+                              <div
+                                className={`mt-1 text-xs ${ls.status === 'expiring' ? 'text-amber-700 dark:text-amber-400' : 'text-rose-600'}`}
+                              >
                                 {legalText(ls)}
                               </div>
                             )
@@ -210,7 +222,9 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Link href={`/hr/attendance?tab=workers&edit=${c.id}`}>
-                          <Button variant="ghost" size="sm">Edytuj</Button>
+                          <Button variant="ghost" size="sm">
+                            Edytuj
+                          </Button>
                         </Link>
                       </TableCell>
                     </TableRow>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Building2, Loader2, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import type { SubcontractorCandidate } from '@/app/api/invoicing/writer-offers/candidates/route'
 
 const SOURCE_LABEL: Record<SubcontractorCandidate['source'], string> = {
@@ -13,8 +13,14 @@ const SOURCE_LABEL: Record<SubcontractorCandidate['source'], string> = {
   supplier: 'z faktur zakupu',
 }
 
-/** „Firma podwykonawcy”: podpowiedzi z Twoich firm, kontrahentów, faktur zakupu i wcześniejszych próśb (nazwa albo ЄДРПОУ/РНОКПП). */
-export function SubcontractorSearch({ companyId, onPick }: { companyId: string; onPick: (c: SubcontractorCandidate) => void }) {
+/** „Firma podwykonawcy”: podpowiedzi z Twoich firm, kontrahentów, faktur zakupu i wcześniejszych próśb (nazwa albo NIP). */
+export function SubcontractorSearch({
+  companyId,
+  onPick,
+}: {
+  companyId: string
+  onPick: (c: SubcontractorCandidate) => void
+}) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<SubcontractorCandidate[]>([])
@@ -87,6 +93,7 @@ export function SubcontractorSearch({ companyId, onPick }: { companyId: string; 
             pick(items[active])
           } else if (e.key === 'Escape') setOpen(false)
         }}
+        role="combobox"
         aria-autocomplete="list"
         aria-expanded={open}
       />
@@ -97,7 +104,9 @@ export function SubcontractorSearch({ companyId, onPick }: { companyId: string; 
               <Loader2 className="h-4 w-4 animate-spin" /> Szukam…
             </div>
           ) : !items.length ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">Nic nie znaleziono. Wpisz dane podwykonawcy poniżej.</div>
+            <div className="px-3 py-2 text-sm text-muted-foreground">
+              Nic nie znaleziono. Wpisz dane podwykonawcy poniżej.
+            </div>
           ) : (
             items.map((c, i) => (
               <button
@@ -112,7 +121,11 @@ export function SubcontractorSearch({ companyId, onPick }: { companyId: string; 
                   {c.source === 'own' && <Building2 className="h-3.5 w-3.5 shrink-0 text-primary" />}
                   {c.name}
                 </span>
-                <span className="text-xs text-muted-foreground">{[c.nip ? `ЄДРПОУ/РНОКПП ${c.nip}` : null, c.email, SOURCE_LABEL[c.source]].filter(Boolean).join(' · ')}</span>
+                <span className="text-xs text-muted-foreground">
+                  {[c.nip ? `ЄДРПОУ/РНОКПП ${c.nip}` : null, c.email, SOURCE_LABEL[c.source]]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               </button>
             ))
           )}

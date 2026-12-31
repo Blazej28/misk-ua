@@ -1,13 +1,15 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * MISK-006 – тексти анкети цінності продукту мовою цієї версії (UA) і валюта країни (UAH).
- * У версіях PL і SK цей файл має тексти польською / словацькою і валюту PLN / EUR.
+ * MISK-006 – teksty ankiety wartości w języku tej wersji (PL) i waluta kraju.
+ * W wersjach SK i UA ten plik ma teksty po słowacku / ukraińsku i walutę EUR / UAH.
  */
 
 export const SURVEY_TEXTS = {
   currency: 'UAH',
   currencyLabel: 'грн',
   locale: 'uk-UA',
-  /** Нагадування перед питаннями. */
+  /** Przypomnienie przed pytaniami. */
   intro: {
     title: 'Допоможіть нам покращити MiSK',
     lead: 'Ви користуєтеся MiSK уже понад 5 годин. Перш ніж поставити кілька запитань, нагадуємо, що MiSK – це не лише програма для рахунків і документів. Вона також містить:',
@@ -53,20 +55,65 @@ export const SURVEY_TEXTS = {
     notAvailable: 'Анкета недоступна для цього облікового запису.',
     generic: 'Не вдалося зберегти відповіді. Спробуйте ще раз.',
   },
-  /** Модулі до питання 2 (адреси панелей = як рахується активність). */
+  /** Moduły do pytania 2 (adresy paneli = jak liczy aktywność). */
   modules: [
-    { key: 'invoices', label: 'Рахунки і продажі', paths: ['/invoices', '/invoices/sales', '/invoices/new', '/invoices/recurring', '/invoices/price-list', '/invoices/noty'] },
-    { key: 'documents', label: 'Документи і витрати', paths: ['/invoices/cost', '/invoices/import', '/client/documents', '/all-documents', '/documents', '/approvals', '/archive'] },
+    {
+      key: 'invoices',
+      label: 'Рахунки і продажі',
+      paths: [
+        '/invoices',
+        '/invoices/sales',
+        '/invoices/new',
+        '/invoices/recurring',
+        '/invoices/price-list',
+        '/invoices/noty',
+      ],
+    },
+    {
+      key: 'documents',
+      label: 'Документи і витрати',
+      paths: [
+        '/invoices/cost',
+        '/invoices/import',
+        '/client/documents',
+        '/all-documents',
+        '/documents',
+        '/approvals',
+        '/archive',
+      ],
+    },
     { key: 'bank', label: 'Банківські виписки', paths: ['/invoices/bank'] },
-    { key: 'taxes', label: 'Податки, ПДВ і ЄСВ', paths: ['/client/taxes', '/tax-obligations', '/invoices/vat', '/taxes', '/rozliczenie', '/client/settlements'] },
+    {
+      key: 'taxes',
+      label: 'Податки, ПДВ і ЄСВ',
+      paths: ['/client/taxes', '/tax-obligations', '/invoices/vat', '/taxes', '/rozliczenie', '/client/settlements'],
+    },
     { key: 'reports', label: 'Панель клієнта і звіти', paths: ['/client', '/client/reports', '/finance'] },
-    { key: 'sales_tools', label: 'Пропозиції, проєкти, накладні і склад', paths: ['/invoices/offers', '/invoices/projects', '/invoices/wz', '/invoices/wz-od-dostawcow', '/invoices/warehouse'] },
+    {
+      key: 'sales_tools',
+      label: 'Пропозиції, проєкти, накладні і склад',
+      paths: [
+        '/invoices/offers',
+        '/invoices/projects',
+        '/invoices/wz',
+        '/invoices/wz-od-dostawcow',
+        '/invoices/warehouse',
+      ],
+    },
     { key: 'hr', label: 'Кадри і зарплата', paths: ['/hr'] },
-    { key: 'communication', label: 'Повідомлення і WhatsApp з бухгалтером', paths: ['/messages', '/whatsapp', '/client/my-accountants', '/client/notifications'] },
+    {
+      key: 'communication',
+      label: 'Повідомлення і WhatsApp з бухгалтером',
+      paths: ['/messages', '/whatsapp', '/client/my-accountants', '/client/notifications'],
+    },
     { key: 'miska', label: 'MiSKA – AI-асистентка', paths: ['/si-msk', '/ai-center'] },
-    { key: 'assets', label: 'Страхування, авто і лізинг', paths: ['/client/insurance', '/client/vehicles', '/insurance', '/vehicles', '/leases'] },
+    {
+      key: 'assets',
+      label: 'Страхування, авто і лізинг',
+      paths: ['/client/insurance', '/client/vehicles', '/insurance', '/vehicles', '/leases'],
+    },
   ],
-  /** Функції до питання 3. */
+  /** Funkcjonalności do pytania 3. */
   features: [
     { key: 'accountant_chat', label: 'Двосторонній зв’язок із бухгалтером' },
     { key: 'accountant_docs', label: 'Доступ бухгалтера до моїх документів' },
@@ -81,7 +128,7 @@ export const SURVEY_TEXTS = {
     { key: 'reports', label: 'Звіти і стан фірми в реальному часі' },
     { key: 'sales_tools', label: 'Пропозиції, проєкти і склад' },
   ],
-  /** Галузі (ключі як lib/invoicing/industry-categories.ts → industryForPkd; КВЕД = NACE). */
+  /** Branże (klucze jak lib/invoicing/industry-categories.ts → industryForPkd). */
   industries: [
     { key: 'budowlanka', label: 'Будівництво, ремонт і оздоблення' },
     { key: 'handel', label: 'Торгівля (магазин, опт, інтернет)' },
@@ -106,7 +153,7 @@ export const SURVEY_TEXTS = {
   },
 }
 
-/** Сума з валютою країни, напр. «120 грн». */
+/** Kwota z walutą kraju, np. „120 zł”. */
 export function surveyMoney(n: number | null | undefined): string {
   if (n === null || n === undefined) return '–'
   return `${n.toLocaleString(SURVEY_TEXTS.locale, { maximumFractionDigits: 2 })} ${SURVEY_TEXTS.currencyLabel}`

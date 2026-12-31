@@ -6,8 +6,14 @@
 export type CashRate = '20' | '14' | '7' | '0' | 'zw'
 export const CASH_RATES: CashRate[] = ['20', '14', '7', '0', 'zw']
 export const CASH_RATE_PERCENT: Record<CashRate, number> = { '20': 20, '14': 14, '7': 7, '0': 0, zw: 0 }
-/** Stawki ПДВ na paragonach РРО/ПРРО. Litery (А, Б, В…) każda kasa przypisuje sama, więc pokazujemy procenty. */
-export const CASH_RATE_LABEL: Record<CashRate, string> = { '20': '20%', '14': '14%', '7': '7%', '0': '0%', zw: 'без ПДВ' }
+/** Litery PTU na kasach (A 23%, B 8%, C 5%, D 0%, E zw) — tylko podpowiedź, kasa może mieć inne przypisanie. */
+export const CASH_RATE_LABEL: Record<CashRate, string> = {
+  '20': '20%',
+  '14': '14%',
+  '7': '7%',
+  '0': '0%',
+  zw: 'без ПДВ',
+}
 
 export type CashReportType = 'monthly' | 'daily' | 'periodic' | 'summary'
 export const CASH_REPORT_TYPE_LABEL: Record<CashReportType, string> = {
@@ -68,10 +74,15 @@ export interface CashReportInput {
 export const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/
-export const isIsoDate = (s: unknown): s is string => typeof s === 'string' && ISO.test(s) && !Number.isNaN(Date.parse(s))
+export const isIsoDate = (s: unknown): s is string =>
+  typeof s === 'string' && ISO.test(s) && !Number.isNaN(Date.parse(s))
 
 export function normalizeRate(v: unknown): CashRate | null {
-  const s = String(v ?? '').toLowerCase().replace('%', '').replace(',', '.').trim()
+  const s = String(v ?? '')
+    .toLowerCase()
+    .replace('%', '')
+    .replace(',', '.')
+    .trim()
   if (s === '20' || s === 'a' || s === 'а') return '20'
   if (s === '14') return '14'
   if (s === '7') return '7'
@@ -108,7 +119,12 @@ export function mergeBreakdown(lines: Partial<CashBreakdownLine>[]): CashBreakdo
     const l = completeLine(raw)
     if (!l) continue
     const prev = by.get(l.rate)
-    by.set(l.rate, prev ? { rate: l.rate, net: r2(prev.net + l.net), vat: r2(prev.vat + l.vat), gross: r2(prev.gross + l.gross) } : l)
+    by.set(
+      l.rate,
+      prev
+        ? { rate: l.rate, net: r2(prev.net + l.net), vat: r2(prev.vat + l.vat), gross: r2(prev.gross + l.gross) }
+        : l,
+    )
   }
   return CASH_RATES.filter(r => by.has(r)).map(r => by.get(r)!)
 }
@@ -145,9 +161,13 @@ export interface PreparedCashReport {
   verification_note: string | null
 }
 
-const intOrNull = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v))))
+const intOrNull = (v: unknown) =>
+  v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v)))
 const textOrNull = (v: unknown, max = 100) => {
-  const s = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+  const s = String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
   return s || null
 }
 
@@ -159,14 +179,18 @@ export function prepareCashReport(input: CashReportInput): { report: PreparedCas
   if (!lines.length) return { error: 'Podaj sprzedaż przynajmniej w jednej stawce VAT.' }
   const t = totalsOf(lines)
   const notes: string[] = []
-  const declared = input.gross_total != null && Number.isFinite(Number(input.gross_total)) ? r2(Number(input.gross_total)) : null
+  const declared =
+    input.gross_total != null && Number.isFinite(Number(input.gross_total)) ? r2(Number(input.gross_total)) : null
   if (declared != null && Math.abs(declared - t.gross) > 0.05) {
-    notes.push(`Suma stawek (${t.gross.toFixed(2)} грн) różni się od sumy brutto z raportu (${declared.toFixed(2)} грн)`)
+    notes.push(
+      `Suma stawek (${t.gross.toFixed(2)} грн) różni się od sumy brutto z raportu (${declared.toFixed(2)} грн)`,
+    )
   }
   for (const l of lines) {
     const p = CASH_RATE_PERCENT[l.rate]
     const expected = p ? r2((l.gross * p) / (100 + p)) : 0
-    if (Math.abs(expected - l.vat) > Math.max(0.05, l.gross * 0.002)) notes.push(`VAT w stawce ${CASH_RATE_LABEL[l.rate]} nie pasuje do kwoty brutto`)
+    if (Math.abs(expected - l.vat) > Math.max(0.05, l.gross * 0.002))
+      notes.push(`VAT w stawce ${CASH_RATE_LABEL[l.rate]} nie pasuje do kwoty brutto`)
   }
   const crossesMonth = input.date_from.slice(0, 7) !== input.date_to.slice(0, 7)
   if (crossesMonth) notes.push('Raport obejmuje dni z dwóch miesięcy: sprawdź, do którego miesiąca należy')
@@ -184,7 +208,10 @@ export function prepareCashReport(input: CashReportInput): { report: PreparedCas
       gross_total: t.gross,
       vat_breakdown: lines,
       cancelled_count: intOrNull(input.cancelled_count),
-      cancelled_total: input.cancelled_total != null && Number.isFinite(Number(input.cancelled_total)) ? r2(Math.abs(Number(input.cancelled_total))) : null,
+      cancelled_total:
+        input.cancelled_total != null && Number.isFinite(Number(input.cancelled_total))
+          ? r2(Math.abs(Number(input.cancelled_total)))
+          : null,
       notes: textOrNull(input.notes, 1000),
       status: notes.length ? 'to_verify' : 'ok',
       verification_note: notes.length ? notes.join('. ') : null,
@@ -204,13 +231,20 @@ export function rowToCashReport(r: Record<string, unknown>): CashReport {
     vat_total: n(r.vat_total),
     gross_total: n(r.gross_total),
     vat_breakdown: Array.isArray(r.vat_breakdown)
-      ? (r.vat_breakdown as Record<string, unknown>[]).map(l => ({ rate: (normalizeRate(l.rate) ?? '20') as CashRate, net: n(l.net), vat: n(l.vat), gross: n(l.gross) }))
+      ? (r.vat_breakdown as Record<string, unknown>[]).map(l => ({
+          rate: (normalizeRate(l.rate) ?? '20') as CashRate,
+          net: n(l.net),
+          vat: n(l.vat),
+          gross: n(l.gross),
+        }))
       : [],
   }
 }
 
 /** Suma raportów (np. miesiąc): kwoty, stawki, liczba paragonów. */
-export function sumCashReports(reports: Pick<CashReport, 'net_total' | 'vat_total' | 'gross_total' | 'receipts_count' | 'vat_breakdown'>[]) {
+export function sumCashReports(
+  reports: Pick<CashReport, 'net_total' | 'vat_total' | 'gross_total' | 'receipts_count' | 'vat_breakdown'>[],
+) {
   const lines = mergeBreakdown(reports.flatMap(r => r.vat_breakdown))
   return {
     count: reports.length,
@@ -223,6 +257,14 @@ export function sumCashReports(reports: Pick<CashReport, 'net_total' | 'vat_tota
 }
 
 /** Ten sam raport wgrany drugi raz (te same daty, rodzaj i brutto). */
-export function sameReport(a: Pick<CashReport, 'report_type' | 'date_from' | 'date_to' | 'gross_total'>, b: Pick<CashReport, 'report_type' | 'date_from' | 'date_to' | 'gross_total'>) {
-  return a.report_type === b.report_type && a.date_from === b.date_from && a.date_to === b.date_to && Math.abs(Number(a.gross_total) - Number(b.gross_total)) < 0.01
+export function sameReport(
+  a: Pick<CashReport, 'report_type' | 'date_from' | 'date_to' | 'gross_total'>,
+  b: Pick<CashReport, 'report_type' | 'date_from' | 'date_to' | 'gross_total'>,
+) {
+  return (
+    a.report_type === b.report_type &&
+    a.date_from === b.date_from &&
+    a.date_to === b.date_to &&
+    Math.abs(Number(a.gross_total) - Number(b.gross_total)) < 0.01
+  )
 }

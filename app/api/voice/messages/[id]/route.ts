@@ -1,5 +1,6 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
-import { jsonError, requireUser } from '@/lib/auth/company-access'
+import { requireUser } from '@/lib/auth/company-access'
 import { deleteVoice, getVoiceRow } from '@/lib/voice/store'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +11,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const u = await requireUser()
   if (u.error) return u.error
   const row = await getVoiceRow(id)
-  if (!row || u.user.previewBy || row.user_id !== u.user.id) return jsonError(404, 'Запис не знайдено')
+  if (!row || u.user.previewBy || row.user_id !== u.user.id) return apiError(404, 'recording_not_found')
   await deleteVoice(row)
   return NextResponse.json({ ok: true })
 }

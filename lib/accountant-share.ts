@@ -6,7 +6,7 @@ import { withCompany } from '@/lib/company-link'
 import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 
 /**
- * Udostępnianie firmy przez księgową (migracja 184):
+ * Udostępnianie firmy przez księgową (migracja 196):
  * - główna księgowa = wiersz company_users z rolą accountant i shared_by IS NULL (zaprosił ją właściciel/administrator
  *   albo zatwierdził jej prośbę); tylko ona może dać dostęp innym księgowym,
  * - księgowa, której udostępniono dostęp: shared_by = id głównej księgowej, share_status 'pending' → 'confirmed'
@@ -17,7 +17,7 @@ import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 
 export const OWNER_SHARE_LINK = '/client/my-accountants?tab=ksiegowe'
 
-/** Czy błąd bazy oznacza brak kolumn z migracji 184 (kod działa też przed jej uruchomieniem). */
+/** Czy błąd bazy oznacza brak kolumn z migracji 196 (kod działa też przed jej uruchomieniem). */
 export function missingShareColumns(err: { message?: string; code?: string } | null | undefined): boolean {
   if (!err) return false
   return err.code === '42703' || err.code === 'PGRST204' || /shared_by|share_status/.test(err.message ?? '')
@@ -80,13 +80,23 @@ export async function notifyOwnersAboutShare(
   }
   await Promise.all(
     owners.map(o =>
-      sendPushToUser(o.id, { title, body: push, url: OWNER_SHARE_LINK, companyId: company.id, tag: 'accountant-share' }).catch(() => 0),
+      sendPushToUser(o.id, {
+        title,
+        body: push,
+        url: OWNER_SHARE_LINK,
+        companyId: company.id,
+        tag: 'accountant-share',
+      }).catch(() => 0),
     ),
   )
 }
 
 /** Po przyjęciu zaproszenia od księgowej: informacja dla właściciela (bez e-maila – e-mail poszedł przy udostępnieniu). */
-export async function notifyOwnersAboutJoinedShare(companyId: string, sharerId: string, joined: { name: string; email: string }) {
+export async function notifyOwnersAboutJoinedShare(
+  companyId: string,
+  sharerId: string,
+  joined: { name: string; email: string },
+) {
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: sharer }] = await Promise.all([
     supabase.from('companies').select('id, name').eq('id', companyId).maybeSingle(),

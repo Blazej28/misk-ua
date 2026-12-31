@@ -1,4 +1,6 @@
+import { round2, roundWhole } from '@/lib/utils'
 import type { VatRegister, VatRow } from './vat-register'
+import { xmlEscape } from '@/lib/xml-text'
 
 /**
  * Plik JPK_V7M(3) / JPK_V7K(3) (ewidencja + deklaracja VAT-7(23) / VAT-7K(17)),
@@ -43,17 +45,13 @@ export interface Declaration {
   excess: number
 }
 
-const esc = (v: unknown) =>
-  String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-const el = (name: string, v: unknown) => (v === null || v === undefined || v === '' ? '' : `<${name}>${esc(v)}</${name}>`)
-const amt = (v: number) => (Math.round(v * 100) / 100).toFixed(2)
-const whole = (v: number) => Math.round(v)
+const esc = xmlEscape
+const el = (name: string, v: unknown) =>
+  v === null || v === undefined || v === '' ? '' : `<${name}>${esc(v)}</${name}>`
+const amt = (v: number) => round2(v).toFixed(2)
+const whole = (v: number) => roundWhole(v)
 
-/** Deklaracja (część P_10…P_62) z sum ewidencji. Kwoty w pełnych złotych. */
+/** Deklaracja (część P_10…P_69) z sum ewidencji. Kwoty w pełnych złotych. */
 export function computeDeclaration(registers: VatRegister[], carryOver = 0, refund = false): Declaration {
   const s: Record<string, number> = {}
   const p: Record<string, number> = {}
@@ -94,6 +92,14 @@ export function computeDeclaration(registers: VatRegister[], carryOver = 0, refu
     if (refund) f.P_54 = excess
     else f.P_62 = excess
   }
+  // P_68 / P_69: ile w P_15…P_20 jest zmniejszeń z ulgi na złe długi (art. 89a ust. 1); zwiększeń po zapłacie nie ma tu
+  const relief = registers.flatMap(r => r.sales ?? []).filter(r => r.badDebt?.stage === 'relief')
+  if (relief.length) {
+    const total = (keys: string[]) =>
+      whole(relief.reduce((t, r) => t + keys.reduce((s2, k) => s2 + (r.k[k] ?? 0), 0), 0))
+    f.P_68 = total(['K_15', 'K_17', 'K_19'])
+    f.P_69 = total(['K_16', 'K_18', 'K_20'])
+  }
   return { fields: f, toPay, excess }
 }
 
@@ -120,9 +126,23 @@ function subject(s: JpkSubject): string {
 
 /** Kolejność pól części deklaracyjnej wg XSD: [pierwsze, drugie, czy drugie wymagane w parze]. */
 const DECL_ORDER: (string | [string, string, boolean])[] = [
-  'P_10', ['P_11', 'P_12', false], ['P_13', 'P_14', false], ['P_15', 'P_16', true], ['P_17', 'P_18', true],
-  ['P_19', 'P_20', true], 'P_21', 'P_22', ['P_23', 'P_24', true], ['P_25', 'P_26', true], ['P_27', 'P_28', true],
-  ['P_29', 'P_30', true], ['P_31', 'P_32', true], 'P_33', 'P_34', 'P_35', 'P_36',
+  'P_10',
+  ['P_11', 'P_12', false],
+  ['P_13', 'P_14', false],
+  ['P_15', 'P_16', true],
+  ['P_17', 'P_18', true],
+  ['P_19', 'P_20', true],
+  'P_21',
+  'P_22',
+  ['P_23', 'P_24', true],
+  ['P_25', 'P_26', true],
+  ['P_27', 'P_28', true],
+  ['P_29', 'P_30', true],
+  ['P_31', 'P_32', true],
+  'P_33',
+  'P_34',
+  'P_35',
+  'P_36',
 ]
 
 function declarationXml(d: Declaration, variant: 'M' | 'K', quarter: number): string {
@@ -148,6 +168,7 @@ function declarationXml(d: Declaration, variant: 'M' | 'K', quarter: number): st
   if (f.P_53) pos += el('P_53', f.P_53)
   if (f.P_54) pos += el('P_54', f.P_54) + el('P_55', 1)
   if (f.P_62) pos += el('P_62', f.P_62)
+  if (f.P_68 !== undefined) pos += el('P_68', f.P_68) + el('P_69', f.P_69)
   const kod =
     variant === 'M'
       ? '<KodFormularzaDekl kodSystemowy="VAT-7 (23)" kodPodatku="VAT" rodzajZobowiazania="Z" wersjaSchemy="1-0E">VAT-7</KodFormularzaDekl><WariantFormularzaDekl>23</WariantFormularzaDekl>'
@@ -155,7 +176,8 @@ function declarationXml(d: Declaration, variant: 'M' | 'K', quarter: number): st
   return `<Deklaracja><Naglowek>${kod}</Naglowek><PozycjeSzczegolowe>${pos}</PozycjeSzczegolowe><Pouczenia>1</Pouczenia></Deklaracja>`
 }
 
-const KSEF_RE = /^([1-9]((\d[1-9])|([1-9]\d))\d{7}|M\d{9}|[A-Z]{3}\d{7})-(20[2-9][0-9]|2[1-9][0-9]{2}|[3-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|[1-2][0-9]|3[0-1])-([0-9A-F]{6})-?([0-9A-F]{6})-([0-9A-F]{2})$/
+const KSEF_RE =
+  /^([1-9]((\d[1-9])|([1-9]\d))\d{7}|M\d{9}|[A-Z]{3}\d{7})-(20[2-9][0-9]|2[1-9][0-9]{2}|[3-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|[1-2][0-9]|3[0-1])-([0-9A-F]{6})-?([0-9A-F]{6})-([0-9A-F]{2})$/
 
 function mark(r: VatRow): string {
   if (r.mark === 'KSEF' && r.ksef_number && KSEF_RE.test(r.ksef_number)) return el('NrKSeF', r.ksef_number)
@@ -176,12 +198,33 @@ const kFields = (r: VatRow, list: (string | [string, string])[]) =>
     .join('')
 
 const SALE_K: (string | [string, string])[] = [
-  'K_10', 'K_11', 'K_12', 'K_13', 'K_14', ['K_15', 'K_16'], ['K_17', 'K_18'], ['K_19', 'K_20'], 'K_21', 'K_22',
-  ['K_23', 'K_24'], ['K_25', 'K_26'], ['K_27', 'K_28'], ['K_29', 'K_30'], ['K_31', 'K_32'], 'K_33', 'K_34', 'K_35', 'K_36', 'K_360',
+  'K_10',
+  'K_11',
+  'K_12',
+  'K_13',
+  'K_14',
+  ['K_15', 'K_16'],
+  ['K_17', 'K_18'],
+  ['K_19', 'K_20'],
+  'K_21',
+  'K_22',
+  ['K_23', 'K_24'],
+  ['K_25', 'K_26'],
+  ['K_27', 'K_28'],
+  ['K_29', 'K_30'],
+  ['K_31', 'K_32'],
+  'K_33',
+  'K_34',
+  'K_35',
+  'K_36',
+  'K_360',
 ]
 const PURCHASE_K: (string | [string, string])[] = [['K_40', 'K_41'], ['K_42', 'K_43'], 'K_44', 'K_45', 'K_46', 'K_47']
 
-export function buildJpkV7Xml(subjectData: JpkSubject, o: JpkOptions): { xml: string; declaration: Declaration | null } {
+export function buildJpkV7Xml(
+  subjectData: JpkSubject,
+  o: JpkOptions,
+): { xml: string; declaration: Declaration | null } {
   const created = (o.createdAt ?? new Date().toISOString()).replace(/\.\d{3}Z$/, 'Z')
   const quarter = Math.ceil(o.month / 3)
   const declaration = o.declarationRegisters ? computeDeclaration(o.declarationRegisters, o.carryOver, o.refund) : null
@@ -201,6 +244,10 @@ export function buildJpkV7Xml(subjectData: JpkSubject, o: JpkOptions): { xml: st
         mark(r) +
         el('TypDokumentu', r.doc_type) +
         r.gtu.map(g => el(g, 1)).join('') +
+        (r.badDebt
+          ? el('KorektaPodstawyOpodt', 1) +
+            el(r.badDebt.stage === 'relief' ? 'TerminPlatnosci' : 'DataZaplaty', r.badDebt.date)
+          : '') +
         kFields(r, SALE_K) +
         (r.margin ? el('SprzedazVAT_Marza', amt(r.margin)) : '') +
         '</SprzedazWiersz>',
@@ -260,6 +307,7 @@ export function checkJpkSubject(s: Partial<JpkSubject>, year: number): string[] 
   if (s.kind === 'person' && (!s.firstName || !s.lastName || !s.birthDate))
     e.push('Dla osoby fizycznej podaj imię, nazwisko i datę urodzenia')
   if (s.kind !== 'person' && !s.fullName) e.push('Brak pełnej nazwy firmy')
-  if (year < 2026) e.push('JPK_V7 (3) obsługuje okresy od stycznia 2026; za wcześniejsze okresy użyj programu księgowego')
+  if (year < 2026)
+    e.push('JPK_V7 (3) obsługuje okresy od stycznia 2026; za wcześniejsze okresy użyj programu księgowego')
   return e
 }

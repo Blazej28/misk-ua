@@ -18,13 +18,18 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const { id, expenseId } = await params
   const e = await load(id, expenseId)
   if (!e) return NextResponse.json({ error: 'Nie znaleziono wydatku' }, { status: 404 })
-  const g = await guardCompany(e.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(e.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = expenseFields({ ...e, ...body })
   if (!fields) return NextResponse.json({ error: 'Podaj opis i kwotę wydatku' }, { status: 400 })
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('project_expenses').update(fields).eq('id', expenseId).select('*').single()
+  const { data, error } = await supabase
+    .from('project_expenses')
+    .update(fields)
+    .eq('id', expenseId)
+    .select('*')
+    .single()
   if (error) return dbError(error.message)
   return NextResponse.json({ expense: data })
 }
@@ -34,7 +39,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   const { id, expenseId } = await params
   const e = await load(id, expenseId)
   if (!e) return NextResponse.json({ error: 'Nie znaleziono wydatku' }, { status: 404 })
-  const g = await guardCompany(e.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(e.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('project_expenses').delete().eq('id', expenseId)

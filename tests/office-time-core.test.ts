@@ -59,15 +59,34 @@ describe('czas pracy biura', () => {
     const a = r.find(x => x.company_id === 'a')!
     const b = r.find(x => x.company_id === 'b')!
     const c = r.find(x => x.company_id === 'c')!
-    expect(a).toMatchObject({ minutes: 120, effective_rate: 250, labor_cost: 120, margin: 380, margin_pct: 76, status: 'ok' })
-    expect(b).toMatchObject({ minutes: 720, hours: 12, effective_rate: 41.67, labor_cost: 680, margin: -180, status: 'bad' })
+    expect(a).toMatchObject({
+      minutes: 120,
+      effective_rate: 250,
+      labor_cost: 120,
+      margin: 380,
+      margin_pct: 76,
+      status: 'ok',
+    })
+    expect(b).toMatchObject({
+      minutes: 720,
+      hours: 12,
+      effective_rate: 41.67,
+      labor_cost: 680,
+      margin: -180,
+      status: 'bad',
+    })
     expect(b.by_user.map(u => u.user_id)).toEqual(['ilona', 'ola'])
     expect(c.status).toBe('no_fee')
     expect([...r].sort(sortProfit).map(x => x.company_id)).toEqual(['b', 'c', 'a'])
   })
 
   it('zaznacza czas bez kosztu godziny', () => {
-    const r = clientProfitReport(['a'], [{ user_id: 'x', company_id: 'a', work_date: '2026-11-01', minutes: 90 }], { a: 300 }, {})
+    const r = clientProfitReport(
+      ['a'],
+      [{ user_id: 'x', company_id: 'a', work_date: '2026-11-01', minutes: 90 }],
+      { a: 300 },
+      {},
+    )
     expect(r[0]).toMatchObject({ labor_cost: 0, minutes_without_rate: 90 })
   })
 
@@ -98,7 +117,9 @@ describe('czas pracy biura', () => {
       [{ user_id: 'ilona', company_id: 'a', work_date: '2026-11-03', minutes: 20 }],
       new Set(['a', 'b']),
     )
-    expect(sug).toEqual([{ work_date: '2026-11-03', company_id: 'a', activity_minutes: 60, logged_minutes: 20, suggested_minutes: 40 }])
+    expect(sug).toEqual([
+      { work_date: '2026-11-03', company_id: 'a', activity_minutes: 60, logged_minutes: 20, suggested_minutes: 40 },
+    ])
   })
 
   it('raport widzi właściciel, pracownik biura nie', () => {
@@ -123,13 +144,16 @@ describe('czas pracy biura', () => {
 
   it('czas liczy się tylko w firmach klientów, nie we własnej firmie biura', () => {
     expect(
-      autoTrackedCompanies([
-        { company_id: 'klient', role: 'accountant' },
-        { company_id: 'biuro', role: 'company_owner' },
-        { company_id: 'biuro', role: 'accountant' },
-        { company_id: 'klient2', role: 'accountant_admin' },
-        { company_id: 'kadry', role: 'hr' },
-      ], 'biuro'),
+      autoTrackedCompanies(
+        [
+          { company_id: 'klient', role: 'accountant' },
+          { company_id: 'biuro', role: 'company_owner' },
+          { company_id: 'biuro', role: 'accountant' },
+          { company_id: 'klient2', role: 'accountant_admin' },
+          { company_id: 'kadry', role: 'hr' },
+        ],
+        'biuro',
+      ),
     ).toEqual(['klient', 'klient2'])
   })
 
@@ -149,8 +173,14 @@ describe('czas pracy biura', () => {
       { user_id: 'a', company_id: 'k', work_date: '2026-12-02', seconds: 3570 },
       { user_id: 'b', company_id: 'k', work_date: '2026-12-02', seconds: 20 },
     ])
-    expect(e).toEqual([{ user_id: 'a', company_id: 'k', work_date: '2026-12-02', minutes: 60 }])
-    const r = clientProfitReport(['k'], [...e, { user_id: 'a', company_id: 'k', work_date: '2026-12-02', minutes: 30 }], { k: 300 }, { a: 50 })
-    expect(r[0]).toMatchObject({ minutes: 90, effective_rate: 200, labor_cost: 75 })
+    // minuty dokładne; zaokrągla dopiero raport
+    expect(e.map(x => Number(x.minutes.toFixed(2)))).toEqual([59.5, 0.33])
+    const r = clientProfitReport(
+      ['k'],
+      [...e, { user_id: 'a', company_id: 'k', work_date: '2026-12-02', minutes: 30 }],
+      { k: 300 },
+      { a: 50, b: 50 },
+    )
+    expect(r[0]).toMatchObject({ minutes: 90, effective_rate: 200.37, labor_cost: 74.86 })
   })
 })

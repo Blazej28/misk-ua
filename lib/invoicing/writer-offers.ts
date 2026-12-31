@@ -42,11 +42,26 @@ export const newOfferToken = () => crypto.randomBytes(24).toString('base64url')
 export { OFFER_PATH, offerExpired, suggestedCompany } from './writer-offers-core'
 
 /** Dane zleceniodawcy wpisywane protokolantowi: z firmy A (nazwa, NIP, adres) + budowa i umowa z formularza. */
-export async function clientDefaultsOf(companyId: string, extra: { site?: string | null; contract_number?: string | null }): Promise<Record<string, string>> {
-  const { data } = await createServiceRoleClient().from('companies').select('name, nip, address, street, postal_code, city').eq('id', companyId).maybeSingle()
+export async function clientDefaultsOf(
+  companyId: string,
+  extra: { site?: string | null; contract_number?: string | null },
+): Promise<Record<string, string>> {
+  const { data } = await createServiceRoleClient()
+    .from('companies')
+    .select('name, nip, address, street, postal_code, city')
+    .eq('id', companyId)
+    .maybeSingle()
   const c = (data ?? {}) as Record<string, string | null>
-  const address = c.address?.trim() || [c.street, [c.postal_code, c.city].filter(Boolean).join(' ')].filter(s => s && String(s).trim()).join(', ')
-  return cleanWriterDefaults({ client_name: c.name, client_nip: c.nip, client_address: address, site: extra.site, contract_number: extra.contract_number })
+  const address =
+    c.address?.trim() ||
+    [c.street, [c.postal_code, c.city].filter(Boolean).join(' ')].filter(s => s && String(s).trim()).join(', ')
+  return cleanWriterDefaults({
+    client_name: c.name,
+    client_nip: c.nip,
+    client_address: address,
+    site: extra.site,
+    contract_number: extra.contract_number,
+  })
 }
 
 export async function loadOfferByToken(token: string): Promise<(WriterOffer & { from_company_name: string }) | null> {
@@ -63,13 +78,28 @@ export async function loadOfferByToken(token: string): Promise<(WriterOffer & { 
 }
 
 /** Firmy zalogowanej osoby, w których może przyjąć protokolanta (Właściciel / Administrator), bez firmy zleceniodawcy. */
-export async function acceptableCompanies(userId: string, excludeCompanyId: string): Promise<{ id: string; name: string; nip: string | null; regon: string | null }[]> {
+export async function acceptableCompanies(
+  userId: string,
+  excludeCompanyId: string,
+): Promise<{ id: string; name: string; nip: string | null; regon: string | null }[]> {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('company_users').select('role, companies!inner(id, name, nip, regon, deleted_at, is_demo)').eq('user_id', userId).is('companies.deleted_at', null)
+  const { data } = await supabase
+    .from('company_users')
+    .select('role, companies!inner(id, name, nip, regon, deleted_at, is_demo)')
+    .eq('user_id', userId)
+    .is('companies.deleted_at', null)
   const out = new Map<string, { id: string; name: string; nip: string | null; regon: string | null }>()
-  for (const r of (data ?? []) as unknown as { role: string; companies: { id: string; name: string; nip: string | null; regon: string | null; is_demo?: boolean | null } }[]) {
+  for (const r of (data ?? []) as unknown as {
+    role: string
+    companies: { id: string; name: string; nip: string | null; regon: string | null; is_demo?: boolean | null }
+  }[]) {
     if (!isTeamAdminRole(r.role) || r.companies.id === excludeCompanyId || r.companies.is_demo) continue
-    out.set(r.companies.id, { id: r.companies.id, name: r.companies.name, nip: r.companies.nip, regon: r.companies.regon })
+    out.set(r.companies.id, {
+      id: r.companies.id,
+      name: r.companies.name,
+      nip: r.companies.nip,
+      regon: r.companies.regon,
+    })
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -108,7 +138,11 @@ export async function acceptOffer(
   // „Jedyny protokolant tego zleceniodawcy”, gdy w firmie B nikt inny nie ma tego NIP-u – dostaje też dawne protokoły
   const defaults = { ...(offer.defaults ?? {}) } as Record<string, unknown>
   const nip = writerClientNip(defaults)
-  const { data: rows } = await supabase.from('protocol_writers').select('id, user_id, defaults, status').eq('company_id', companyId).neq('status', 'revoked')
+  const { data: rows } = await supabase
+    .from('protocol_writers')
+    .select('id, user_id, defaults, status')
+    .eq('company_id', companyId)
+    .neq('status', 'revoked')
   const others = (rows ?? []).filter(w => w.user_id !== offer.from_user_id)
   if (nip && !others.some(w => writerClientNip(w.defaults) === nip)) defaults.sole_writer = '1'
   const clean = cleanWriterDefaults(defaults)
@@ -118,14 +152,28 @@ export async function acceptOffer(
   if (existing) {
     const { error } = await supabase
       .from('protocol_writers')
-      .update({ defaults: { ...((existing.defaults ?? {}) as Record<string, unknown>), ...clean }, status: 'active', token: null, accepted_at: existing.status === 'active' ? undefined : now })
+      .update({
+        defaults: { ...((existing.defaults ?? {}) as Record<string, unknown>), ...clean },
+        status: 'active',
+        token: null,
+        accepted_at: existing.status === 'active' ? undefined : now,
+      })
       .eq('id', existing.id as string)
     if (error) return rollbackClaim(offer.id, error.message)
     writerId = existing.id as string
   } else {
     const { data, error } = await supabase
       .from('protocol_writers')
-      .insert({ company_id: companyId, user_id: offer.from_user_id, name: offer.writer_name, email: offer.writer_email, defaults: clean, status: 'active', created_by: user.id, accepted_at: now })
+      .insert({
+        company_id: companyId,
+        user_id: offer.from_user_id,
+        name: offer.writer_name,
+        email: offer.writer_email,
+        defaults: clean,
+        status: 'active',
+        created_by: user.id,
+        accepted_at: now,
+      })
       .select('id')
       .single()
     if (error) return rollbackClaim(offer.id, error.message)
@@ -140,7 +188,12 @@ export async function acceptOffer(
     actor: { id: user.id, name: user.name },
     target: { userId: offer.from_user_id, name: offer.writer_name, email: offer.writer_email },
     role: `${WO_T.accessRole} (${offer.from_company_name})`,
-    details: { source: 'protocol_writer_offer', offer_id: offer.id, writer_id: writerId, client_company: offer.from_company_name },
+    details: {
+      source: 'protocol_writer_offer',
+      offer_id: offer.id,
+      writer_id: writerId,
+      client_company: offer.from_company_name,
+    },
   })
   if (offer.writer_email) {
     const { appBaseUrl } = await import('./invoice-email')

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Loader2, Plus, Search, Trash2 } from 'lucide-react'
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import {
   TRIP_ITEM_KINDS,
   type PaidBy,
@@ -17,7 +18,7 @@ import {
   type TripItemKind,
 } from '@/lib/hr/trips/docs-core'
 
-/** Тексти розділу документів відрядження (UA). */
+/** Teksty sekcji dokumentów delegacji (PL). */
 export const TRIP_DOC_T = {
   title: 'Квитки, готелі та інші документи',
   intro:

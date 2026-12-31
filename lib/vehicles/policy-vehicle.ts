@@ -38,7 +38,8 @@ export const VEHICLE_POLICY_TYPES = ['oc_auto', 'ac_auto'] as const
 const VIN_RE = /(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/
 const REG_RE = /\b(?:nr|numer)\.?\s*rej(?:estr\p{L}*)?\.?\s*[:-]?\s*([A-Z]{1,3})[\s-]?([A-Z0-9]{3,6})(?![A-Z0-9])/iu
 const YEAR_RE = /\brok\s+produkcji\s*[:-]?\s*((?:19|20)\d{2})\b/i
-const MAKE_RE = /\b(?:pojazd|samoch[oó]d|auto)\s*(?:marki\s+)?[:-]?\s*([^,;()]+?)(?=\s*[,;(]|\s+nr\.?\s+rej|\s+numer\s+rej|\s+VIN\b|$)/i
+const MAKE_RE =
+  /\b(?:pojazd|samoch[oó]d|auto)\s*(?:marki\s+)?[:-]?\s*([^,;()]+?)(?=\s*[,;(]|\s+nr\.?\s+rej|\s+numer\s+rej|\s+VIN\b|$)/i
 const KIND_WORDS = /^(?:osobowy|osobowe|ciężarowy|ciezarowy|dostawczy|mechaniczny|mechanicznych|marki)\s+/i
 
 /** Numer rejestracyjny, VIN, marka, model i rok produkcji odczytane z tekstu polisy („Dotyczy: Pojazd …, nr rej. …, VIN …”). */
@@ -80,7 +81,15 @@ function registrationsInText<T extends MatchVehicle>(text: string, vehicles: T[]
     const r = normalizeRegistration(v.registration)
     return r.length >= 4 && hay.includes(r)
   })
-  return hits.filter(v => !hits.some(o => o !== v && normalizeRegistration(o.registration).length > normalizeRegistration(v.registration).length && normalizeRegistration(o.registration).includes(normalizeRegistration(v.registration))))
+  return hits.filter(
+    v =>
+      !hits.some(
+        o =>
+          o !== v &&
+          normalizeRegistration(o.registration).length > normalizeRegistration(v.registration).length &&
+          normalizeRegistration(o.registration).includes(normalizeRegistration(v.registration)),
+      ),
+  )
 }
 
 export interface PolicyForMatch {
@@ -109,13 +118,16 @@ export function matchPolicyVehicle(policy: PolicyForMatch, vehicles: MatchVehicl
     if (byVin.length > 1) return { kind: 'ambiguous', candidateIds: byVin.map(v => v.id), parsed }
   }
   const reg = parsed.registration ? normalizeRegistration(parsed.registration) : null
-  const byReg = preferActive(reg ? vehicles.filter(v => normalizeRegistration(v.registration) === reg) : registrationsInText(source, vehicles))
+  const byReg = preferActive(
+    reg ? vehicles.filter(v => normalizeRegistration(v.registration) === reg) : registrationsInText(source, vehicles),
+  )
   // Auto o tym numerze, ale z innym VIN-em — to nie to auto
   const consistent = parsed.vin ? byReg.filter(v => !v.vin || normalizeRegistration(v.vin) === parsed.vin) : byReg
   if (consistent.length === 1) return { kind: 'matched', vehicleId: consistent[0].id, by: 'registration', parsed }
   if (consistent.length > 1) return { kind: 'ambiguous', candidateIds: consistent.map(v => v.id), parsed }
   if (hasVehicleData(parsed)) return { kind: 'missing', parsed }
-  if ((VEHICLE_POLICY_TYPES as readonly string[]).includes(policy.policy_type ?? '') || policy.vehicle_id) return { kind: 'manual' }
+  if ((VEHICLE_POLICY_TYPES as readonly string[]).includes(policy.policy_type ?? '') || policy.vehicle_id)
+    return { kind: 'manual' }
   return { kind: 'not_applicable' }
 }
 
@@ -132,10 +144,15 @@ export function resolvePolicyVehicleId(
   const cur = current ?? null
   switch (match.kind) {
     case 'matched':
-      if (requested !== undefined && requested !== match.vehicleId) return { vehicleId: match.vehicleId, error: 'Auto wynika z polisy (numer rejestracyjny / VIN) — nie można go zmienić' }
+      if (requested !== undefined && requested !== match.vehicleId)
+        return {
+          vehicleId: match.vehicleId,
+          error: 'Auto wynika z polisy (numer rejestracyjny / VIN) — nie można go zmienić',
+        }
       return { vehicleId: match.vehicleId }
     case 'missing':
-      if (requested !== undefined && requested !== null) return { vehicleId: null, error: 'Auta z polisy nie ma w Pojazdach — dodaj je z polisy' }
+      if (requested !== undefined && requested !== null)
+        return { vehicleId: null, error: 'Auta z polisy nie ma w Pojazdach — dodaj je z polisy' }
       return { vehicleId: null }
     case 'ambiguous': {
       const pick = requested !== undefined ? requested : cur

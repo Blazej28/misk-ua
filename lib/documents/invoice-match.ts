@@ -56,9 +56,14 @@ export async function findInvoiceMatch(doc: InvoiceDoc): Promise<InvoiceMatch> {
   ])
   const out: InvoiceMatch = {}
   const k = (ksef.data ?? []).find(r =>
-    sameInvoice(key, { number: r.invoice_number, nip: r.subject_type === 'Subject1' ? r.buyer_nip : r.seller_nip, gross: r.gross_amount }),
+    sameInvoice(key, {
+      number: r.invoice_number,
+      nip: r.subject_type === 'Subject1' ? r.buyer_nip : r.seller_nip,
+      gross: r.gross_amount,
+    }),
   )
-  if (k) out.ksef = { id: k.id, number: k.invoice_number, ksefNumber: k.ksef_number, sale: k.subject_type === 'Subject1' }
+  if (k)
+    out.ksef = { id: k.id, number: k.invoice_number, ksefNumber: k.ksef_number, sale: k.subject_type === 'Subject1' }
   const s = (sales.data ?? []).find(r => sameInvoice(key, { number: r.number, nip: r.buyer_nip, gross: r.gross_total }))
   if (s) out.sales = { id: s.id, number: s.number, status: s.status }
   return out
@@ -79,7 +84,12 @@ export async function findDuplicateDoc(doc: InvoiceDoc): Promise<{ id: string; c
     .order('created_at', { ascending: true })
     .limit(20)
   const before = (data ?? []).filter(d => !doc.created_at || d.created_at <= doc.created_at)
-  const hit = before.find(d => sameInvoice({ number: doc.ai_invoice_number, nip: doc.ai_contractor_nip, gross: doc.amount }, { number: d.ai_invoice_number, nip: d.ai_contractor_nip, gross: d.amount }))
+  const hit = before.find(d =>
+    sameInvoice(
+      { number: doc.ai_invoice_number, nip: doc.ai_contractor_nip, gross: doc.amount },
+      { number: d.ai_invoice_number, nip: d.ai_contractor_nip, gross: d.amount },
+    ),
+  )
   return hit ? { id: hit.id, created_at: hit.created_at } : null
 }
 
@@ -107,7 +117,9 @@ export async function linkInvoiceDocuments(companyId: string): Promise<{ linked:
   const since = new Date(Date.now() - 400 * 86_400_000).toISOString()
   const { data, error } = await supabase
     .from('documents')
-    .select('id, company_id, document_type, ai_invoice_number, ai_contractor_nip, amount, created_at, sales_invoice_id, superseded_at')
+    .select(
+      'id, company_id, document_type, ai_invoice_number, ai_contractor_nip, amount, created_at, sales_invoice_id, superseded_at',
+    )
     .eq('company_id', companyId)
     .in('document_type', [...INVOICE_DOC_TYPES])
     .is('duplicate_of', null)
@@ -132,7 +144,11 @@ export async function linkInvoiceDocuments(companyId: string): Promise<{ linked:
     }
     const m = await findInvoiceMatch(d)
     // Szkic utworzony ze zdjęcia jest już powiązany – czekamy na KSeF albo wystawienie
-    if (!m.ksef && (!m.sales || (m.sales.id === d.sales_invoice_id && (m.sales.status !== 'issued' || d.superseded_at)))) continue
+    if (
+      !m.ksef &&
+      (!m.sales || (m.sales.id === d.sales_invoice_id && (m.sales.status !== 'issued' || d.superseded_at)))
+    )
+      continue
     if (await applyInvoiceMatch(d, m)) linked++
   }
   return { linked, duplicates }

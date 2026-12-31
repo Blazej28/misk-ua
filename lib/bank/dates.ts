@@ -4,6 +4,7 @@
  * Data spoza okresu: jeśli zamiana dnia z miesiącem albo rok z okresu daje datę w okresie — poprawiamy i ostrzegamy;
  * w przeciwnym razie operacja jest „do weryfikacji” (odznaczona w podglądzie).
  */
+import { todayInCountry } from '@/lib/today'
 
 export interface Period {
   from: string
@@ -32,11 +33,17 @@ export interface DateCheck<T> {
 }
 
 /** Poprawia oczywiste pomyłki w datach i oznacza operacje spoza okresu. Tolerancja: kilka dni na przełomie miesięcy. */
-export function checkDates<T extends { booking_date: string }>(list: T[], period: Period | null, today = iso(new Date())): DateCheck<T> {
+export function checkDates<T extends { booking_date: string }>(
+  list: T[],
+  period: Period | null,
+  today = todayInCountry(),
+): DateCheck<T> {
   const corrected: string[] = []
   let suspicious = 0
   const lo = period ? iso(new Date(Date.parse(period.from) - 5 * DAY)) : null
-  const hi = period ? iso(new Date(Math.min(Date.parse(period.to) + 5 * DAY, Date.parse(today) + DAY))) : iso(new Date(Date.parse(today) + DAY))
+  const hi = period
+    ? iso(new Date(Math.min(Date.parse(period.to) + 5 * DAY, Date.parse(today) + DAY)))
+    : iso(new Date(Date.parse(today) + DAY))
   const inside = (d: string) => valid(d) && (!lo || d >= lo) && d <= hi
 
   const transactions = list.map(t => {
@@ -66,8 +73,11 @@ export function checkDates<T extends { booking_date: string }>(list: T[], period
 export function dateWarnings(c: { corrected: string[]; suspicious: number }, period: Period | null): string[] {
   const w: string[] = []
   if (c.corrected.length) {
-    const list = c.corrected.slice(0, 5).join(', ') + (c.corrected.length > 5 ? ` i ${c.corrected.length - 5} innych` : '')
-    w.push(`Poprawiono daty spoza okresu wyciągu (pomyłka odczytu roku albo dnia z miesiącem): ${list}. Sprawdź je w podglądzie.`)
+    const list =
+      c.corrected.slice(0, 5).join(', ') + (c.corrected.length > 5 ? ` i ${c.corrected.length - 5} innych` : '')
+    w.push(
+      `Poprawiono daty spoza okresu wyciągu (pomyłka odczytu roku albo dnia z miesiącem): ${list}. Sprawdź je w podglądzie.`,
+    )
   }
   if (c.suspicious) {
     w.push(

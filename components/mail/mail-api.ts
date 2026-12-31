@@ -20,7 +20,11 @@ export async function mailApi<T>(url: string, init?: RequestInit): Promise<T> {
   // Microsoft 365 ogranicza liczbę zapytań do skrzynki naraz („busy”): krótka przerwa i ponowienie (tylko odczyty)
   const retries = !init?.method || init.method === 'GET' ? 3 : 1
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, cache: 'no-store' })
+    res = await fetch(url, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      cache: 'no-store',
+    })
     json = await res.json().catch(() => ({}))
     if (res.ok || json.code !== 'busy' || attempt >= retries) break
     toast.loading(MT.mailBusyRetry, { id: 'mail-busy' })

@@ -1,6 +1,8 @@
-import { XMLParser } from 'fast-xml-parser'
+import { runPool } from '@/lib/cron/pool'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { readInvoiceDoc, TAXED_GROUPS } from '@/lib/invoice-doc'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getNbuRate, type FxRate as NbpRate } from '@/lib/invoicing/nbu'
+import { getNbuRate, type FxRate } from '@/lib/invoicing/nbu'
 
 /**
  * Kursy walut faktur pobranych z KSeF.
@@ -14,7 +16,6 @@ import { getNbuRate, type FxRate as NbpRate } from '@/lib/invoicing/nbu'
  * tylko exchange_rate i vat_in_pln (KSeF podaje VAT faktury walutowej już w PLN, pola P_14_xW).
  */
 
-const parser = new XMLParser({ ignoreAttributes: true, removeNSPrefix: true, parseTagValue: false, isArray: n => n === 'FaWiersz' })
 const n = (v: unknown) => {
   const x = parseFloat(String(v ?? '').replace(',', '.'))
   return Number.isFinite(x) ? x : 0
@@ -26,21 +27,14 @@ interface XmlInfo {
 }
 
 function readXml(xml: string | null): XmlInfo {
-  if (!xml) return { rate: null, vatPln: null }
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fa = (parser.parse(xml)?.Faktura?.Fa ?? null) as Record<string, any> | null
-    if (!fa) return { rate: null, vatPln: null }
-    const lineRate = n((fa.FaWiersz ?? [])[0]?.KursWaluty)
-    const rate = n(fa.KursWalutyZ) || lineRate || null
-    let vatPln: number | null = null
-    for (const g of ['1', '2', '3', '4', '5']) {
-      if (fa[`P_14_${g}W`] !== undefined) vatPln = (vatPln ?? 0) + n(fa[`P_14_${g}W`])
-    }
-    return { rate, vatPln }
-  } catch {
-    return { rate: null, vatPln: null }
+  const doc = readInvoiceDoc(xml)
+  if (!doc) return { rate: null, vatPln: null }
+  let vatPln: number | null = null
+  for (const g of TAXED_GROUPS) {
+    const home = doc.sums[g]?.vatHome
+    if (home != null) vatPln = (vatPln ?? 0) + home
   }
+  return { rate: doc.fxRate, vatPln }
 }
 
 /** Czy vat_amount jest już w PLN (a netto i brutto w walucie faktury). */
@@ -52,7 +46,7 @@ function vatIsPln(row: { vat_amount: unknown; net_amount: unknown; gross_amount:
   return Math.abs(vat - (n(row.gross_amount) - n(row.net_amount))) > 0.05
 }
 
-const cache = new Map<string, Promise<NbpRate>>()
+const cache = new Map<string, Promise<FxRate>>()
 function nbp(currency: string, date: string) {
   const key = `${currency}|${date}`
   let p = cache.get(key)
@@ -68,43 +62,56 @@ function nbp(currency: string, date: string) {
  * Uzupełnia kursy faktur walutowych z KSeF, które jeszcze ich nie mają (jednej firmy albo wszystkich).
  * Bezpieczne do wołania przy każdym wczytaniu zestawienia: gdy nic nie brakuje, to jedno małe zapytanie.
  */
-export async function ensureKsefExchangeRates(companyId?: string | null, limit = 200): Promise<{ filled: number; failed: number }> {
+export async function ensureKsefExchangeRates(
+  companyId?: string | null,
+  limit = 200,
+): Promise<{ filled: number; failed: number; error?: string }> {
   const supabase = createServiceRoleClient()
   let q = supabase
     .from('ksef_imported_invoices')
     .select('id, currency, issue_date, net_amount, vat_amount, gross_amount, xml_content')
-    .neq('currency', 'PLN')
+    .neq('currency', 'UAH')
     .not('currency', 'is', null)
     .is('exchange_rate', null)
     .not('issue_date', 'is', null)
+    .order('id')
     .limit(limit)
   if (companyId) q = q.eq('company_id', companyId)
   const { data, error } = await q
-  if (error || !data?.length) return { filled: 0, failed: 0 }
+  if (error) return { filled: 0, failed: 0, error: safeErrorText(error.message) }
+  if (!data?.length) return { filled: 0, failed: 0 }
   let filled = 0
   let failed = 0
-  await Promise.all(
-    data.map(async r => {
-      const x = readXml(r.xml_content as string | null)
-      const date = String(r.issue_date).slice(0, 10)
-      let upd: Record<string, unknown>
-      try {
-        if (x.rate && x.rate > 0) {
-          upd = { exchange_rate: x.rate, exchange_rate_date: null, exchange_rate_table: null, exchange_rate_source: 'xml' }
-        } else {
-          const k = await nbp(String(r.currency), date)
-          upd = { exchange_rate: k.rate, exchange_rate_date: k.date, exchange_rate_table: k.table, exchange_rate_source: 'nbp' }
+  await runPool(data, 8, async r => {
+    const x = readXml(r.xml_content as string | null)
+    const date = String(r.issue_date).slice(0, 10)
+    let upd: Record<string, unknown>
+    try {
+      if (x.rate && x.rate > 0) {
+        upd = {
+          exchange_rate: x.rate,
+          exchange_rate_date: null,
+          exchange_rate_table: null,
+          exchange_rate_source: 'xml',
         }
-      } catch {
-        failed++
-        return
+      } else {
+        const k = await nbp(String(r.currency), date)
+        upd = {
+          exchange_rate: k.rate,
+          exchange_rate_date: k.date,
+          exchange_rate_table: k.table,
+          exchange_rate_source: 'nbp',
+        }
       }
-      upd.vat_in_pln = vatIsPln(r, x)
-      const { error: e } = await supabase.from('ksef_imported_invoices').update(upd).eq('id', r.id)
-      if (e) failed++
-      else filled++
-    }),
-  )
+    } catch {
+      failed++
+      return
+    }
+    upd.vat_in_pln = vatIsPln(r, x)
+    const { error: e } = await supabase.from('ksef_imported_invoices').update(upd).eq('id', r.id)
+    if (e) failed++
+    else filled++
+  })
   return { filled, failed }
 }
 

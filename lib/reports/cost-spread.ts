@@ -8,6 +8,9 @@
  *
  * Ustawienie na fakturze wygrywa z ustawieniem kategorii; bez ustawień przyjmujemy wartość domyślną z nazwy kategorii.
  */
+
+import { round2 } from '@/lib/utils'
+
 export type SpreadMode = 'one_time' | 'monthly' | 'spread'
 
 export const SPREAD_MODES: SpreadMode[] = ['one_time', 'monthly', 'spread']
@@ -23,8 +26,6 @@ export interface SpreadSetting {
   months: number
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
 export function isSpreadMode(v: unknown): v is SpreadMode {
   return typeof v === 'string' && (SPREAD_MODES as string[]).includes(v)
 }
@@ -35,12 +36,7 @@ export function clampMonths(v: unknown, fallback = 12): number {
   return Math.min(MAX_SPREAD_MONTHS, n)
 }
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
 
 /** Wartość domyślna z nazwy kategorii, gdy nikt jej nie ustawił. */
 export function suggestSpread(categoryName: string | null | undefined): SpreadSetting {
@@ -62,10 +58,18 @@ export function resolveSpread(
   category: { mode?: string | null; months?: number | null; name?: string | null } | null | undefined,
 ): SpreadSetting & { source: 'invoice' | 'category' | 'default' } {
   if (invoice && isSpreadMode(invoice.mode)) {
-    return { mode: invoice.mode, months: invoice.mode === 'spread' ? clampMonths(invoice.months) : 1, source: 'invoice' }
+    return {
+      mode: invoice.mode,
+      months: invoice.mode === 'spread' ? clampMonths(invoice.months) : 1,
+      source: 'invoice',
+    }
   }
   if (category && isSpreadMode(category.mode)) {
-    return { mode: category.mode, months: category.mode === 'spread' ? clampMonths(category.months) : 1, source: 'category' }
+    return {
+      mode: category.mode,
+      months: category.mode === 'spread' ? clampMonths(category.months) : 1,
+      source: 'category',
+    }
   }
   return { ...suggestSpread(category?.name), source: 'default' }
 }
@@ -149,13 +153,24 @@ function expensesBy(
   none: CategoryInfo,
 ) {
   const byId = new Map(groups.map(c => [c.id, c]))
-  const rows = new Map<string, { id: string; name: string; color: string; net: number; invoices: Set<string>; project: number; overhead: number }>()
+  const rows = new Map<
+    string,
+    { id: string; name: string; color: string; net: number; invoices: Set<string>; project: number; overhead: number }
+  >()
   const invoices = new Set<string>()
   for (const it of items) {
     if (it.date < from || it.date > to) continue
     const k = key(it)
     const cat = (k && byId.get(k)) || none
-    const r = rows.get(cat.id) ?? { id: cat.id, name: cat.name, color: cat.color, net: 0, invoices: new Set<string>(), project: 0, overhead: 0 }
+    const r = rows.get(cat.id) ?? {
+      id: cat.id,
+      name: cat.name,
+      color: cat.color,
+      net: 0,
+      invoices: new Set<string>(),
+      project: 0,
+      overhead: 0,
+    }
     r.net += it.net
     // Liczba faktur, nie pozycji: faktura podzielona na pozycje liczy się raz w każdej swojej grupie
     r.invoices.add(it.invoice_id)
@@ -193,19 +208,41 @@ export function invoicesInGroup(
   items: CostItem[],
   opts: { field: GroupField; key: string; from: string; to: string; part?: CostPart },
 ) {
-  const keyOf = (it: CostItem) => (opts.field === 'scope' ? it.scope_id ?? null : it.category_id) ?? 'none'
+  const keyOf = (it: CostItem) => (opts.field === 'scope' ? (it.scope_id ?? null) : it.category_id) ?? 'none'
   const out = new Map<
     string,
-    { invoice_id: string; invoice_number: string | null; seller_name: string | null; date: string; net: number; lines: number; split: boolean; category_id: string | null; scope_id: string | null; project_ids: Set<string>; overhead: boolean }
+    {
+      invoice_id: string
+      invoice_number: string | null
+      seller_name: string | null
+      date: string
+      net: number
+      lines: number
+      split: boolean
+      category_id: string | null
+      scope_id: string | null
+      project_ids: Set<string>
+      overhead: boolean
+    }
   >()
   for (const it of items) {
     if (it.date < opts.from || it.date > opts.to) continue
     if (keyOf(it) !== opts.key) continue
     if (opts.part === 'project' && !it.project_id) continue
     if (opts.part === 'overhead' && it.project_id) continue
-    const r =
-      out.get(it.invoice_id) ??
-      { invoice_id: it.invoice_id, invoice_number: it.invoice_number, seller_name: it.seller_name, date: it.date, net: 0, lines: 0, split: !!it.split, category_id: it.category_id, scope_id: it.scope_id ?? null, project_ids: new Set<string>(), overhead: false }
+    const r = out.get(it.invoice_id) ?? {
+      invoice_id: it.invoice_id,
+      invoice_number: it.invoice_number,
+      seller_name: it.seller_name,
+      date: it.date,
+      net: 0,
+      lines: 0,
+      split: !!it.split,
+      category_id: it.category_id,
+      scope_id: it.scope_id ?? null,
+      project_ids: new Set<string>(),
+      overhead: false,
+    }
     r.net += it.net
     r.lines += 1
     if (it.project_id) r.project_ids.add(it.project_id)
@@ -226,7 +263,10 @@ export function overheadForYear(items: CostItem[], categories: CategoryInfo[], y
   const months = monthsBetween(`${year}-01`, `${year}-12`)
   const byId = new Map(categories.map(c => [c.id, c]))
   const perMonth = new Map(months.map(m => [m, { month: m, fixed: 0, oneTime: 0 }]))
-  const perCat = new Map<string, { id: string; name: string; color: string; year: number; fixed: number; oneTime: number }>()
+  const perCat = new Map<
+    string,
+    { id: string; name: string; color: string; year: number; fixed: number; oneTime: number }
+  >()
   for (const it of items) {
     if (it.project_id) continue
     const cat = (it.category_id && byId.get(it.category_id)) || NO_CATEGORY
@@ -268,7 +308,13 @@ export function overheadForYear(items: CostItem[], categories: CategoryInfo[], y
     elapsedMonths: elapsed,
     avgElapsed: elapsed ? round2(elapsedTotal / elapsed) : 0,
     categories: [...perCat.values()]
-      .map(r => ({ ...r, year: round2(r.year), fixed: round2(r.fixed), oneTime: round2(r.oneTime), avgMonthly: round2(r.year / 12) }))
+      .map(r => ({
+        ...r,
+        year: round2(r.year),
+        fixed: round2(r.fixed),
+        oneTime: round2(r.oneTime),
+        avgMonthly: round2(r.year / 12),
+      }))
       .sort((a, b) => b.year - a.year),
   }
 }
@@ -280,7 +326,14 @@ export interface ProjectRevenue {
 
 /** Opłacalność projektów: przychody netto, koszty netto, marża i marża %. */
 export function projectProfitability(
-  projects: { id: string; name: string; status: string; buyer_name: string | null; start_date: string | null; end_date: string | null }[],
+  projects: {
+    id: string
+    name: string
+    status: string
+    buyer_name: string | null
+    start_date: string | null
+    end_date: string | null
+  }[],
   revenues: ProjectRevenue[],
   items: CostItem[],
 ) {
@@ -320,7 +373,9 @@ export function projectProfitability(
       costCount: c?.invoices.size ?? 0,
       margin,
       marginPct: revenue ? Math.round((margin / revenue) * 1000) / 10 : null,
-      costByCategory: [...(c?.byCat ?? new Map<string, number>())].map(([id, net]) => ({ id, net: round2(net) })).sort((a, b) => b.net - a.net),
+      costByCategory: [...(c?.byCat ?? new Map<string, number>())]
+        .map(([id, net]) => ({ id, net: round2(net) }))
+        .sort((a, b) => b.net - a.net),
     }
   })
   const revenue = round2(rows.reduce((s, r) => s + r.revenue, 0))
@@ -328,8 +383,15 @@ export function projectProfitability(
   return {
     // W trakcie na górze, potem zakończone i rozliczone; w każdej grupie alfabetycznie
     rows: rows.sort(
-      (a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }),
+      (a, b) =>
+        Number(a.status !== 'active') - Number(b.status !== 'active') ||
+        a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }),
     ),
-    totals: { revenue, costs, margin: round2(revenue - costs), marginPct: revenue ? Math.round(((revenue - costs) / revenue) * 1000) / 10 : null },
+    totals: {
+      revenue,
+      costs,
+      margin: round2(revenue - costs),
+      marginPct: revenue ? Math.round(((revenue - costs) / revenue) * 1000) / 10 : null,
+    },
   }
 }

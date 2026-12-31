@@ -19,7 +19,11 @@ export const DISABILITY_LEVELS = [
 
 export const FP_RELIEFS = [
   { value: 'unemployed_50', label: 'zatrudnienie bezrobotnego 50+ (12 miesięcy)', months: 12 },
-  { value: 'after_parental', label: 'powrót z urlopu macierzyńskiego, rodzicielskiego lub wychowawczego (36 miesięcy)', months: 36 },
+  {
+    value: 'after_parental',
+    label: 'powrót z urlopu macierzyńskiego, rodzicielskiego lub wychowawczego (36 miesięcy)',
+    months: 36,
+  },
   { value: 'under_30', label: 'pierwsza praca – skierowany bezrobotny do 30 lat (12 miesięcy)', months: 12 },
 ] as const
 
@@ -46,7 +50,11 @@ export interface PersonId {
 }
 
 /** PESEL, a gdy go nie ma – dokument tożsamości z Kadr. */
-export function personId(p: { pesel?: string | null; id_doc_type?: string | null; id_doc_number?: string | null }): PersonId | null {
+export function personId(p: {
+  pesel?: string | null
+  id_doc_type?: string | null
+  id_doc_number?: string | null
+}): PersonId | null {
   const pesel = (p.pesel ?? '').replace(/\D/g, '')
   if (pesel.length === 11) return { type: 'P', number: pesel }
   const num = (p.id_doc_number ?? '').replace(/\s/g, '').toUpperCase()

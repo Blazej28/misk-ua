@@ -54,6 +54,7 @@ export const TX_NOTE_TEXTS = {
   button: 'Opisz dla księgowej',
   buttonMore: 'Opis',
   dialogTitle: 'Opis operacji dla księgowej',
-  dialogHelp: 'Wybierz typ i dopisz kilka słów. Księgowa zobaczy opis przy tej operacji, w Wyciągach bankowych i dostanie powiadomienie. Kolejne komentarze tworzą historię.',
+  dialogHelp:
+    'Wybierz typ i dopisz kilka słów. Księgowa zobaczy opis przy tej operacji, w Wyciągach bankowych i dostanie powiadomienie. Kolejne komentarze tworzą historię.',
   typeLabel: 'Typ operacji',
 } as const

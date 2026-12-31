@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyBookings, readBody, rowCompany } from '@/lib/bookings/api'
 import { listWaitlist, saveWaitlist } from '@/lib/bookings/server'
 import { isUuid } from '@/lib/bookings/core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 

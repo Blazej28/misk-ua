@@ -46,9 +46,11 @@ export function NewInspectionDialog(p: {
   noticeDocumentId?: string | null
   /** Od razu sekcja pisma (przycisk „Wgraj pismo lub maila”) */
   startWithNotice?: boolean
+  /** Od razu wybrany rodzaj (np. eksport_danych z przycisku „Eksport danych firmy”) */
+  initialKind?: string
   onCreated: (id: string) => void
 }) {
-  const [kind, setKind] = useState(p.templates[0]?.key ?? '')
+  const [kind, setKind] = useState(p.initialKind ?? p.templates[0]?.key ?? '')
   const [title, setTitle] = useState('')
   const [authority, setAuthority] = useState('')
   const [from, setFrom] = useState(yearStart())
@@ -157,15 +159,17 @@ export function NewInspectionDialog(p: {
   }
 
   const tpl = p.templates.find(t => t.key === kind)
+  // Eksport danych firmy: bez pisma, urzędu i terminu – tylko okres
+  const isExport = kind === 'eksport_danych'
 
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{IT.newInspection}</DialogTitle>
+          <DialogTitle>{isExport ? IT.exportData : IT.newInspection}</DialogTitle>
         </DialogHeader>
 
-        <div className="rounded-md border border-dashed p-3">
+        <div className={isExport ? 'hidden' : 'rounded-md border border-dashed p-3'}>
           {!notice ? (
             <Button variant="outline" size="sm" onClick={() => setNotice(true)}>
               <FileSearch className="mr-1.5 h-4 w-4" />
@@ -217,7 +221,7 @@ export function NewInspectionDialog(p: {
           <div>
             <Label>{IT.kind}</Label>
             <Select value={kind} onValueChange={setKind}>
-              <SelectTrigger>
+              <SelectTrigger aria-label={IT.kind}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -233,25 +237,40 @@ export function NewInspectionDialog(p: {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <Label>{IT.periodFrom}</Label>
-              <Input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+              <Input aria-label={IT.periodFrom} type="date" value={from} onChange={e => setFrom(e.target.value)} />
             </div>
             <div>
               <Label>{IT.periodTo}</Label>
-              <Input type="date" value={to} onChange={e => setTo(e.target.value)} />
+              <Input aria-label={IT.periodTo} type="date" value={to} onChange={e => setTo(e.target.value)} />
             </div>
           </div>
           <div>
             <Label>{IT.titleField}</Label>
-            <Input value={title} placeholder={IT.titlePlaceholder} onChange={e => setTitle(e.target.value)} />
+            <Input
+              aria-label={IT.titleField}
+              value={title}
+              placeholder={IT.titlePlaceholder}
+              onChange={e => setTitle(e.target.value)}
+            />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={isExport ? 'hidden' : 'grid grid-cols-2 gap-2'}>
             <div>
               <Label>{IT.authority}</Label>
-              <Input value={authority} placeholder={tpl?.authority} onChange={e => setAuthority(e.target.value)} />
+              <Input
+                aria-label={IT.authority}
+                value={authority}
+                placeholder={tpl?.authority}
+                onChange={e => setAuthority(e.target.value)}
+              />
             </div>
             <div>
               <Label>{IT.deadline}</Label>
-              <Input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} />
+              <Input
+                aria-label={IT.deadline}
+                type="date"
+                value={deadline}
+                onChange={e => setDeadline(e.target.value)}
+              />
             </div>
           </div>
           {(onlyItems?.length || extra.length > 0) && (
@@ -268,7 +287,7 @@ export function NewInspectionDialog(p: {
           </Button>
           <Button disabled={!!busy} onClick={() => void create()}>
             {busy === 'create' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-            {busy === 'create' ? IT.creating : IT.create}
+            {busy === 'create' ? IT.creating : isExport ? IT.exportCreate : IT.create}
           </Button>
         </DialogFooter>
       </DialogContent>

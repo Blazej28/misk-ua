@@ -6,6 +6,8 @@
  * pomniejszone o składki pracownika 13,71%; nie liczymy okresu wyczekiwania ani uzupełnienia podstawy.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type SickCause = 'standard' | 'hospital' | 'pregnancy' | 'commute_accident' | 'work_accident' | 'donor'
 
 export const SICK_CAUSES: { value: SickCause; label: string; rate: number }[] = [
@@ -44,12 +46,12 @@ export const ZLA_LETTERS: Record<string, string> = {
 /** składki społeczne pracownika odliczane od podstawy: 9,76 + 1,5 + 2,45 */
 export const EMPLOYEE_SOCIAL_RATE = 0.1371
 
-const r2 = (n: number) => Math.round(n * 100) / 100
 const DAY = 86400000
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`)
 const fmt = (d: Date) => d.toISOString().slice(0, 10)
 export const addDays = (s: string, n: number) => fmt(new Date(toDate(s).getTime() + n * DAY))
-export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY) + 1
+export const daysBetween = (from: string, to: string) =>
+  Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY) + 1
 
 /** Data urodzenia z PESEL (RRRR-MM-DD) albo null. */
 export function birthFromPesel(pesel: string | null | undefined): string | null {
@@ -57,10 +59,10 @@ export function birthFromPesel(pesel: string | null | undefined): string | null 
   if (p.length !== 11) return null
   let mm = Number(p.slice(2, 4))
   let century = 1900
-  if (mm > 80) (century = 1800), (mm -= 80)
-  else if (mm > 60) (century = 2200), (mm -= 60)
-  else if (mm > 40) (century = 2100), (mm -= 40)
-  else if (mm > 20) (century = 2000), (mm -= 20)
+  if (mm > 80) ((century = 1800), (mm -= 80))
+  else if (mm > 60) ((century = 2200), (mm -= 60))
+  else if (mm > 40) ((century = 2100), (mm -= 40))
+  else if (mm > 20) ((century = 2000), (mm -= 20))
   return `${century + Number(p.slice(0, 2))}-${String(mm).padStart(2, '0')}-${p.slice(4, 6)}`
 }
 
@@ -89,11 +91,11 @@ export function benefitBase(monthlyGross: number[]): number {
   const g = monthlyGross.filter(n => n > 0)
   if (!g.length) return 0
   const avg = g.reduce((a, n) => a + n, 0) / g.length
-  return r2(avg * (1 - EMPLOYEE_SOCIAL_RATE))
+  return round2(avg * (1 - EMPLOYEE_SOCIAL_RATE))
 }
 
 /** Stawka dzienna: 1/30 podstawy. */
-export const dailyRate = (base: number) => r2(base / 30)
+export const dailyRate = (base: number) => round2(base / 30)
 
 /**
  * Dzieli zwolnienie na część płatnika (331) i zasiłek (313 albo 314 przy wypadku przy pracy).
@@ -106,14 +108,29 @@ export function splitSickLeave(opts: {
   base: number
   usedDays: number
   limit: number
+  /** limit w następnym roku (14 dni od roku po 50. urodzinach); brak = jak `limit` */
+  nextYearLimit?: number
   paysBenefits: boolean
   letter?: string | null
   /** pierwszy dzień z prawem do świadczenia (po okresie wyczekiwania); wcześniejsze dni – kod 151 bez kwoty */
   paidFrom?: string | null
 }): SickPart[] {
-  if (opts.paidFrom && opts.paidFrom > opts.from && opts.cause !== 'work_accident' && opts.cause !== 'commute_accident') {
+  if (
+    opts.paidFrom &&
+    opts.paidFrom > opts.from &&
+    opts.cause !== 'work_accident' &&
+    opts.cause !== 'commute_accident'
+  ) {
     const lastUnpaid = addDays(opts.paidFrom, -1) < opts.to ? addDays(opts.paidFrom, -1) : opts.to
-    const unpaid: SickPart = { code: '151', from: opts.from, to: lastUnpaid, days: daysBetween(opts.from, lastUnpaid), rate: 0, amount: 0, paidBy: null }
+    const unpaid: SickPart = {
+      code: '151',
+      from: opts.from,
+      to: lastUnpaid,
+      days: daysBetween(opts.from, lastUnpaid),
+      rate: 0,
+      amount: 0,
+      paidBy: null,
+    }
     if (lastUnpaid >= opts.to) return [unpaid]
     return [unpaid, ...splitSickLeave({ ...opts, from: addDays(lastUnpaid, 1), paidFrom: null })]
   }
@@ -122,16 +139,40 @@ export function splitSickLeave(opts: {
   if (total <= 0) return []
   const daily = dailyRate(opts.base)
   const benefitPaidBy = opts.paysBenefits ? 'payer' : 'zus'
-  const amount = (days: number) => r2(daily * days * (rate / 100))
+  const amount = (days: number) => round2(daily * days * (rate / 100))
   if (opts.cause === 'work_accident')
-    return [{ code: '314', from: opts.from, to: opts.to, days: total, rate, amount: amount(total), paidBy: benefitPaidBy }]
-  // zwolnienie przekraczające rok kalendarzowy: limit liczony w roku początku (uproszczenie)
+    return [
+      { code: '314', from: opts.from, to: opts.to, days: total, rate, amount: amount(total), paidBy: benefitPaidBy },
+    ]
+  // Zwolnienie przez Nowy Rok: gdy 31 grudnia pracownik ma jeszcze wynagrodzenie chorobowe, od 1 stycznia liczy się
+  // nowy limit 33 / 14 dni; gdy ma już zasiłek, zasiłek trwa bez przerwy do końca zwolnienia (art. 92 KP)
+  const yearEnd = `${opts.from.slice(0, 4)}-12-31`
+  const daysThisYear = opts.to > yearEnd ? daysBetween(opts.from, yearEnd) : total
+  if (daysThisYear < total && Math.max(0, opts.limit - opts.usedDays) >= daysThisYear) {
+    const first = splitSickLeave({ ...opts, to: yearEnd })
+    const rest = splitSickLeave({
+      ...opts,
+      from: addDays(yearEnd, 1),
+      usedDays: 0,
+      limit: opts.nextYearLimit ?? opts.limit,
+      letter: null,
+    })
+    return [...first, ...rest]
+  }
   const left = Math.max(0, opts.limit - opts.usedDays)
   const employerDays = Math.min(left, total)
   const parts: SickPart[] = []
   if (employerDays > 0) {
     const end = addDays(opts.from, employerDays - 1)
-    parts.push({ code: '331', from: opts.from, to: end, days: employerDays, rate, amount: amount(employerDays), paidBy: 'payer' })
+    parts.push({
+      code: '331',
+      from: opts.from,
+      to: end,
+      days: employerDays,
+      rate,
+      amount: amount(employerDays),
+      paidBy: 'payer',
+    })
   }
   if (total > employerDays) {
     const start = addDays(opts.from, employerDays)
@@ -143,7 +184,7 @@ export function splitSickLeave(opts: {
     let skip = Math.min(5, total)
     for (const p of parts) {
       const cut = Math.min(skip, p.days)
-      p.amount = r2(Math.max(0, p.amount - daily * cut * (rate / 100)))
+      p.amount = round2(Math.max(0, p.amount - daily * cut * (rate / 100)))
       skip -= cut
       if (!skip) break
     }
@@ -205,10 +246,22 @@ export const BENEFIT_TYPES: Record<string, { codes: string[]; rates: number[] }>
   paternity: { codes: ['327', '311'], rates: [100] },
   care: { codes: ['312'], rates: [80] },
 }
-export const BREAK_CODES: Record<string, string> = { unpaid: '111', childcare_leave: '121', excused_unpaid: '151', unexcused: '152' }
+export const BREAK_CODES: Record<string, string> = {
+  unpaid: '111',
+  childcare_leave: '121',
+  excused_unpaid: '151',
+  unexcused: '152',
+}
 
 /** Zasiłek (macierzyński, opiekuńczy) za okres: 1/30 podstawy za dzień razy procent. */
-export function benefitPart(opts: { code: string; from: string; to: string; base: number; rate: number; paysBenefits: boolean }): SickPart {
+export function benefitPart(opts: {
+  code: string
+  from: string
+  to: string
+  base: number
+  rate: number
+  paysBenefits: boolean
+}): SickPart {
   const days = daysBetween(opts.from, opts.to)
   return {
     code: opts.code,
@@ -216,7 +269,7 @@ export function benefitPart(opts: { code: string; from: string; to: string; base
     to: opts.to,
     days,
     rate: opts.rate,
-    amount: r2(dailyRate(opts.base) * days * (opts.rate / 100)),
+    amount: round2(dailyRate(opts.base) * days * (opts.rate / 100)),
     paidBy: opts.paysBenefits ? 'payer' : 'zus',
   }
 }

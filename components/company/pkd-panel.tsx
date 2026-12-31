@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ListChecks, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,14 +20,21 @@ interface PkdState {
   canCheck?: boolean
 }
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
-const zl = (n: number) => `${Math.round(n).toLocaleString('pl-PL')} zł`
+const fmtDate = (s: string | null) =>
+  s ? new Date(s).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+const zl = (n: number) => `${Math.round(n).toLocaleString(APP_LOCALE)} грн`
 
 /**
  * Kody PKD firmy (wszystkie z CEIDG / KRS, główny zaznaczony) i sprawdzenie AI, czy usługi z faktur sprzedaży
  * mieszczą się w zgłoszonych kodach. Sprawdzenie działa też automatycznie raz w miesiącu.
  */
-export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMainChange?: (pkd: string | null) => void }) {
+export function PkdPanel({
+  companyId,
+  onMainChange,
+}: {
+  companyId: string
+  onMainChange?: (pkd: string | null) => void
+}) {
   const [state, setState] = useState<PkdState | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -116,12 +124,20 @@ export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMai
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={refresh} disabled={refreshing}>
-            {refreshing ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-2 h-3.5 w-3.5" />}
+            {refreshing ? (
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-2 h-3.5 w-3.5" />
+            )}
             Pobierz z CEIDG / KRS
           </Button>
           {state.canCheck !== false && (
             <Button size="sm" onClick={check} disabled={checking}>
-              {checking ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}
+              {checking ? (
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="mr-2 h-3.5 w-3.5" />
+              )}
               Sprawdź usługi z AI
             </Button>
           )}
@@ -138,7 +154,11 @@ export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMai
               </div>
             ))}
             {codes.length > 8 && (
-              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setShowAll(v => !v)}>
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => setShowAll(v => !v)}
+              >
                 {showAll ? 'Zwiń' : `Pokaż wszystkie (${codes.length})`}
               </button>
             )}
@@ -149,7 +169,8 @@ export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMai
           <p className="text-sm font-medium">Czy usługi z faktur mieszczą się w PKD</p>
           {checking ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> AI porównuje pozycje faktur z ostatnich 12 miesięcy z kodami PKD…
+              <Loader2 className="h-4 w-4 animate-spin" /> AI porównuje pozycje faktur z ostatnich 12 miesięcy z kodami
+              PKD…
             </p>
           ) : !check_ ? (
             <p className="text-sm text-muted-foreground">
@@ -158,12 +179,12 @@ export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMai
           ) : (
             <>
               <p className="text-xs text-muted-foreground">
-                {check_.trigger === 'cron' ? 'Automatyczne sprawdzenie' : 'Sprawdzenie'} z {fmtDate(check_.checkedAt)}, faktury od{' '}
-                {fmtDate(check_.periodFrom)}. Pozycji: {check_.items.length}.
+                {check_.trigger === 'cron' ? 'Automatyczne sprawdzenie' : 'Sprawdzenie'} z {fmtDate(check_.checkedAt)},
+                faktury od {fmtDate(check_.periodFrom)}. Pozycji: {check_.items.length}.
               </p>
               {check_.error && <p className="text-sm text-destructive">{check_.error}</p>}
-              {check_.items.length > 0 && (
-                outside.length === 0 ? (
+              {check_.items.length > 0 &&
+                (outside.length === 0 ? (
                   <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" /> Wszystkie usługi mieszczą się w zgłoszonych PKD.
                   </p>
@@ -176,19 +197,24 @@ export function PkdPanel({ companyId, onMainChange }: { companyId: string; onMai
                       <div key={n} className="rounded-md bg-amber-50 p-2 text-sm dark:bg-amber-950/30">
                         <div className="flex flex-wrap justify-between gap-2">
                           <span className="font-medium min-w-0 break-words">{i.service}</span>
-                          <span className="text-xs text-muted-foreground tabular-nums">{zl(i.net)} · {i.count} poz.</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {zl(i.net)} · {i.count} poz.
+                          </span>
                         </div>
                         {(i.suggestedPkd || i.comment) && (
                           <p className="text-xs text-muted-foreground">
-                            {i.suggestedPkd && <>Do dopisania: <span className="font-mono">{i.suggestedPkd}</span>. </>}
+                            {i.suggestedPkd && (
+                              <>
+                                Do dopisania: <span className="font-mono">{i.suggestedPkd}</span>.{' '}
+                              </>
+                            )}
                             {i.comment}
                           </p>
                         )}
                       </div>
                     ))}
                   </div>
-                )
-              )}
+                ))}
               {check_.summary && <p className="text-sm leading-relaxed">{check_.summary}</p>}
             </>
           )}

@@ -10,8 +10,20 @@ import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useApp } from '@/lib/context'
-import { ANSWER_CATEGORIES, ERROR_REASONS, type ReviewStatus, type VerificationStatus } from '@/lib/si-msk/answer-quality-core'
-import { AQ_LOCALE, AQ_UI, CATEGORY_LABELS, REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from '@/lib/si-msk/answer-quality-texts'
+import {
+  ANSWER_CATEGORIES,
+  ERROR_REASONS,
+  type ReviewStatus,
+  type VerificationStatus,
+} from '@/lib/si-msk/answer-quality-core'
+import {
+  AQ_LOCALE,
+  AQ_UI,
+  CATEGORY_LABELS,
+  REASON_LABELS,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+} from '@/lib/si-msk/answer-quality-texts'
 
 interface Item {
   id: string
@@ -44,10 +56,10 @@ interface Summary {
 const TABS: (VerificationStatus | 'all')[] = ['pending', 'correct', 'partial', 'incorrect', 'forwarded', 'all']
 
 const STATUS_STYLE: Record<VerificationStatus, string> = {
-  correct: 'border-emerald-600/50 text-emerald-600',
-  partial: 'border-amber-500/50 text-amber-600',
+  correct: 'border-emerald-600/50 text-emerald-700 dark:text-emerald-400',
+  partial: 'border-amber-500/50 text-amber-700 dark:text-amber-400',
   incorrect: 'border-red-500/50 text-red-600',
-  forwarded: 'border-sky-500/50 text-sky-600',
+  forwarded: 'border-sky-500/50 text-sky-700 dark:text-sky-400',
   pending: 'border-zinc-400/50 text-muted-foreground',
 }
 
@@ -56,7 +68,7 @@ const fmtPct = (v: number | null) => (v === null ? '—' : `${v.toLocaleString(A
 type Form = { status: ReviewStatus; corrected: string; reason: string; note: string; send: boolean; propose: boolean }
 
 /**
- * Centrum AI → „Weryfikacja odpowiedzi MiSKI”: księgowa ocenia odpowiedzi MiSKI w swoich firmach
+ * Centrum AI → „Weryfikacja odpowiedzi MiSKi”: księgowa ocenia odpowiedzi MiSKi w swoich firmach
  * (Poprawna / Częściowo poprawna / Niepoprawna), przy błędzie wskazuje przyczynę i wpisuje poprawkę,
  * może wysłać poprawkę klientowi i zaproponować ją do bazy wiedzy (administracja sprawdza i anonimizuje).
  */
@@ -80,7 +92,10 @@ export default function AnswerReviewPage() {
       if (activeCompany?.id) p.set('company_id', activeCompany.id)
       if (category) p.set('category', category)
       if (source) p.set('source', source)
-      const [r, s] = await Promise.all([fetch(`/api/ai-center/weryfikacja?${p}`, { cache: 'no-store' }), fetch(`/api/ai-center/skutecznosc?${p}`, { cache: 'no-store' })])
+      const [r, s] = await Promise.all([
+        fetch(`/api/ai-center/weryfikacja?${p}`, { cache: 'no-store' }),
+        fetch(`/api/ai-center/skutecznosc?${p}`, { cache: 'no-store' }),
+      ])
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'Błąd')
       setItems(d.items ?? [])
@@ -101,7 +116,14 @@ export default function AnswerReviewPage() {
   const open = (it: Item, st: ReviewStatus) =>
     setForms(p => ({
       ...p,
-      [it.id]: { status: st, corrected: it.corrected_answer ?? (st === 'correct' ? '' : it.answer), reason: it.error_reason ?? '', note: it.error_note ?? '', send: false, propose: false },
+      [it.id]: {
+        status: st,
+        corrected: it.corrected_answer ?? (st === 'correct' ? '' : it.answer),
+        reason: it.error_reason ?? '',
+        note: it.error_note ?? '',
+        send: false,
+        propose: false,
+      },
     }))
   const close = (id: string) =>
     setForms(p => {
@@ -188,7 +210,12 @@ export default function AnswerReviewPage() {
             </option>
           ))}
         </select>
-        <select className={sel} value={category} onChange={e => setCategory(e.target.value)} aria-label={AQ_UI.category}>
+        <select
+          className={sel}
+          value={category}
+          onChange={e => setCategory(e.target.value)}
+          aria-label={AQ_UI.category}
+        >
           <option value="">{AQ_UI.allCategories}</option>
           {ANSWER_CATEGORIES.map(c => (
             <option key={c} value={c}>
@@ -227,7 +254,11 @@ export default function AnswerReviewPage() {
                       </>
                     )}
                     <Badge variant="outline">{it.channel === 'whatsapp' ? AQ_UI.whatsapp : AQ_UI.app}</Badge>
-                    {it.category && <Badge variant="outline">{CATEGORY_LABELS[it.category as keyof typeof CATEGORY_LABELS] ?? it.category}</Badge>}
+                    {it.category && (
+                      <Badge variant="outline">
+                        {CATEGORY_LABELS[it.category as keyof typeof CATEGORY_LABELS] ?? it.category}
+                      </Badge>
+                    )}
                     {it.answer_source && <Badge variant="outline">{SOURCE_LABELS[it.answer_source]}</Badge>}
                     <Badge variant="outline" className={STATUS_STYLE[it.verification_status] ?? ''}>
                       {STATUS_LABELS[it.verification_status] ?? it.verification_status}
@@ -248,7 +279,8 @@ export default function AnswerReviewPage() {
                     <div className="space-y-1 text-xs text-muted-foreground">
                       <div>
                         {AQ_UI.verifiedBy}: {new Date(it.verified_at).toLocaleString(AQ_LOCALE)}
-                        {it.error_reason && ` · ${REASON_LABELS[it.error_reason as keyof typeof REASON_LABELS] ?? it.error_reason}`}
+                        {it.error_reason &&
+                          ` · ${REASON_LABELS[it.error_reason as keyof typeof REASON_LABELS] ?? it.error_reason}`}
                         {it.knowledge_state === 'proposed' && ` · ${AQ_UI.knowledgeProposed}`}
                         {it.knowledge_state === 'published' && ` · ${AQ_UI.knowledgePublished}`}
                         {it.knowledge_state === 'rejected' && ` · ${AQ_UI.knowledgeRejected}`}
@@ -310,12 +342,18 @@ export default function AnswerReviewPage() {
                       <div className="flex flex-col gap-2 text-xs">
                         {f.status !== 'correct' && (
                           <label className="flex items-center gap-2">
-                            <Checkbox checked={f.send} onCheckedChange={v => setForms(p => ({ ...p, [it.id]: { ...f, send: v === true } }))} />
+                            <Checkbox
+                              checked={f.send}
+                              onCheckedChange={v => setForms(p => ({ ...p, [it.id]: { ...f, send: v === true } }))}
+                            />
                             {AQ_UI.sendToClient}
                           </label>
                         )}
                         <label className="flex items-center gap-2">
-                          <Checkbox checked={f.propose} onCheckedChange={v => setForms(p => ({ ...p, [it.id]: { ...f, propose: v === true } }))} />
+                          <Checkbox
+                            checked={f.propose}
+                            onCheckedChange={v => setForms(p => ({ ...p, [it.id]: { ...f, propose: v === true } }))}
+                          />
                           {AQ_UI.proposeKnowledge}
                         </label>
                       </div>
@@ -331,14 +369,31 @@ export default function AnswerReviewPage() {
                     </div>
                   ) : (
                     <div className="flex flex-wrap justify-end gap-2">
-                      {it.verified_at && <span className="mr-auto self-center text-xs text-muted-foreground">{AQ_UI.changeReview}:</span>}
-                      <Button size="sm" variant="outline" className="border-emerald-600/50 text-emerald-700" onClick={() => open(it, 'correct')}>
+                      {it.verified_at && (
+                        <span className="mr-auto self-center text-xs text-muted-foreground">{AQ_UI.changeReview}:</span>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-emerald-600/50 text-emerald-700"
+                        onClick={() => open(it, 'correct')}
+                      >
                         <CheckCircle2 className="mr-1 h-4 w-4" /> {AQ_UI.approve}
                       </Button>
-                      <Button size="sm" variant="outline" className="border-amber-500/50 text-amber-700" onClick={() => open(it, 'partial')}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-amber-500/50 text-amber-700"
+                        onClick={() => open(it, 'partial')}
+                      >
                         <AlertTriangle className="mr-1 h-4 w-4" /> {AQ_UI.partial}
                       </Button>
-                      <Button size="sm" variant="outline" className="border-red-500/50 text-red-700" onClick={() => open(it, 'incorrect')}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-red-500/50 text-red-700"
+                        onClick={() => open(it, 'incorrect')}
+                      >
                         <XCircle className="mr-1 h-4 w-4" /> {AQ_UI.incorrect}
                       </Button>
                     </div>

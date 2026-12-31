@@ -1,5 +1,5 @@
-import { cleanNip, isValidNip } from './validators'
 import { isValidUaTaxId } from '@/lib/country/ua/ids'
+import { cleanNip, isValidNip } from './validators'
 
 /**
  * Podmiot trzeci na fakturze sprzedaży (FA(3) Podmiot3): odbiorca, oddział z
@@ -122,11 +122,13 @@ export function thirdPartyErrors(list: ThirdParty[] | null | undefined): string[
     if (p.id_type === 'NIP' && !isValidUaTaxId(p.nip)) errors.push(`${at}: код ЄДРПОУ, РНОКПП або ІПН неправильний`)
     if (p.id_type === 'IDWEW' && (!IDWEW.test(p.nip ?? '') || !isValidNip((p.nip ?? '').slice(0, 10))))
       errors.push(`${at}: identyfikator wewnętrzny ma postać NIP-xxxxx, np. 1234567890-00001`)
-    if (p.id_type === 'UE' && (!/^[A-Z]{2}$/.test(p.eu_code ?? '') || !p.tax_id)) errors.push(`${at}: podaj kod kraju UE i numer VAT`)
+    if (p.id_type === 'UE' && (!/^[A-Z]{2}$/.test(p.eu_code ?? '') || !p.tax_id))
+      errors.push(`${at}: podaj kod kraju UE i numer VAT`)
     if (p.id_type === 'OTHER' && !p.tax_id) errors.push(`${at}: podaj identyfikator podatkowy`)
     if (p.share !== undefined) {
       const n = Number(p.share)
-      if (!/^\d{1,3}(\.\d{1,6})?$/.test(p.share) || n < 0 || n > 100) errors.push(`${at}: udział to procent od 0 do 100`)
+      if (!/^\d{1,3}(\.\d{1,6})?$/.test(p.share) || n < 0 || n > 100)
+        errors.push(`${at}: udział to procent od 0 do 100`)
     }
     if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) errors.push(`${at}: nieprawidłowy e-mail`)
   })

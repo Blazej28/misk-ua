@@ -85,14 +85,17 @@ export function planParts(root: StructNode): MailPlan {
     node.childNodes.forEach((c, i) => walk(c, `${part}.${i + 1}`))
   }
   // Wiadomość jednoczęściowa: treść to BODY[1]; wieloczęściowa: dzieci 1, 2, 3…
-  if (root.childNodes?.length && (root.type || '').toLowerCase() !== 'message/rfc822') root.childNodes.forEach((c, i) => walk(c, String(i + 1)))
+  if (root.childNodes?.length && (root.type || '').toLowerCase() !== 'message/rfc822')
+    root.childNodes.forEach((c, i) => walk(c, String(i + 1)))
   else walk(root, '1')
   return plan
 }
 
 /** Obrazy z Content-ID: osadzone w HTML (cid:) są „inline”, nieużyte w treści pokazujemy jako zwykłe pliki. */
 export function splitInline(html: string | null, cidImages: PartRef[]): { inline: PartRef[]; files: PartRef[] } {
-  const used = new Set(Array.from((html ?? '').matchAll(/cid:([^"'\s)>]+)/gi), m => m[1].replace(/^<|>$/g, '').toLowerCase()))
+  const used = new Set(
+    Array.from((html ?? '').matchAll(/cid:([^"'\s)>]+)/gi), m => m[1].replace(/^<|>$/g, '').toLowerCase()),
+  )
   const inline: PartRef[] = []
   const files: PartRef[] = []
   for (const c of cidImages) (c.contentId && used.has(c.contentId.toLowerCase()) ? inline : files).push(c)

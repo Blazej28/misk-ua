@@ -3,11 +3,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BellRing, History, Loader2, PenLine } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { RT, SR } from '@/lib/hr/contracts/register-texts'
 
@@ -101,7 +108,7 @@ export function SignReminders({
       <CardContent className="space-y-3 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <PenLine className="mt-0.5 h-5 w-5 text-amber-600" />
+            <PenLine className="mt-0.5 h-5 w-5 text-amber-700 dark:text-amber-400" />
             <div className="text-sm">
               <p className="font-medium">{SR.cardTitle(data.count)}</p>
               <p className="text-muted-foreground">
@@ -115,8 +122,17 @@ export function SignReminders({
               <History className="mr-1.5 h-4 w-4" />
               {SR.history}
             </Button>
-            <Button size="sm" variant="outline" disabled={!!busy || !data.workers.some(w => w.canRemind)} onClick={() => setConfirm({ ids: null, n: data.workers.filter(w => w.canRemind).length })}>
-              {busy === 'all' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <BellRing className="mr-1.5 h-4 w-4" />}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy || !data.workers.some(w => w.canRemind)}
+              onClick={() => setConfirm({ ids: null, n: data.workers.filter(w => w.canRemind).length })}
+            >
+              {busy === 'all' ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <BellRing className="mr-1.5 h-4 w-4" />
+              )}
               {SR.remindAll}
             </Button>
             <Button variant={onlyPending ? 'default' : 'outline'} size="sm" onClick={onTogglePending}>
@@ -149,13 +165,27 @@ export function SignReminders({
                   <TableCell>{day(w.last)}</TableCell>
                   <TableCell>{w.next ? day(w.next) : '—'}</TableCell>
                   <TableCell className="text-right">
-                    <button type="button" className="underline-offset-2 hover:underline" onClick={() => setHistoryFor(w.id)}>
+                    <button
+                      type="button"
+                      className="underline-offset-2 hover:underline"
+                      onClick={() => setHistoryFor(w.id)}
+                    >
                       {w.count}
                     </button>
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="ghost" disabled={!!busy || !w.canRemind} title={w.canRemind ? undefined : SR.tooSoon} onClick={() => setConfirm({ ids: [w.id], n: 1 })}>
-                      {busy === w.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <BellRing className="mr-1.5 h-4 w-4" />}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!!busy || !w.canRemind}
+                      title={w.canRemind ? undefined : SR.tooSoon}
+                      onClick={() => setConfirm({ ids: [w.id], n: 1 })}
+                    >
+                      {busy === w.id ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      ) : (
+                        <BellRing className="mr-1.5 h-4 w-4" />
+                      )}
                       {SR.remindNow}
                     </Button>
                   </TableCell>
@@ -201,9 +231,13 @@ export function SignReminders({
                       <TableCell>{h.worker ? `${h.worker.first_name} ${h.worker.last_name}` : ''}</TableCell>
                       <TableCell>
                         {SR.kind[h.kind] ?? h.kind}
-                        {h.sent_by_name ? <span className="block text-xs text-muted-foreground">{SR.by(h.sent_by_name)}</span> : null}
+                        {h.sent_by_name ? (
+                          <span className="block text-xs text-muted-foreground">{SR.by(h.sent_by_name)}</span>
+                        ) : null}
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{h.kind === 'auto' || h.kind === 'manual' ? SR.channels(h.channels ?? {}) : ''}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {h.kind === 'auto' || h.kind === 'manual' ? SR.channels(h.channels ?? {}) : ''}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

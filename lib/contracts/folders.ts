@@ -45,7 +45,14 @@ export function validFolderKey(key: unknown): key is string {
   return FIXED_FOLDER_KEYS.includes(key) || /^f:[0-9a-f-]{36}$/i.test(key)
 }
 
-const INVOICE_TYPES = new Set(['invoice', 'receipt', 'cash_report', 'cost_invoice', 'sales_invoice', 'purchase_invoice'])
+const INVOICE_TYPES = new Set([
+  'invoice',
+  'receipt',
+  'cash_report',
+  'cost_invoice',
+  'sales_invoice',
+  'purchase_invoice',
+])
 
 /**
  * Teczka dokumentu: przypisana ręcznie, a bez niej wyliczona z rodzaju dokumentu.

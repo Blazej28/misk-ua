@@ -3,7 +3,16 @@
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { T } from '@/lib/przechowalnia/texts'
-import { CONDITIONS, RIMS, SEASONS, dotAgeYears, locationCode, type Condition, type Rims, type Season } from '@/lib/przechowalnia/core'
+import {
+  CONDITIONS,
+  RIMS,
+  SEASONS,
+  dotAgeYears,
+  locationCode,
+  type Condition,
+  type Rims,
+  type Season,
+} from '@/lib/przechowalnia/core'
 import { Field, selectCls, type LocationRow, type SetListRow } from './ui'
 
 export interface SetFormValue {
@@ -71,11 +80,25 @@ export function setToForm(s: Record<string, unknown>): SetFormValue {
 }
 
 export function formToBody(v: SetFormValue) {
-  return { ...v, tread_mm: v.tread_mm.filter(t => t.trim() !== ''), price_season: v.price_season === '' ? null : v.price_season }
+  return {
+    ...v,
+    tread_mm: v.tread_mm.filter(t => t.trim() !== ''),
+    price_season: v.price_season === '' ? null : v.price_season,
+  }
 }
 
 /** Pola opisu kompletu: sezon, opony, bieżnik każdej sztuki, stan, felgi, TPMS, cena. */
-export function SetFields({ v, onChange, threshold, withPrice = true }: { v: SetFormValue; onChange: (v: SetFormValue) => void; threshold?: number; withPrice?: boolean }) {
+export function SetFields({
+  v,
+  onChange,
+  threshold,
+  withPrice = true,
+}: {
+  v: SetFormValue
+  onChange: (v: SetFormValue) => void
+  threshold?: number
+  withPrice?: boolean
+}) {
   const set = <K extends keyof SetFormValue>(k: K, val: SetFormValue[K]) => onChange({ ...v, [k]: val })
   const qty = Math.min(12, Math.max(1, Number(v.quantity) || 4))
   const tread = Array.from({ length: qty }, (_, i) => v.tread_mm[i] ?? '')
@@ -99,7 +122,11 @@ export function SetFields({ v, onChange, threshold, withPrice = true }: { v: Set
           value={v.quantity}
           onChange={e => {
             const n = Math.min(12, Math.max(1, Number(e.target.value) || 1))
-            onChange({ ...v, quantity: e.target.value, tread_mm: Array.from({ length: n }, (_, i) => v.tread_mm[i] ?? '') })
+            onChange({
+              ...v,
+              quantity: e.target.value,
+              tread_mm: Array.from({ length: n }, (_, i) => v.tread_mm[i] ?? ''),
+            })
           }}
         />
       </Field>
@@ -134,7 +161,9 @@ export function SetFields({ v, onChange, threshold, withPrice = true }: { v: Set
             ))}
           </div>
         </Field>
-        {threshold !== undefined && min !== null && min < threshold && <p className="mt-1 text-xs text-red-600">{T.form.replaceWarn(threshold)}</p>}
+        {threshold !== undefined && min !== null && min < threshold && (
+          <p className="mt-1 text-xs text-red-600">{T.form.replaceWarn(threshold)}</p>
+        )}
       </div>
       <Field label={T.form.condition}>
         <select className={selectCls} value={v.condition} onChange={e => set('condition', e.target.value as Condition)}>
@@ -166,7 +195,11 @@ export function SetFields({ v, onChange, threshold, withPrice = true }: { v: Set
       {v.rims !== 'none' && (
         <div className="sm:col-span-2">
           <Field label={T.form.rimsInfo}>
-            <Input placeholder={T.form.rimsInfoPh} value={v.rims_info} onChange={e => set('rims_info', e.target.value)} />
+            <Input
+              placeholder={T.form.rimsInfoPh}
+              value={v.rims_info}
+              onChange={e => set('rims_info', e.target.value)}
+            />
           </Field>
         </div>
       )}
@@ -213,7 +246,9 @@ export function LocationSelect({
   exceptSetId?: string
 }) {
   const used = new Map<string, number>()
-  for (const s of sets) if (s.status === 'stored' && s.location_id && s.id !== exceptSetId) used.set(s.location_id, (used.get(s.location_id) ?? 0) + 1)
+  for (const s of sets)
+    if (s.status === 'stored' && s.location_id && s.id !== exceptSetId)
+      used.set(s.location_id, (used.get(s.location_id) ?? 0) + 1)
   const active = locations.filter(l => l.active)
   return (
     <select className={selectCls} value={value} onChange={e => onChange(e.target.value)}>

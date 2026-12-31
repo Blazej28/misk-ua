@@ -1,8 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { APP_LOCALE } from '@/lib/country'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { currentSearchParams } from '@/lib/list-scroll'
 import { toast } from 'sonner'
+import { handleKsefUnavailable } from '@/lib/ksef/unavailable-client'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,18 +14,22 @@ import {
   Download,
   Eye,
   FileCode2,
+  Fuel,
   MoreHorizontal,
   RefreshCw,
   Search,
   XCircle,
   EyeOff,
+  FileX2,
   Banknote,
   BookCheck,
   Settings2,
   Inbox,
   CalendarClock,
+  History,
 } from 'lucide-react'
 import { useApp } from '@/lib/context'
+import { useKsefConnectPrompt } from '@/components/ksef/ksef-connect-prompt'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -39,7 +47,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { BookDialog } from '@/components/ksef-inbox/book-dialog'
+import { InvoiceImportModal } from '@/components/ksef/invoice-import-modal'
+import { importSelectedKsefInvoices } from '@/lib/ksef/import-selected-client'
+import { FuelMonthDialog } from '@/components/ksef-inbox/fuel-month-dialog'
 import { MoveMonthDialog } from '@/components/ksef-inbox/move-month-dialog'
+import { NotMineDialog } from '@/components/ksef-inbox/not-mine-dialog'
+import { canReportNotMine, notMineReasonLabel } from '@/lib/ksef/not-mine-core'
+import { AskClientDialog } from '@/components/ksef-inbox/ask-client-dialog'
 import { PartialPaymentDialog } from '@/components/ksef-inbox/partial-payment-dialog'
 import { HistoryExportButton } from '@/components/audit/history-export-dialog'
 import { PURCHASE_MONTH_RULES, type PurchaseMonthRule } from '@/lib/ksef/booking-month'
@@ -59,7 +73,13 @@ type Direction = 'purchase' | 'sale'
 
 interface InboxResponse {
   invoices: InboxInvoice[]
-  company: { id: string; name: string; nip: string; invoicing_mode: InvoicingMode; purchase_month_rule?: PurchaseMonthRule | null } | null
+  company: {
+    id: string
+    name: string
+    nip: string
+    invoicing_mode: InvoicingMode
+    purchase_month_rule?: PurchaseMonthRule | null
+  } | null
   integration: {
     connection_status: string
     auto_sync_enabled: boolean
@@ -69,12 +89,16 @@ interface InboxResponse {
     last_auto_sync_message: string | null
   } | null
   runs: { started_at: string; status: string; trigger: string; created_count: number; message: string | null }[]
+  oldest_issue_date?: string | null
+  /** „Nie znam tej faktury → zapytaj klienta” dostępne (księgowa firmy, faktury zakupu, funkcja włączona) */
+  ask_client?: boolean
 }
 
 const money = (v: number, cur = 'PLN') =>
-  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'PLN' }).format(Number(v) || 0)
+  new Intl.NumberFormat(APP_LOCALE, { style: 'currency', currency: cur || 'PLN' }).format(Number(v) || 0)
 
-const dt = (v?: string | null) => (v ? new Date(v).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—')
+const dt = (v?: string | null) =>
+  v ? new Date(v).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' }) : '—'
 
 const REVIEW_STYLE: Record<ReviewStatus, string> = {
   new: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20',
@@ -95,12 +119,17 @@ export default function KsefInboxPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
 
-  const [direction, setDirection] = useState<Direction>('purchase')
-  const [review, setReview] = useState('all')
-  const [payment, setPayment] = useState('all')
-  const [booking, setBooking] = useState('all')
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
+  // „/ksef?status=not_mine” – z „Mojego dnia” i „KSeF klientów” prosto do zgłoszeń
+  const routerParams = useSearchParams()
+  const pathname = usePathname()
+  // Filtry są w adresie, żeby „Wstecz” z faktury wracał do tej samej listy i w to samo miejsce
+  const initial = useRef(currentSearchParams(routerParams, pathname)).current
+  const [direction, setDirection] = useState<Direction>(initial.get('kier') === 'sale' ? 'sale' : 'purchase')
+  const [review, setReview] = useState(initial.get('status') || 'all')
+  const [payment, setPayment] = useState(initial.get('plat') || 'all')
+  const [booking, setBooking] = useState(initial.get('ksieg') || 'all')
+  const [query, setQuery] = useState(initial.get('q') ?? '')
+  const [debounced, setDebounced] = useState(query)
   const [data, setData] = useState<InboxResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -109,11 +138,29 @@ export default function KsefInboxPage() {
   const [partialFor, setPartialFor] = useState<InboxInvoice | null>(null)
   const [bookFor, setBookFor] = useState<{ invoices: InboxInvoice[]; skipped: number } | null>(null)
   const [moveFor, setMoveFor] = useState<InboxInvoice[] | null>(null)
+  const [askFor, setAskFor] = useState<InboxInvoice | null>(null)
+  const [notMineFor, setNotMineFor] = useState<InboxInvoice | null>(null)
+  const [olderOpen, setOlderOpen] = useState(false)
+  const [fuelOpen, setFuelOpen] = useState(false)
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 300)
     return () => clearTimeout(t)
   }, [query])
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const set = (k: string, v: string, none: string) => (v === none ? sp.delete(k) : sp.set(k, v))
+    set('kier', direction, 'purchase')
+    set('status', review, 'all')
+    set('plat', payment, 'all')
+    set('ksieg', booking, 'all')
+    set('q', debounced, '')
+    const s = sp.toString()
+    const href = s ? `${pathname}?${s}` : pathname
+    if (href !== `${window.location.pathname}${window.location.search}`)
+      window.history.replaceState(window.history.state, '', href)
+  }, [direction, review, payment, booking, debounced, pathname])
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -159,7 +206,9 @@ export default function KsefInboxPage() {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-        }).then(async r => (r.ok ? null : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'błąd'))),
+        }).then(async r =>
+          r.ok ? null : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'błąd'),
+        ),
       ),
     )
     const errors = results.filter((e): e is string => e !== null)
@@ -168,7 +217,17 @@ export default function KsefInboxPage() {
       toast.error(ids.length > 1 ? `Nie udało się zapisać ${errors.length} z ${ids.length}: ${first}` : first)
     } else toast.success(ids.length > 1 ? `${okMsg} (${ids.length})` : okMsg)
     load()
+    return errors.length === 0
   }
+
+  // „Zaksięguj i następna”: kolejne niezaksięgowane faktury z listy, w kolejności na ekranie
+  const unbookedQueue = (afterId: string) => {
+    const open = invoices.filter(i => i.booking_type === 'none' && i.review_status !== 'rejected')
+    const idx = open.findIndex(i => i.id === afterId)
+    return idx < 0 ? open.filter(i => i.id !== afterId) : [...open.slice(idx + 1), ...open.slice(0, idx)]
+  }
+  const bookCurrent = bookFor?.invoices.length === 1 ? bookFor.invoices[0] : null
+  const bookRemaining = bookCurrent ? unbookedQueue(bookCurrent.id).length : 0
 
   const monthRule: PurchaseMonthRule = data?.company?.purchase_month_rule ?? 'issue'
   const saveMonthRule = async (rule: PurchaseMonthRule) => {
@@ -184,6 +243,7 @@ export default function KsefInboxPage() {
     load()
   }
 
+  const ksefConnect = useKsefConnectPrompt()
   const syncNow = async () => {
     if (!companyId) return
     setSyncing(true)
@@ -194,8 +254,15 @@ export default function KsefInboxPage() {
         body: JSON.stringify({ company_id: companyId }),
       })
       const json = await res.json()
-      if (json.status === 'ok') toast.success(`Pobrano z KSeF: ${json.fetched}, nowych: ${json.created}`)
-      else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
+      if (json.noConnection) {
+        // Firma bez połączenia z KSeF: od razu okno „Połącz z KSeF”, po połączeniu pobieranie rusza samo
+        ksefConnect.prompt(() => void syncNow())
+        return
+      }
+      if (json.unavailable) handleKsefUnavailable(companyId, json.message)
+      else if (json.status === 'ok') toast.success(`Pobrano z KSeF: ${json.fetched}, nowych: ${json.created}`)
+      else if (json.status === 'partial')
+        toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
       else toast.error(json.message || json.error || 'Nie udało się pobrać faktur')
       load()
     } finally {
@@ -214,6 +281,8 @@ export default function KsefInboxPage() {
   const selectedInvoices = invoices.filter(i => selected.has(i.id))
   const selectedUnbooked = selectedInvoices.filter(i => i.booking_type === 'none')
   const selectedBooked = selectedInvoices.filter(i => i.booking_type !== 'none')
+  // Najstarsza pobrana faktura (bez filtrów listy) – podpowiedź „Pobierz wcześniejsze”
+  const oldest = data?.oldest_issue_date ?? null
 
   if (!companyId) {
     return (
@@ -229,6 +298,7 @@ export default function KsefInboxPage() {
 
   return (
     <div className="space-y-6">
+      {ksefConnect.dialog}
       {/* Nagłówek */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-1">
@@ -242,10 +312,24 @@ export default function KsefInboxPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <HistoryExportButton companyId={companyId} />
+          <Button
+            variant="outline"
+            onClick={() => setFuelOpen(true)}
+            title="Faktury za paliwo, serwis, opony, parking i leasing aut z miesiąca z odliczeniem VAT 50% albo 100%"
+          >
+            <Fuel className="mr-2 h-4 w-4" /> Paliwo i koszty aut
+          </Button>
           <Button variant="outline" asChild>
             <Link href={`/companies/${companyId}#ksef`}>
               <Settings2 className="mr-2 h-4 w-4" /> Ustawienia pobierania
             </Link>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setOlderOpen(true)}
+            title="Pobierz faktury z wcześniejszego okresu (wybrany zakres albo od początku KSeF)"
+          >
+            <History className="mr-2 h-4 w-4" /> Pobierz wcześniejsze
           </Button>
           <Button onClick={syncNow} disabled={syncing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
@@ -260,13 +344,21 @@ export default function KsefInboxPage() {
           <>
             <span className="flex items-center gap-2">
               {integ.auto_sync_enabled ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <XCircle className="h-4 w-4 text-muted-foreground" />
               )}
               Automatyczne pobieranie {integ.auto_sync_enabled ? 'włączone (codziennie rano)' : 'wyłączone'}
             </span>
             <span className="text-muted-foreground">Ostatnio: {dt(integ.last_auto_sync_at)}</span>
+            {oldest && (
+              <span className="text-muted-foreground">
+                Pobrane od: {oldest.slice(8, 10)}.{oldest.slice(5, 7)}.{oldest.slice(0, 4)} ·{' '}
+                <button type="button" className="text-primary hover:underline" onClick={() => setOlderOpen(true)}>
+                  pobierz wcześniejsze
+                </button>
+              </span>
+            )}
             {integ.last_auto_sync_status && integ.last_auto_sync_status !== 'ok' && (
               <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">
                 <AlertTriangle className="h-4 w-4" /> {integ.last_auto_sync_message}
@@ -350,6 +442,7 @@ export default function KsefInboxPage() {
                   {v}
                 </SelectItem>
               ))}
+              <SelectItem value="not_mine">Zgłoszone: to nie nasza</SelectItem>
             </SelectContent>
           </Select>
           <Select value={payment} onValueChange={setPayment}>
@@ -393,7 +486,10 @@ export default function KsefInboxPage() {
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
           <span className="mr-2 font-medium">Zaznaczone: {selected.size}</span>
           {selectedUnbooked.length > 0 && (
-            <Button size="sm" onClick={() => setBookFor({ invoices: selectedUnbooked, skipped: selectedBooked.length })}>
+            <Button
+              size="sm"
+              onClick={() => setBookFor({ invoices: selectedUnbooked, skipped: selectedBooked.length })}
+            >
               <BookCheck className="mr-1 h-4 w-4" /> Zaksięguj zaznaczone ({selectedUnbooked.length})
             </Button>
           )}
@@ -402,13 +498,25 @@ export default function KsefInboxPage() {
               <CalendarClock className="mr-1 h-4 w-4" /> Przenieś do miesiąca ({selectedBooked.length})
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => patch([...selected], { review_status: 'accepted' }, 'Zaakceptowano')}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => patch([...selected], { review_status: 'accepted' }, 'Zaakceptowano')}
+          >
             <CheckCircle2 className="mr-1 h-4 w-4" /> Akceptuj
           </Button>
-          <Button size="sm" variant="outline" onClick={() => patch([...selected], { review_status: 'to_clarify' }, 'Oznaczono do wyjaśnienia')}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => patch([...selected], { review_status: 'to_clarify' }, 'Oznaczono do wyjaśnienia')}
+          >
             <CircleHelp className="mr-1 h-4 w-4" /> Do wyjaśnienia
           </Button>
-          <Button size="sm" variant="outline" onClick={() => patch([...selected], { payment_status: 'paid' }, 'Oznaczono jako zapłacone')}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => patch([...selected], { payment_status: 'paid' }, 'Oznaczono jako zapłacone')}
+          >
             <Banknote className="mr-1 h-4 w-4" /> Zapłacone
           </Button>
         </div>
@@ -461,12 +569,17 @@ export default function KsefInboxPage() {
               )}
               {invoices.map(inv => {
                 const partyName = direction === 'purchase' ? inv.seller_name : inv.buyer_name
-                const partyNip = direction === 'purchase' ? inv.seller_nip : inv.buyer_nip ?? inv.buyer_identifier_value
+                const partyNip =
+                  direction === 'purchase' ? inv.seller_nip : (inv.buyer_nip ?? inv.buyer_identifier_value)
                 const cat = KPIR_CATEGORIES.find(c => c.key === inv.kpir_category)
                 return (
                   <TableRow key={inv.id} data-state={selected.has(inv.id) ? 'selected' : undefined}>
                     <TableCell>
-                      <Checkbox checked={selected.has(inv.id)} onCheckedChange={() => toggle(inv.id)} aria-label="Zaznacz" />
+                      <Checkbox
+                        checked={selected.has(inv.id)}
+                        onCheckedChange={() => toggle(inv.id)}
+                        aria-label="Zaznacz"
+                      />
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{inv.issue_date ?? '—'}</TableCell>
                     <TableCell>
@@ -488,6 +601,42 @@ export default function KsefInboxPage() {
                       <Badge variant="outline" className={REVIEW_STYLE[inv.review_status]}>
                         {REVIEW_STATUS_LABELS[inv.review_status]}
                       </Badge>
+                      {inv.not_mine_at && (
+                        <Link
+                          href={`/ksef/${inv.id}`}
+                          className="mt-1 block max-w-[220px] text-[11px] text-rose-700 hover:underline dark:text-rose-300"
+                          title={inv.not_mine_note ?? ''}
+                        >
+                          „To nie moja faktura”: {notMineReasonLabel(inv.not_mine_reason)}
+                          {inv.not_mine_confirmed_at ? ' – potwierdzone' : ' – do potwierdzenia'}
+                        </Link>
+                      )}
+                      {inv.own_check === 'ask' && !inv.not_mine_at && (
+                        <Link
+                          href={`/ksef/${inv.id}`}
+                          className="mt-1 block max-w-[220px] text-[11px] text-rose-700 hover:underline dark:text-rose-300"
+                          title="Faktura jest zapłacona, ale tej płatności nie ma na koncie firmy"
+                        >
+                          Czy to zakup firmy? Brak płatności na koncie firmy
+                        </Link>
+                      )}
+                      {inv.client_question_at && !inv.client_answer_at && (
+                        <p
+                          className="mt-1 text-[11px] text-rose-700 dark:text-rose-300"
+                          title={inv.client_question ?? ''}
+                        >
+                          Zapytano klienta – czeka na odpowiedź
+                        </p>
+                      )}
+                      {inv.client_answer_at && (
+                        <p
+                          className="mt-1 max-w-[220px] text-[11px] text-emerald-700 dark:text-emerald-300"
+                          title={inv.client_answer ?? ''}
+                        >
+                          Klient: {inv.client_answer_known ? 'to nasz zakup' : 'dokument odrzucony, to nie nasz zakup'}
+                          {inv.client_answer ? ` – ${inv.client_answer}` : ''}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className={`text-sm ${PAYMENT_STYLE[inv.payment_status]}`}>
                       {PAYMENT_STATUS_LABELS[inv.payment_status]}
@@ -501,14 +650,23 @@ export default function KsefInboxPage() {
                       {inv.booking_type === 'none' ? (
                         <span className="text-muted-foreground">—</span>
                       ) : (
-                        <span title={cat?.label}>
+                        <span title={inv.gl_account ? `Konto ${inv.gl_account}` : cat?.label}>
                           {BOOKING_LABELS[inv.booking_type]}
-                          {cat && <span className="text-muted-foreground"> · kol. {cat.column}</span>}
-                          {inv.booking_date && inv.issue_date && inv.booking_date.slice(0, 7) !== inv.issue_date.slice(0, 7) && (
-                            <span className="block text-xs text-amber-700 dark:text-amber-300" title={`Data księgowania ${inv.booking_date}`}>
-                              w miesiącu {inv.booking_date.slice(5, 7)}.{inv.booking_date.slice(0, 4)}
-                            </span>
+                          {inv.gl_account ? (
+                            <span className="text-muted-foreground"> · konto {inv.gl_account}</span>
+                          ) : (
+                            cat && <span className="text-muted-foreground"> · kol. {cat.column}</span>
                           )}
+                          {inv.booking_date &&
+                            inv.issue_date &&
+                            inv.booking_date.slice(0, 7) !== inv.issue_date.slice(0, 7) && (
+                              <span
+                                className="block text-xs text-amber-700 dark:text-amber-300"
+                                title={`Data księgowania ${inv.booking_date}`}
+                              >
+                                w miesiącu {inv.booking_date.slice(5, 7)}.{inv.booking_date.slice(0, 4)}
+                              </span>
+                            )}
                         </span>
                       )}
                     </TableCell>
@@ -532,12 +690,27 @@ export default function KsefInboxPage() {
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuLabel className="text-xs text-muted-foreground">Oznacz</DropdownMenuLabel>
-                          <DropdownMenuItem onClick={() => patch([inv.id], { review_status: 'accepted' }, 'Zaakceptowano')}>
+                          <DropdownMenuItem
+                            onClick={() => patch([inv.id], { review_status: 'accepted' }, 'Zaakceptowano')}
+                          >
                             <CheckCircle2 className="mr-2 h-4 w-4" /> Zaakceptowana
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => patch([inv.id], { review_status: 'to_clarify' }, 'Do wyjaśnienia')}>
+                          <DropdownMenuItem
+                            onClick={() => patch([inv.id], { review_status: 'to_clarify' }, 'Do wyjaśnienia')}
+                          >
                             <CircleHelp className="mr-2 h-4 w-4" /> Do wyjaśnienia
                           </DropdownMenuItem>
+                          {data?.ask_client && (
+                            <DropdownMenuItem onClick={() => setAskFor(inv)}>
+                              <CircleHelp className="mr-2 h-4 w-4 text-rose-600" /> Nie znam tej faktury – zapytaj
+                              klienta
+                            </DropdownMenuItem>
+                          )}
+                          {canReportNotMine(inv) && !inv.not_mine_at && (
+                            <DropdownMenuItem onClick={() => setNotMineFor(inv)}>
+                              <FileX2 className="mr-2 h-4 w-4 text-rose-600" /> To nie moja faktura
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem onClick={() => patch([inv.id], { review_status: 'rejected' }, 'Odrzucono')}>
                             <XCircle className="mr-2 h-4 w-4" /> Odrzucona
                           </DropdownMenuItem>
@@ -551,10 +724,13 @@ export default function KsefInboxPage() {
                               key={p}
                               disabled={inv.payment_status === p && p !== 'partial'}
                               onClick={() =>
-                                p === 'partial' ? setPartialFor(inv) : patch([inv.id], { payment_status: p }, PAYMENT_STATUS_LABELS[p])
+                                p === 'partial'
+                                  ? setPartialFor(inv)
+                                  : patch([inv.id], { payment_status: p }, PAYMENT_STATUS_LABELS[p])
                               }
                             >
-                              <Banknote className="mr-2 h-4 w-4" /> {p === 'partial' ? 'Zapłacono częściowo…' : PAYMENT_STATUS_LABELS[p]}
+                              <Banknote className="mr-2 h-4 w-4" />{' '}
+                              {p === 'partial' ? 'Zapłacono częściowo…' : PAYMENT_STATUS_LABELS[p]}
                             </DropdownMenuItem>
                           ))}
                           <DropdownMenuSeparator />
@@ -563,7 +739,9 @@ export default function KsefInboxPage() {
                             {inv.booking_type === 'none' ? 'Zaksięguj (koszt / przychód)' : 'Zmień księgowanie'}
                           </DropdownMenuItem>
                           {inv.booking_type !== 'none' && (
-                            <DropdownMenuItem onClick={() => patch([inv.id], { booking: { type: 'none' } }, 'Cofnięto księgowanie')}>
+                            <DropdownMenuItem
+                              onClick={() => patch([inv.id], { booking: { type: 'none' } }, 'Cofnięto księgowanie')}
+                            >
                               <Download className="mr-2 h-4 w-4 rotate-180" /> Cofnij księgowanie
                             </DropdownMenuItem>
                           )}
@@ -589,7 +767,8 @@ export default function KsefInboxPage() {
           <ul className="mt-3 space-y-1 text-muted-foreground">
             {data.runs.map(r => (
               <li key={r.started_at}>
-                {dt(r.started_at)} · {r.trigger === 'cron' ? 'automatycznie' : 'ręcznie'} · {r.status} · nowych {r.created_count}
+                {dt(r.started_at)} · {r.trigger === 'cron' ? 'automatycznie' : 'ręcznie'} · {r.status} · nowych{' '}
+                {r.created_count}
                 {r.message && r.status !== 'ok' ? ` · ${r.message}` : ''}
               </li>
             ))}
@@ -601,15 +780,22 @@ export default function KsefInboxPage() {
         invoice={partialFor}
         onOpenChange={v => !v && setPartialFor(null)}
         onConfirm={async (target, r) => {
-          await patch([target.id], r.payment_status === 'partial' ? r : { payment_status: r.payment_status }, r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : PAYMENT_STATUS_LABELS[r.payment_status])
+          await patch(
+            [target.id],
+            r.payment_status === 'partial' ? r : { payment_status: r.payment_status },
+            r.payment_status === 'partial' ? 'Zapisano częściową zapłatę' : PAYMENT_STATUS_LABELS[r.payment_status],
+          )
         }}
       />
+      <AskClientDialog invoice={askFor} onOpenChange={v => !v && setAskFor(null)} onSent={load} />
       <MoveMonthDialog
         invoices={moveFor}
         onOpenChange={v => !v && setMoveFor(null)}
         onConfirm={async month => {
           // Faktury, które już są w tym miesiącu, zostają bez zmian
-          const ids = (moveFor ?? []).filter(i => (i.booking_date ?? i.issue_date ?? '').slice(0, 7) !== month).map(i => i.id)
+          const ids = (moveFor ?? [])
+            .filter(i => (i.booking_date ?? i.issue_date ?? '').slice(0, 7) !== month)
+            .map(i => i.id)
           if (ids.length) await patch(ids, { move_to_month: month }, 'Przeniesiono do innego miesiąca')
         }}
       />
@@ -621,9 +807,36 @@ export default function KsefInboxPage() {
         skipped={bookFor?.skipped ?? 0}
         rule={monthRule}
         defaultType={direction === 'sale' ? 'revenue' : 'cost'}
+        companyId={companyId}
         onConfirm={async b => {
-          if (bookFor) await patch(bookFor.invoices.map(i => i.id), { booking: b }, 'Zaksięgowano')
+          if (bookFor)
+            await patch(
+              bookFor.invoices.map(i => i.id),
+              { booking: b },
+              'Zaksięgowano',
+            )
         }}
+        remaining={bookRemaining}
+        onConfirmNext={async b => {
+          if (!bookCurrent) return
+          const next = unbookedQueue(bookCurrent.id)[0]
+          const ok = await patch([bookCurrent.id], { booking: b }, 'Zaksięgowano')
+          if (!ok) return
+          setBookFor(next ? { invoices: [next], skipped: 0 } : null)
+        }}
+      />
+
+      <NotMineDialog invoice={notMineFor} onOpenChange={o => !o && setNotMineFor(null)} onDone={load} />
+
+      <FuelMonthDialog open={fuelOpen} onOpenChange={setFuelOpen} companyId={companyId} onBooked={load} />
+
+      <InvoiceImportModal
+        open={olderOpen}
+        onOpenChange={setOlderOpen}
+        onImport={invs => importSelectedKsefInvoices(companyId, invs)}
+        onSynced={load}
+        companyId={companyId}
+        companyName={activeCompany?.name}
       />
     </div>
   )

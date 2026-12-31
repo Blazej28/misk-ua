@@ -12,7 +12,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate } from '@/lib/przechowalnia/country'
 import { matchesQuery } from '@/lib/przechowalnia/core'
-import { MigrationNotice, Page, SeasonBadge, StatusBadge, TiresHeader, placeLabel, tiresText } from '@/components/przechowalnia/ui'
+import {
+  MigrationNotice,
+  Page,
+  SeasonBadge,
+  StatusBadge,
+  TiresHeader,
+  placeLabel,
+  tiresText,
+} from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
 
 const FILTERS = [
@@ -35,8 +43,19 @@ export default function SetsPage() {
     const cust = new Map(data.customers.map(c => [c.id, c]))
     const plate = new Map(data.vehicles.map(v => [v.id, v.plate]))
     return data.sets
-      .filter(s => (filter === 'all' ? true : filter === 'replace' ? s.needs_replacement && s.status === 'stored' : s.status === filter))
-      .map(s => ({ ...s, customer: cust.get(s.customer_id), plate: s.vehicle_id ? plate.get(s.vehicle_id) ?? '' : '', place: placeLabel(data.locations, s.location_id) }))
+      .filter(s =>
+        filter === 'all'
+          ? true
+          : filter === 'replace'
+            ? s.needs_replacement && s.status === 'stored'
+            : s.status === filter,
+      )
+      .map(s => ({
+        ...s,
+        customer: cust.get(s.customer_id),
+        plate: s.vehicle_id ? (plate.get(s.vehicle_id) ?? '') : '',
+        place: placeLabel(data.locations, s.location_id),
+      }))
       .filter(s => matchesQuery([s.number, s.customer?.name, s.customer?.phone, s.plate, s.size, s.brand, s.place], q))
   }, [data, filter, q])
 
@@ -56,7 +75,12 @@ export default function SetsPage() {
       <MigrationNotice show={needsMigration} />
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map(f => (
-          <Button key={f.key} size="sm" variant={filter === f.key ? 'default' : 'outline'} onClick={() => setFilter(f.key)}>
+          <Button
+            key={f.key}
+            size="sm"
+            variant={filter === f.key ? 'default' : 'outline'}
+            onClick={() => setFilter(f.key)}
+          >
             {f.label}
           </Button>
         ))}
@@ -89,7 +113,11 @@ export default function SetsPage() {
               </TableHeader>
               <TableBody>
                 {rows.map(s => (
-                  <TableRow key={s.id} className="cursor-pointer" onClick={() => router.push(`/przechowalnia/komplety/${s.id}`)}>
+                  <TableRow
+                    key={s.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/przechowalnia/komplety/${s.id}`)}
+                  >
                     <TableCell className="font-mono font-medium">{s.number}</TableCell>
                     <TableCell>
                       {s.customer?.name}
@@ -103,8 +131,14 @@ export default function SetsPage() {
                       {tiresText(s)}
                       {s.needs_replacement && <span className="block text-xs text-red-600">{T.sets.replace}</span>}
                     </TableCell>
-                    <TableCell className="font-mono">{s.status === 'stored' ? s.place || <span className="text-amber-600">{T.sets.noPlace}</span> : ''}</TableCell>
-                    <TableCell className="whitespace-nowrap text-sm">{s.status === 'stored' ? fmtDate(s.storage_until) : ''}</TableCell>
+                    <TableCell className="font-mono">
+                      {s.status === 'stored'
+                        ? s.place || <span className="text-amber-700 dark:text-amber-400">{T.sets.noPlace}</span>
+                        : ''}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">
+                      {s.status === 'stored' ? fmtDate(s.storage_until) : ''}
+                    </TableCell>
                     <TableCell>
                       <StatusBadge status={s.status} />
                     </TableCell>

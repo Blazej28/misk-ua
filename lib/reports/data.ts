@@ -6,7 +6,9 @@ import { resolveSpread, type CostItem } from './cost-spread'
 type Row = Record<string, unknown>
 
 /** Wszystkie wiersze zapytania (Supabase oddaje najwyżej 1000 naraz). */
-async function all(build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) {
+async function all(
+  build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+) {
   const out: Row[] = []
   for (let from = 0; from < 50000; from += 1000) {
     const { data, error } = await build(from, from + 999)
@@ -40,7 +42,10 @@ export async function loadCostItems(companyId: string, since: string) {
   const invoices = await all((a, b) =>
     supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, issue_date, net_amount, net_pln, category_id, scope_id, project_id, cost_split, review_status, private_status, ' + INVOICE_SPREAD_COLUMNS)
+      .select(
+        'id, invoice_number, seller_name, issue_date, net_amount, net_pln, category_id, scope_id, project_id, cost_split, review_status, private_status, ' +
+          INVOICE_SPREAD_COLUMNS,
+      )
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', since)
@@ -76,7 +81,13 @@ export async function loadCostItems(companyId: string, since: string) {
   }
 
   const items: CostItem[] = []
-  const make = (inv: Row, net: number, categoryId: string | null, projectId: string | null, scopeId: string | null): CostItem => {
+  const make = (
+    inv: Row,
+    net: number,
+    categoryId: string | null,
+    projectId: string | null,
+    scopeId: string | null,
+  ): CostItem => {
     const cat = categoryId ? catById.get(categoryId) : undefined
     const cs = categoryId ? settings.get(categoryId) : undefined
     const date = String(inv.issue_date)
@@ -102,7 +113,11 @@ export async function loadCostItems(companyId: string, since: string) {
     const netPln = num(inv.net_pln ?? inv.net_amount)
     const fx = num(inv.net_amount) ? netPln / num(inv.net_amount) : 1
     if (ls?.length) {
-      for (const l of ls) items.push({ ...make(inv, num(l.net_amount) * fx, str(l.category_id), str(l.project_id), str(l.scope_id)), split: true })
+      for (const l of ls)
+        items.push({
+          ...make(inv, num(l.net_amount) * fx, str(l.category_id), str(l.project_id), str(l.scope_id)),
+          split: true,
+        })
     } else {
       items.push(make(inv, netPln, str(inv.category_id), str(inv.project_id), str(inv.scope_id)))
     }
@@ -111,7 +126,11 @@ export async function loadCostItems(companyId: string, since: string) {
     items,
     categories: categories.map(c => {
       const cs = settings.get(c.id)
-      const eff = resolveSpread(null, { mode: str(cs?.cost_spread), months: num(cs?.spread_months) || null, name: c.name })
+      const eff = resolveSpread(null, {
+        mode: str(cs?.cost_spread),
+        months: num(cs?.spread_months) || null,
+        name: c.name,
+      })
       return { id: c.id, name: c.name, color: c.color, archived: c.archived, spread: eff }
     }),
     scopes: scopes.map(sc => ({ id: sc.id, name: sc.name, color: sc.color, archived: sc.archived })),

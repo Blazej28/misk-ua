@@ -13,5 +13,7 @@ export async function GET(_r: NextRequest, { params }: { params: Promise<{ id: s
   if (g.error) return g.error
   const photo = await draftPhoto(companyId, id, Math.max(0, Number(n) || 0))
   if (!photo) return notFound()
-  return new NextResponse(photo.data, { headers: { 'Content-Type': photo.mime, 'Cache-Control': 'private, max-age=3600' } })
+  return new NextResponse(photo.data, {
+    headers: { 'Content-Type': photo.mime, 'Cache-Control': 'private, max-age=3600' },
+  })
 }

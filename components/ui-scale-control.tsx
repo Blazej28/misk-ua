@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { UI_SCALES, UI_SCALE_DEFAULT, applyUiScale, readUiScale } from '@/lib/ui-scale'
@@ -14,11 +15,19 @@ export function UiScaleControl() {
     applyUiScale(next)
     setScale(next)
   }
-  const btn = 'flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:bg-muted disabled:opacity-40'
+  const btn =
+    'flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:bg-muted disabled:opacity-40'
   return (
     <div className="flex items-center gap-2 px-2 py-1.5 text-sm" onKeyDown={e => e.stopPropagation()}>
       <span className="flex-1">Rozmiar widoku</span>
-      <button type="button" className={btn} title="Pomniejsz (A-)" aria-label="Pomniejsz widok" disabled={idx <= 0} onClick={() => set(idx - 1)}>
+      <button
+        type="button"
+        className={btn}
+        title="Pomniejsz (A-)"
+        aria-label="Pomniejsz widok"
+        disabled={idx <= 0}
+        onClick={() => set(idx - 1)}
+      >
         <Minus className="h-3.5 w-3.5" />
       </button>
       <button
@@ -27,9 +36,16 @@ export function UiScaleControl() {
         title="Przywróć 100%"
         onClick={() => set((UI_SCALES as readonly number[]).indexOf(UI_SCALE_DEFAULT))}
       >
-        {scale.toLocaleString('pl-PL')}%
+        {scale.toLocaleString(APP_LOCALE)}%
       </button>
-      <button type="button" className={btn} title="Powiększ (A+)" aria-label="Powiększ widok" disabled={idx >= UI_SCALES.length - 1} onClick={() => set(idx + 1)}>
+      <button
+        type="button"
+        className={btn}
+        title="Powiększ (A+)"
+        aria-label="Powiększ widok"
+        disabled={idx >= UI_SCALES.length - 1}
+        onClick={() => set(idx + 1)}
+      >
         <Plus className="h-3.5 w-3.5" />
       </button>
     </div>

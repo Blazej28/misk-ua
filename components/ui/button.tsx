@@ -17,8 +17,7 @@ const buttonVariants = cva(
           'border border-border bg-card shadow-[0_1px_2px_oklch(0.25_0.05_262/0.06)] hover:bg-hover hover:border-primary/30 hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/60 dark:hover:border-primary/50',
         secondary:
           'bg-secondary text-secondary-foreground shadow-[0_1px_0_0_oklch(1_0_0/0.15)_inset,0_4px_12px_-6px_oklch(0.6_0.13_166/0.6)] hover:bg-secondary/85',
-        ghost:
-          'hover:bg-hover hover:text-foreground',
+        ghost: 'hover:bg-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -49,13 +48,7 @@ function Button({
   }) {
   const Comp = asChild ? Slot : 'button'
 
-  return (
-    <Comp
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  )
+  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
 }
 
 export { Button, buttonVariants }

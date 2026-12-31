@@ -1,6 +1,8 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import type { KitItemRole } from './materials'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Propozycja wyceny pozycji oferty, której nie ma w cenniku (oferta z zapytania, „Brak odpowiednika”).
@@ -9,7 +11,7 @@ import type { KitItemRole } from './materials'
  * i stawkę robocizny. Wszystko trafia do okna wyceny jako propozycja do sprawdzenia przez człowieka.
  */
 
-const MODELS = [process.env.OFFER_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.OFFER_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -60,7 +62,10 @@ export interface ItemDraft {
   base_note: string | null
 }
 
-export function draftPrompt(input: DraftInput, ctx: { materials: DraftMaterial[]; kits: DraftKit[]; examples: DraftExample[]; departments: string[] }): string {
+export function draftPrompt(
+  input: DraftInput,
+  ctx: { materials: DraftMaterial[]; kits: DraftKit[]; examples: DraftExample[]; departments: string[] },
+): string {
   const money = (v: number) => (Math.round(v * 100) / 100).toString()
   return [
     'Jesteś kosztorysantem firmy wykonawczej w Polsce (roboty wykończeniowe i budowlane).',
@@ -80,14 +85,27 @@ export function draftPrompt(input: DraftInput, ctx: { materials: DraftMaterial[]
     ...(ctx.departments.length ? ctx.departments.map(d => `- ${d}`) : ['(brak)']),
     '',
     'BAZA MATERIAŁÓW FIRMY (id | nazwa | cena netto za jednostkę):',
-    ...(ctx.materials.length ? ctx.materials.slice(0, 250).map(m => `- ${m.id} | ${m.name}${m.category ? ` (${m.category})` : ''} | ${money(m.unit_price)} грн/${m.unit}`) : ['(brak)']),
+    ...(ctx.materials.length
+      ? ctx.materials
+          .slice(0, 250)
+          .map(
+            m => `- ${m.id} | ${m.name}${m.category ? ` (${m.category})` : ''} | ${money(m.unit_price)} грн/${m.unit}`,
+          )
+      : ['(brak)']),
     '',
     'ZESTAWY FIRMY (id | nazwa [j.m.] | składniki):',
-    ...(ctx.kits.length ? ctx.kits.slice(0, 120).map(k => `- ${k.id} | ${k.name} [${k.unit}] | ${k.items.slice(0, 200)}`) : ['(brak)']),
+    ...(ctx.kits.length
+      ? ctx.kits.slice(0, 120).map(k => `- ${k.id} | ${k.name} [${k.unit}] | ${k.items.slice(0, 200)}`)
+      : ['(brak)']),
     '',
     'PODOBNE POZYCJE CENNIKA FIRMY (nazwa [j.m.]: robocizna, mat. pomocniczy):',
     ...(ctx.examples.length
-      ? ctx.examples.slice(0, 40).map(e => `- ${e.name} [${e.unit}]: rob. ${e.labor ?? '—'} грн, pom. ${e.aux ?? '—'} грн${e.department ? ` (dział: ${e.department})` : ''}`)
+      ? ctx.examples
+          .slice(0, 40)
+          .map(
+            e =>
+              `- ${e.name} [${e.unit}]: rob. ${e.labor ?? '—'} грн, pom. ${e.aux ?? '—'} грн${e.department ? ` (dział: ${e.department})` : ''}`,
+          )
       : ['(brak)']),
     '',
     'Odpowiedz wyłącznie JSON:',
@@ -96,9 +114,17 @@ export function draftPrompt(input: DraftInput, ctx: { materials: DraftMaterial[]
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() ? Number(v.replace(',', '.')) : NaN)
+const num = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v)
+    ? v
+    : typeof v === 'string' && v.trim()
+      ? Number(v.replace(',', '.'))
+      : NaN
 
-export function parseDraft(text: string, ctx: { materialIds: Set<string>; kitIds: Set<string>; departments: string[] }): ItemDraft | null {
+export function parseDraft(
+  text: string,
+  ctx: { materialIds: Set<string>; kitIds: Set<string>; departments: string[] },
+): ItemDraft | null {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
   let raw: Record<string, unknown>
@@ -133,7 +159,10 @@ export function parseDraft(text: string, ctx: { materialIds: Set<string>; kitIds
     department: dept ? (deptByLower.get(dept.toLowerCase()) ?? null) : null,
     kit_id: kit && ctx.kitIds.has(kit) ? kit : null,
     materials: materials.slice(0, 20),
-    missing: (Array.isArray(raw.missing) ? raw.missing : []).map(x => str(x, 120)).filter((x): x is string => !!x).slice(0, 10),
+    missing: (Array.isArray(raw.missing) ? raw.missing : [])
+      .map(x => str(x, 120))
+      .filter((x): x is string => !!x)
+      .slice(0, 10),
     labor: labor >= 0 && labor < 100_000 ? Math.round(labor * 100) / 100 : null,
     labor_note: str(raw.labor_note, 400),
     base_note: str(raw.base_note, 400),
@@ -146,11 +175,21 @@ export async function proposeItemDraft(
   input: DraftInput,
   ctx: { materials: DraftMaterial[]; kits: DraftKit[]; examples: DraftExample[]; departments: string[] },
 ): Promise<ItemDraft | { error: string }> {
-  const parseCtx = { materialIds: new Set(ctx.materials.map(m => m.id)), kitIds: new Set(ctx.kits.map(k => k.id)), departments: ctx.departments }
+  const parseCtx = {
+    materialIds: new Set(ctx.materials.map(m => m.id)),
+    kitIds: new Set(ctx.kits.map(k => k.id)),
+    departments: ctx.departments,
+  }
   const prompt = draftPrompt(input, ctx)
   for (const model of MODELS) {
     try {
-      const { text, usage } = await generateText({ model, abortSignal: AbortSignal.timeout(60_000), maxOutputTokens: 2_000, prompt })
+      await assertAiBudget(companyId)
+      const { text, usage } = await generateText({
+        model,
+        abortSignal: AbortSignal.timeout(60_000),
+        maxOutputTokens: 2_000,
+        prompt,
+      })
       await recordAiTokens({ companyId, userId, source: 'offers', model: String(model), usage })
       const out = parseDraft(text, parseCtx)
       if (out) return out
@@ -176,7 +215,11 @@ function words(s: string): Set<string> {
 }
 
 /** Pozycje cennika najbardziej podobne z nazwy (najpierw te z robocizną). */
-export function similarExamples<T extends { name: string; cost_labor?: number | null }>(name: string, products: T[], limit = 25): T[] {
+export function similarExamples<T extends { name: string; cost_labor?: number | null }>(
+  name: string,
+  products: T[],
+  limit = 25,
+): T[] {
   const w = words(name)
   return products
     .map(p => {

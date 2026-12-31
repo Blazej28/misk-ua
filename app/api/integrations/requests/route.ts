@@ -1,14 +1,24 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess, requireSuperAdminUser, requireUser } from '@/lib/auth/company-access'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 // POST /api/integrations/requests - Utwórz nowe zgłoszenie integracji
 export async function POST(request: NextRequest) {
+  let __sessionUserId: string | null = null
   {
-    const __cid = (await request.clone().json().catch(() => ({})))?.company_id
-    const __g = __cid ? await requireCompanyAccess(__cid) : await requireUser()
+    const __cid = (
+      await request
+        .clone()
+        .json()
+        .catch(() => ({}))
+    )?.company_id
+    // Zgłoszenie dla firmy: bez „Tylko podgląd”; autor zawsze z sesji (G-11, przegląd 15.12)
+    const __g = __cid ? await requireCompanyAccess(__cid, { write: true }) : await requireUser()
     if (__g.error) return __g.error
+    __sessionUserId =
+      ('access' in __g && __g.access ? __g.access.user.id : (__g as { user?: { id: string } }).user?.id) ?? null
   }
   try {
     const body = await request.json()
@@ -16,25 +26,19 @@ export async function POST(request: NextRequest) {
 
     // Walidacja
     if (!system_name || !description || !priority || !contact_email || !company_id) {
-      return NextResponse.json(
-        { success: false, error: 'Brakujące wymagane pola' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Brakujące wymagane pola' }, { status: 400 })
     }
 
     // Walidacja priorytetu
     if (!['low', 'medium', 'high'].includes(priority)) {
-      return NextResponse.json(
-        { success: false, error: 'Niepoprawny priorytet' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Niepoprawny priorytet' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
 
     // Pobierz ID użytkownika z sekcji auth (jeśli dostępny)
     // Traktujemy to jako anonimowe zgłoszenie - user_id będzie pusty lub ustawiony później
-    const userId = request.headers.get('x-user-id') || null
+    const userId = __sessionUserId
 
     // Utwórz zgłoszenie
     const { data: request_data, error } = await supabase
@@ -53,10 +57,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Error creating integration request:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd podczas zapisywania zgłoszenia' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd podczas zapisywania zgłoszenia' }, { status: 500 })
     }
 
     // Log dla admina
@@ -68,10 +69,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in integration requests API:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -90,10 +88,7 @@ export async function GET(request: NextRequest) {
 
     const supabase = createServiceRoleClient()
 
-    let query = supabase
-      .from('integration_requests')
-      .select('*')
-      .order('created_at', { ascending: false })
+    let query = supabase.from('integration_requests').select('*').order('created_at', { ascending: false })
 
     // Filtry
     if (companyId) {
@@ -109,7 +104,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Paginacja
-    query = query.range(offset, offset + limit - 1)
+    query = query.order('id').range(offset, offset + limit - 1)
 
     const { data, error, count } = await query
 
@@ -117,7 +112,7 @@ export async function GET(request: NextRequest) {
       console.error('Error fetching integration requests:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
-        { status: 500 }
+        { status: safeErrorStatus(error?.message) },
       )
     }
 
@@ -128,10 +123,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in GET integration requests:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -144,18 +136,12 @@ export async function PUT(request: NextRequest) {
     const { id, status, notes } = body
 
     if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'ID zgłoszenia jest wymagane' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'ID zgłoszenia jest wymagane' }, { status: 400 })
     }
 
     // Walidacja statusu
     if (status && !['new', 'in_analysis', 'planned', 'rejected', 'completed'].includes(status)) {
-      return NextResponse.json(
-        { success: false, error: 'Niepoprawny status' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Niepoprawny status' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
@@ -178,12 +164,8 @@ export async function PUT(request: NextRequest) {
 
     if (error) {
       console.error('Error updating integration request:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd podczas aktualizacji zgłoszenia' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd podczas aktualizacji zgłoszenia' }, { status: 500 })
     }
-
 
     return NextResponse.json({
       success: true,
@@ -192,10 +174,6 @@ export async function PUT(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in PUT integration requests:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
-

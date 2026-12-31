@@ -8,5 +8,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const a = await requireCompanyProtocol(id, true)
   if ('error' in a) return a.error
-  return NextResponse.json({ invoices: await protocolInvoiceCandidates(a.protocol) }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { invoices: await protocolInvoiceCandidates(a.protocol) },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }

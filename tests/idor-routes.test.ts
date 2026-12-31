@@ -12,16 +12,36 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) => {
       const f: Record<string, unknown> = {}
       const q: Record<string, unknown> = {}
-      const rec = (op: string) => (...args: unknown[]) => {
-        calls.push({ table, op, args })
-        if (op === 'eq') f[args[0] as string] = args[1]
-        return q
-      }
-      for (const op of ['select', 'eq', 'in', 'is', 'or', 'ilike', 'order', 'limit', 'update', 'insert', 'maybeSingle', 'single'])
+      const rec =
+        (op: string) =>
+        (...args: unknown[]) => {
+          calls.push({ table, op, args })
+          if (op === 'eq') f[args[0] as string] = args[1]
+          return q
+        }
+      for (const op of [
+        'select',
+        'eq',
+        'in',
+        'is',
+        'or',
+        'ilike',
+        'order',
+        'limit',
+        'update',
+        'insert',
+        'maybeSingle',
+        'single',
+      ])
         q[op] = rec(op)
       q.then = (res: (v: unknown) => void) => {
         if (table === 'company_users') {
-          res({ data: memberships.filter(m => (!f.user_id || m.user_id === f.user_id) && (!f.company_id || m.company_id === f.company_id)), error: null })
+          res({
+            data: memberships.filter(
+              m => (!f.user_id || m.user_id === f.user_id) && (!f.company_id || m.company_id === f.company_id),
+            ),
+            error: null,
+          })
         } else res({ data: [], error: null })
       }
       return q

@@ -17,7 +17,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { data: row, error } = await supabase.from('hr_postings').select('id, company_id').eq('id', id).maybeSingle()
   if (error) return postingDbError(error)
   if (!row) return NextResponse.json({ error: UI.errors.notFound }, { status: 404 })
-  const auth = await requireHrAccess(row.company_id as string)
+  const auth = await requireHrAccess(row.company_id as string, { write: true })
   if (auth.error) return auth.error
   const { error: e2 } = await supabase.from('hr_postings').delete().eq('id', id)
   if (e2) return postingDbError(e2)
@@ -39,7 +39,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .maybeSingle()
   if (error) return postingDbError(error)
   if (!row) return NextResponse.json({ error: UI.errors.notFound }, { status: 404 })
-  const auth = await requireHrAccess(row.company_id as string)
+  const auth = await requireHrAccess(row.company_id as string, { write: true })
   if (auth.error) return auth.error
   const proposal = row.ai_proposal as PostingProposal | null
   if (b.action === 'apply_proposal' && proposal) {

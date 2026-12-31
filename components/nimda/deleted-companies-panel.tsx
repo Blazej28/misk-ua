@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, ArchiveRestore, CalendarClock, History, Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -9,7 +10,14 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 interface DeletedCompany {
   id: string
@@ -31,6 +39,8 @@ interface CompanyEvent {
   company_name: string | null
   company_nip: string | null
   action: 'deleted' | 'restored' | 'retention_set' | 'purged'
+  /** Pliki trwale usuniętej firmy: czekają na usunięcie albo próby się skończyły */
+  files?: 'pending' | 'stuck' | null
   actor_name: string | null
   details: Record<string, unknown>
   created_at: string
@@ -50,9 +60,15 @@ const REMOVER_ROLE: Record<string, string> = {
 }
 
 const fmtDate = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'
+  s ? new Date(s).toLocaleDateString(APP_LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'
 const fmtDateTime = (s: string) =>
-  new Date(s).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  new Date(s).toLocaleString(APP_LOCALE, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
 function daysLeft(retainUntil: string | null): number | null {
   if (!retainUntil) return null
@@ -65,7 +81,8 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [retention, setRetention] = useState<{ company: DeletedCompany; date: string } | null>(null)
-  const [purge, setPurge] = useState<{ company: DeletedCompany; typed: string } | null>(null)
+  const [purgeEnabled, setPurgeEnabled] = useState(false)
+  const [purge, setPurge] = useState<{ company: DeletedCompany; typed: string; reason?: string } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -75,6 +92,7 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
       if (!res.ok || !data.success) throw new Error(data.error || 'Błąd pobierania')
       setCompanies(data.companies)
       setEvents(data.events)
+      setPurgeEnabled(data.purgeEnabled === true)
       onChanged?.(data.companies.length)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Błąd pobierania')
@@ -97,7 +115,8 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
       })
       const data = await res.json()
       if (!res.ok || !data.success) throw new Error(data.error || 'Nie udało się')
-      toast.success(okMsg)
+      if (data.filesPending) toast.warning(`${okMsg}. Pliki usuną się automatycznie w ciągu kilku godzin.`)
+      else toast.success(okMsg)
       await load()
       return true
     } catch (e) {
@@ -115,8 +134,8 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
       <div>
         <h2 className="text-xl font-semibold text-white">Usunięte podmioty ({companies.length})</h2>
         <p className="text-sm text-zinc-400">
-          Właściciele usunęli te firmy ze swojej listy. Dane zostały w bazie. Zdecyduj, czy przywrócić firmę,
-          przedłużyć przechowywanie, czy usunąć dane trwale.
+          Właściciele usunęli te firmy ze swojej listy. Dane zostały w bazie. Zdecyduj, czy przywrócić firmę, przedłużyć
+          przechowywanie, czy usunąć dane trwale.
         </p>
       </div>
 
@@ -124,8 +143,8 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
         <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Termin przechowywania minął dla {overdue.length} {overdue.length === 1 ? 'podmiotu' : 'podmiotów'}.
-            Dane nie są kasowane automatycznie, czekają na Twoją decyzję.
+            Termin przechowywania minął dla {overdue.length} {overdue.length === 1 ? 'podmiotu' : 'podmiotów'}. Dane nie
+            są kasowane automatycznie, czekają na Twoją decyzję.
           </span>
         </div>
       )}
@@ -165,7 +184,9 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
                         <div>
                           {c.deleted_by_user?.name || 'nieznany użytkownik'}
                           {c.deleted_by_role && (
-                            <span className="ml-1 text-xs text-zinc-400">({REMOVER_ROLE[c.deleted_by_role] ?? c.deleted_by_role})</span>
+                            <span className="ml-1 text-xs text-zinc-400">
+                              ({REMOVER_ROLE[c.deleted_by_role] ?? c.deleted_by_role})
+                            </span>
                           )}
                         </div>
                         <div className="text-xs text-zinc-400">
@@ -212,21 +233,26 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
                             disabled={busy === c.id}
                             className="border-zinc-700 text-zinc-200 hover:bg-zinc-800"
                             onClick={() => {
-                              const base = c.retain_until && left !== null && left > 0 ? new Date(c.retain_until) : new Date()
+                              const base =
+                                c.retain_until && left !== null && left > 0 ? new Date(c.retain_until) : new Date()
                               base.setDate(base.getDate() + 30)
                               setRetention({ company: c, date: base.toISOString().slice(0, 10) })
                             }}
                           >
                             <CalendarClock className="mr-1 h-4 w-4" /> Przechowaj dłużej
                           </Button>
-                          <Button
-                            size="sm"
-                            disabled={busy === c.id}
-                            className="bg-red-600 text-white hover:bg-red-700"
-                            onClick={() => setPurge({ company: c, typed: '' })}
-                          >
-                            <Trash2 className="mr-1 h-4 w-4" /> Usuń trwale
-                          </Button>
+                          {purgeEnabled ? (
+                            <Button
+                              size="sm"
+                              disabled={busy === c.id}
+                              className="bg-red-600 text-white hover:bg-red-700"
+                              onClick={() => setPurge({ company: c, typed: '' })}
+                            >
+                              <Trash2 className="mr-1 h-4 w-4" /> Usuń trwale
+                            </Button>
+                          ) : (
+                            <span className="self-center text-xs text-zinc-400">Trwałe usuwanie wyłączone</span>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -243,9 +269,7 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
           <CardTitle className="flex items-center gap-2 text-white">
             <History className="h-4 w-4" /> Historia decyzji
           </CardTitle>
-          <CardDescription className="text-zinc-400">
-            Zostaje w bazie także po trwałym usunięciu firmy.
-          </CardDescription>
+          <CardDescription className="text-zinc-400">Zostaje w bazie także po trwałym usunięciu firmy.</CardDescription>
         </CardHeader>
         <CardContent>
           {events.length === 0 ? (
@@ -254,18 +278,22 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
             <ul className="space-y-2 text-sm">
               {events.map(e => (
                 <li key={e.id} className="flex flex-wrap gap-x-2 text-zinc-300">
-                  <span className="text-zinc-500">{fmtDateTime(e.created_at)}</span>
+                  <span className="text-zinc-400">{fmtDateTime(e.created_at)}</span>
                   <span className="font-medium text-white">{ACTION_LABEL[e.action]}</span>
                   <span>
                     {e.company_name}
                     {e.company_nip ? ` (NIP ${e.company_nip})` : ''}
                   </span>
-                  <span className="text-zinc-500">· {e.actor_name || 'system'}</span>
+                  <span className="text-zinc-400">· {e.actor_name || 'system'}</span>
+                  {e.files === 'pending' && <span className="text-amber-300">· pliki czekają na usunięcie</span>}
+                  {e.files === 'stuck' && (
+                    <span className="text-red-400">· plików nie udało się usunąć, zgłoś to do pomocy technicznej</span>
+                  )}
                   {e.action === 'retention_set' && typeof e.details?.to === 'string' && (
-                    <span className="text-zinc-500">· do {fmtDate(e.details.to as string)}</span>
+                    <span className="text-zinc-400">· do {fmtDate(e.details.to as string)}</span>
                   )}
                   {e.action === 'deleted' && typeof e.details?.reason === 'string' && e.details.reason && (
-                    <span className="italic text-zinc-500">· „{e.details.reason as string}”</span>
+                    <span className="italic text-zinc-400">· „{e.details.reason as string}”</span>
                   )}
                 </li>
               ))}
@@ -327,7 +355,9 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor="purge-confirm">
-              {purge?.company.nip ? `Wpisz NIP firmy (${purge.company.nip}), żeby potwierdzić` : 'Wpisz dokładną nazwę firmy, żeby potwierdzić'}
+              {purge?.company.nip
+                ? `Wpisz NIP firmy (${purge.company.nip}), żeby potwierdzić`
+                : 'Wpisz dokładną nazwę firmy, żeby potwierdzić'}
             </Label>
             <Input
               id="purge-confirm"
@@ -335,6 +365,19 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
               value={purge?.typed ?? ''}
               onChange={e => purge && setPurge({ ...purge, typed: e.target.value })}
             />
+            <Label htmlFor="purge-reason">
+              Powód (wymagany, gdy firma ma dokumenty księgowe w okresie przechowywania)
+            </Label>
+            <Input
+              id="purge-reason"
+              autoComplete="off"
+              placeholder="np. polecenie administratora danych z dnia…"
+              value={purge?.reason ?? ''}
+              onChange={e => purge && setPurge({ ...purge, reason: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">
+              Trwałe usunięcie działa dopiero po terminie przechowywania danych (kolumna „Trzymamy do”).
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPurge(null)}>
@@ -346,7 +389,7 @@ export function DeletedCompaniesPanel({ onChanged }: { onChanged?: (count: numbe
               onClick={async () => {
                 if (!purge) return
                 const ok = await post(
-                  { action: 'purge', companyId: purge.company.id, confirmNip: purge.typed },
+                  { action: 'purge', companyId: purge.company.id, confirmNip: purge.typed, reason: purge.reason ?? '' },
                   `Usunięto trwale ${purge.company.name}`,
                 )
                 if (ok) setPurge(null)

@@ -8,6 +8,8 @@ import { normalizeActionLabel, normalizeActivityPath, normalizeTabLabel } from '
  * pisanie lub przewinięcie kółkiem/palcem daje najwyżej 60 s czasu, i to tylko gdy
  * okno programu jest na wierzchu (aktywne). Strona otwarta w tle albo bez ruchu się nie liczy. Sumy wysyłamy co minutę
  * i przy zamknięciu strony do /api/activity (superadmina serwer pomija).
+ * Zapisujemy też przejścia między panelami (skąd → dokąd) i którędy: menu, nagłówek, przycisk/link na stronie,
+ * „wstecz” – żeby porównać, jak poruszają się różne grupy (właściciel, księgowa, administracja).
  */
 
 /** Ile czasu po ostatnim kliknięciu/pisaniu uznajemy za pracę (czytanie, myślenie). */
@@ -38,6 +40,46 @@ const actions = new Map<string, { company_id: string | null; path: string; actio
 const catalog = new Map<string, Set<string>>()
 const catalogSent = new Set<string>()
 let timers: number[] = []
+
+/** Którędy przeszło się na nowy panel (ostatnie kliknięcie lub „wstecz” tuż przed zmianą adresu). */
+export type NavVia = 'menu' | 'naglowek' | 'strona' | 'wstecz' | 'inne'
+const NAV_HINT_MS = 4_000
+let navHint: { via: NavVia; at: number } | null = null
+interface Move {
+  company_id: string | null
+  from: string
+  to: string
+  via: NavVia
+  moves: number
+}
+/** Przejścia: firma|skąd|dokąd|którędy → liczba. */
+const moves = new Map<string, Move>()
+let lastMove: Move | null = null
+
+function navViaOf(t: Element | null): NavVia {
+  const marked = t?.closest?.('[data-track-nav]') as HTMLElement | null
+  const m = marked?.dataset.trackNav
+  if (m === 'menu' || m === 'naglowek' || m === 'strona') return m
+  if (t?.closest?.('[data-sidebar]')) return 'menu'
+  if (t?.closest?.('header')) return 'naglowek'
+  if (t?.closest?.('nav')) return 'menu'
+  if (t?.closest?.('main, [role="dialog"], [role="alertdialog"], [role="menu"]')) return 'strona'
+  return 'inne'
+}
+
+function addMove(from: string, to: string) {
+  const via: NavVia = navHint && Date.now() - navHint.at < NAV_HINT_MS ? navHint.via : 'inne'
+  navHint = null
+  const k = `${companyId ?? ''}|${from}|${to}|${via}`
+  const m = moves.get(k) ?? { company_id: companyId, from, to, via, moves: 0 }
+  m.moves += 1
+  moves.set(k, m)
+  lastMove = m
+}
+
+/** Telefon albo komputer (inny układ menu: dolny pasek vs boczne menu). */
+const deviceOf = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'telefon' : 'komputer'
 
 const keyOf = () => `${companyId ?? ''}|${path}|${tab}`
 
@@ -85,14 +127,22 @@ export function flushActivity(useBeacon = false) {
   actions.clear()
   const cat = [...catalog.entries()].map(([p, tabs]) => ({ path: p, tabs: [...tabs] }))
   catalog.clear()
-  if (!rows.length && !acts.length && !cat.length) return
-  const body = JSON.stringify({ rows, actions: acts, catalog: cat })
+  const nav = [...moves.values()]
+  moves.clear()
+  lastMove = null
+  if (!rows.length && !acts.length && !cat.length && !nav.length) return
+  const body = JSON.stringify({ rows, actions: acts, catalog: cat, moves: nav, device: deviceOf() })
   try {
     if (useBeacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/activity', new Blob([body], { type: 'application/json' }))
       return
     }
-    fetch('/api/activity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {})
+    fetch('/api/activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {})
   } catch {}
 }
 
@@ -114,10 +164,23 @@ export function setActivityPage(rawPath: string, company: string | null) {
       r.visits += old.visits
       r.seconds += old.seconds
     }
+    // to samo z przejściem na ten panel: należy już do wczytanej firmy
+    if (lastMove && lastMove.to === p && lastMove.company_id === null) {
+      const m = lastMove
+      m.moves -= 1
+      if (m.moves <= 0) moves.delete(`|${m.from}|${m.to}|${m.via}`)
+      const k = `${company ?? ''}|${m.from}|${m.to}|${m.via}`
+      const target = moves.get(k) ?? { company_id: company, from: m.from, to: m.to, via: m.via, moves: 0 }
+      target.moves += 1
+      moves.set(k, target)
+      lastMove = target
+    }
     return
   }
+  const from = path
   path = p
   companyId = company
+  if (!samePath) addMove(from ?? '(start)', p)
   if (!samePath) tab = ''
   enter()
 }
@@ -149,14 +212,28 @@ export function startActivityTracking(): () => void {
     lastTick = Date.now()
   }
   const onHide = () => flushActivity(true)
+  const onPop = () => {
+    navHint = { via: 'wstecz', at: Date.now() }
+  }
   const onClick = (e: MouseEvent) => {
     const target = e.target as Element | null
-    const el = target?.closest?.('button, [role="button"], [role="menuitem"], a[data-track-label]') as HTMLElement | null
+    if (target?.closest?.('a[href], button, [role="button"], [role="menuitem"], [role="link"]'))
+      navHint = { via: navViaOf(target), at: Date.now() }
+    const el = target?.closest?.(
+      'button, [role="button"], [role="menuitem"], a[data-track-label]',
+    ) as HTMLElement | null
     if (!el || !path) return
     // pomijamy zakładki, menu boczne, nagłówek i wiersze list (tam napis to zwykle dane, np. nazwa kontrahenta)
-    if (el.closest('[data-slot="tabs-trigger"], [data-sidebar], header, tr, [role="row"], [role="option"], [data-no-track]')) return
+    if (
+      el.closest(
+        '[data-slot="tabs-trigger"], [data-sidebar], header, tr, [role="row"], [role="option"], [data-no-track]',
+      )
+    )
+      return
     if (!el.closest('main, [role="dialog"], [role="alertdialog"], [role="menu"]')) return
-    const label = normalizeActionLabel(el.dataset.trackLabel || el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '')
+    const label = normalizeActionLabel(
+      el.dataset.trackLabel || el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '',
+    )
     if (!label) return
     const k = `${companyId ?? ''}|${path}|${label}`
     const a = actions.get(k) ?? { company_id: companyId, path, action: label, clicks: 0 }
@@ -171,6 +248,7 @@ export function startActivityTracking(): () => void {
   window.addEventListener('blur', onBlur)
   window.addEventListener('focus', onFocus)
   document.addEventListener('click', onClick, { capture: true })
+  window.addEventListener('popstate', onPop)
   timers = [window.setInterval(() => tick(), TICK_MS), window.setInterval(() => flushActivity(false), SEND_MS)]
   return () => {
     flushActivity(true)
@@ -180,11 +258,13 @@ export function startActivityTracking(): () => void {
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('focus', onFocus)
     document.removeEventListener('click', onClick, { capture: true })
+    window.removeEventListener('popstate', onPop)
     timers.forEach(t => window.clearInterval(t))
     timers = []
     enabled = false
     path = null
     tab = ''
+    navHint = null
   }
 }
 
@@ -203,7 +283,12 @@ const nestedTabs = (el: HTMLElement) =>
 
 function topTabs(el: HTMLElement): HTMLElement {
   let top = el
-  for (let p = el.parentElement?.closest<HTMLElement>(TABS); p && p.closest('main'); p = p.parentElement?.closest<HTMLElement>(TABS)) top = p
+  for (
+    let p = el.parentElement?.closest<HTMLElement>(TABS);
+    p && p.closest('main');
+    p = p.parentElement?.closest<HTMLElement>(TABS)
+  )
+    top = p
   return top
 }
 

@@ -11,16 +11,19 @@ export const maxDuration = 300
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.companyId === 'string' ? body.companyId : null
-  const g = await requireCompanyAccess(companyId, SHOP_ACCESS)
+  const g = await requireCompanyAccess(companyId, { ...SHOP_ACCESS, write: true })
   if (g.error) return g.error
   try {
     const conns = await listConnections(companyId!)
     const ids = typeof body.connectionId === 'string' ? [body.connectionId] : conns.map(c => c.id)
-    if (typeof body.connectionId === 'string' && !conns.some(c => c.id === body.connectionId)) return jsonError(404, 'Підключення не знайдено')
+    if (typeof body.connectionId === 'string' && !conns.some(c => c.id === body.connectionId))
+      return jsonError(404, 'Підключення не знайдено')
     let orders = 0
     let ops = 0
     const errors: string[] = []
+    const deadline = Date.now() + 200_000
     for (const id of ids) {
+      if (Date.now() > deadline) break
       try {
         const r = await syncConnection(companyId!, id)
         orders += r.orders
@@ -30,7 +33,7 @@ export async function POST(request: NextRequest) {
       }
     }
     const linked = await postProcess(companyId!, g.access.user.id)
-    return NextResponse.json({ orders, ops, linked, errors })
+    return NextResponse.json({ orders, ops, linked, errors, connections: conns.length })
   } catch (e) {
     return shopFail(e)
   }

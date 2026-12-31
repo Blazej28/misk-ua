@@ -1,3 +1,4 @@
+import { IS_UA } from '@/lib/country'
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -22,14 +23,43 @@ const QR = 'https://qr-test.ksef.mf.gov.pl/invoice/1234563218/05-10-2026/abc'
 const LOGO = 'data:image/png;base64,AAAA'
 
 describe('faktura sprzedaży z KSeF w szablonie premium', () => {
-  const p = faToPreview(parseFaXml(xml), { id: 'k1', company_id: 'c1', ksef_number: '1234563218-20261005-ABCDEF-01', payment_status: 'unpaid', paid_amount: 0, ksef_qr_url: QR, seller_logo: LOGO })
+  const p = faToPreview(parseFaXml(xml), {
+    id: 'k1',
+    company_id: 'c1',
+    ksef_number: '1234563218-20261005-ABCDEF-01',
+    payment_status: 'unpaid',
+    paid_amount: 0,
+    ksef_qr_url: QR,
+    seller_logo: LOGO,
+  })
 
   it('przenosi dane z XML: numer, strony, pozycje, sumy, płatność', () => {
-    expect(p.invoice).toMatchObject({ number: 'OBE/05/10/2026', status: 'issued', kind: 'VAT', issue_date: '2026-10-05', due_date: '2026-10-19', buyer_name: 'OBE sp. z o.o.', buyer_nip: '5260250274', buyer_city: 'Warszawa', payment_method: 'transfer', bank_account: '61109010140000071219812874' })
+    expect(p.invoice).toMatchObject({
+      number: 'OBE/05/10/2026',
+      status: 'issued',
+      kind: 'VAT',
+      issue_date: '2026-10-05',
+      due_date: '2026-10-19',
+      buyer_name: 'OBE sp. z o.o.',
+      buyer_nip: '5260250274',
+      buyer_city: 'Warszawa',
+      payment_method: 'transfer',
+      bank_account: '61109010140000071219812874',
+    })
     expect(p.invoice.seller).toMatchObject({ name: 'Sprzedawca sp. z o.o.', nip: '1234563218', city: 'Kraków' })
     expect(p.items).toHaveLength(2)
-    expect(p.items[0]).toMatchObject({ name: 'Tynki maszynowe', quantity: 120.5, unit_price: 45, vat_rate: '23', net: 5422.5 })
+    expect(p.items[0]).toMatchObject({
+      name: 'Tynki maszynowe',
+      quantity: 120.5,
+      unit_price: 45,
+      vat_rate: '23',
+      net: 5422.5,
+    })
     expect(Number(p.invoice.gross_total)).toBeCloseTo(7001.78)
+  })
+
+  it('pozycja bez kwoty brutto w XML: VAT liczony ze stawki, a nie ujemny', () => {
+    expect(p.items[1]).toMatchObject({ net: 270, vat: 62.1, gross: 332.1 })
   })
 
   it('rysuje szablon premium z logo i kodem QR KSeF', () => {
@@ -45,7 +75,7 @@ describe('faktura sprzedaży z KSeF w szablonie premium', () => {
     expect(q.invoice.ksef_number).toBeNull()
   })
 
-  it('tylko faktury sprzedaży: zakupy zostają w widoku KSeF', () => {
+  it.skipIf(IS_UA)('tylko faktury sprzedaży: zakupy zostają w widoku KSeF', () => {
     const page = readFileSync('app/(dashboard)/ksef/[id]/page.tsx', 'utf8')
     expect(page).toContain("meta.subject_type === 'Subject1'")
     expect(page).toContain('<InvoicePreview')

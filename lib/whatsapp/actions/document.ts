@@ -1,3 +1,6 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
+import { EMAIL_SOURCE_DOUBT } from '@/lib/documents/late-period-core'
+import { insertDocuments } from '@/lib/documents/store'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { analyzeDocument, type DocumentAnalysis } from '@/lib/documents/analyze'
@@ -10,66 +13,41 @@ import { applyInvoiceMatch, findDuplicateDoc, findInvoiceMatch, type InvoiceDoc 
 import { createPhotoSalesDraft, readSalesInvoicePhoto } from '@/lib/invoicing/invoice-photo'
 import { formatPhotoDraft, PHOTO_DRAFT_QUESTION } from '@/lib/invoicing/invoice-photo-core'
 import { promotePhotoPurchase } from '@/lib/documents/photo-purchase'
+import { invoiceFileType } from '@/lib/files/mime'
 import { withCompany } from '@/lib/company-link'
 import { notifyAccountantsNewDocuments } from '@/lib/documents/flow-server'
-import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/documents/file-hash'
+import {
+  deleteBlobQuietly,
+  fileSha256,
+  findSameFile,
+  plDateTime,
+  setFileSha256,
+  type SameFileDoc,
+} from '@/lib/documents/file-hash'
 import { saveOtherFile } from '@/lib/documents/save-other-file'
 import { OTHER_FILE_TYPES } from '@/lib/email/inbound-core'
 import { normalizeText } from '../router'
+import { matchProject } from '@/lib/site-workers/core'
 import { licenseFromDocument } from '@/lib/licenses/store'
 import { findOtherOwnCompany } from '@/lib/documents/company-move'
 import { CM_T } from '@/lib/documents/company-move-texts'
+import {
+  analysisColumns,
+  documentStoragePath,
+  documentTypeFor,
+  DOCUMENT_KIND_LABEL,
+  ingestHint,
+} from '@/lib/documents/ingest'
 
 const appLink = (path: string, companyId: string) =>
-  withCompany(`${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`, companyId)
+  withCompany(
+    `${(process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')}${path}`,
+    companyId,
+  )
 
 const SUPPORTED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
-const KIND_LABEL: Record<string, string> = {
-  cost_invoice: 'faktura kosztowa',
-  sales_invoice: 'faktura sprzedaży',
-  receipt: 'paragon',
-  policy: 'polisa',
-  contract: 'umowa',
-  protocol: 'protokół odbioru',
-  bank_statement: 'wyciąg bankowy',
-  other: 'dokument',
-}
-
-/** Rodzaj dokumentu w aplikacji na podstawie odczytu AI i podpowiedzi z treści wiadomości. */
-export function documentTypeFor(a: Pick<DocumentAnalysis, 'kind' | 'companyRole'> | null, hint: string): string {
-  if (/\bpolis|ubezpiecz/.test(hint)) return 'policy'
-  // licencja / koncesja / zezwolenie w nazwie lub dopisku – o ile AI nie widzi faktury (faktura za licencję to koszt)
-  if (/ліценз|лиценз|\blicenc|концес|дозвіл на|\bzezwoleni/.test(hint) && a?.kind !== 'invoice' && a?.kind !== 'receipt') return 'license'
-  if (/\bparagon/.test(hint)) return 'receipt'
-  if (/\bfaktur.*sprzedaz|\bsprzedaz/.test(hint)) return 'sales_invoice'
-  // „wystaw fakturę / faktury na podstawie zdjęć” – to nasza sprzedaż (wcześniej samo „faktur” dawało koszt)
-  if (/(^|[^\p{L}])(wystaw|вистав|выстав)/u.test(hint) && a?.companyRole !== 'buyer' && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'sales_invoice'
-  // „faktura” w dopisku nie mówi, czyja: gdy AI widzi naszą firmę jako sprzedawcę (np. „wystaw faktury z załączników”), to sprzedaż
-  if (a?.kind === 'invoice' && a.companyRole === 'seller') return 'sales_invoice'
-  // „protokół / protokol / протокол” w nazwie pliku / opisie: protokół wykonanych prac (z niego wystawia się fakturę), o ile AI nie widzi faktury
-  if (/protok|протокол/.test(hint) && a?.kind !== 'invoice') return 'protocol'
-  if (/\bkoszt|\bzakup/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
-  if (/\bfaktur/.test(hint) && (!a?.kind || a.kind === 'invoice' || a.kind === 'other')) return 'cost_invoice'
-  switch (a?.kind) {
-    case 'invoice':
-      return a.companyRole === 'seller' ? 'sales_invoice' : 'cost_invoice'
-    case 'receipt':
-      return 'receipt'
-    case 'policy':
-      return 'policy'
-    case 'license':
-      return 'license'
-    case 'contract':
-      return 'contract'
-    case 'protocol':
-      return 'protocol'
-    case 'bank':
-      return 'bank_statement'
-    default:
-      return 'other'
-  }
-}
+const KIND_LABEL = DOCUMENT_KIND_LABEL
 
 /**
  * Zapisuje plik z WhatsApp (albo z maila przekazanego na adres firmy, source: 'email') w Dokumentach firmy
@@ -79,19 +57,56 @@ export async function saveWhatsAppDocument(
   ctx: WaContext,
   m: WaMedia,
   index: number,
-  opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email'; hint?: string } = {},
+  opts: {
+    skipProtocol?: boolean
+    startedAt?: number
+    source?: 'whatsapp' | 'email'
+    hint?: string
+    /** Wynik dla wywołującego: quiet = plik zapisany i osoba nie ma nic do zrobienia (na WhatsAppie nie odpisujemy) */
+    outcome?: { quiet?: boolean }
+  } = {},
 ): Promise<string> {
-  const note = { routed: '' }
+  const note: SaveNote = { routed: '', quiet: false }
   const line = await saveDocumentInner(ctx, m, index, opts, note)
+  if (opts.outcome) opts.outcome.quiet = note.quiet && !note.routed
   return note.routed ? `${note.routed}\n${line}` : line
 }
+
+interface SaveNote {
+  routed: string
+  quiet: boolean
+}
+
+/** „dodaj do projektu Zielone 8”, „na budowę Modlińska”: osoba podała projekt, do którego ma trafić plik. */
+const PROJECT_CAPTION =
+  /\b(?:do|na|w)\s+(?:projekt|budow|zlecen|inwestycj)\w*|^(?:projekt|budowa|zlecenie)\b|(?<!\p{L})(?:до|на|в|у)\s+(?:проєкт|проект|об'єкт|об’єкт|будов|замовлен)\p{L}*|^(?:проєкт|проект|об'єкт|об’єкт|будова)(?!\p{L})/u
+
+/** Projekt w toku podany w podpisie pliku; missing = podano projekt, ale nie wiadomo który. */
+async function captionProject(companyId: string, text: string): Promise<{ id: string | null; missing: boolean }> {
+  const t = normalizeText(text)
+  if (!PROJECT_CAPTION.test(t)) return { id: null, missing: false }
+  const { data } = await createServiceRoleClient()
+    .from('projects')
+    .select('id, name')
+    .eq('company_id', companyId)
+    .eq('status', 'active')
+    .limit(500)
+  const { project } = matchProject(
+    t.replace(PROJECT_CAPTION, ' '),
+    (data ?? []).map(p => ({ id: String(p.id), name: String(p.name) })),
+  )
+  return { id: project?.id ?? null, missing: !project }
+}
+
+const PROJECT_MISSING =
+  '❓ Файл збережено, але я не знайшла одного проєкту з такою назвою. Виберіть проєкт біля документа в застосунку.'
 
 async function saveDocumentInner(
   ctx: WaContext,
   m: WaMedia,
   index: number,
   opts: { skipProtocol?: boolean; startedAt?: number; source?: 'whatsapp' | 'email'; hint?: string },
-  note: { routed: string },
+  note: SaveNote,
 ): Promise<string> {
   const source = opts.source ?? 'whatsapp'
   let companyId = ctx.company!.id
@@ -101,89 +116,156 @@ async function saveDocumentInner(
   const hintText = ctx.text || opts.hint || ''
   const hintNorm = ctx.text ? ctx.normalized : normalizeText(hintText)
   const shownName = m.originalName || null
+  // Mail na adres firmy: nadawcy nie da się potwierdzić, więc nie przypisuje plików do projektów
+  const projectText = source === 'whatsapp' ? hintText : ''
+  let project = await captionProject(companyId, projectText)
 
   // Ten sam plik już jest w firmie (wysłany drugi raz WhatsAppem, mailem albo dodany w aplikacji): nie zapisujemy kopii
   const sha = fileSha256(bytes)
-  const same = await findSameFile(companyId, sha)
-  if (same) {
+  const sameFileLine = async (same: SameFileDoc, inCompany: string) => {
     if (ctx.messageId) {
       await supabase
         .from('whatsapp_messages')
-        .update({ processed: true, processed_at: new Date().toISOString(), document_type: same.document_type, document_id: same.id })
+        .update({
+          processed: true,
+          processed_at: new Date().toISOString(),
+          document_type: same.document_type,
+          document_id: same.id,
+        })
         .eq('id', ctx.messageId)
     }
+    // Plik już jest: nic do zrobienia, chyba że osoba chciała go tym razem przypisać do projektu
+    note.quiet = !project.id && !project.missing
     return `♻️ ${shownName ? `${shownName}: цей файл` : 'Цей файл'} вже є в «Мої документи» (додано ${plDateTime(same.created_at)}) – вдруге я його не зберегла.\n${appLink(`/client/documents?doc=${same.id}`, companyId)}`
   }
+  const same = await findSameFile(companyId, sha)
+  if (same) return sameFileLine(same, companyId)
   const ext = m.contentType === 'application/pdf' ? 'pdf' : m.contentType.split('/')[1] || 'bin'
   const now = new Date()
-  const y = now.getFullYear()
-  const mo = String(now.getMonth() + 1).padStart(2, '0')
-  const name = `${source === 'email' ? 'email' : 'whatsapp'}-${now.toISOString().slice(0, 10)}-${Date.now()}-${index}.${ext}`
-  const path = `documents/${companyId}/${y}/${mo}/${name}`
+  const path = documentStoragePath({ companyId, source, ext, index, now })
+  const name = path.slice(path.lastIndexOf('/') + 1)
   const blob = await putPrivateFile(path, Buffer.from(bytes), m.contentType)
+
+  // Plik zbiorczy (wiele faktur w jednym PDF): każda faktura osobno, odczyt w tle (sprzedaż / zakupy wg NIP firmy)
+  if (m.contentType === 'application/pdf') {
+    const { detectInvoiceBundle, saveInvoiceBundle, startBundleProcessing } = await import('@/lib/documents/bundle')
+    const parts = await detectInvoiceBundle(bytes, { companyId, userId: ctx.user!.id })
+    if (parts) {
+      const fileName = m.originalName || m.fileName || name
+      const saved = await saveInvoiceBundle({
+        companyId,
+        userId: ctx.user!.id,
+        bytes,
+        fileName,
+        parts,
+        file: { path, url: blob.url },
+        source,
+        description: ctx.text ? ctx.text.slice(0, 5000) : null,
+        projectId: project.id,
+      })
+      if (!('error' in saved)) {
+        await setFileSha256(String(saved.parent.id), sha)
+        if (ctx.messageId) {
+          await supabase
+            .from('whatsapp_messages')
+            .update({
+              processed: true,
+              processed_at: new Date().toISOString(),
+              document_type: 'other',
+              document_id: saved.parent.id as string,
+            })
+            .eq('id', ctx.messageId)
+        }
+        await startBundleProcessing()
+        await notifyAccountantsNewDocuments({
+          companyId,
+          actorId: ctx.user!.id,
+          source,
+          count: saved.count,
+          name: fileName,
+        })
+        note.quiet = !project.missing
+        return `📚 ${fileName}: у файлі ${saved.count} рахунків. Я їх розділила – кожен потрапить окремо до Рахунків (продаж або закупівлі за кодом компанії).\n${appLink(`/client/documents?doc=${saved.parent.id}`, companyId)}`
+      }
+      console.error('[whatsapp/document] plik zbiorczy:', saved.error)
+    }
+  }
 
   const analysis = await analyzeDocument({
     file: { bytes, mime: m.contentType, name: shownName || name },
     company: { name: ctx.company!.name, nip: ctx.company!.nip },
     hint: [hintText],
     companyId,
+    userId: ctx.user!.id,
   })
   const type = documentTypeFor(analysis, hintNorm)
 
   // NIP (IČO/DIČ, ЄДРПОУ/РНОКПП) nabywcy / sprzedawcy innej firmy tej osoby, a nie aktywnej: zapis od razu w tamtej firmie
   // (z jej uprawnieniami), a nie w firmie wybranej ostatnio w rozmowie
   const { data: ownIds } = await supabase.from('companies').select('regon').eq('id', companyId).maybeSingle()
-  const target = await findOtherOwnCompany(ctx.user!.id, analysis.partyNips, { id: companyId, nip: ctx.company!.nip, regon: (ownIds?.regon as string | null) ?? null }).catch(() => null)
+  const target = ctx.stayInCompany
+    ? null
+    : await findOtherOwnCompany(ctx.user!.id, analysis.partyNips, {
+        id: companyId,
+        nip: ctx.company!.nip,
+        regon: (ownIds?.regon as string | null) ?? null,
+      }).catch(() => null)
+  // Zawieszone biuro: pliku nie przenosimy do firmy, w której zmiany są zablokowane
+  if (target && ctx.writeBlocked?.companyIds.includes(target.id)) return ctx.writeBlocked.text
   if (target) {
     const twin = await findSameFile(target.id, sha)
     if (twin) return CM_T.sameInTarget(target.name, plDateTime(twin.created_at))
     note.routed = CM_T.routed({ target: target.name, nip: target.nip, party: target.party, current: ctx.company!.name })
-    ctx = { ...ctx, company: { id: target.id, name: target.name, nip: target.companyNip }, permissions: target.permissions }
+    ctx = {
+      ...ctx,
+      company: { id: target.id, name: target.name, nip: target.companyNip },
+      permissions: target.permissions,
+    }
     companyId = target.id
+    project = await captionProject(companyId, projectText)
     analysis.verification = 'ok'
     analysis.note = CM_T.movedNote
   }
 
-  const { data: doc, error } = await supabase
-    .from('documents')
-    .insert({
-      company_id: companyId,
-      file_name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'dokument'} – ${analysis.counterparty}`.slice(0, 200) : name,
-      // Nazwa nadana przez wysyłającego (np. „FV 12-2026.pdf”); zdjęcie z aparatu jej nie ma
-      original_file_name: (shownName || name).slice(0, 200),
-      document_type: type,
-      description: ctx.text ? ctx.text.slice(0, 5000) : null,
-      file_path: path,
-      file_url: blob.url,
-      mime_type: m.contentType,
-      file_size: bytes.length,
-      status: 'received',
-      source,
-      uploaded_by: ctx.user!.id,
-      month: (analysis.date ?? now.toISOString()).slice(0, 7),
-      amount: analysis.amount,
-      currency: analysis.amount === null ? null : analysis.currency ?? 'UAH',
-      doc_date: analysis.date,
-      counterparty: analysis.counterparty,
-      verification_status: analysis.verification,
-      verification_note: analysis.note,
-      tax_authority: analysis.authority,
-      ai_invoice_number: analysis.number,
-      ai_issue_date: analysis.date,
-      ai_contractor_nip: analysis.counterpartyNip,
-      ai_contractor_name: analysis.counterparty,
-      ai_gross_amount: analysis.amount,
-      ai_currency: analysis.currency,
-      ai_confidence: analysis.confidence,
-      is_test_data: false,
-    })
+  const { data: doc, error } = await insertDocuments(supabase, {
+    company_id: companyId,
+    file_name: analysis.counterparty
+      ? `${KIND_LABEL[type] ?? 'документ'} – ${analysis.counterparty}`.slice(0, 200)
+      : name,
+    // Nazwa nadana przez wysyłającego (np. „FV 12-2026.pdf”); zdjęcie z aparatu jej nie ma
+    original_file_name: (shownName || name).slice(0, 200),
+    document_type: type,
+    description: ctx.text ? ctx.text.slice(0, 5000) : null,
+    file_path: path,
+    file_url: blob.url,
+    mime_type: m.contentType,
+    file_size: bytes.length,
+    status: 'received',
+    source,
+    uploaded_by: ctx.user!.id,
+    ...(project.id ? { project_id: project.id } : {}),
+    month: (analysis.date ?? now.toISOString()).slice(0, 7),
+    amount: analysis.amount,
+    currency: analysis.amount === null ? null : (analysis.currency ?? 'UAH'),
+    doc_date: analysis.date,
+    counterparty: analysis.counterparty,
+    ...analysisColumns(analysis),
+    // Odcisk od razu przy wstawieniu: ten sam plik wysłany równocześnie innym kanałem (WhatsApp + e-mail) zatrzyma
+    // unikalny indeks documents(company_id, file_sha256) – sprawdzenie wyżej mija się z nim w czasie odczytu AI
+    file_sha256: sha,
+    is_test_data: false,
+  })
     .select('id')
     .single()
+  if (error?.code === '23505' && /file_sha256/.test(`${error.message} ${error.details ?? ''}`)) {
+    await deleteBlobQuietly(blob.pathname)
+    const twin = await findSameFile(companyId, sha)
+    if (twin) return sameFileLine(twin, companyId)
+  }
   if (error || !doc) {
     console.error('[whatsapp/document] zapis dokumentu:', error?.message)
-    return '❌ Nie udało się zapisać pliku. Spróbuj ponownie albo dodaj go w aplikacji.'
+    return '❌ Не вдалося зберегти файл. Спробуйте ще раз або додайте його в застосунку.'
   }
-  await setFileSha256(String(doc.id), sha)
   if (ctx.messageId) {
     await supabase
       .from('whatsapp_messages')
@@ -191,43 +273,68 @@ async function saveDocumentInner(
       .eq('id', ctx.messageId)
   }
   // Księgowa firmy: powiadomienie o nowym dokumencie z WhatsApp / e-maila
-  await notifyAccountantsNewDocuments({ companyId, actorId: ctx.user!.id, source, name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'dokument'} – ${analysis.counterparty}` : name })
+  await notifyAccountantsNewDocuments({
+    companyId,
+    actorId: ctx.user!.id,
+    source,
+    name: analysis.counterparty ? `${KIND_LABEL[type] ?? 'документ'} – ${analysis.counterparty}` : name,
+  })
 
   // Faktura: dubel, ta sama faktura w KSeF / w Fakturach albo (sprzedaż spoza KSeF) szkic z pytaniem o KSeF
   if (type === 'sales_invoice' || type === 'cost_invoice') {
-    const invoiceLine = await handleInvoiceDocument(ctx, m, {
-      id: doc.id,
-      company_id: companyId,
-      document_type: type,
-      ai_invoice_number: analysis.number,
-      ai_contractor_nip: analysis.counterpartyNip,
-      amount: analysis.amount,
-      created_at: now.toISOString(),
-    }).catch(e => {
+    const invoiceLine = await handleInvoiceDocument(
+      ctx,
+      m,
+      source,
+      {
+        id: doc.id,
+        company_id: companyId,
+        document_type: type,
+        ai_invoice_number: analysis.number,
+        ai_contractor_nip: analysis.counterpartyNip,
+        amount: analysis.amount,
+        created_at: now.toISOString(),
+      },
+      note,
+    ).catch(e => {
       console.error('[whatsapp/document] faktura:', (e as Error).message)
       return null
     })
     if (invoiceLine) return invoiceLine
   }
 
-  const amount = analysis.amount !== null ? `, ${analysis.amount.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'UAH'}` : ''
-  const who = analysis.counterparty ? `${type === 'sales_invoice' ? ' dla' : ' od'} ${analysis.counterparty}` : ''
-  let line = `✅ Dodano: ${KIND_LABEL[type] ?? 'dokument'}${who}${analysis.number ? ` nr ${analysis.number}` : ''}${amount}.`
+  const amount =
+    analysis.amount !== null
+      ? `, ${analysis.amount.toLocaleString('uk-UA', { minimumFractionDigits: 2 })} ${analysis.currency ?? 'UAH'}`
+      : ''
+  const who = analysis.counterparty ? `${type === 'sales_invoice' ? ' для' : ' від'} ${analysis.counterparty}` : ''
+  // Czy osoba ma coś zrobić albo sprawdzić; gdy nie – na WhatsAppie nie odpisujemy
+  let attention = project.missing
+  let line = `✅ Додано: ${KIND_LABEL[type] ?? 'документ'}${who}${analysis.number ? ` № ${analysis.number}` : ''}${amount}.`
 
   // Zapłacono gotówką / kartą: oznacz zapłatę; karta bez pokrycia na wyciągu → do zwrotu płacącemu
   if (analysis.payment) {
     const m = await applyPaidOnSpotToDocument(doc.id, analysis.payment).catch(() => null)
     if (m) {
-      line += ` Zapłacono: ${SPOT_METHOD_LABEL[m]}.`
+      line += ` Оплачено: ${SPOT_METHOD_LABEL[m]}.`
       const { data: d } = await supabase.from('documents').select('refund_status').eq('id', doc.id).maybeSingle()
-      if (d?.refund_status === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – prawdopodobnie z prywatnych środków, do zwrotu płacącemu.'
+      if (d?.refund_status === 'to_refund') {
+        attention = true
+        line +=
+          '\n⚠️ У виписці компанії немає цієї оплати карткою – ймовірно, з приватних коштів, до повернення тому, хто платив.'
+      }
     }
   }
 
   // Faktura kosztowa / paragon: AI czyta pozycje i opisuje zakup (kategoria, projekt, płatność, karta → wyciąg)
   if (type === 'cost_invoice' || type === 'receipt') {
     const late = opts.startedAt !== undefined && Date.now() - opts.startedAt > 55_000
-    const r = late ? null : await promotePhotoPurchase(doc.id).catch(e => ({ ok: false as const, error: (e as Error).message }))
+    const r = late
+      ? null
+      : await promotePhotoPurchase(doc.id).catch(e => ({ ok: false as const, error: (e as Error).message }))
+    // Zakup czeka na opis albo zatwierdzenie: odpisujemy osobie, która może to zrobić (uprawnienie „Faktury”)
+    const canApprove = ctx.permissions.includes('invoices')
+    if (r?.ok ? r.refund === 'to_refund' || (canApprove && (!r.approved || r.toDescribe)) : canApprove) attention = true
     if (r?.ok) {
       const { data: inv } = await supabase
         .from('ksef_imported_invoices')
@@ -237,20 +344,28 @@ async function saveDocumentInner(
       const cat = (inv?.category as unknown as { name: string } | null)?.name
       const proj = (inv?.project as unknown as { name: string } | null)?.name
       if (r.toDescribe) {
-        const { data: sp } = await supabase.from('ksef_imported_invoices').select('project:projects!suggested_project_id(name)').eq('id', r.invoiceId).maybeSingle()
+        const { data: sp } = await supabase
+          .from('ksef_imported_invoices')
+          .select('project:projects!suggested_project_id(name)')
+          .eq('id', r.invoiceId)
+          .maybeSingle()
         const sugg = (sp?.project as unknown as { name: string } | null)?.name
-        line += `\n🧾 ${r.reading.summary ?? 'Zakup'} · pozycji: ${r.reading.lines.length}${sugg ? ` · proponowany projekt: ${sugg}` : ''}.\n📝 Trafiła do opisu – fakturzystka sprawdzi ją i przypisze do projektu.`
+        line += `\n🧾 ${r.reading.summary ?? 'Закупівля'} · позицій: ${r.reading.lines.length}${sugg ? ` · пропонований проєкт: ${sugg}` : ''}.\n📝 Передано на опис – особа, яка веде рахунки, перевірить і віднесе до проєкту.`
       } else {
-        line += `\n🧾 Opis: ${r.reading.summary ?? 'zakup'} · pozycji: ${r.reading.lines.length}${cat ? ` · kategoria: ${cat}` : ''}${proj ? ` · projekt: ${proj}` : ' · bez projektu'}.`
+        line += `\n🧾 Опис: ${r.reading.summary ?? 'zakup'} · позицій: ${r.reading.lines.length}${cat ? ` · категорія: ${cat}` : ''}${proj ? ` · проєкт: ${proj}` : ' · без проєкту'}.`
       }
-      if (r.payment && !analysis.payment) line += ` Zapłacono: ${SPOT_METHOD_LABEL[r.payment]}.`
-      if (r.refund === 'to_refund') line += '\n⚠️ Na wyciągu firmy nie ma tej płatności kartą – oznaczyłam „zapłacono ze środków własnych, do zwrotu”.'
+      if (r.payment && !analysis.payment) line += ` Оплачено: ${SPOT_METHOD_LABEL[r.payment]}.`
+      if (r.refund === 'to_refund')
+        line +=
+          '\n⚠️ У виписці компанії немає цієї оплати карткою – позначила «оплачено власними коштами, до повернення».'
       line += r.approved
-        ? '\n✔️ Odczyt pewny: zaksięgowana w kosztach i VAT miesiąca wg daty wystawienia.'
-        : '\n✔️ Są wątpliwości w odczycie: do kosztów i VAT trafi po zatwierdzeniu w Faktury → Zakupy („Sprawdzone, zatwierdź”).'
-      if (!r.toDescribe || ctx.permissions.includes('invoices')) line += `\nSprawdź i popraw opis: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
+        ? '\n✔️ Розпізнано впевнено: враховано у витратах і ПДВ місяця за датою виставлення.'
+        : '\n✔️ Є сумніви в розпізнаванні: до витрат і ПДВ потрапить після затвердження в «Рахунки → Закупівлі» («Перевірено, затвердити»).'
+      if (!r.toDescribe || ctx.permissions.includes('invoices'))
+        line += `\nПеревірте і виправте опис: ${appLink(`/ksef/${r.invoiceId}?from=invoices`, companyId)}`
     } else {
-      line += '\nJest w „Moje dokumenty” i w Faktury → Zakupy. Pozycje i opis AI uzupełni za chwilę – sprawdzisz i zatwierdzisz je w Zakupach.'
+      line +=
+        '\nЄ в «Мої документи» та в «Рахунки → Закупівлі». Позиції та опис AI доповнить за хвилину – ви перевірите й затвердите їх у Закупівлях.'
     }
   }
 
@@ -258,8 +373,11 @@ async function saveDocumentInner(
     if (!ctx.permissions.includes('fleet')) {
       // Stara polisa: ostrzeżenie także wtedy, gdy nadawca nie dodaje jej do „Moje polisy”
       const warning = analysis.policy ? await expiredPolicyWarning(companyId, analysis.policy).catch(() => '') : ''
-      if (warning) line += `\n${warning}`
-      line += `${warning ? '\n' : ' '}Do „Moje polisy” może ją dodać osoba z dostępem do polis, pojazdów i leasingów.`
+      if (warning) {
+        attention = true
+        line += `\n${warning}`
+      }
+      line += `${warning ? '\n' : ' '}Додати його до «Мої поліси» може особа з доступом до полісів, авто та лізингу.`
     } else if (analysis.policy) {
       const r = await upsertPolicyFromDocument({
         companyId,
@@ -269,16 +387,19 @@ async function saveDocumentInner(
         description: ctx.text || null,
         data: analysis.policy,
       })
+      if (r.expired || !r.policyId) attention = true
       if (r.policyId) {
         await supabase.from('documents').update({ insurance_policy_id: r.policyId }).eq('id', doc.id)
         line += r.expired ? `\n${r.message}` : ` ${r.message}`
-      } else line += r.expired ? `\n${r.message}` : ` Polisa: ${r.message}`
+      } else line += r.expired ? `\n${r.message}` : ` Поліс: ${r.message}`
     } else {
-      line += ' Nie odczytałem danych polisy – uzupełnij ją w „Moje polisy”.'
+      attention = true
+      line += ' Не вдалося прочитати дані поліса – заповніть їх у «Мої поліси».'
     }
   }
   // Licencja / koncesja / zezwolenie → Moje dokumenty → Licencje (numer, wydawca, ważność, przypomnienia)
   if (type === 'license') {
+    if (!analysis.license) attention = true
     const lic = await licenseFromDocument(supabase, {
       companyId,
       documentId: String(doc.id),
@@ -293,10 +414,23 @@ async function saveDocumentInner(
   }
   // Umowa / harmonogram / aneks leasingu → „Leasingi” (przypięcie do umowy albo nowa umowa z odczytanymi danymi)
   if (analysis.leaseDoc) {
-    const r = await attachLeaseDocument({ companyId, userId: ctx.user!.id, documentId: doc.id, docType: analysis.leaseDoc, file: { bytes, mime: m.contentType } })
-    if (r.message) line += `\n${r.message}`
+    const r = await attachLeaseDocument({
+      companyId,
+      userId: ctx.user!.id,
+      documentId: doc.id,
+      docType: analysis.leaseDoc,
+      file: { bytes, mime: m.contentType },
+    })
+    if (r.message) {
+      attention = true
+      line += `\n${r.message}`
+    }
   }
-  if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') line += `\n⚠️ ${analysis.note}`
+  if (analysis.verification === 'to_verify' && analysis.kind !== 'protocol') {
+    // Zwykłe zdjęcie (np. z budowy) nie ma danych firmy – to nie jest coś do sprawdzania
+    if (!(analysis.kind === 'other' && m.contentType.startsWith('image/'))) attention = true
+    line += `\n⚠️ ${analysis.note}`
+  }
   // Protokół odbioru robót: od razu szkic faktury sprzedaży do zatwierdzenia
   if (analysis.kind === 'protocol' && !opts.skipProtocol) {
     const draft = await protocolFromDocument(ctx, m).catch(e => {
@@ -307,16 +441,21 @@ async function saveDocumentInner(
   }
   // Link do dokumentu – „gdzie jest to, co wysłałem?”
   if (!line.includes('/ksef/')) line += `\nУ застосунку: ${appLink(`/client/documents?doc=${doc.id}`, companyId)}`
+  if (project.missing) line = `${PROJECT_MISSING}\n${line}`
+  note.quiet = !attention
   return line
 }
 
 /** Rozszerzenie z nazwy pliku („Raport.XLSX” → „xlsx”). */
-const extOf = (name: string | null | undefined) => (String(name ?? '').toLowerCase().match(/\.([a-z0-9]{1,5})$/) ?? [])[1] ?? ''
+const extOf = (name: string | null | undefined) =>
+  (String(name ?? '')
+    .toLowerCase()
+    .match(/\.([a-z0-9]{1,5})$/) ?? [])[1] ?? ''
 
 /** Excel, Word, CSV, TXT, ZIP…: zapis bez odczytu AI (jak z maila). Zwraca typ albo null. */
 export function otherFileType(m: Pick<WaMedia, 'contentType' | 'originalName' | 'fileName'>): string | null {
   const ct = m.contentType.toLowerCase().split(';')[0].trim()
-  if ((Object.values(OTHER_FILE_TYPES) as string[]).includes(ct)) return ct
+  if ((Object.values(OTHER_FILE_TYPES) as string[]).includes(ct) && ct !== 'application/xml') return ct
   const byExt = OTHER_FILE_TYPES[extOf(m.originalName) || extOf(m.fileName)]
   return byExt ?? null
 }
@@ -355,18 +494,28 @@ export const documentAction: WhatsAppAction = {
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
     if (!ctx.permissions.includes('documents')) {
-      return { intent: 'document', reply: `Nie masz uprawnień do dodawania dokumentów w firmie ${ctx.company.name}. Poproś właściciela o dostęp.` }
+      return {
+        intent: 'document',
+        reply: `Ви не маєте права додавати документи в компанії ${ctx.company.name}. Попросіть власника про доступ.`,
+      }
     }
     // Plik nie dotarł (za duży, wygasły link Meta, błąd sieci): mówimy wprost, zamiast „nieobsługiwany rodzaj”
     const failed = ctx.media.filter(m => !m.bytes)
     // Typ z zawartości: faktura pobrana z portalu (Amazon, Google, AliExpress…) bywa wysłana jako „plik” bez typu
     const withBytes = ctx.media
       .filter(m => m.bytes)
-      .map(m => ({ ...m, contentType: m.contentType.toLowerCase().split(';')[0].trim() }))
-    const files = withBytes.filter(m => SUPPORTED.includes(m.contentType)).slice(0, 5)
+      .map(m => ({
+        ...m,
+        contentType: SUPPORTED.includes(m.contentType)
+          ? m.contentType
+          : (invoiceFileType(m.contentType, m.bytes!) ?? m.contentType),
+      }))
+    const files = withBytes
+      .filter(m => SUPPORTED.includes(m.contentType) || m.contentType === 'application/xml')
+      .slice(0, 5)
     // Excel, Word, CSV, ZIP…: zachowujemy oryginał w „Moje dokumenty” (bez odczytu AI)
     const others = withBytes.filter(m => !files.includes(m) && otherFileType(m)).slice(0, 5)
-    const heic = withBytes.some(m => m.contentType === 'image/heic' || m.contentType === 'image/heif')
+    const heic = withBytes.some(m => m.contentType === 'image/heic')
     const rejected = withBytes.length - files.length - others.length
     if (!files.length && !others.length) {
       const reply = failed.length
@@ -384,34 +533,83 @@ export const documentAction: WhatsAppAction = {
         const lines: string[] = []
         const startedAt = Date.now()
         const hint = ctx.text ? '' : await recentCaption(ctx.phone, ctx.messageId).catch(() => '')
+        // WhatsApp: plik zapisany, nic do zrobienia → bez odpowiedzi (każda jest płatna). Pytanie w podpisie i czat
+        // w aplikacji dostają odpowiedź zawsze.
+        const mayBeQuiet = ctx.channel !== 'app' && !ctx.text.includes('?')
         for (let i = 0; i < files.length; i++) {
           try {
-            lines.push(await saveWhatsAppDocument(ctx, files[i], i, { startedAt, hint }))
+            const outcome: { quiet?: boolean } = {}
+            const line = await saveWhatsAppDocument(ctx, files[i], i, { startedAt, hint, outcome })
+            if (!(mayBeQuiet && outcome.quiet)) lines.push(line)
           } catch (e) {
             console.error('[whatsapp/document]', (e as Error).message)
-            lines.push(`❌ Не вдалося прочитати ${files[i].originalName ? `файл ${files[i].originalName}` : 'один із файлів'}. Надішліть його ще раз або додайте в застосунку.`)
+            lines.push(
+              `❌ Не вдалося прочитати ${files[i].originalName ? `файл ${files[i].originalName}` : 'один із файлів'}. Надішліть його ще раз або додайте в застосунку.`,
+            )
           }
         }
         for (const m of others) {
           const name = m.originalName || m.fileName || 'файл'
-          const r = await saveOtherFile({ companyId: ctx.company!.id, userId: ctx.user!.id, bytes: m.bytes!, contentType: otherFileType(m)!, fileName: name, note: ctx.text, source: 'whatsapp' })
+          const r = await saveOtherFile({
+            companyId: ctx.company!.id,
+            userId: ctx.user!.id,
+            bytes: m.bytes!,
+            contentType: otherFileType(m)!,
+            fileName: name,
+            note: ctx.text,
+            source: 'whatsapp',
+          })
           if (r.documentId && ctx.messageId) {
             await createServiceRoleClient()
               .from('whatsapp_messages')
-              .update({ processed: true, processed_at: new Date().toISOString(), document_type: 'other', document_id: r.documentId })
+              .update({
+                processed: true,
+                processed_at: new Date().toISOString(),
+                document_type: 'other',
+                document_id: r.documentId,
+              })
               .eq('id', ctx.messageId)
           }
-          lines.push(r.documentId ? `${r.line}\nУ застосунку: ${appLink(`/client/documents?doc=${r.documentId}`, ctx.company!.id)}` : r.line)
+          const project = r.documentId
+            ? await captionProject(ctx.company!.id, ctx.text || hint)
+            : { id: null, missing: false }
+          if (project.id && !r.duplicate)
+            await createServiceRoleClient()
+              .from('documents')
+              .update({ project_id: project.id })
+              .eq('id', r.documentId!)
+              .eq('company_id', ctx.company!.id)
+          if (project.missing) lines.push(PROJECT_MISSING)
+          // Import zakupów z platform (Allegro) dopisuje własną linię przed „✅ …” – wynik importu wysyłamy
+          const onlySaved = r.documentId && /^(✅ Додано файл|♻️)/.test(r.line) && !(project.id && r.duplicate)
+          if (mayBeQuiet && onlySaved) continue
+          lines.push(
+            r.documentId
+              ? `${r.line}\nУ застосунку: ${appLink(`/client/documents?doc=${r.documentId}`, ctx.company!.id)}`
+              : r.line,
+          )
         }
         for (const m of failed) lines.push(mediaErrorLine(m))
-        if (rejected > 0) lines.push(heic ? '⏭️ Фото HEIC (iPhone) я пропустила – надішліть його як звичайне фото.' : '⏭️ Один із файлів має непідтримуваний формат – я його пропустила.')
-        return lines.join('\n\n')
+        if (rejected > 0)
+          lines.push(
+            heic
+              ? '⏭️ Фото HEIC (iPhone) я пропустила – надішліть його як звичайне фото.'
+              : '⏭️ Один із файлів має непідтримуваний формат – я його пропустила.',
+          )
+        return lines.length ? lines.join('\n\n') : null
       },
     }
   },
 }
 
-const plTime = (iso: string) => new Date(iso).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const plTime = (iso: string) =>
+  new Date(iso).toLocaleString(APP_LOCALE, {
+    timeZone: APP_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
 /**
  * Faktura ze zdjęcia: zwraca odpowiedź albo null (zwykły komunikat „Dodano”).
@@ -419,43 +617,75 @@ const plTime = (iso: string) => new Date(iso).toLocaleString('pl-PL', { timeZone
  * - ta sama faktura w KSeF / w Fakturach → powiązanie (wersja z KSeF jest ważniejsza, zdjęcie zostaje w historii),
  * - sprzedaż, której nigdzie nie ma → szkic z oryginalnym numerem i pytanie: zapisać, wysłać do KSeF?
  */
-async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc): Promise<string | null> {
+async function handleInvoiceDocument(
+  ctx: WaContext,
+  m: WaMedia,
+  source: 'whatsapp' | 'email',
+  doc: InvoiceDoc,
+  note: SaveNote,
+): Promise<string | null> {
   const supabase = createServiceRoleClient()
   const nr = doc.ai_invoice_number ? ` nr ${doc.ai_invoice_number}` : ''
   const dup = await findDuplicateDoc(doc)
   if (dup) {
     await supabase.from('documents').update({ duplicate_of: dup.id }).eq('id', doc.id)
-    return `♻️ Fakturę${nr} już mam (wysłana ${plTime(dup.created_at)}) – nie liczę jej drugi raz.`
+    note.quiet = true
+    return `♻️ Рахунок${nr} уже є (надіслано ${plTime(dup.created_at)}) – не враховую його вдруге.`
   }
   const match = await findInvoiceMatch(doc)
   if (match.ksef || match.sales) {
     await applyInvoiceMatch(doc, match)
+    note.quiet = match.ksef ? true : match.sales!.status !== 'draft'
     if (match.ksef) {
       return match.ksef.sale
         ? `✅ Faktura sprzedaży${nr} jest już w KSeF (${match.ksef.ksefNumber}) i w Fakturach → Sprzedaż. Zdjęcie zachowałam w historii.`
         : `✅ Faktura zakupowa${nr} jest już pobrana z KSeF – ważniejsza jest wersja z KSeF (oryginał). Zdjęcie zachowałam w historii, nie liczy się drugi raz.`
     }
     return match.sales!.status === 'draft'
-      ? `📝 Faktura${nr} czeka już jako szkic w Fakturach → Sprzedaż. Zdjęcie dołączyłam w historii.`
-      : `✅ Faktura${nr} jest już w Fakturach → Sprzedaż. Zdjęcie zachowałam w historii.`
+      ? `📝 Рахунок${nr} уже чекає як чернетка в «Рахунки → Продажі». Фото додала до історії.`
+      : `✅ Рахунок${nr} уже є в «Рахунки → Продажі». Фото зберегла в історії.`
   }
   // Zakup spoza KSeF: zwykły komunikat „Dodano” (z oznaczeniem zapłaty) + dopisek o KSeF
   if (doc.document_type === 'cost_invoice') return null
+  // Faktura sprzedaży z maila na adres firmy: nadawcy nie da się potwierdzić, więc bez korekty, szkicu
+  // i pytania na WhatsAppie (S-02). Szkic tworzy osoba z fakturami w Faktury → Sprzedaż → „Ze zdjęć”.
+  if (source === 'email') {
+    await supabase
+      .from('documents')
+      .update({ photo_doubts: [EMAIL_SOURCE_DOUBT] })
+      .eq('id', doc.id)
+    return `✅ Додано: рахунок продажу${nr} з листа. Він чекає на перевірку в «Рахунки → Продажі → З фото» (сам не виставиться).`
+  }
   // Sprzedaż spoza KSeF i spoza aplikacji: szkic do zatwierdzenia
   if (!ctx.permissions.includes('invoices') || !m.bytes) {
-    return `✅ Dodano: faktura sprzedaży${nr}. Nie ma jej w KSeF – zapisać ją w Fakturach może osoba z uprawnieniem do faktur (Faktury → Sprzedaż → „Ze zdjęć”).`
+    return `✅ Додано: рахунок продажу${nr}. Зберегти його в Рахунках може особа з правом на рахунки («Рахунки → Продажі → З фото»).`
   }
   const company = ctx.company!
-  const reading = await readSalesInvoicePhoto({ file: { bytes: m.bytes, mime: m.contentType }, company, companyId: company.id })
-  if ('error' in reading) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). ${reading.error} – szkic utworzysz w Faktury → Sprzedaż → „Ze zdjęć”.`
+  const reading = await readSalesInvoicePhoto({
+    file: { bytes: m.bytes, mime: m.contentType },
+    company,
+    companyId: company.id,
+    userId: ctx.user!.id,
+  })
+  if ('error' in reading)
+    return `✅ Додано: рахунок продажу${nr} (фото в «Мої документи»). ${reading.error} – чернетку створите в «Рахунки → Продажі → З фото».`
   if (!reading.number && doc.ai_invoice_number) reading.number = doc.ai_invoice_number
   // Faktura korygująca z innego programu: zapis jako korekta (bez szkicu i bez KSeF) i połączenie z fakturą pierwotną
   if (reading.isCorrection) {
     const { saveFileCorrection } = await import('@/lib/invoicing/sales-corrections')
     const { CORRECTION_TEXTS, fileCorrectionMessage } = await import('@/lib/invoicing/sales-corrections-core')
-    const r = await saveFileCorrection({ companyId: company.id, userId: ctx.user!.id, reading, fileName: reading.number ? `korekta-${reading.number}` : null, documentId: doc.id })
+    const r = await saveFileCorrection({
+      companyId: company.id,
+      userId: ctx.user!.id,
+      reading,
+      fileName: reading.number ? `korekta-${reading.number}` : null,
+      documentId: doc.id,
+    })
     if ('error' in r) return CORRECTION_TEXTS.saveFailed(nr, r.error)
-    await supabase.from('documents').update({ photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: 'auto', photo_doubts: [] }).eq('id', doc.id)
+    await supabase
+      .from('documents')
+      .update({ photo_reviewed_at: new Date().toISOString(), photo_reviewed_by: 'auto', photo_doubts: [] })
+      .eq('id', doc.id)
     return `✅ ${fileCorrectionMessage({ number: reading.number, correctedNumber: reading.correctedNumber, originalNumber: r.original?.number ?? null, reduced: r.reduced })}`
   }
   const draft = await createPhotoSalesDraft({
@@ -465,7 +695,8 @@ async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc
     documentId: doc.id,
     file: { bytes: m.bytes, mime: m.contentType, name: `faktura-${doc.ai_invoice_number ?? 'zdjecie'}` },
   })
-  if ('error' in draft) return `✅ Dodano: faktura sprzedaży${nr} (zdjęcie w „Moje dokumenty”). Szkicu nie udało się przygotować: ${draft.error}`
+  if ('error' in draft)
+    return `✅ Додано: рахунок продажу${nr} (фото в «Мої документи»). Чернетку підготувати не вдалося: ${draft.error}`
   // Paczka zdjęć: każdy szkic czeka na tę samą odpowiedź (TAK / TAK BEZ KSEF / NIE); starsze szkice z protokołów wygasają
   await supabase
     .from('whatsapp_pending_invoices')
@@ -473,9 +704,13 @@ async function handleInvoiceDocument(ctx: WaContext, m: WaMedia, doc: InvoiceDoc
     .eq('user_id', ctx.user!.id)
     .eq('status', 'pending')
     .neq('kind', 'photo')
-  const { error } = await supabase
-    .from('whatsapp_pending_invoices')
-    .insert({ company_id: company.id, invoice_id: draft.invoiceId, user_id: ctx.user!.id, phone: ctx.phone, kind: 'photo' })
+  const { error } = await supabase.from('whatsapp_pending_invoices').insert({
+    company_id: company.id,
+    invoice_id: draft.invoiceId,
+    user_id: ctx.user!.id,
+    phone: ctx.phone,
+    kind: 'photo',
+  })
   if (error) console.error('[whatsapp/document] potwierdzenie szkicu:', error.message)
-  return `${formatPhotoDraft(draft.line)}\n\n${error ? 'Zatwierdź szkic w aplikacji (link wyżej).' : PHOTO_DRAFT_QUESTION}`
+  return `${formatPhotoDraft(draft.line)}\n\n${error ? 'Затвердьте чернетку в застосунку (посилання вище).' : PHOTO_DRAFT_QUESTION}`
 }

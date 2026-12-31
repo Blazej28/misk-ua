@@ -1,9 +1,11 @@
 /**
- * „Historia rachunku” (szczegóły rachunku): lista zawsze chronologiczna, jak w banku (od 9.12.2026 bez zwijania w grupy).
+ * „Historia rachunku” (szczegóły rachunku): lista zawsze chronologiczna, jak w banku (bez zwijania w grupy).
  * Płatności zbiorcze są rozpoznawane tylko po to, żeby przy operacji pokazać znaczek:
  *  - kilka operacji rozliczonych tą samą fakturą → „płatność 2 z 3”,
  *  - ≥3 operacje bez dokumentu u jednego sprzedawcy (np. płatności kartą za reklamy Facebook) → „Dopnij jedną fakturę do wszystkich (N)”.
  */
+
+import { round2 } from '@/lib/utils'
 
 export interface Pay {
   invoice_id: string | null
@@ -59,22 +61,30 @@ export interface TxGroup {
   sum: number
 }
 
-export const payHref = (p: Pay) => (p.invoice_id ? `/invoices/${p.invoice_id}` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}` : null)
-export const payKey = (p: Pay) => (p.invoice_id ? `app:${p.invoice_id}` : p.ksef_invoice_id ? `ksef:${p.ksef_invoice_id}` : null)
+export const payHref = (p: Pay) =>
+  p.invoice_id ? `/invoices/${p.invoice_id}` : p.ksef_invoice_id ? `/ksef/${p.ksef_invoice_id}` : null
+export const payKey = (p: Pay) =>
+  p.invoice_id ? `app:${p.invoice_id}` : p.ksef_invoice_id ? `ksef:${p.ksef_invoice_id}` : null
 export const isTransfer = (t: HistoryTx) => t.transfer_kind === 'own' || t.transfer_kind === 'vat'
 /** Operacja bez dokumentu: nierozliczona, bez podpiętego pliku, nie przelew własny. */
-export const needsDocument = (t: HistoryTx) => t.status === 'new' && !isTransfer(t) && Math.abs(t.amount) - t.matched_amount > 0.005 && !(t.docs?.length ?? 0)
+export const needsDocument = (t: HistoryTx) =>
+  t.status === 'new' && !isTransfer(t) && Math.abs(t.amount) - t.matched_amount > 0.005 && !(t.docs?.length ?? 0)
 
 /** Sprzedawca z płatności kartą: „DublinFACEBK *WBQ6YEE974IE CARD-PAYMENT” → „DUBLINFACEBK”. */
 export function merchantKey(t: Pick<HistoryTx, 'title' | 'counterparty_name'>): string | null {
   const title = (t.title ?? '').trim()
   const star = title.indexOf('*')
-  if (star > 2) return title.slice(0, star).replace(/[\d\s]+$/, '').trim().toUpperCase() || null
+  if (star > 2)
+    return (
+      title
+        .slice(0, star)
+        .replace(/[\d\s]+$/, '')
+        .trim()
+        .toUpperCase() || null
+    )
   const cp = (t.counterparty_name ?? '').trim()
   return cp ? cp.toUpperCase() : null
 }
-
-const round2 = (v: number) => Math.round(v * 100) / 100
 
 /** Najnowsze na górze, jak w banku (stabilnie – operacje z tego samego dnia zostają w kolejności z serwera). */
 export function chronological<T extends Pick<HistoryTx, 'booking_date'>>(txs: T[]): T[] {
@@ -109,7 +119,13 @@ export function findGroups(txs: HistoryTx[]): TxGroup[] {
     const list = all.filter(t => !used.has(t.id))
     if (list.length < 3) continue
     for (const t of list) used.add(t.id)
-    groups.push({ key: `m:${k}`, bare: true, merchant: k, txs: list, sum: round2(list.reduce((s, t) => s + t.amount, 0)) })
+    groups.push({
+      key: `m:${k}`,
+      bare: true,
+      merchant: k,
+      txs: list,
+      sum: round2(list.reduce((s, t) => s + t.amount, 0)),
+    })
   }
   return groups
 }

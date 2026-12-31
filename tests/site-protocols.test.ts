@@ -15,7 +15,12 @@ import { isPublicApi } from '@/lib/auth/api-access'
 
 describe('protokół odbioru robót od protokolanta', () => {
   it('liczy pozycje jak na wzorze (kpl 1 × 20 000, 1990 m2 × 15)', () => {
-    const a = cleanItem({ name: 'przygotowanie mieszkań do malowania', unit: 'kpl', quantity: '1', unit_price: '20 000' })!
+    const a = cleanItem({
+      name: 'przygotowanie mieszkań do malowania',
+      unit: 'kpl',
+      quantity: '1',
+      unit_price: '20 000',
+    })!
     const b = cleanItem({ name: 'malowanie mieszkań na gotowo', unit: 'm2', quantity: '1990', unit_price: '15' })!
     expect(a.net).toBe(20000)
     expect(b.net).toBe(29850)
@@ -30,7 +35,12 @@ describe('protokół odbioru robót od protokolanta', () => {
   })
 
   it('pola z formularza: daty, okres, suma netto', () => {
-    const f = siteProtocolFieldsFromBody({ protocol_date: '2026-11-26', period_from: '2026-11-03', period_to: '2026-11-26', items: [{ name: 'a', quantity: 2, unit_price: 10 }] })
+    const f = siteProtocolFieldsFromBody({
+      protocol_date: '2026-11-26',
+      period_from: '2026-11-03',
+      period_to: '2026-11-26',
+      items: [{ name: 'a', quantity: 2, unit_price: 10 }],
+    })
     expect(f).toMatchObject({ net_total: 20, period_from: '2026-11-03' })
     expect(siteProtocolFieldsFromBody({ period_from: '2026-12-01', period_to: '2026-11-01' })).toHaveProperty('error')
     expect(siteProtocolFieldsFromBody({ protocol_date: '' })).toHaveProperty('error')
@@ -38,8 +48,20 @@ describe('protokół odbioru robót od protokolanta', () => {
 
   it('wysyłka wymaga zleceniodawcy i wartości prac', () => {
     expect(missingForSubmit({ items: [], client_name: 'Przykład', protocol_date: '2026-11-26' })).toMatch(/pracę/)
-    expect(missingForSubmit({ items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }], client_name: null, protocol_date: '2026-11-26' })).toMatch(/zleceniodawcę/)
-    expect(missingForSubmit({ items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }], client_name: 'T', protocol_date: '2026-11-26' })).toBeNull()
+    expect(
+      missingForSubmit({
+        items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }],
+        client_name: null,
+        protocol_date: '2026-11-26',
+      }),
+    ).toMatch(/zleceniodawcę/)
+    expect(
+      missingForSubmit({
+        items: [{ name: 'a', unit: 'm2', quantity: 1, unit_price: 1, net: 1 }],
+        client_name: 'T',
+        protocol_date: '2026-11-26',
+      }),
+    ).toBeNull()
   })
 
   it('zatwierdzony protokół jest zamknięty dla protokolanta', () => {

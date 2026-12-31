@@ -1,6 +1,6 @@
 /**
- * Wizyty i rezerwacje – wszystkie napisy modułu i słowa do rozpoznawania odpowiedzi klientów (UA: po ukraińsku).
- * Kod modułu jest wspólny z PL i SK; różni się tylko ten plik.
+ * Wizyty i rezerwacje – wszystkie napisy modułu i słowa do rozpoznawania odpowiedzi klientów (PL).
+ * Kod modułu jest wspólny z SK i UA; różni się tylko ten plik.
  */
 import { localDay } from '@/lib/przechowalnia/core'
 import { COUNTRY } from '@/lib/przechowalnia/country'
@@ -8,12 +8,13 @@ import { localTime, weekday, type AppointmentStatus, type Channel, type Resource
 
 const DAY_AT = ['у неділю', 'у понеділок', 'у вівторок', 'у середу', 'у четвер', 'у пʼятницю', 'у суботу']
 
-/** „у середу 16.12 о 10:00” */
+/** „w środę 10.12 o 10:00” */
 export function fmtSlot(iso: string): string {
   const d = localDay(iso)
   return `${DAY_AT[weekday(d)]} ${d.slice(8, 10)}.${d.slice(5, 7)} о ${localTime(iso)}`
 }
 
+/** „w środę 10.12 o 10:00 lub w czwartek 11.12 o 14:30” albo lista z numerami przy 3+ terminach. */
 export function fmtSlotList(slots: Slot[]): string {
   if (slots.length === 1) return fmtSlot(slots[0].start)
   if (slots.length === 2) return `1) ${fmtSlot(slots[0].start)} або 2) ${fmtSlot(slots[1].start)}`
@@ -21,16 +22,35 @@ export function fmtSlotList(slots: Slot[]): string {
 }
 
 export const fmtDayLong = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString(COUNTRY.locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+  new Date(`${date}T12:00:00Z`).toLocaleDateString(COUNTRY.locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
 
 const svcPart = (s: string | null | undefined) => (s ? ` на послугу «${s}»` : '')
 
-/** Слова у відповідях клієнтів (порівняння без апострофів, й→и, ї→і; короткі ≤3 літери – ціле слово, довші – початок слова). */
+/** Słowa w odpowiedziach klientów (porównanie bez polskich znaków; krótkie ≤3 litery – całe słowo, dłuższe – początek słowa). */
 export const W = {
   language: 'українська',
   dayNames: ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота'],
-  weekdays: [['неділ', 'нд'], ['понеділ', 'пн'], ['вівтор', 'вт'], ['серед', 'ср'], ['четвер', 'чт'], ['пятниц', 'пт'], ['субот', 'сб']],
-  ordinals: [['перший', 'перша', 'перше', 'першого', 'першии'], ['другий', 'друга', 'друге', 'другого'], ['третій', 'третя', 'третє', 'третього'], ['четвертий', 'четверта', 'четверте'], ['пʼятий', 'пʼята', 'пʼяте']],
+  weekdays: [
+    ['неділ', 'нд'],
+    ['понеділ', 'пн'],
+    ['вівтор', 'вт'],
+    ['серед', 'ср'],
+    ['четвер', 'чт'],
+    ['пятниц', 'пт'],
+    ['субот', 'сб'],
+  ],
+  ordinals: [
+    ['перший', 'перша', 'перше', 'першого', 'першии'],
+    ['другий', 'друга', 'друге', 'другого'],
+    ['третій', 'третя', 'третє', 'третього'],
+    ['четвертий', 'четверта', 'четверте'],
+    ['пʼятий', 'пʼята', 'пʼяте'],
+  ],
   today: ['сьогодні', 'сегодня'],
   tomorrow: ['завтра'],
   after: ['після', 'пізніше', 'від', 'з', 'после'],
@@ -43,7 +63,15 @@ export const W = {
   noPhrases: ['не підходить', 'не можу', 'не встигну', 'на жаль'],
   cancel: ['скасу', 'скасов', 'відмін', 'відмов', 'отмен'],
   reschedule: ['перенес', 'перенест', 'змін', 'поміня'],
-  reschedulePhrases: ['інший час', 'інший день', 'інший термін', 'інша дата', 'іншии час', 'іншии день', 'іншии термін'],
+  reschedulePhrases: [
+    'інший час',
+    'інший день',
+    'інший термін',
+    'інша дата',
+    'іншии час',
+    'іншии день',
+    'іншии термін',
+  ],
 }
 
 export const T = {
@@ -64,14 +92,45 @@ export const T = {
   confirmDelete: 'Точно видалити?',
   minutes: 'хв',
 
-  tabs: { calendar: 'Календар', offers: 'Пропозиції часу', waitlist: 'Список очікування', customers: 'Клієнти та історія', settings: 'Послуги та налаштування' },
+  tabs: {
+    calendar: 'Календар',
+    offers: 'Пропозиції часу',
+    waitlist: 'Список очікування',
+    customers: 'Клієнти та історія',
+    settings: 'Послуги та налаштування',
+  },
 
-  status: { confirmed: 'Записано', done: 'Завершено', cancelled: 'Скасовано', no_show: 'Не прийшов' } as Record<AppointmentStatus, string>,
-  offerStatus: { open: 'Очікує відповіді', accepted: 'Записано', declined: 'Відхилено', expired: 'Минув термін', cancelled: 'Скасовано' } as Record<string, string>,
+  status: { confirmed: 'Записано', done: 'Завершено', cancelled: 'Скасовано', no_show: 'Не прийшов' } as Record<
+    AppointmentStatus,
+    string
+  >,
+  offerStatus: {
+    open: 'Очікує відповіді',
+    accepted: 'Записано',
+    declined: 'Відхилено',
+    expired: 'Минув термін',
+    cancelled: 'Скасовано',
+  } as Record<string, string>,
   channel: { whatsapp: 'WhatsApp', sms: 'SMS', email: 'E-mail' } as Record<Channel, string>,
-  resourceKind: { employee: 'Працівник', station: 'Робоче місце', device: 'Обладнання' } as Record<ResourceKind, string>,
-  source: { app: 'у панелі', link: 'за посиланням', sms: 'SMS', whatsapp: 'WhatsApp', email: 'e-mail', waitlist: 'зі списку очікування' } as Record<string, string>,
-  msgStatus: { sent: 'надіслано', manual: 'надіслати з телефону', failed: 'помилка надсилання', received: 'відповідь клієнта', duplicate: 'вже надіслано' } as Record<string, string>,
+  resourceKind: { employee: 'Працівник', station: 'Робоче місце', device: 'Обладнання' } as Record<
+    ResourceKind,
+    string
+  >,
+  source: {
+    app: 'у панелі',
+    link: 'за посиланням',
+    sms: 'SMS',
+    whatsapp: 'WhatsApp',
+    email: 'e-mail',
+    waitlist: 'зі списку очікування',
+  } as Record<string, string>,
+  msgStatus: {
+    sent: 'надіслано',
+    manual: 'надіслати з телефону',
+    failed: 'помилка надсилання',
+    received: 'відповідь клієнта',
+    duplicate: 'вже надіслано',
+  } as Record<string, string>,
   days: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
 
   calendar: {
@@ -116,7 +175,8 @@ export const T = {
 
   offers: {
     title: 'Пропозиції часу',
-    subtitle: 'Надіслані пропозиції та відповіді клієнтів. MiSKA підтверджує лише вільний, однозначно вибраний час; якщо відповідь неясна, просить клієнта уточнити.',
+    subtitle:
+      'Надіслані пропозиції та відповіді клієнтів. MiSKa підтверджує лише вільний, однозначно вибраний час; якщо відповідь неясна, просить клієнта уточнити.',
     newTitle: 'Запропонувати клієнту час',
     fromDate: 'Шукати з дня',
     count: 'Скільки варіантів',
@@ -125,7 +185,8 @@ export const T = {
     send: 'Надіслати пропозицію',
     messagePreview: 'Текст повідомлення',
     pasteReply: 'Вставити відповідь клієнта',
-    pasteHint: 'Якщо клієнт відповів на ваш телефон (наприклад, у WhatsApp), вставте тут його відповідь – MiSKA розпізнає вибраний час і підготує відповідь.',
+    pasteHint:
+      'Якщо клієнт відповів на ваш телефон (наприклад, у WhatsApp), вставте тут його відповідь – MiSKa розпізнає вибраний час і підготує відповідь.',
     interpret: 'Розпізнати відповідь',
     outcome: {
       booked: 'Візит записано',
@@ -148,7 +209,8 @@ export const T = {
 
   waitlist: {
     title: 'Список очікування',
-    subtitle: 'Клієнти, які хочуть раніший час. Коли хтось скасує або перенесе візит, MiSKA надішле їм пропозицію звільненого часу – запишеться той, хто першим підтвердить.',
+    subtitle:
+      'Клієнти, які хочуть раніший час. Коли хтось скасує або перенесе візит, MiSKa надішле їм пропозицію звільненого часу – запишеться той, хто першим підтвердить.',
     add: 'Додати до списку',
     from: 'З дня',
     to: 'До дня',
@@ -194,14 +256,16 @@ export const T = {
     whoCan: 'Хто/що виконує',
     allResources: 'будь-хто',
     resources: 'Працівники, робочі місця та обладнання',
-    resourcesHint: 'Кожен має власний календар: два візити на одному працівнику, робочому місці чи обладнанні не можуть перетинатися. Без записів компанія має один спільний календар.',
+    resourcesHint:
+      'Кожен має власний календар: два візити на одному працівнику, робочому місці чи обладнанні не можуть перетинатися. Без записів компанія має один спільний календар.',
     resourceName: 'Назва',
     kind: 'Вид',
     ownHours: 'Власний графік',
     active: 'Активний',
     addService: 'Додати послугу',
     addResource: 'Додати',
-    channels: 'Повідомлення надсилаються за налаштуваннями «Комунікація з клієнтами» компанії. Без власного номера WhatsApp/SMS повідомлення чекає у списку «надіслати з телефону».',
+    channels:
+      'Повідомлення надсилаються за налаштуваннями «Комунікація з клієнтами» компанії. Без власного номера WhatsApp/SMS повідомлення чекає у списку «надіслати з телефону».',
   },
 
   public: {
@@ -220,7 +284,8 @@ export const T = {
     change: 'Змінити час',
     decline: 'Жоден варіант мені не підходить',
     declined: 'Дякуємо за інформацію. Ми звʼяжемося з пропозицією іншого часу.',
-    tooLate: (h: number) => `Змінити або скасувати за посиланням можна не пізніше ніж за ${h} год до візиту. Будь ласка, зателефонуйте нам.`,
+    tooLate: (h: number) =>
+      `Змінити або скасувати за посиланням можна не пізніше ніж за ${h} год до візиту. Будь ласка, зателефонуйте нам.`,
     contact: 'Контакт',
     closed: 'Ця пропозиція вже неактуальна.',
     statusLabel: 'Статус',
@@ -234,20 +299,27 @@ export const T = {
     slotFreed: (company: string, service: string | null, list: string) =>
       `Добрий день, це ${company}. Звільнився час${svcPart(service)}: ${list}. Бажаєте записатися? Будь ласка, відповідайте «так» – вирішує черговість відповідей.`,
     newOptions: (list: string) => `Маємо вільний час: ${list}. Який вам підходить?`,
-    noneThenOther: (list: string) => `На жаль, у цей час немає вільних місць. Найближчий вільний час: ${list}. Чи підходить вам якийсь варіант?`,
+    noneThenOther: (list: string) =>
+      `На жаль, у цей час немає вільних місць. Найближчий вільний час: ${list}. Чи підходить вам якийсь варіант?`,
     noneAtAll: 'На жаль, зараз немає вільного часу. Ми звʼяжемося, коли він зʼявиться.',
-    taken: (slot: string, list: string) => `Вибачте, час ${slot} щойно зайняли. Можемо запропонувати: ${list}. Який вам підходить?`,
-    clarify: (list: string) => `Дякуємо за відповідь. Уточніть, будь ласка, який час вибрати: ${list}. Достатньо відповісти номером.`,
+    taken: (slot: string, list: string) =>
+      `Вибачте, час ${slot} щойно зайняли. Можемо запропонувати: ${list}. Який вам підходить?`,
+    clarify: (list: string) =>
+      `Дякуємо за відповідь. Уточніть, будь ласка, який час вибрати: ${list}. Достатньо відповісти номером.`,
     declined: 'Зрозуміло. Напишіть, будь ласка, який день і час вам зручні – ми перевіримо наявність.',
     offerCancelled: 'Дякуємо за інформацію. Якщо захочете записатися пізніше – будемо раді.',
     offerClosed: 'Ця пропозиція часу вже неактуальна. Звʼяжіться з нами, ми підготуємо нову.',
-    confirmed: (company: string, service: string | null, slot: string) => `${company}: підтверджуємо візит${svcPart(service)} ${slot}. До зустрічі! Змінити або скасувати – за посиланням нижче.`,
-    reminder: (company: string, service: string | null, slot: string) => `${company}: нагадуємо про візит${svcPart(service)} ${slot}. Якщо час не підходить, відповідайте або змініть його за посиланням.`,
+    confirmed: (company: string, service: string | null, slot: string) =>
+      `${company}: підтверджуємо візит${svcPart(service)} ${slot}. До зустрічі! Змінити або скасувати – за посиланням нижче.`,
+    reminder: (company: string, service: string | null, slot: string) =>
+      `${company}: нагадуємо про візит${svcPart(service)} ${slot}. Якщо час не підходить, відповідайте або змініть його за посиланням.`,
     thanks: (slot: string) => `Дякуємо за підтвердження. До зустрічі ${slot}!`,
     cancelledOk: (slot: string) => `Візит ${slot} скасовано. Дякуємо за інформацію.`,
     tooLateCall: 'Для зміни через повідомлення вже запізно – будь ласка, зателефонуйте нам.',
-    cancelledByCompany: (company: string, slot: string) => `${company}: на жаль, мусимо скасувати візит ${slot}. Перепрошуємо – ми звʼяжемося з пропозицією нового часу.`,
-    movedByCompany: (company: string, slot: string) => `${company}: час вашого візиту змінено на ${slot}. Якщо не підходить, будь ласка, відповідайте.`,
+    cancelledByCompany: (company: string, slot: string) =>
+      `${company}: на жаль, мусимо скасувати візит ${slot}. Перепрошуємо – ми звʼяжемося з пропозицією нового часу.`,
+    movedByCompany: (company: string, slot: string) =>
+      `${company}: час вашого візиту змінено на ${slot}. Якщо не підходить, будь ласка, відповідайте.`,
     byClient: 'скасовано клієнтом',
     ownerBookedTitle: (who: string) => `Новий візит: ${who}`,
     ownerCancelledTitle: (who: string) => `Клієнт скасував візит: ${who}`,

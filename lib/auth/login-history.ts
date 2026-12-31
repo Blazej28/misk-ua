@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
- * Historia logowań (tabela user_login_events, migracja scripts/186).
+ * Historia logowań (tabela user_login_events, migracja 195).
  * Logowanie tworzy wiersz, jego id trafia do tokenu sesji (sid). Otwarta i widoczna aplikacja
  * co ok. 2 min odświeża last_seen_at (POST /api/auth/heartbeat), wylogowanie ustawia logged_out_at.
  * Wszystkie błędy są ignorowane – historia nigdy nie blokuje logowania.
@@ -12,11 +12,12 @@ export type DeviceKind = 'phone' | 'tablet' | 'desktop'
 /** Rodzaj urządzenia i przeglądarka z nagłówka User-Agent (bez IP i bez pełnego UA). */
 export function parseDevice(ua: string | null | undefined): { kind: DeviceKind; browser: string } {
   const s = ua ?? ''
-  const kind: DeviceKind = /iPad|Tablet/i.test(s) || (/Android/i.test(s) && !/Mobile/i.test(s))
-    ? 'tablet'
-    : /Mobi|iPhone|Android/i.test(s)
-      ? 'phone'
-      : 'desktop'
+  const kind: DeviceKind =
+    /iPad|Tablet/i.test(s) || (/Android/i.test(s) && !/Mobile/i.test(s))
+      ? 'tablet'
+      : /Mobi|iPhone|Android/i.test(s)
+        ? 'phone'
+        : 'desktop'
   const browser = /Edg\//.test(s)
     ? 'Edge'
     : /OPR\/|Opera/.test(s)

@@ -25,7 +25,9 @@ export async function notifyProtocolSubmitted(opts: {
     const link = `/invoices/protokoly-robot/${opts.protocolId}`
     const title = `${opts.corrected ? 'Poprawiony protokół' : 'Nowy protokół'} ${opts.number} od ${opts.writerName}`
     const body = [
-      [opts.site ? `Budowa: ${opts.site}` : null, opts.clientName ? `zleceniodawca: ${opts.clientName}` : null].filter(Boolean).join(', '),
+      [opts.site ? `Budowa: ${opts.site}` : null, opts.clientName ? `zleceniodawca: ${opts.clientName}` : null]
+        .filter(Boolean)
+        .join(', '),
       `Wartość netto: ${fmtMoney(opts.netTotal)} грн. Sprawdź i zatwierdź, a szkic faktury powstanie od razu.`,
     ]
       .filter(Boolean)
@@ -40,9 +42,24 @@ export async function notifyProtocolSubmitted(opts: {
     })
     if (error) console.error('[site-protocols] powiadomienie:', error.message)
 
-    const { data: members } = await supabase.from('company_users').select('user_id, role').eq('company_id', opts.companyId)
-    const ids = [...new Set((members ?? []).filter(m => getsProtocolNotice(m.role as string)).map(m => m.user_id as string))]
-    await Promise.all(ids.map(id => sendPushToUser(id, { title, body: body.split('\n')[0] || title, url: link, companyId: opts.companyId, tag: `site-protocol-${opts.protocolId}` }).catch(() => 0)))
+    const { data: members } = await supabase
+      .from('company_users')
+      .select('user_id, role')
+      .eq('company_id', opts.companyId)
+    const ids = [
+      ...new Set((members ?? []).filter(m => getsProtocolNotice(m.role as string)).map(m => m.user_id as string)),
+    ]
+    await Promise.all(
+      ids.map(id =>
+        sendPushToUser(id, {
+          title,
+          body: body.split('\n')[0] || title,
+          url: link,
+          companyId: opts.companyId,
+          tag: `site-protocol-${opts.protocolId}`,
+        }).catch(() => 0),
+      ),
+    )
   } catch (e) {
     console.error('[site-protocols] powiadomienie:', (e as Error).message)
   }

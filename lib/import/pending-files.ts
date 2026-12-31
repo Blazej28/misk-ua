@@ -5,7 +5,8 @@
  */
 let pending: File[] = []
 
-export const isZipFile = (f: File) => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed'
+export const isZipFile = (f: File) =>
+  /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed'
 
 /** Zapamiętuje pliki dla kreatora importu. */
 export function handOverToImport(files: File[]) {

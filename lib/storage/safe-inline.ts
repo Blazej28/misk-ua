@@ -9,4 +9,3 @@ const SAFE_INLINE = /^(image\/(png|jpe?g|gif|webp|avif|heic|heif|bmp)|applicatio
 export function isSafeInlineType(contentType: string): boolean {
   return SAFE_INLINE.test(contentType.split(';')[0].trim().toLowerCase())
 }
-

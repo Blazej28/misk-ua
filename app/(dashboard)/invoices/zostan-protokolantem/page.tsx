@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { plDateShort } from '@/lib/invoicing/site-protocols'
 import { SubcontractorSearch } from '@/components/protocols/subcontractor-search'
@@ -31,7 +31,15 @@ interface Offer {
   invite_url: string | null
 }
 
-const EMPTY = { target_name: '', target_nip: '', target_email: '', site: '', contract_number: '', note: '', writer_name: '' }
+const EMPTY = {
+  target_name: '',
+  target_nip: '',
+  target_email: '',
+  site: '',
+  contract_number: '',
+  note: '',
+  writer_name: '',
+}
 
 const copy = async (text: string) => {
   try {
@@ -54,7 +62,12 @@ export default function BecomeWriterPage() {
   const companyId = activeCompany?.id
   const [form, setForm] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<{ invite_url: string; whatsapp_text: string; emailed: boolean; target: string } | null>(null)
+  const [created, setCreated] = useState<{
+    invite_url: string
+    whatsapp_text: string
+    emailed: boolean
+    target: string
+  } | null>(null)
   const [offers, setOffers] = useState<Offer[] | null>(null)
 
   const load = useCallback(() => {
@@ -68,17 +81,21 @@ export default function BecomeWriterPage() {
   }, [companyId])
   useEffect(load, [load])
 
-  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
+  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }))
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!companyId) return
     setBusy(true)
     try {
-      const r = await api<{ invite_url: string; whatsapp_text: string; emailed: boolean }>(`/api/invoicing/writer-offers`, {
-        method: 'POST',
-        body: JSON.stringify({ company_id: companyId, ...form, writer_name: form.writer_name || currentUser?.name }),
-      })
+      const r = await api<{ invite_url: string; whatsapp_text: string; emailed: boolean }>(
+        `/api/invoicing/writer-offers`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ company_id: companyId, ...form, writer_name: form.writer_name || currentUser?.name }),
+        },
+      )
       setCreated({ ...r, target: form.target_name })
       setForm(EMPTY)
       if (r.emailed) toast.success(`Wysłano prośbę na ${form.target_email}`)
@@ -113,8 +130,9 @@ export default function BecomeWriterPage() {
         <CardHeader>
           <CardTitle className="text-base">Nowa prośba do podwykonawcy</CardTitle>
           <CardDescription>
-            Dostaniesz link do wysłania e-mailem, WhatsAppem albo SMS-em. Podwykonawca (właściciel albo administrator swojej firmy) klika „Przyjmij” – nie musi
-            niczego ustawiać. Jeśli nie ma konta w MiSK, założy je przy okazji.
+            Dostaniesz link do wysłania e-mailem, WhatsAppem albo SMS-em. Podwykonawca (właściciel albo administrator
+            swojej firmy) klika „Przyjmij” – nie musi niczego ustawiać. Jeśli nie ma konta w MiSK, założy je przy
+            okazji.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -124,21 +142,47 @@ export default function BecomeWriterPage() {
               {companyId && (
                 <SubcontractorSearch
                   companyId={companyId}
-                  onPick={c => setForm(f => ({ ...f, target_name: c.name, target_nip: c.nip ?? '', target_email: c.email ?? f.target_email }))}
+                  onPick={c =>
+                    setForm(f => ({
+                      ...f,
+                      target_name: c.name,
+                      target_nip: c.nip ?? '',
+                      target_email: c.email ?? f.target_email,
+                    }))
+                  }
                 />
               )}
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="wo-name">Firma podwykonawcy *</Label>
-              <Input id="wo-name" value={form.target_name} onChange={set('target_name')} placeholder="np. Kowalski Usługi Budowlane" required autoComplete="off" />
+              <Input
+                id="wo-name"
+                value={form.target_name}
+                onChange={set('target_name')}
+                placeholder="np. Kowalski Usługi Budowlane"
+                required
+                autoComplete="off"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wo-nip">Kod ЄДРПОУ lub РНОКПП podwykonawcy</Label>
-              <Input id="wo-nip" value={form.target_nip} onChange={set('target_nip')} inputMode="numeric" autoComplete="off" />
+              <Input
+                id="wo-nip"
+                value={form.target_nip}
+                onChange={set('target_nip')}
+                inputMode="numeric"
+                autoComplete="off"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wo-email">E-mail podwykonawcy (wyślemy link)</Label>
-              <Input id="wo-email" type="email" value={form.target_email} onChange={set('target_email')} autoComplete="off" />
+              <Input
+                id="wo-email"
+                type="email"
+                value={form.target_email}
+                onChange={set('target_email')}
+                autoComplete="off"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wo-site">Budowa / projekt</Label>
@@ -146,12 +190,25 @@ export default function BecomeWriterPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wo-contract">Numer umowy</Label>
-              <Input id="wo-contract" value={form.contract_number} onChange={set('contract_number')} autoComplete="off" />
+              <Input
+                id="wo-contract"
+                value={form.contract_number}
+                onChange={set('contract_number')}
+                autoComplete="off"
+              />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="wo-writer">Protokoły będzie sporządzać</Label>
-              <Input id="wo-writer" value={form.writer_name} onChange={set('writer_name')} placeholder={currentUser?.name ?? ''} autoComplete="off" />
-              <p className="text-xs text-muted-foreground">Protokolantem zostaje Twoje konto ({currentUser?.email}). Puste pole = Twoje imię i nazwisko.</p>
+              <Input
+                id="wo-writer"
+                value={form.writer_name}
+                onChange={set('writer_name')}
+                placeholder={currentUser?.name ?? ''}
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Protokolantem zostaje Twoje konto ({currentUser?.email}). Puste pole = Twoje imię i nazwisko.
+              </p>
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="wo-note">Wiadomość do podwykonawcy (opcjonalnie)</Label>
@@ -159,7 +216,8 @@ export default function BecomeWriterPage() {
             </div>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={busy || !form.target_name.trim()}>
-                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />} Utwórz link z prośbą
+                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />} Utwórz
+                link z prośbą
               </Button>
             </div>
           </form>
@@ -167,10 +225,16 @@ export default function BecomeWriterPage() {
           {created && (
             <div className="mt-4 space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
               <p className="font-medium">
-                Prośba do {created.target} gotowa{created.emailed ? ' i wysłana e-mailem' : ''}. Wyślij link podwykonawcy:
+                Prośba do {created.target} gotowa{created.emailed ? ' i wysłana e-mailem' : ''}. Wyślij link
+                podwykonawcy:
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Input readOnly value={created.invite_url} className="h-9 flex-1 bg-background text-xs" onFocus={e => e.target.select()} />
+                <Input
+                  readOnly
+                  value={created.invite_url}
+                  className="h-9 flex-1 bg-background text-xs"
+                  onFocus={e => e.target.select()}
+                />
                 <Button size="sm" variant="outline" onClick={() => copy(created.invite_url)}>
                   <Copy className="mr-1.5 h-4 w-4" /> Kopiuj link
                 </Button>
@@ -186,7 +250,9 @@ export default function BecomeWriterPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Wysłane prośby</CardTitle>
-          <CardDescription>Po przyjęciu prośby protokoły tej firmy znajdziesz w menu → „Moje protokoły (protokolant)”.</CardDescription>
+          <CardDescription>
+            Po przyjęciu prośby protokoły tej firmy znajdziesz w menu → „Moje protokoły (protokolant)”.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {!offers ? (
@@ -204,7 +270,7 @@ export default function BecomeWriterPage() {
                   </div>
                 </div>
                 {o.status === 'accepted' ? (
-                  <Badge className="bg-emerald-600 hover:bg-emerald-600">Przyjęta – jesteś protokolantem</Badge>
+                  <Badge className="bg-emerald-700 hover:bg-emerald-800">Przyjęta – jesteś protokolantem</Badge>
                 ) : o.expired ? (
                   <Badge variant="secondary">Link wygasł</Badge>
                 ) : (

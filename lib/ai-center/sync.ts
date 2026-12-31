@@ -7,8 +7,8 @@ import { isHiddenTopic } from '@/lib/si-msk/accountant-core'
  * rozmowa jest zakładana, gdy jej nie ma, a podgląd, czas i liczba nieprzeczytanych liczą się
  * tylko z wiadomości widocznych dla księgowej (bez pytań o program, pogaduszek i treści nieprzyzwoitych).
  *
- * Tekst do MiSKI czeka na rozpoznanie tematu – wiadomość bez tematu dopisujemy dopiero po 3 minutach,
- * żeby pytanie o program nie mignęło księgowej, zanim MiSKA je oceni.
+ * Tekst do MiSKi czeka na rozpoznanie tematu – wiadomość bez tematu dopisujemy dopiero po 3 minutach,
+ * żeby pytanie o program nie mignęło księgowej, zanim MiSKa je oceni.
  */
 const TOPIC_WAIT_MS = 3 * 60_000
 
@@ -30,7 +30,7 @@ export function contactPhone(m: Pick<Msg, 'direction' | 'from_number' | 'to_numb
   return p && p.startsWith('whatsapp:') ? p : null
 }
 
-/** Czy wiadomość czeka jeszcze na temat od MiSKI (świeży tekst bez tematu). */
+/** Czy wiadomość czeka jeszcze na temat od MiSKi (świeży tekst bez tematu). */
 export function waitsForTopic(m: Pick<Msg, 'topic' | 'created_at' | 'body' | 'num_media'>, now = Date.now()): boolean {
   if (m.topic) return false
   if ((m.num_media ?? 0) > 0 || !m.body?.trim()) return false
@@ -58,13 +58,21 @@ export async function syncConversations(supabase: SupabaseClient): Promise<void>
     }
     for (const g of groups.values()) {
       const name = g.msgs.find(m => m.user_name)?.user_name ?? null
-      await supabase
+      await supabase.from('conversations').upsert(
+        {
+          contact_phone: g.phone,
+          company_id: g.companyId,
+          contact_name: name,
+          last_message_at: null,
+          unread_count: 0,
+          status: 'active',
+        },
+        { onConflict: 'contact_phone,company_id', ignoreDuplicates: true },
+      )
+      let cq = supabase
         .from('conversations')
-        .upsert(
-          { contact_phone: g.phone, company_id: g.companyId, contact_name: name, last_message_at: null, unread_count: 0, status: 'active' },
-          { onConflict: 'contact_phone,company_id', ignoreDuplicates: true },
-        )
-      let cq = supabase.from('conversations').select('id, last_message_at, unread_count, contact_name').eq('contact_phone', g.phone)
+        .select('id, last_message_at, unread_count, contact_name')
+        .eq('contact_phone', g.phone)
       cq = g.companyId ? cq.eq('company_id', g.companyId) : cq.is('company_id', null)
       const { data: conv } = await cq.maybeSingle()
       if (!conv) continue
@@ -72,7 +80,10 @@ export async function syncConversations(supabase: SupabaseClient): Promise<void>
       const { data: claimed } = await supabase
         .from('whatsapp_messages')
         .update({ conversation_id: conv.id })
-        .in('id', g.msgs.map(m => m.id))
+        .in(
+          'id',
+          g.msgs.map(m => m.id),
+        )
         .is('conversation_id', null)
         .select('id')
       const ids = new Set((claimed ?? []).map(r => r.id as string))
@@ -84,7 +95,12 @@ export async function syncConversations(supabase: SupabaseClient): Promise<void>
         .from('conversations')
         .update({
           ...(newer
-            ? { last_message_at: last.created_at, last_message_preview: (last.body?.trim() || (last.direction === 'incoming' ? 'Załącznik' : 'Wysłano wiadomość')).slice(0, 100) }
+            ? {
+                last_message_at: last.created_at,
+                last_message_preview: (
+                  last.body?.trim() || (last.direction === 'incoming' ? 'Załącznik' : 'Wysłano wiadomość')
+                ).slice(0, 100),
+              }
             : {}),
           unread_count: (conv.unread_count ?? 0) + visible.filter(m => m.direction === 'incoming').length,
           ...(!conv.contact_name && name ? { contact_name: name } : {}),

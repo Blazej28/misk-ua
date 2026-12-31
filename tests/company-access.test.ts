@@ -1,7 +1,10 @@
+import { IS_UA } from '@/lib/country'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Fałszywa baza: company_users jako tablica, filtry .eq/.is jak w PostgREST
-const db: { company_users: { user_id: string; company_id: string; role: string; permissions: string[] | null; deleted: boolean }[] } = {
+const db: {
+  company_users: { user_id: string; company_id: string; role: string; permissions: string[] | null; deleted: boolean }[]
+} = {
   company_users: [],
 }
 let sessionUser: { id: string; role: string; email: string; name: string } | null = null
@@ -16,6 +19,9 @@ vi.mock('@/lib/supabase/server', () => ({
         select: () => q,
         eq: (k: string, v: unknown) => (filters.push([k, v]), q),
         is: () => q,
+        order: () => q,
+        range: () => q,
+        limit: () => q,
         then: (res: (v: unknown) => void) => {
           const rows = db.company_users
             .filter(r => !r.deleted)
@@ -29,7 +35,7 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }))
 
-import { requireCompanyAccess, strongestMembership } from '@/lib/auth/company-access'
+import { companyIdsForUser, requireCompanyAccess, strongestMembership } from '@/lib/auth/company-access'
 import { canView, effectivePermissions } from '@/lib/team'
 
 beforeEach(() => {
@@ -40,6 +46,7 @@ beforeEach(() => {
     { user_id: 'viewer', company_id: 'A', role: 'viewer', permissions: null, deleted: false },
     { user_id: 'kadry', company_id: 'A', role: 'hr', permissions: null, deleted: false },
     { user_id: 'prac', company_id: 'A', role: 'employee', permissions: ['documents', 'bank', 'team'], deleted: false },
+    { user_id: 'agencja', company_id: 'A', role: 'invoicer', permissions: ['module:work_agency:full'], deleted: false },
     { user_id: 'gone', company_id: 'X', role: 'company_owner', permissions: null, deleted: true },
   ]
   sessionUser = null
@@ -48,6 +55,13 @@ beforeEach(() => {
 const as = (id: string, role = 'client') => (sessionUser = { id, role, email: `${id}@t`, name: id })
 
 describe('requireCompanyAccess', () => {
+  it('rola „Tylko podgląd” widzi, ale nie zmienia (write)', async () => {
+    as('viewer')
+    expect((await requireCompanyAccess('A', { view: 'documents' })).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { view: 'documents', write: true })).error?.status).toBe(403)
+    as('owner')
+    expect((await requireCompanyAccess('A', { view: 'documents', write: true })).error).toBeUndefined()
+  })
   it('bez sesji → 401', async () => {
     const r = await requireCompanyAccess('A')
     expect(r.error?.status).toBe(401)
@@ -111,6 +125,22 @@ describe('requireCompanyAccess', () => {
     expect((await requireCompanyAccess('A', { view: 'finance' })).error).toBeUndefined()
     expect((await requireCompanyAccess('A', { view: 'hr' })).error?.status).toBe(403)
   })
+  it.skipIf(IS_UA)('„Tylko agencja pracy”: moduł agencji tak, reszta firmy nie', async () => {
+    as('agencja')
+    const r = await requireCompanyAccess('A', { module: 'work_agency', write: true })
+    expect(r.error).toBeUndefined()
+    expect('access' in r && r.access).toMatchObject({ agencyOnly: true, ownOnly: true })
+    for (const opts of [
+      {},
+      { module: 'projects' },
+      { module: 'hr' },
+      { view: 'invoices' },
+      { ownOnly: true, module: 'projects' },
+    ] as const)
+      expect((await requireCompanyAccess('A', opts)).error?.status).toBe(403)
+    expect((await requireCompanyAccess('B', { module: 'work_agency' })).error?.status).toBe(403)
+    expect(await companyIdsForUser({ id: 'agencja', role: 'client' } as never)).toEqual([])
+  })
   it('brak companyId → 400', async () => {
     as('owner')
     expect((await requireCompanyAccess('')).error?.status).toBe(400)
@@ -119,7 +149,9 @@ describe('requireCompanyAccess', () => {
 
 describe('strongestMembership', () => {
   it('wybiera najmocniejszą rolę', () => {
-    expect(strongestMembership([{ role: 'viewer' }, { role: 'company_owner' }, { role: 'accountant' }])?.role).toBe('company_owner')
+    expect(strongestMembership([{ role: 'viewer' }, { role: 'company_owner' }, { role: 'accountant' }])?.role).toBe(
+      'company_owner',
+    )
   })
 })
 
@@ -133,7 +165,8 @@ describe('canView', () => {
   })
   it('księgowa widzi całą księgowość i Kadry, ale nie Dostępy firmy', () => {
     const p = ['invoices', 'documents', 'ksef', 'finance', 'hr']
-    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'hr'] as const) expect(canView('accountant', p, a)).toBe(true)
+    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'hr'] as const)
+      expect(canView('accountant', p, a)).toBe(true)
     expect(canView('accountant', [...p, 'team'], 'team')).toBe(false)
   })
   it('Dostępy firmy tylko dla Właściciela i Administratora', () => {
@@ -143,7 +176,8 @@ describe('canView', () => {
     expect(canView('viewer', [], 'team')).toBe(false)
   })
   it('rola Kadry widzi tylko Kadry', () => {
-    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'team'] as const) expect(canView('hr', ['hr'], a)).toBe(false)
+    for (const a of ['accounting', 'invoices', 'documents', 'finance', 'team'] as const)
+      expect(canView('hr', ['hr'], a)).toBe(false)
     expect(canView('hr', ['hr'], 'hr')).toBe(true)
   })
 })

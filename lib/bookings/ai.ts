@@ -1,10 +1,11 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { localDay, todayLocal } from '@/lib/przechowalnia/core'
 import { isDate, isTime, localTime, weekday, type Slot } from './core'
 import type { ReplyIntent } from './reply'
 import { W } from './texts'
+import { AI_MODELS } from '@/lib/ai/models'
 
-const MODELS = [process.env.BOOKING_AI_MODEL, 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5'].filter(Boolean) as string[]
+const MODELS = [process.env.BOOKING_AI_MODEL, AI_MODELS.fast, AI_MODELS.smart].filter(Boolean) as string[]
 
 /**
  * Gdy reguły nie rozpoznały odpowiedzi klienta – pytamy model, KTÓRY z zaproponowanych terminów wybrał
@@ -12,7 +13,9 @@ const MODELS = [process.env.BOOKING_AI_MODEL, 'anthropic/claude-haiku-5.5', 'ant
  * sprawdzamy w kalendarzu przed zapisem. Do modelu idzie tylko treść odpowiedzi i lista terminów (bez danych klienta).
  */
 export async function interpretWithAi(text: string, slots: Slot[]): Promise<ReplyIntent | null> {
-  const list = slots.map((s, i) => `${i + 1}: ${localDay(s.start)} (${W.dayNames[weekday(localDay(s.start))]}) ${localTime(s.start)}`).join('\n')
+  const list = slots
+    .map((s, i) => `${i + 1}: ${localDay(s.start)} (${W.dayNames[weekday(localDay(s.start))]}) ${localTime(s.start)}`)
+    .join('\n')
   const prompt = `Klient odpowiedział SMS-em/WhatsAppem na propozycję terminów wizyty. Dziś jest ${todayLocal()}.
 Zaproponowane terminy:
 ${list}
@@ -28,7 +31,15 @@ Ustal, co klient chce. Odpowiedz WYŁĄCZNIE jednym obiektem JSON, bez komentarz
 Jeśli masz jakąkolwiek wątpliwość, wybierz "unclear".`
   for (const model of MODELS) {
     try {
-      const { text: out } = await generateText({ model, abortSignal: AbortSignal.timeout(20_000), maxOutputTokens: 200, prompt })
+      const { text: out } = await generateTextTracked(
+        { source: 'bookings_reply' },
+        {
+          model,
+          abortSignal: AbortSignal.timeout(20_000),
+          maxOutputTokens: 200,
+          prompt,
+        },
+      )
       const m = out.match(/\{[\s\S]*\}/)
       if (!m) continue
       const j = JSON.parse(m[0]) as Record<string, unknown>

@@ -41,9 +41,25 @@ export function HeaderBackButton() {
 }
 
 // Strony bez menu panelu, na których w aplikacji nie było jak wrócić.
-const PUBLIC_PREFIXES = ['/login', '/register', '/welcome', '/o-nas', '/polityka-prywatnosci', '/regulamin', '/umowa-powierzenia', '/join', '/f/', '/ksef-auth', '/ksef/auth/', '/podpis/']
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/register',
+  '/start',
+  '/welcome',
+  '/o-nas',
+  '/polityka-prywatnosci',
+  '/regulamin',
+  '/umowa-powierzenia',
+  '/join',
+  '/zaloz-firme',
+  '/f/',
+  '/ksef-auth',
+  '/ksef/auth/',
+  '/podpis/',
+]
 
-const isPublic = (path: string) => PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
+const isPublic = (path: string) =>
+  PUBLIC_PREFIXES.some(p => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
 
 /**
  * Pływający przycisk „Wstecz” na stronach publicznych (logowanie, rejestracja, O nas…),

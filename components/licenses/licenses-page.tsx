@@ -426,13 +426,18 @@ function LicenseDialog({
           </div>
           <div className="space-y-1">
             <Label>{LT.name}</Label>
-            <Input value={form.name} onChange={e => set('name', e.target.value)} placeholder={LT.namePlaceholder} />
+            <Input
+              aria-label={LT.name}
+              value={form.name}
+              onChange={e => set('name', e.target.value)}
+              placeholder={LT.namePlaceholder}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>{LT.type}</Label>
               <Select value={form.type} onValueChange={v => set('type', v as LicenseType)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label={LT.type}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -446,12 +451,13 @@ function LicenseDialog({
             </div>
             <div className="space-y-1">
               <Label>{LT.number}</Label>
-              <Input value={form.number} onChange={e => set('number', e.target.value)} />
+              <Input aria-label={LT.number} value={form.number} onChange={e => set('number', e.target.value)} />
             </div>
           </div>
           <div className="space-y-1">
             <Label>{LT.issuer}</Label>
             <Input
+              aria-label={LT.issuer}
               value={form.issuer}
               onChange={e => set('issuer', e.target.value)}
               placeholder={LT.issuerPlaceholder}
@@ -460,17 +466,28 @@ function LicenseDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>{LT.validFrom}</Label>
-              <Input type="date" value={form.validFrom} onChange={e => set('validFrom', e.target.value)} />
+              <Input
+                aria-label={LT.validFrom}
+                type="date"
+                value={form.validFrom}
+                onChange={e => set('validFrom', e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>{LT.validUntil}</Label>
-              <Input type="date" value={form.validUntil} onChange={e => set('validUntil', e.target.value)} />
+              <Input
+                aria-label={LT.validUntil}
+                type="date"
+                value={form.validUntil}
+                onChange={e => set('validUntil', e.target.value)}
+              />
               <p className="text-xs text-muted-foreground">{LT.validUntilHint}</p>
             </div>
           </div>
           <div className="space-y-1">
             <Label>{LT.notes}</Label>
             <Textarea
+              aria-label={LT.notes}
               rows={2}
               value={form.notes}
               onChange={e => set('notes', e.target.value)}

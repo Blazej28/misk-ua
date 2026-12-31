@@ -1,6 +1,8 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * Тексти статусу оплати у списках рахунків (позначка, меню зміни статусу, сповіщення з «Відмінити»).
- * Файл країни: версія UA – тексти українською.
+ * Teksty statusu płatności na listach faktur (znaczek, menu zmiany statusu, powiadomienie z „Cofnij”).
+ * Plik krajowy: w wersjach SK/UA ten sam klucz, teksty w języku wersji.
  */
 export const PAID_TEXTS = {
   paid: 'оплачено',
@@ -17,7 +19,7 @@ export const PAID_TEXTS = {
   markedPaid: (n: string) => `${n}: позначено як оплачений`,
   markedUnpaid: (n: string) => `${n}: позначено як до сплати`,
   invoice: 'Рахунок',
-  // Взаємозалік / зарахування зустрічних вимог
+  // Kompensata / potrącenie
   locale: 'uk-UA',
   currency: 'UAH',
   offsetPill: 'взаємозалік',

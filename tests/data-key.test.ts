@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeSealer, secretChain } from '@/lib/security/data-key'
 
-const ENV = ['MISK_DATA_KEY', 'MISK_DATA_KEY_OLD', 'TEST_MODULE_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'] as const
+const ENV = [
+  'MISK_DATA_KEY',
+  'MISK_DATA_KEY_OLD',
+  'TEST_MODULE_KEY',
+  'SESSION_SECRET',
+  'SUPABASE_SERVICE_ROLE_KEY',
+] as const
 const saved = Object.fromEntries(ENV.map(k => [k, process.env[k]]))
 afterEach(() => {
   for (const k of ENV) {
@@ -13,7 +19,12 @@ const set = (vals: Partial<Record<(typeof ENV)[number], string>>) => {
   for (const k of ENV) delete process.env[k]
   Object.assign(process.env, vals)
 }
-const sealer = () => makeSealer({ label: 'test', legacy: ['TEST_MODULE_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'], prefix: 'v1.' })
+const sealer = () =>
+  makeSealer({
+    label: 'test',
+    legacy: ['TEST_MODULE_KEY', 'SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'],
+    prefix: 'v1.',
+  })
 
 describe('data-key', () => {
   it('bez MISK_DATA_KEY szyfruje jak dotąd pierwszym sekretem łańcucha', () => {

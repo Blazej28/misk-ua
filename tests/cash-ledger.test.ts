@@ -56,7 +56,11 @@ describe('cashBankKind', () => {
 describe('buildLedger', () => {
   it('liczy saldo: sprzedaż +, zakup −, wypłata z banku +', () => {
     const l = buildLedger(
-      [mv('a', '2026-02-01', -100), mv('b', '2026-02-02', 300, { source: 'sale' }), mv('c', '2026-02-03', 500, { source: 'bank', ref_type: 'bank_tx' })],
+      [
+        mv('a', '2026-02-01', -100),
+        mv('b', '2026-02-02', 300, { source: 'sale' }),
+        mv('c', '2026-02-03', 500, { source: 'bank', ref_type: 'bank_tx' }),
+      ],
       [],
       L,
     )
@@ -66,7 +70,11 @@ describe('buildLedger', () => {
     expect(l.moves[0].running).toBe(700)
   })
   it('stan początkowy pomija starsze pozycje', () => {
-    const l = buildLedger([mv('old', '2025-12-31', -50), mv('new', '2026-01-05', -20)], [entry({ kind: 'opening', entry_date: '2026-01-01', amount: 1000 })], L)
+    const l = buildLedger(
+      [mv('old', '2025-12-31', -50), mv('new', '2026-01-05', -20)],
+      [entry({ kind: 'opening', entry_date: '2026-01-01', amount: 1000 })],
+      L,
+    )
     expect(l.balance).toBe(980)
     expect(l.beforeOpening).toBe(1)
     expect(l.opening?.amount).toBe(1000)

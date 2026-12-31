@@ -1,6 +1,9 @@
+import { APP_LOCALE } from '@/lib/country'
+import { polishHolidays } from '@/lib/hr/attendance/calendar'
+
 /**
- * Табелі годин від бригадирів – ЄДИНИЙ файл, що відрізняється між версіями (PL/SK/UA).
- * Логіка (core.ts, server.ts, маршрути API, екран) спільна.
+ * Listy godzin od brygadzistów – JEDYNY plik różny między wersjami krajowymi (PL/SK/UA).
+ * Logika (core.ts, server.ts, trasy API, ekran) jest wspólna.
  */
 
 export const TT = {
@@ -86,6 +89,7 @@ export const TT = {
     accepted: 'Прийнято кадрами',
     returned: 'Повернуто на виправлення',
   } as Record<string, string>,
+  // Wydruk
   printTitle: 'Табель обліку робочого часу',
   printGroup: 'Група',
   printPeriod: 'Період',
@@ -97,11 +101,13 @@ export const TT = {
   printNote:
     'Табель слугує для обліку робочого часу та нарахування заробітної плати. Зберігайте його в документації працівника.',
   printBtn: 'Друкувати / зберегти PDF',
+  // Powiadomienia
   notifySubmittedTitle: (group: string, period: string) => `Табель годин до прийняття: ${group}, ${period}`,
   notifySubmittedBody: (who: string, hours: string) =>
     `Затвердив(ла): ${who}. Разом ${hours} год. Перевірте й прийміть у Кадри → Табелі годин.`,
   notifyReturnedTitle: (group: string, period: string) => `Табель годин повернуто: ${group}, ${period}`,
   notifyAcceptedTitle: (group: string, period: string) => `Табель годин прийнято: ${group}, ${period}`,
+  // Błędy
   errNoAccess: 'У вас немає доступу до табелів годин у цій фірмі',
   errHrOnly: 'Це можуть зробити лише кадри',
   errLocked: 'Табель уже надіслано до кадрів або прийнято – змінити його не можна',
@@ -112,8 +118,5 @@ export const TT = {
   errDb: 'Немає таблиць табелів годин. Міграція запуститься після злиття змін.',
 }
 
-/**
- * Під час воєнного стану святкові дні в Україні не є вихідними (ст. 73 КЗпП не застосовується),
- * тому сітка й друк позначають лише вихідні; день без роботи бригадир записує як 0 год.
- */
-export const timesheetHolidays = (_year: number): Map<string, string> => new Map()
+/** Dni wolne od pracy w wersji krajowej (podświetlane w siatce i na wydruku). */
+export const timesheetHolidays = (year: number): Map<string, string> => polishHolidays(year)

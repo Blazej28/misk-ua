@@ -23,8 +23,12 @@ export async function GET(request: NextRequest) {
 /** PUT { company_id, contractor_key, contractor_name, rule, note } – zapis reguły kontrahenta. */
 export async function PUT(request: NextRequest) {
   const b = await request.json().catch(() => ({}))
-  const g = await guardCompany(b.company_id, 'invoices')
-  if (g.error) return NextResponse.json({ error: g.error.status === 403 ? PT_T.noRole : PT_T.noAccess }, { status: g.error.status })
+  const g = await guardCompany(b.company_id, 'invoices', undefined, undefined, true)
+  if (g.error)
+    return NextResponse.json(
+      { error: g.error.status === 403 ? PT_T.noRole : PT_T.noAccess },
+      { status: g.error.status },
+    )
   const key = cleanKey(b.contractor_key)
   const rule = cleanPaymentRule(b.rule)
   if (!key || !rule) return NextResponse.json({ error: PT_T.invalid }, { status: 400 })
@@ -49,11 +53,19 @@ export async function PUT(request: NextRequest) {
 /** DELETE ?company_id=&key= – powrót do zwykłego terminu z Ustawień faktur. */
 export async function DELETE(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId, 'invoices')
-  if (g.error) return NextResponse.json({ error: g.error.status === 403 ? PT_T.noRole : PT_T.noAccess }, { status: g.error.status })
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
+  if (g.error)
+    return NextResponse.json(
+      { error: g.error.status === 403 ? PT_T.noRole : PT_T.noAccess },
+      { status: g.error.status },
+    )
   const key = cleanKey(request.nextUrl.searchParams.get('key'))
   if (!key) return NextResponse.json({ error: PT_T.invalid }, { status: 400 })
-  const { error } = await createServiceRoleClient().from('contractor_payment_terms').delete().eq('company_id', companyId!).eq('contractor_key', key)
+  const { error } = await createServiceRoleClient()
+    .from('contractor_payment_terms')
+    .delete()
+    .eq('company_id', companyId!)
+    .eq('contractor_key', key)
   if (error) return dbError(error.message)
   return NextResponse.json({ ok: true })
 }

@@ -2,10 +2,14 @@ import { parseFaXml } from './fa-xml'
 
 /**
  * „Opis dostawcy” na liście zakupów: krótko, co dostawca sprzedał.
- * Kolejność: opis wpisany na fakturze (notatka, np. z odczytu AI, jak w FACHOWCY) →
+ * Kolejność: opis wpisany na fakturze (notatka, np. z odczytu AI, jak w KUPCY) →
  * pierwsza linia opisu AI → nazwy pozycji z XML KSeF (do 3).
  */
-export function supplierDescription(inv: { notes?: string | null; ai_description?: string | null; xml_content?: string | null }): string | null {
+export function supplierDescription(inv: {
+  notes?: string | null
+  ai_description?: string | null
+  xml_content?: string | null
+}): string | null {
   const clip = (s: string) => (s.length > 160 ? `${s.slice(0, 157).trimEnd()}…` : s)
   const note = inv.notes?.trim()
   // Notatki techniczne z importu arkusza („Z arkusza … Kupił: …; Płatność: …”) nie opisują zakupu

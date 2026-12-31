@@ -9,7 +9,11 @@ describe('PDF umowy do podpisu na podpis.gov.pl', () => {
   it('zdejmuje hasło właściciela (pusty hasło do otwarcia) i zapisuje bez strumieni obiektów', async () => {
     const doc = await PDFDocument.create()
     doc.addPage().drawText('Umowa zlecenie')
-    doc.encrypt({ userPassword: '', ownerPassword: 'tajne', permissions: { printing: 'highResolution', modifying: false } })
+    doc.encrypt({
+      userPassword: '',
+      ownerPassword: 'tajne',
+      permissions: { printing: 'highResolution', modifying: false },
+    })
     const locked = await doc.save()
     expect(isEncryptedPdf(locked)).toBe(true)
     const fixed = await rewriteCompatible(locked)

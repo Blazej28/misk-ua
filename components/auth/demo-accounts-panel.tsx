@@ -12,10 +12,12 @@ export function DemoAccountsPanel({ onPick, disabled }: { onPick: (email: string
   const [open, setOpen] = useState(false)
 
   const withRoles = mockUsers.map(u => {
-    const roles = mockCompanyUsers.filter(cu => cu.user_id === u.id).flatMap(cu => {
-      const c = cu as unknown as { role?: string; roles?: string[] }
-      return c.roles ?? (c.role ? [c.role] : [])
-    })
+    const roles = mockCompanyUsers
+      .filter(cu => cu.user_id === u.id)
+      .flatMap(cu => {
+        const c = cu as unknown as { role?: string; roles?: string[] }
+        return c.roles ?? (c.role ? [c.role] : [])
+      })
     return { user: u, isAccountant: roles.some(r => ACCOUNTANT_ROLES.includes(r)) }
   })
 
@@ -33,7 +35,7 @@ export function DemoAccountsPanel({ onPick, disabled }: { onPick: (email: string
         aria-expanded={open}
       >
         <span className="flex items-center gap-2">
-          <FlaskConical className="h-4 w-4 text-amber-600" />
+          <FlaskConical className="h-4 w-4 text-amber-700 dark:text-amber-400" />
           Konta testowe (tryb demo)
         </span>
         <ChevronDown className={cn('h-4 w-4 transition', open && 'rotate-180')} />

@@ -7,7 +7,14 @@ import { findOpenByPhone, handleAppointmentReply, handleOfferReply } from './ser
  * handled = false → wiadomość nie dotyczy wizyt (obsługuje ją ktoś inny albo trafia do historii rozmów).
  * Odpowiedź (reply) wysyła warstwa komunikacji tym samym kanałem i numerem firmy.
  */
-export async function onCustomerInboundMessage(ctx: { companyId: string; fromPhone: string; channel: string; text: string; messageId?: string; contractorKey?: string | null }): Promise<{ handled: boolean; reply?: string }> {
+export async function onCustomerInboundMessage(ctx: {
+  companyId: string
+  fromPhone: string
+  channel: string
+  text: string
+  messageId?: string
+  contractorKey?: string | null
+}): Promise<{ handled: boolean; reply?: string }> {
   if (!ctx.text?.trim() || !ctx.fromPhone) return { handled: false }
   const modules = await getCompanyModules(ctx.companyId)
   if (!modules.bookings) return { handled: false }

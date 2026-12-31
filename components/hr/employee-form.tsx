@@ -1,6 +1,5 @@
 'use client'
 
-import { PO } from '@/lib/hr/person-overlap/texts'
 import { AddressAutocomplete } from '@/components/ui/address-autocomplete'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,19 +7,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Employee } from '@/lib/types'
 import { PeselHint } from '@/components/hr/pesel-hint'
+import { PO } from '@/lib/hr/person-overlap/texts'
 import { birthDateAfterPeselChange } from '@/lib/hr/pesel'
 import { ZusPersonFields } from '@/components/hr/zus-person-fields'
 import { Switch } from '@/components/ui/switch'
 import { EDUCATION_LEVELS } from '@/lib/hr/vacation'
+import { todayInCountry } from '@/lib/today'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -51,6 +46,7 @@ export type EmployeeFormValues = {
   elevated_costs: boolean
   youth_relief: boolean
   student: boolean
+  voluntary_sickness: boolean
   education: string
 }
 
@@ -63,7 +59,7 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     pesel: '',
     position: '',
     department: '',
-    hire_date: new Date().toISOString().slice(0, 10),
+    hire_date: todayInCountry(),
     birth_date: '',
     street_address: '',
     city: '',
@@ -84,6 +80,7 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     elevated_costs: false,
     youth_relief: true,
     student: false,
+    voluntary_sickness: true,
     education: '',
   }
 }
@@ -119,6 +116,7 @@ export function employeeToForm(e: Partial<Employee>): EmployeeFormValues {
     elevated_costs: e.elevated_costs ?? false,
     youth_relief: e.youth_relief ?? true,
     student: e.student ?? false,
+    voluntary_sickness: e.voluntary_sickness ?? true,
     education: e.education ?? '',
   }
 }
@@ -140,18 +138,18 @@ export function EmployeeForm({
 }) {
   const [v, setV] = useState<EmployeeFormValues>(initial)
   const set = <K extends keyof EmployeeFormValues>(key: K, value: EmployeeFormValues[K]) =>
-    setV((prev) => ({ ...prev, [key]: value }))
+    setV(prev => ({ ...prev, [key]: value }))
 
   const text = (key: keyof EmployeeFormValues, label: string, props: React.ComponentProps<typeof Input> = {}) => (
     <div className="space-y-2">
       <Label htmlFor={key}>{label}</Label>
-      <Input id={key} value={v[key] as string} onChange={(e) => set(key, e.target.value as never)} {...props} />
+      <Input id={key} value={v[key] as string} onChange={e => set(key, e.target.value as never)} {...props} />
     </div>
   )
 
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={e => {
         e.preventDefault()
         onSubmit(v)
       }}
@@ -170,9 +168,9 @@ export function EmployeeForm({
               maxLength: 11,
               pattern: '\\d{11}',
               title: '11 cyfr',
-              onChange: (e) => {
+              onChange: e => {
                 const pesel = e.target.value.replace(/\s/g, '')
-                setV((prev) => ({
+                setV(prev => ({
                   ...prev,
                   pesel,
                   birth_date: birthDateAfterPeselChange(prev.pesel, pesel, prev.birth_date),
@@ -186,7 +184,7 @@ export function EmployeeForm({
           {text('phone', 'Telefon', { type: 'tel' })}
           {text('nip', PO.fieldNip, { inputMode: 'numeric', maxLength: 13 })}
           <div className="space-y-2">
-            {text('bank_account', PO.fieldBank, { maxLength: 40 })}
+            {text('bank_account', PO.fieldBank, { inputMode: 'numeric', maxLength: 40 })}
             <p className="text-xs text-muted-foreground">{PO.fieldHint}</p>
           </div>
         </CardContent>
@@ -202,8 +200,11 @@ export function EmployeeForm({
           {text('hire_date', 'Data zatrudnienia', { type: 'date' })}
           <div className="space-y-2">
             <Label>Rodzaj umowy</Label>
-            <Select value={v.contract_type} onValueChange={(x) => set('contract_type', x as EmployeeFormValues['contract_type'])}>
-              <SelectTrigger>
+            <Select
+              value={v.contract_type}
+              onValueChange={x => set('contract_type', x as EmployeeFormValues['contract_type'])}
+            >
+              <SelectTrigger aria-label="Rodzaj umowy">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -218,8 +219,8 @@ export function EmployeeForm({
           {showStatus && (
             <div className="space-y-2">
               <Label>Status</Label>
-              <Select value={v.status} onValueChange={(x) => set('status', x as EmployeeFormValues['status'])}>
-                <SelectTrigger>
+              <Select value={v.status} onValueChange={x => set('status', x as EmployeeFormValues['status'])}>
+                <SelectTrigger aria-label="Status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -244,11 +245,11 @@ export function EmployeeForm({
             <AddressAutocomplete
               id="street_address"
               value={v.street_address}
-              onChange={(x) => set('street_address', x)}
+              onChange={x => set('street_address', x)}
               fill="line1"
               placeholder="np. Grójecka 127/5 Warszawa"
-              onPick={(s) =>
-                setV((prev) => ({
+              onPick={s =>
+                setV(prev => ({
                   ...prev,
                   street_address: s.line1 || s.city,
                   postal_code: s.postalCode || prev.postal_code,
@@ -261,22 +262,25 @@ export function EmployeeForm({
           {text('city', 'Miejscowość')}
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="notes">Uwagi</Label>
-            <Textarea id="notes" value={v.notes} onChange={(e) => set('notes', e.target.value)} rows={3} />
+            <Textarea id="notes" value={v.notes} onChange={e => set('notes', e.target.value)} rows={3} />
           </div>
           <div className="md:col-span-2">
-            <ZusPersonFields value={v} onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)} />
+            <ZusPersonFields
+              value={v}
+              onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)}
+            />
           </div>
           <div className="space-y-2 rounded-lg border p-3 md:col-span-2">
             <p className="font-medium">Ustawienia do list płac i urlopów</p>
             <div className="max-w-md space-y-1">
               <Label className="text-xs">Wykształcenie (wlicza się do stażu przy wymiarze urlopu)</Label>
-              <Select value={v.education || 'none'} onValueChange={(x) => set('education', x === 'none' ? '' : x)}>
-                <SelectTrigger>
+              <Select value={v.education || 'none'} onValueChange={x => set('education', x === 'none' ? '' : x)}>
+                <SelectTrigger aria-label="Wykształcenie (wlicza się do stażu przy wymiarze urlopu)">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">nie wpisano</SelectItem>
-                  {EDUCATION_LEVELS.map((l) => (
+                  {EDUCATION_LEVELS.map(l => (
                     <SelectItem key={l.value} value={l.value}>
                       {l.label} ({l.years} lat)
                     </SelectItem>
@@ -288,13 +292,14 @@ export function EmployeeForm({
               [
                 ['pit2', 'PIT-2 złożony (kwota zmniejszająca podatek co miesiąc)'],
                 ['ppk', 'Uczestniczy w PPK (pracownik 2%, pracodawca 1,5%)'],
-                ['elevated_costs', 'Podwyższone koszty 300 zł (dojazd z innej miejscowości)'],
+                ['elevated_costs', 'Podwyższone koszty 300 грн (dojazd z innej miejscowości)'],
                 ['youth_relief', 'Ulga dla młodych do 26 lat (gdy wiek się zgadza)'],
                 ['student', 'Student lub uczeń do 26 lat (zlecenie bez składek ZUS)'],
+                ['voluntary_sickness', 'Dobrowolne chorobowe na zleceniu (2,45%)'],
               ] as const
             ).map(([k, label]) => (
               <label key={k} className="flex items-center gap-2 text-sm">
-                <Switch checked={v[k]} onCheckedChange={(x) => set(k, x)} />
+                <Switch checked={v[k]} onCheckedChange={x => set(k, x)} />
                 {label}
               </label>
             ))}

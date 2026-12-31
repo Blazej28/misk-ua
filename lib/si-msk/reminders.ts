@@ -26,7 +26,13 @@ export async function createReminder(
 ): Promise<MiskaReminder> {
   const { data, error } = await supabase
     .from('miska_reminders')
-    .insert({ user_id: r.userId, company_id: r.companyId, text: r.text, remind_at: r.at.toISOString(), link: r.link ?? null })
+    .insert({
+      user_id: r.userId,
+      company_id: r.companyId,
+      text: r.text,
+      remind_at: r.at.toISOString(),
+      link: r.link ?? null,
+    })
     .select('id, text, remind_at, link, company_id, status')
     .single()
   if (error) throw new Error(error.message)
@@ -74,7 +80,12 @@ export async function deliverDueReminders(now = new Date()): Promise<{ sent: num
   let failed = 0
   for (const r of data ?? []) {
     // najpierw oznaczamy (drugi przebieg crona nie wyśle drugi raz)
-    const { data: claimed } = await db.from('miska_reminders').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'pending').select('id')
+    const { data: claimed } = await db
+      .from('miska_reminders')
+      .update({ status: 'sent', sent_at: new Date().toISOString() })
+      .eq('id', r.id)
+      .eq('status', 'pending')
+      .select('id')
     if (!claimed?.length) continue
     const when = formatLocal(r.remind_at as string, REMINDER_TZ, REMINDER_LOCALE)
     try {
@@ -84,15 +95,24 @@ export async function deliverDueReminders(now = new Date()): Promise<{ sent: num
         url: (r.link as string | null) || '/',
         companyId: (r.company_id as string | null) ?? null,
         tag: `miska-reminder-${r.id}`,
+        urgent: true,
       })
       let wa = false
       const { data: u } = await db.from('users').select('phone').eq('id', r.user_id).maybeSingle()
       const phone = (u?.phone as string | null) ?? null
       if (phone && (await sessionOpen(phone).catch(() => false))) {
-        const res = await sendWhatsAppText({ to: phone, body: `⏰ ${AT.reminderPushTitle} (${when}): ${r.text}`, companyId: (r.company_id as string | null) ?? null, action: 'miska_reminder' })
+        const res = await sendWhatsAppText({
+          to: phone,
+          body: `⏰ ${AT.reminderPushTitle} (${when}): ${r.text}`,
+          companyId: (r.company_id as string | null) ?? null,
+          action: 'miska_reminder',
+        })
         wa = res.ok
       }
-      await db.from('miska_reminders').update({ channels: { push: devices, whatsapp: wa } }).eq('id', r.id)
+      await db
+        .from('miska_reminders')
+        .update({ channels: { push: devices, whatsapp: wa } })
+        .eq('id', r.id)
       sent++
     } catch (e) {
       failed++

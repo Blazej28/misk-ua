@@ -1,14 +1,28 @@
 'use client'
 
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
+
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowUpRight, Download, FileSignature, Loader2, Paperclip, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Download,
+  FileSignature,
+  Loader2,
+  Paperclip,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { InfoTip } from '@/components/personal/info-tip'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -32,21 +46,14 @@ import {
   type ContractRow,
 } from '@/lib/contracts/categories'
 import { customFolderKey, folderLabel, type CustomFolder } from '@/lib/contracts/folders'
+import { ContractBills } from '@/components/contracts/contract-bills'
 
 type Project = { id: string; name: string; status: string }
-type Bill = {
-  id: string
-  invoice_number: string | null
-  issue_date: string | null
-  due_date: string | null
-  gross_amount: number | null
-  paid_amount: number | null
-  currency: string | null
-  payment_status: string | null
-}
 
 const money = (n: number | null | undefined) =>
-  n === null || n === undefined ? '' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' грн'
+  n === null || n === undefined
+    ? ''
+    : n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' грн'
 const d = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '')
 const localToday = () => {
   const n = new Date()
@@ -114,9 +121,13 @@ export default function ContractsPage() {
   const load = useCallback(async () => {
     if (!companyId) return
     try {
-      const r = await api<{ contracts: ContractRow[]; projects: Project[]; folders?: CustomFolder[]; ready: boolean; message: string | null }>(
-        `/api/contracts?company_id=${encodeURIComponent(companyId)}`,
-      )
+      const r = await api<{
+        contracts: ContractRow[]
+        projects: Project[]
+        folders?: CustomFolder[]
+        ready: boolean
+        message: string | null
+      }>(`/api/contracts?company_id=${encodeURIComponent(companyId)}`)
       setRows(r.contracts)
       setProjects(r.projects)
       setFolders(r.folders ?? [])
@@ -143,7 +154,15 @@ export default function ContractsPage() {
       r =>
         (cat === 'all' || r.category === cat) &&
         (!q ||
-          [r.title, r.counterparty_name, r.counterparty_nip, r.contract_number, r.project_name, r.notes, utilityLabel(r.utility)]
+          [
+            r.title,
+            r.counterparty_name,
+            r.counterparty_nip,
+            r.contract_number,
+            r.project_name,
+            r.notes,
+            utilityLabel(r.utility),
+          ]
             .filter(Boolean)
             .join(' ')
             .toLowerCase()
@@ -187,10 +206,11 @@ export default function ContractsPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <FileSignature className="h-6 w-6" /> Umowy
           <InfoTip icon="help" label="Co tu widać?">
-            Wszystkie umowy firmy w jednym miejscu: najem i leasing, umowy z klientami (także te z kart projektów), dostawcy i media
-            (prąd, woda, śmieci, telefon), umowy z pracownikami z Kadr i dokumenty własne. Umowy z projektów, Kadr i Leasingów
-            edytuje się w ich miejscu – tu są widoczne z linkiem. Są tu też polisy i dokumenty, które w „Moje dokumenty” trafiły do
-            teczki (kolumna „Teczka”). Przy umowie z NIP dostawcy widać jego rachunki (faktury zakupowe).
+            Wszystkie umowy firmy w jednym miejscu: najem i leasing, umowy z klientami (także te z kart projektów),
+            dostawcy i media (prąd, woda, śmieci, telefon), umowy z pracownikami z Kadr i dokumenty własne. Umowy z
+            projektów, Kadr i Leasingów edytuje się w ich miejscu – tu są widoczne z linkiem. Są tu też polisy i
+            dokumenty, które w „Moje dokumenty” trafiły do teczki (kolumna „Teczka”). Przy umowie z NIP dostawcy widać
+            jego rachunki (faktury zakupowe).
           </InfoTip>
         </h1>
         <Button onClick={() => setEditing('new')} disabled={!!message}>
@@ -207,18 +227,43 @@ export default function ContractsPage() {
       <div className="flex flex-wrap gap-2">
         <CatChip active={cat === 'all'} onClick={() => setCat('all')} label="Wszystkie" count={rows.length} />
         {CONTRACT_CATEGORIES.map(c => (
-          <CatChip key={c.key} active={cat === c.key} onClick={() => setCat(c.key)} label={c.label} count={counts.get(c.key) ?? 0} title={c.hint} />
+          <CatChip
+            key={c.key}
+            active={cat === c.key}
+            onClick={() => setCat(c.key)}
+            label={c.label}
+            count={counts.get(c.key) ?? 0}
+            title={c.hint}
+          />
         ))}
-        <CatChip active={cat === 'policy'} onClick={() => setCat('policy')} label="Polisy" count={counts.get('policy') ?? 0} title="Polisy z Firma → Moje polisy i dokumenty z teczki „Polisy”" />
+        <CatChip
+          active={cat === 'policy'}
+          onClick={() => setCat('policy')}
+          label="Polisy"
+          count={counts.get('policy') ?? 0}
+          title="Polisy z Firma → Moje polisy i dokumenty z teczki „Polisy”"
+        />
         {folders.map(f => (
-          <CatChip key={f.id} active={cat === customFolderKey(f.id)} onClick={() => setCat(customFolderKey(f.id))} label={f.name} count={counts.get(customFolderKey(f.id)) ?? 0} title="Własna teczka z „Moje dokumenty”" />
+          <CatChip
+            key={f.id}
+            active={cat === customFolderKey(f.id)}
+            onClick={() => setCat(customFolderKey(f.id))}
+            label={f.name}
+            count={counts.get(customFolderKey(f.id)) ?? 0}
+            title="Własna teczka z „Moje dokumenty”"
+          />
         ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Szukaj: nazwa, kontrahent, NIP, numer, projekt" className="pl-8" />
+          <Input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Szukaj: nazwa, kontrahent, NIP, numer, projekt"
+            className="pl-8"
+          />
         </div>
         {ending > 0 && (
           <span className="text-sm text-amber-700 dark:text-amber-400">
@@ -307,7 +352,8 @@ export default function ContractsPage() {
                     r.href && (
                       <Button size="sm" variant="ghost" asChild>
                         <Link href={r.href}>
-                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" /> {r.source === 'project' ? 'Otwórz projekt' : `Otwórz w „${SOURCE_LABELS[r.source]}”`}
+                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" />{' '}
+                          {r.source === 'project' ? 'Otwórz projekt' : `Otwórz w „${SOURCE_LABELS[r.source]}”`}
                         </Link>
                       </Button>
                     )
@@ -336,7 +382,19 @@ export default function ContractsPage() {
   )
 }
 
-function CatChip({ active, onClick, label, count, title }: { active: boolean; onClick: () => void; label: string; count: number; title?: string }) {
+function CatChip({
+  active,
+  onClick,
+  label,
+  count,
+  title,
+}: {
+  active: boolean
+  onClick: () => void
+  label: string
+  count: number
+  title?: string
+}) {
   return (
     <button
       type="button"
@@ -367,31 +425,8 @@ function ContractDialog({
   const [f, setF] = useState<FormState>(() => (contract ? toForm(contract) : emptyForm(defaultCategory)))
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [bills, setBills] = useState<Bill[] | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const set = (k: keyof FormState, v: string) => setF(p => ({ ...p, [k]: v }))
-  const nip = f.counterparty_nip.replace(/\D/g, '')
-
-  // Rachunki od kontrahenta (po NIP) – np. faktury za prąd przy umowie z dostawcą prądu
-  useEffect(() => {
-    if (!hasTaxIdLength(nip)) {
-      setBills(null)
-      return
-    }
-    let stop = false
-    const t = setTimeout(async () => {
-      try {
-        const r = await api<{ bills: Bill[] }>(`/api/contracts/bills?company_id=${encodeURIComponent(companyId)}&nip=${nip}`)
-        if (!stop) setBills(r.bills)
-      } catch {
-        if (!stop) setBills([])
-      }
-    }, 400)
-    return () => {
-      stop = true
-      clearTimeout(t)
-    }
-  }, [nip, companyId])
 
   const save = async () => {
     if (!f.title.trim()) return toast.error('Wpisz nazwę umowy')
@@ -404,13 +439,20 @@ function ContractDialog({
           method: 'POST',
           body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
         })
-        const { error } = await (await browserSupabase())
-          .storage.from('invoice-attachments')
+        const { error } = await (
+          await browserSupabase()
+        ).storage
+          .from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
         if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
         upload = { path: prep.path, file_name: file.name, mime_type: file.type || 'application/pdf', size: file.size }
       }
-      const body = { ...f, utility: f.category === 'supplier' ? f.utility || null : null, project_id: f.project_id || null, ...upload }
+      const body = {
+        ...f,
+        utility: f.category === 'supplier' ? f.utility || null : null,
+        project_id: f.project_id || null,
+        ...upload,
+      }
       if (contract) await api(`/api/contracts/${contract.id}`, { method: 'PATCH', body: JSON.stringify(body) })
       else await api('/api/contracts', { method: 'POST', body: JSON.stringify({ ...body, company_id: companyId }) })
       toast.success(contract ? 'Zapisano umowę' : 'Dodano umowę')
@@ -446,10 +488,6 @@ function ContractDialog({
     }
   }
 
-  const year = new Date().getFullYear()
-  const billsYear = (bills ?? []).filter(b => (b.issue_date ?? '').startsWith(String(year)))
-  const yearSum = billsYear.reduce((s, b) => s + (b.gross_amount ?? 0), 0)
-
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -460,7 +498,7 @@ function ContractDialog({
           <div className="space-y-1">
             <Label>Kategoria</Label>
             <Select value={f.category} onValueChange={v => set('category', v)}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Kategoria">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -476,7 +514,7 @@ function ContractDialog({
             <div className="space-y-1">
               <Label>Rodzaj</Label>
               <Select value={f.utility || 'none'} onValueChange={v => set('utility', v === 'none' ? '' : v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Rodzaj">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -495,43 +533,83 @@ function ContractDialog({
           <div className="space-y-1 sm:col-span-2">
             <Label>Nazwa umowy</Label>
             <Input
+              aria-label="Nazwa umowy"
               value={f.title}
               onChange={e => set('title', e.target.value)}
-              placeholder={f.category === 'supplier' ? 'np. Prąd – biuro ul. Polna 5' : f.category === 'lease' ? 'np. Najem lokalu ul. Polna 5' : 'np. Umowa ramowa'}
+              placeholder={
+                f.category === 'supplier'
+                  ? 'np. Prąd – biuro ul. Polna 5'
+                  : f.category === 'lease'
+                    ? 'np. Najem lokalu ul. Polna 5'
+                    : 'np. Umowa ramowa'
+              }
             />
           </div>
           <div className="space-y-1">
             <Label>Kontrahent</Label>
-            <Input value={f.counterparty_name} onChange={e => set('counterparty_name', e.target.value)} />
+            <Input
+              aria-label="Kontrahent"
+              value={f.counterparty_name}
+              onChange={e => set('counterparty_name', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>NIP kontrahenta</Label>
-            <Input value={f.counterparty_nip} onChange={e => set('counterparty_nip', e.target.value)} inputMode="numeric" />
+            <Input
+              aria-label="NIP kontrahenta"
+              value={f.counterparty_nip}
+              onChange={e => set('counterparty_nip', e.target.value)}
+              inputMode="numeric"
+            />
           </div>
           <div className="space-y-1">
             <Label>Numer umowy</Label>
-            <Input value={f.contract_number} onChange={e => set('contract_number', e.target.value)} />
+            <Input
+              aria-label="Numer umowy"
+              value={f.contract_number}
+              onChange={e => set('contract_number', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>Data zawarcia</Label>
-            <Input type="date" value={f.contract_date} onChange={e => set('contract_date', e.target.value)} />
+            <Input
+              aria-label="Data zawarcia"
+              type="date"
+              value={f.contract_date}
+              onChange={e => set('contract_date', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>Obowiązuje od</Label>
-            <Input type="date" value={f.valid_from} onChange={e => set('valid_from', e.target.value)} />
+            <Input
+              aria-label="Obowiązuje od"
+              type="date"
+              value={f.valid_from}
+              onChange={e => set('valid_from', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>Obowiązuje do (puste = na czas nieokreślony)</Label>
-            <Input type="date" value={f.valid_to} onChange={e => set('valid_to', e.target.value)} />
+            <Input
+              aria-label="Obowiązuje do (puste = na czas nieokreślony)"
+              type="date"
+              value={f.valid_to}
+              onChange={e => set('valid_to', e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label>Kwota brutto</Label>
-            <Input value={f.amount} onChange={e => set('amount', e.target.value)} inputMode="decimal" />
+            <Input
+              aria-label="Kwota brutto"
+              value={f.amount}
+              onChange={e => set('amount', e.target.value)}
+              inputMode="decimal"
+            />
           </div>
           <div className="space-y-1">
             <Label>Płatna</Label>
             <Select value={f.amount_period || 'none'} onValueChange={v => set('amount_period', v === 'none' ? '' : v)}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Płatna">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -547,23 +625,40 @@ function ContractDialog({
           <div className="space-y-1 sm:col-span-2">
             <Label>Projekt (umowa będzie widoczna też w karcie projektu)</Label>
             <SearchableSelect
+              aria-label="Projekt (umowa będzie widoczna też w karcie projektu)"
               value={f.project_id || 'none'}
               onChange={v => set('project_id', v === 'none' ? '' : v)}
-              options={[{ value: 'none', label: '— bez projektu —', pinned: true }, ...projects.map(p => ({ value: p.id, label: p.name }))]}
+              options={[
+                { value: 'none', label: '— bez projektu —', pinned: true },
+                ...projects.map(p => ({ value: p.id, label: p.name })),
+              ]}
               placeholder="— bez projektu —"
               searchPlaceholder="Szukaj projektu…"
             />
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Uwagi (np. okres wypowiedzenia, numer licznika)</Label>
-            <Textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
+            <Textarea
+              aria-label="Uwagi (np. okres wypowiedzenia, numer licznika)"
+              rows={2}
+              value={f.notes}
+              onChange={e => set('notes', e.target.value)}
+            />
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Plik umowy</Label>
             <div className="flex flex-wrap items-center gap-2">
-              <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+              <input
+                aria-label="Plik umowy"
+                ref={input}
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={e => setFile(e.target.files?.[0] ?? null)}
+              />
               <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()}>
-                <Upload className="mr-1 h-3.5 w-3.5" /> {contract?.has_file || file ? 'Zmień plik' : 'Dodaj plik (PDF lub zdjęcie)'}
+                <Upload className="mr-1 h-3.5 w-3.5" />{' '}
+                {contract?.has_file || file ? 'Zmień plik' : 'Dodaj plik (PDF lub zdjęcie)'}
               </Button>
               {file ? (
                 <span className="flex items-center gap-1 text-sm">
@@ -571,7 +666,11 @@ function ContractDialog({
                 </span>
               ) : (
                 contract?.has_file && (
-                  <button type="button" className="flex items-center gap-1 text-sm text-primary hover:underline" onClick={openFile}>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 text-sm text-primary hover:underline"
+                    onClick={openFile}
+                  >
                     <Paperclip className="h-3.5 w-3.5" /> {contract.file_name ?? 'plik umowy'}
                   </button>
                 )
@@ -588,13 +687,21 @@ function ContractDialog({
                 <li key={doc.id} className="flex flex-wrap items-center gap-2">
                   <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
                   {doc.file_url ? (
-                    <a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    <a
+                      href={doc.file_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline"
+                    >
                       {doc.file_name}
                     </a>
                   ) : (
                     <span>{doc.file_name}</span>
                   )}
-                  <Link href={`/client/documents?doc=${doc.id}`} className="text-xs text-muted-foreground hover:underline">
+                  <Link
+                    href={`/client/documents?doc=${doc.id}`}
+                    className="text-xs text-muted-foreground hover:underline"
+                  >
                     w Moich dokumentach
                   </Link>
                 </li>
@@ -603,32 +710,7 @@ function ContractDialog({
           </div>
         )}
 
-        {bills !== null && (
-          <div className="space-y-2 rounded-md border p-3">
-            <p className="text-sm font-medium">
-              Rachunki od tego kontrahenta{' '}
-              <span className="font-normal text-muted-foreground">
-                ({bills.length ? `w ${year}: ${billsYear.length}, razem ${money(yearSum)}` : 'brak faktur zakupowych z tym NIP'})
-              </span>
-            </p>
-            {bills.length > 0 && (
-              <ul className="max-h-56 space-y-1 overflow-y-auto text-sm">
-                {bills.slice(0, 24).map(b => (
-                  <li key={b.id} className="flex flex-wrap items-center gap-x-3">
-                    <Link href={`/ksef/${b.id}?from=invoices&back=${encodeURIComponent('/client/contracts')}`} className="text-primary hover:underline">
-                      {b.invoice_number ?? 'faktura'}
-                    </Link>
-                    <span className="text-muted-foreground">{d(b.issue_date)}</span>
-                    <span className="ml-auto">{money(b.gross_amount)}</span>
-                    <span className={`text-xs ${b.payment_status === 'paid' ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                      {b.payment_status === 'paid' ? 'zapłacona' : 'do zapłaty'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        {contract && <ContractBills companyId={companyId} contractId={contract.id} />}
 
         <DialogFooter className="gap-2 sm:justify-between">
           {contract ? (

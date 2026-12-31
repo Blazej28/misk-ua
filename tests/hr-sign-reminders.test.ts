@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { remindNow, runSignReminders, signReminderOverview } from '@/lib/hr/contracts/sign-reminders'
 import { SR } from '@/lib/hr/contracts/register-texts'
-import { SIGN_REMINDER_EVERY_DAYS, dueSignatureReminder, manualReminderAllowed, nextSignReminderAt } from '@/lib/hr/contracts/sign'
+import {
+  SIGN_REMINDER_EVERY_DAYS,
+  dueSignatureReminder,
+  manualReminderAllowed,
+  nextSignReminderAt,
+} from '@/lib/hr/contracts/sign'
 
 /**
  * Przypomnienia o brakujących podpisanych umowach: wysyłanie (dzwonek + WhatsApp + historia), ponawianie co 7 dni,
@@ -75,8 +80,15 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
     if (this.op === 'insert') {
       for (const r of this.rows) {
         // unikalny wpis automatyczny na osobę i dzień (jak indeks w migracji)
-        if (this.table === 'hr_contract_sign_reminders' && r.kind === 'auto' && t.some(x => x.kind === 'auto' && x.worker_id === r.worker_id && x.sent_on === r.sent_on)) {
-          return { data: null, error: { message: 'duplicate key value violates unique constraint "uq_hr_sign_reminders_auto_day"' } }
+        if (
+          this.table === 'hr_contract_sign_reminders' &&
+          r.kind === 'auto' &&
+          t.some(x => x.kind === 'auto' && x.worker_id === r.worker_id && x.sent_on === r.sent_on)
+        ) {
+          return {
+            data: null,
+            error: { message: 'duplicate key value violates unique constraint "uq_hr_sign_reminders_auto_day"' },
+          }
         }
       }
       for (const r of this.rows) t.push({ id: `id${++ids}`, ...r })
@@ -86,16 +98,23 @@ class Query implements PromiseLike<{ data: unknown; error: null | { message: str
     if (this.op === 'update') for (const r of hit) Object.assign(r, this.patch)
     return { data: this.single ? (hit[0] ?? null) : hit.map(r => ({ ...r })), error: null }
   }
-  then<A, B>(ok?: ((v: { data: unknown; error: null | { message: string } }) => A | PromiseLike<A>) | null, err?: ((e: unknown) => B | PromiseLike<B>) | null) {
+  then<A, B>(
+    ok?: ((v: { data: unknown; error: null | { message: string } }) => A | PromiseLike<A>) | null,
+    err?: ((e: unknown) => B | PromiseLike<B>) | null,
+  ) {
     return Promise.resolve(this.run()).then(ok, err)
   }
 }
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({ from: (t: string) => new Query(t) }) }))
 vi.mock('@/lib/email/send', () => ({ emailConfigured: () => false, sendEmail: vi.fn(), textToHtml: (s: string) => s }))
-const { wa } = vi.hoisted(() => ({ wa: vi.fn(async (_o: { to: string; body: string }) => ({ ok: true as const, sid: 'x', queued: false })) }))
-vi.mock('@/lib/whatsapp/send', () => ({ whatsappConfigured: () => true, sendOrQueueWhatsApp: (o: { to: string; body: string }) => wa(o) }))
-
+const { wa } = vi.hoisted(() => ({
+  wa: vi.fn(async (_o: { to: string; body: string }) => ({ ok: true as const, sid: 'x', queued: false })),
+}))
+vi.mock('@/lib/whatsapp/send', () => ({
+  whatsappConfigured: () => true,
+  sendOrQueueWhatsApp: (o: { to: string; body: string }) => wa(o),
+}))
 
 const DAY = 86_400_000
 const T0 = Date.parse('2026-11-01T07:00:00Z')
@@ -105,11 +124,32 @@ function seed() {
   for (const k of Object.keys(db)) delete db[k]
   db.companies = [{ id: C, name: 'Budex sp. z o.o.' }]
   db.company_users = [
-    { company_id: C, user_id: 'u1', role: 'company_owner', permissions: null, users: { id: 'u1', name: 'Jan Właściciel', email: 'jan@example.com', phone: '+48500100200' } },
-    { company_id: C, user_id: 'u2', role: 'invoicer', permissions: null, users: { id: 'u2', name: 'Fakturzystka', email: 'f@example.com', phone: '+48500100300' } },
+    {
+      company_id: C,
+      user_id: 'u1',
+      role: 'company_owner',
+      permissions: null,
+      users: { id: 'u1', name: 'Jan Właściciel', email: 'jan@example.com', phone: '+48500100200' },
+    },
+    {
+      company_id: C,
+      user_id: 'u2',
+      role: 'invoicer',
+      permissions: null,
+      users: { id: 'u2', name: 'Fakturzystka', email: 'f@example.com', phone: '+48500100300' },
+    },
   ]
   db.attendance_workers = [
-    { id: 'w1', company_id: C, active: true, first_name: 'Anna', last_name: 'Nowak', contract_sign_status: 'to_sign', contract_sign_since: new Date(T0).toISOString(), contract_sign_reminder_sent_at: null },
+    {
+      id: 'w1',
+      company_id: C,
+      active: true,
+      first_name: 'Anna',
+      last_name: 'Nowak',
+      contract_sign_status: 'to_sign',
+      contract_sign_since: new Date(T0).toISOString(),
+      contract_sign_reminder_sent_at: null,
+    },
   ]
   db.client_notifications = []
   db.hr_contract_sign_reminders = []
@@ -119,7 +159,11 @@ function seed() {
 describe('harmonogram 7 dni (czyste funkcje)', () => {
   it('pierwsze po 7 dniach od przygotowania, potem co 7 dni', () => {
     expect(SIGN_REMINDER_EVERY_DAYS).toBe(7)
-    const w = { contract_sign_status: 'to_sign', contract_sign_since: new Date(T0).toISOString(), contract_sign_reminder_sent_at: null }
+    const w = {
+      contract_sign_status: 'to_sign',
+      contract_sign_since: new Date(T0).toISOString(),
+      contract_sign_reminder_sent_at: null,
+    }
     expect(dueSignatureReminder(w, T0 + 6 * DAY)).toBe(false)
     expect(dueSignatureReminder(w, T0 + 7 * DAY)).toBe(true)
     expect(nextSignReminderAt(w, T0)).toBe(new Date(T0 + 7 * DAY).toISOString())
@@ -128,7 +172,12 @@ describe('harmonogram 7 dni (czyste funkcje)', () => {
     expect(dueSignatureReminder(after, T0 + 14 * DAY)).toBe(true)
   })
   it('stop po skanie i po „Nie pilnuj podpisu”', () => {
-    expect(dueSignatureReminder({ contract_sign_status: 'scanned', contract_sign_since: new Date(T0).toISOString() }, T0 + 100 * DAY)).toBe(false)
+    expect(
+      dueSignatureReminder(
+        { contract_sign_status: 'scanned', contract_sign_since: new Date(T0).toISOString() },
+        T0 + 100 * DAY,
+      ),
+    ).toBe(false)
     expect(dueSignatureReminder({ contract_sign_status: null }, T0 + 100 * DAY)).toBe(false)
     expect(nextSignReminderAt({ contract_sign_status: null })).toBeNull()
   })
@@ -159,7 +208,11 @@ describe('wysyłanie, ponawianie i zatrzymywanie (cron + atrapa bazy)', () => {
     expect(msg.body).toBe(`${SR.message(['Anna Nowak'], 'Budex sp. z o.o.')} ${SR.whatsappTail(1)}`)
     expect(msg.body).toContain('Anna Nowak')
     expect(db.hr_contract_sign_reminders).toHaveLength(1)
-    expect(db.hr_contract_sign_reminders[0]).toMatchObject({ worker_id: 'w1', kind: 'auto', channels: { bell: true, whatsapp: 1 } })
+    expect(db.hr_contract_sign_reminders[0]).toMatchObject({
+      worker_id: 'w1',
+      kind: 'auto',
+      channels: { bell: true, whatsapp: 1 },
+    })
   })
 
   it('bez dubli: drugi cron tego samego dnia i kilka dni później nic nie wysyła', async () => {
@@ -206,13 +259,26 @@ describe('wysyłanie, ponawianie i zatrzymywanie (cron + atrapa bazy)', () => {
     expect((await runSignReminders(undefined, T0 + 7 * DAY)).sent).toBe(0)
     expect((await runSignReminders(undefined, T0 + 10 * DAY)).sent).toBe(1)
     const ov = await signReminderOverview(C, T0 + 10 * DAY)
-    expect(ov).toMatchObject({ count: 1, last: new Date(T0 + 10 * DAY).toISOString(), next: new Date(T0 + 17 * DAY).toISOString() })
+    expect(ov).toMatchObject({
+      count: 1,
+      last: new Date(T0 + 10 * DAY).toISOString(),
+      next: new Date(T0 + 17 * DAY).toISOString(),
+    })
     expect(ov.workers[0]).toMatchObject({ count: 2, canRemind: false })
     vi.useRealTimers()
   })
 
   it('izolacja firm: ręczne przypomnienie nie rusza osoby z innej firmy', async () => {
-    db.attendance_workers.push({ id: 'w9', company_id: 'c2', active: true, first_name: 'Obcy', last_name: 'Pracownik', contract_sign_status: 'to_sign', contract_sign_since: new Date(T0).toISOString(), contract_sign_reminder_sent_at: null })
+    db.attendance_workers.push({
+      id: 'w9',
+      company_id: 'c2',
+      active: true,
+      first_name: 'Obcy',
+      last_name: 'Pracownik',
+      contract_sign_status: 'to_sign',
+      contract_sign_since: new Date(T0).toISOString(),
+      contract_sign_reminder_sent_at: null,
+    })
     const r = await remindNow(C, ['w9'], 'u1', T0 + DAY)
     expect(r.workers).toBe(0)
     expect(db.attendance_workers.find(w => w.id === 'w9')!.contract_sign_reminder_sent_at).toBeNull()

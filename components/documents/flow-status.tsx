@@ -29,7 +29,11 @@ export function FlowStatusBadge({ status }: { status: string }) {
 }
 
 /** Zmiana statusu przez API (lista dokumentów albo faktur z KSeF). */
-export async function postFlowStatus(items: { kind: 'document' | 'ksef'; id: string }[], status: FlowStatus, note?: string) {
+export async function postFlowStatus(
+  items: { kind: 'document' | 'ksef'; id: string }[],
+  status: FlowStatus,
+  note?: string,
+) {
   const res = await fetch('/api/documents/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -44,7 +48,15 @@ export async function postFlowStatus(items: { kind: 'document' | 'ksef'; id: str
  * „Wymaga wyjaśnienia” u klienta: pytanie księgowej i pole na odpowiedź. Po wysłaniu dokument
  * wraca do księgowej ze statusem „Do weryfikacji”, a księgowa dostaje powiadomienie.
  */
-export function ClarifyAnswer({ documentId, note, onAnswered }: { documentId: string; note: string | null; onAnswered: () => void }) {
+export function ClarifyAnswer({
+  documentId,
+  note,
+  onAnswered,
+}: {
+  documentId: string
+  note: string | null
+  onAnswered: () => void
+}) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const send = async () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { contractorCode, contractorsCsv, contractorsFromEntries, entriesCsv, symfoniaAms, toCp1250 } from '@/lib/gl/export-formats'
+import {
+  contractorCode,
+  contractorsCsv,
+  contractorsFromEntries,
+  entriesCsv,
+  symfoniaAms,
+  toCp1250,
+} from '@/lib/gl/export-formats'
 import type { JpkKrEntry } from '@/lib/gl/jpk-kr-pd'
 
 const sale: JpkKrEntry = {
@@ -18,7 +25,15 @@ const sale: JpkKrEntry = {
     { account_number: '222', side: 'Ma', amount: 23 },
   ],
 }
-const bo: JpkKrEntry = { entry_no: 0, journal: 'BO', doc_number: 'BO', doc_date: '2026-01-01', booking_date: '2026-01-01', description: 'Bilans otwarcia', lines: [{ account_number: '130', side: 'Wn', amount: 5 }] }
+const bo: JpkKrEntry = {
+  entry_no: 0,
+  journal: 'BO',
+  doc_number: 'BO',
+  doc_date: '2026-01-01',
+  booking_date: '2026-01-01',
+  description: 'Bilans otwarcia',
+  lines: [{ account_number: '130', side: 'Wn', amount: 5 }],
+}
 
 describe('eksport do Symfonii (AMS)', () => {
   const txt = symfoniaAms([bo, sale])
@@ -51,7 +66,11 @@ describe('eksport CSV', () => {
   })
   it('kontrahenci: kod z NIP, bez NIP z nazwy, bez powtórzeń kodu', () => {
     expect(contractorCode({ name: 'Łódzka Spółka', nip: null })).toBe('LODZKASPOLKA')
-    const csv = contractorsCsv([{ name: 'A', nip: '111' }, { name: 'Łódzka Spółka', nip: null }, { name: 'Łódzka  Spółka!', nip: null }])
+    const csv = contractorsCsv([
+      { name: 'A', nip: '111' },
+      { name: 'Łódzka Spółka', nip: null },
+      { name: 'Łódzka  Spółka!', nip: null },
+    ])
     expect(csv).toContain('\r\n111;A;111;;;')
     expect(csv).toContain('LODZKASPOLKA-2')
   })

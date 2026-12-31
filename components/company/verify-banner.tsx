@@ -1,15 +1,15 @@
-"use client";
+'use client'
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Loader2, ShieldAlert } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { CV_T } from "@/lib/company-verify/texts";
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Loader2, ShieldAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { CV_T } from '@/lib/company-verify/texts'
 
 interface Verification {
-  verified: boolean;
-  canCheck: boolean;
+  verified: boolean
+  canCheck: boolean
 }
 
 /**
@@ -17,43 +17,37 @@ interface Verification {
  * (lib/company-verify). Znika sam, gdy MiSK znajdzie dowód (KSeF, bank) albo potwierdzi superadmin.
  */
 export function CompanyVerifyBanner({ companyId }: { companyId: string }) {
-  const [v, setV] = useState<Verification | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [v, setV] = useState<Verification | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    let alive = true;
-    fetch(
-      `/api/company/verification?company_id=${encodeURIComponent(companyId)}`,
-      { cache: "no-store" },
-    )
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => alive && setV(j))
-      .catch(() => null);
+    let alive = true
+    fetch(`/api/company/verification?company_id=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => alive && setV(j))
+      .catch(() => null)
     return () => {
-      alive = false;
-    };
-  }, [companyId]);
+      alive = false
+    }
+  }, [companyId])
 
   const check = useCallback(async () => {
-    setBusy(true);
+    setBusy(true)
     try {
-      const r = await fetch(
-        `/api/company/verification?company_id=${encodeURIComponent(companyId)}`,
-        {
-          method: "POST",
-        },
-      );
-      const j = await r.json().catch(() => null);
+      const r = await fetch(`/api/company/verification?company_id=${encodeURIComponent(companyId)}`, {
+        method: 'POST',
+      })
+      const j = await r.json().catch(() => null)
       if (j?.verified) {
-        toast.success(CV_T.verifiedNow);
-        setV(j);
-      } else toast.info(CV_T.stillUnverified);
+        toast.success(CV_T.verifiedNow)
+        setV(j)
+      } else toast.info(CV_T.stillUnverified)
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  }, [companyId]);
+  }, [companyId])
 
-  if (!v || v.verified || !v.canCheck) return null;
+  if (!v || v.verified || !v.canCheck) return null
   return (
     <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
       <div className="flex items-start gap-3">
@@ -62,14 +56,11 @@ export function CompanyVerifyBanner({ companyId }: { companyId: string }) {
           <p className="font-semibold">{CV_T.bannerTitle}</p>
           <p className="text-sm">{CV_T.bannerText}</p>
           <ul className="space-y-1 text-sm">
-            {CV_T.ways.map((w) => (
+            {CV_T.ways.map(w => (
               <li key={w.href}>
-                <Link
-                  href={w.href}
-                  className="font-medium underline underline-offset-2"
-                >
+                <Link href={w.href} className="font-medium underline underline-offset-2">
                   {w.label}
-                </Link>{" "}
+                </Link>{' '}
                 – {w.text}
               </li>
             ))}
@@ -84,5 +75,5 @@ export function CompanyVerifyBanner({ companyId }: { companyId: string }) {
         </div>
       </div>
     </div>
-  );
+  )
 }

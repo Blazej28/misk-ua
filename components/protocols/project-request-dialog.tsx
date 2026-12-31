@@ -7,8 +7,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import type { ProtocolProject } from './site-protocol-form'
 
 /**
@@ -51,9 +58,18 @@ export function ProjectRequestDialog({
     try {
       const r = await api<{ project: ProtocolProject; existing?: boolean }>('/api/protokolant/projects', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, name, contract_number: contract, ...(internal ? { buyer_name: buyer, buyer_nip: buyerNip } : {}) }),
+        body: JSON.stringify({
+          company_id: companyId,
+          name,
+          contract_number: contract,
+          ...(internal ? { buyer_name: buyer, buyer_nip: buyerNip } : {}),
+        }),
       })
-      toast.success(r.existing ? `Projekt „${r.project.name}” już jest na Twojej liście – wybrano go` : `Dodano projekt „${r.project.name}”`)
+      toast.success(
+        r.existing
+          ? `Projekt „${r.project.name}” już jest na Twojej liście – wybrano go`
+          : `Dodano projekt „${r.project.name}”`,
+      )
       setName('')
       setContract('')
       onOpenChange(false)
@@ -70,8 +86,13 @@ export function ProjectRequestDialog({
   const send = async () => {
     setBusy(true)
     try {
-      await api('/api/protokolant/requests', { method: 'POST', body: JSON.stringify({ company_id: companyId, project_name: name, note }) })
-      toast.success('Wysłano prośbę do firmy', { description: 'Gdy firma przyzna dostęp, projekt pojawi się na Twojej liście.' })
+      await api('/api/protokolant/requests', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, project_name: name, note }),
+      })
+      toast.success('Wysłano prośbę do firmy', {
+        description: 'Gdy firma przyzna dostęp, projekt pojawi się na Twojej liście.',
+      })
       setName('')
       setNote('')
       onOpenChange(false)
@@ -98,32 +119,58 @@ export function ProjectRequestDialog({
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label>Nazwa projektu lub budowy</Label>
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder="np. Central Park, budynek B" />
+              <Input
+                aria-label="Nazwa projektu lub budowy"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder="np. Central Park, budynek B"
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Umowa nr (opcjonalnie)</Label>
-              <Input value={contract} onChange={e => setContract(e.target.value)} placeholder="np. 12/2026" />
+              <Input
+                aria-label="Umowa nr (opcjonalnie)"
+                value={contract}
+                onChange={e => setContract(e.target.value)}
+                placeholder="np. 12/2026"
+              />
             </div>
             {internal && (
               <>
                 <div className="space-y-1.5">
                   <Label>Zleceniodawca (opcjonalnie)</Label>
-                  <Input value={buyer} onChange={e => setBuyer(e.target.value)} autoComplete="off" />
+                  <Input
+                    aria-label="Zleceniodawca (opcjonalnie)"
+                    value={buyer}
+                    onChange={e => setBuyer(e.target.value)}
+                    autoComplete="off"
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Kod ЄДРПОУ / РНОКПП zleceniodawcy (opcjonalnie)</Label>
-                  <Input value={buyerNip} onChange={e => setBuyerNip(e.target.value)} inputMode="numeric" autoComplete="off" />
+                  <Input
+                    aria-label="NIP zleceniodawcy (opcjonalnie)"
+                    value={buyerNip}
+                    onChange={e => setBuyerNip(e.target.value)}
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
                 </div>
               </>
             )}
           </div>
           {/* Długi link po lewej zawija się, a przycisk zostaje w oknie (wcześniej stopka rozpychała okno) */}
           <DialogFooter className="min-w-0 flex-wrap items-center gap-2 sm:justify-between">
-            <Button variant="link" className="h-auto min-w-0 whitespace-normal px-0 text-left text-sm text-muted-foreground" onClick={() => setForceRequest(true)}>
+            <Button
+              variant="link"
+              className="h-auto min-w-0 whitespace-normal px-0 text-left text-sm text-muted-foreground"
+              onClick={() => setForceRequest(true)}
+            >
               To projekt innego zleceniodawcy – poproś firmę
             </Button>
             <Button className="shrink-0" disabled={busy || !name.trim()} onClick={add}>
-              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Dodaj projekt
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Dodaj
+              projekt
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -135,21 +182,35 @@ export function ProjectRequestDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Poproś o dostęp do projektu</DialogTitle>
-          <DialogDescription>Firma {companyName} dostanie prośbę i przypisze Ci projekt, do którego chcesz sporządzić protokół.</DialogDescription>
+          <DialogDescription>
+            Firma {companyName} dostanie prośbę i przypisze Ci projekt, do którego chcesz sporządzić protokół.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>Projekt lub budowa</Label>
-            <Input value={name} onChange={e => setName(e.target.value)} placeholder="np. Osiedle Słoneczne, budynek B" />
+            <Input
+              aria-label="Projekt lub budowa"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="np. Osiedle Słoneczne, budynek B"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Wiadomość do firmy (opcjonalnie)</Label>
-            <Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="np. zakres prac, numer umowy" />
+            <Textarea
+              aria-label="Wiadomość do firmy (opcjonalnie)"
+              rows={3}
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              placeholder="np. zakres prac, numer umowy"
+            />
           </div>
         </div>
         <DialogFooter>
           <Button disabled={busy || !name.trim()} onClick={send}>
-            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Wyślij prośbę
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Wyślij
+            prośbę
           </Button>
         </DialogFooter>
       </DialogContent>

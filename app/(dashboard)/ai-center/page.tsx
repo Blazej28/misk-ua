@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { 
-  MessageSquare, 
-  Search, 
+import {
+  MessageSquare,
+  Search,
   Filter,
   Archive,
   CheckCircle2,
@@ -28,12 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import type { Conversation, AIDocumentClass } from '@/lib/types'
@@ -67,27 +62,27 @@ export default function AICenterPage() {
       setLoading(false)
       return
     }
-    
+
     // For clients/regular users, require active company
     if (user.role !== 'super_admin' && !activeCompany) {
       setConversations([])
       setLoading(false)
       return
     }
-    
+
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      
+
       // SECURITY: Always pass user_id and user_role for access control
       params.set('user_id', user.id)
       params.set('user_role', user.role)
-      
+
       // For non-super_admin, always filter by active company
       if (activeCompany?.id) {
         params.set('company_id', activeCompany.id)
       }
-      
+
       const pendingParams = new URLSearchParams()
       pendingParams.set('status', 'pending_accountant_approval')
       pendingParams.set('limit', '100')
@@ -98,28 +93,25 @@ export default function AICenterPage() {
       if (activeCompany?.id) {
         pendingParams.set('company_id', activeCompany.id)
       }
-      
+
       const questionsParams = new URLSearchParams({ status: 'open' })
       if (activeCompany?.id) questionsParams.set('company_id', activeCompany.id)
       const [convResponse, pendingResponse] = await Promise.all([
         fetch(`/api/ai-center/conversations?${params.toString()}`),
         fetch(`/api/ai-approval-queue?${pendingParams.toString()}`),
       ])
-      // Pytania klientów przekazane przez MiSKĘ księgowej (licznik na przycisku)
+      // Pytania klientów przekazane przez MiSKę księgowej (licznik na przycisku)
       fetch(`/api/ai-center/questions?${questionsParams.toString()}`)
         .then(r => r.json())
         .then(d => setQuestionsCount(d?.open ?? 0))
         .catch(() => undefined)
-      
-      const [convData, pendingData] = await Promise.all([
-        convResponse.json(),
-        pendingResponse.json(),
-      ])
-      
+
+      const [convData, pendingData] = await Promise.all([convResponse.json(), pendingResponse.json()])
+
       if (convData.success) {
         setConversations(convData.conversations)
       }
-      
+
       if (pendingData.success) {
         setPendingApprovalCount(pendingData.count || 0)
       }
@@ -146,10 +138,10 @@ export default function AICenterPage() {
       const matchesCompany = conv.company?.name?.toLowerCase().includes(query)
       if (!matchesName && !matchesPhone && !matchesCompany) return false
     }
-    
+
     // Filtr statusu
     if (statusFilter === 'unread' && conv.unread_count === 0) return false
-    
+
     return true
   })
 
@@ -159,7 +151,12 @@ export default function AICenterPage() {
 
   const getInitials = (name?: string, phone?: string) => {
     if (name) {
-      return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
+      return name
+        .split(' ')
+        .map(n => n[0])
+        .join('')
+        .substring(0, 2)
+        .toUpperCase()
     }
     return phone?.slice(-2) || '??'
   }
@@ -174,10 +171,14 @@ export default function AICenterPage() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'active': return 'bg-green-500'
-      case 'resolved': return 'bg-blue-500'
-      case 'archived': return 'bg-gray-400'
-      default: return 'bg-gray-400'
+      case 'active':
+        return 'bg-green-500'
+      case 'resolved':
+        return 'bg-blue-500'
+      case 'archived':
+        return 'bg-gray-400'
+      default:
+        return 'bg-gray-400'
     }
   }
 
@@ -191,9 +192,7 @@ export default function AICenterPage() {
               <Bot className="h-6 w-6" />
               Centrum AI
             </h1>
-            <p className="text-muted-foreground">
-              Zarządzaj konwersacjami WhatsApp i analizuj dokumenty
-            </p>
+            <p className="text-muted-foreground">Zarządzaj konwersacjami WhatsApp i analizuj dokumenty</p>
           </div>
         </div>
         <div className="flex-1 flex items-center justify-center">
@@ -218,9 +217,7 @@ export default function AICenterPage() {
             <Bot className="h-6 w-6" />
             Centrum AI
           </h1>
-          <p className="text-muted-foreground">
-            Zarządzaj konwersacjami WhatsApp i analizuj dokumenty
-          </p>
+          <p className="text-muted-foreground">Zarządzaj konwersacjami WhatsApp i analizuj dokumenty</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant={questionsCount > 0 ? 'default' : 'outline'} size="sm" asChild>
@@ -236,7 +233,12 @@ export default function AICenterPage() {
             </Link>
           </Button>
           {pendingApprovalCount > 0 && (
-            <Button variant="outline" size="sm" className="border-amber-500/50 text-amber-500 hover:bg-amber-500/10" asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10"
+              asChild
+            >
               <Link href="/ai-center/approval-queue">
                 <AlertTriangle className="h-4 w-4 mr-2" />
                 {pendingApprovalCount} do zatwierdzenia
@@ -266,7 +268,7 @@ export default function AICenterPage() {
         <Card>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-3 rounded-full bg-amber-100">
-              <Clock className="h-5 w-5 text-amber-600" />
+              <Clock className="h-5 w-5 text-amber-700 dark:text-amber-400" />
             </div>
             <div>
               <p className="text-2xl font-bold">{totalUnread}</p>
@@ -277,7 +279,7 @@ export default function AICenterPage() {
         <Card>
           <CardContent className="p-4 flex items-center gap-4">
             <div className="p-3 rounded-full bg-green-100">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              <CheckCircle2 className="h-5 w-5 text-green-700 dark:text-green-400" />
             </div>
             <div>
               <p className="text-2xl font-bold">{activeCount}</p>
@@ -294,11 +296,11 @@ export default function AICenterPage() {
           <Input
             placeholder="Szukaj po nazwie, telefonie lub firmie..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={e => setSearchQuery(e.target.value)}
             className="pl-9"
           />
         </div>
-        <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+        <Tabs value={statusFilter} onValueChange={v => setStatusFilter(v as typeof statusFilter)}>
           <TabsList>
             <TabsTrigger value="all">Wszystkie</TabsTrigger>
             <TabsTrigger value="unread" className="gap-2">
@@ -324,12 +326,14 @@ export default function AICenterPage() {
             <MessageSquare className="h-12 w-12 text-muted-foreground mb-4" />
             <h3 className="font-medium">Brak konwersacji</h3>
             <p className="text-sm text-muted-foreground">
-              {searchQuery ? 'Nie znaleziono konwersacji pasujących do wyszukiwania' : 'Konwersacje pojawią się po otrzymaniu wiadomości WhatsApp'}
+              {searchQuery
+                ? 'Nie znaleziono konwersacji pasujących do wyszukiwania'
+                : 'Konwersacje pojawią się po otrzymaniu wiadomości WhatsApp'}
             </p>
           </div>
         ) : (
           <div className="divide-y">
-            {filteredConversations.map((conversation) => (
+            {filteredConversations.map(conversation => (
               <div
                 key={conversation.id}
                 className={`flex items-center gap-4 p-4 hover:bg-muted/50 cursor-pointer transition-colors ${
@@ -349,7 +353,9 @@ export default function AICenterPage() {
                     </AvatarFallback>
                   </Avatar>
                   {/* Status indicator */}
-                  <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${getStatusColor(conversation.status)}`} />
+                  <span
+                    className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${getStatusColor(conversation.status)}`}
+                  />
                 </div>
 
                 {/* Content */}
@@ -376,7 +382,9 @@ export default function AICenterPage() {
                       {conversation.contact_phone.replace('whatsapp:', '')}
                     </span>
                   </div>
-                  <p className={`text-sm truncate mt-1 ${conversation.unread_count > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                  <p
+                    className={`text-sm truncate mt-1 ${conversation.unread_count > 0 ? 'text-foreground' : 'text-muted-foreground'}`}
+                  >
                     {conversation.last_message_preview || 'Brak wiadomości'}
                   </p>
                 </div>
@@ -384,13 +392,11 @@ export default function AICenterPage() {
                 {/* Right side */}
                 <div className="flex items-center gap-2">
                   {conversation.unread_count > 0 && (
-                    <Badge className="bg-primary text-primary-foreground">
-                      {conversation.unread_count}
-                    </Badge>
+                    <Badge className="bg-primary text-primary-foreground">{conversation.unread_count}</Badge>
                   )}
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
+                      <Button aria-label="Więcej opcji" variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>

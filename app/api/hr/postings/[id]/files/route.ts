@@ -6,6 +6,7 @@ import { addPostingFile, removePostingFile } from '@/lib/hr/posting/files'
 import { isPostingFileKind } from '@/lib/hr/posting/self-core'
 import { FILES, UI } from '@/lib/hr/posting/posting-texts'
 import { postingDbError } from '@/lib/hr/posting/db'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -28,14 +29,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { companyId, error } = await postingCompany(id)
   if (error) return postingDbError(error)
   if (!companyId) return NextResponse.json({ error: UI.errors.notFound }, { status: 404 })
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const fd = await request.formData().catch(() => null)
   let file: File | null
   try {
     file = await formFile(fd, companyId)
   } catch (e) {
-    return NextResponse.json({ error: e instanceof StagedFileError ? e.message : FILES.errors.noFile }, { status: 400 })
+    return NextResponse.json(
+      { error: e instanceof StagedFileError ? safeErrorText(e.message) : FILES.errors.noFile },
+      { status: 400 },
+    )
   }
   if (!file) return NextResponse.json({ error: FILES.errors.noFile }, { status: 400 })
   const kindRaw = fd?.get('kind')
@@ -61,7 +65,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { companyId, error } = await postingCompany(id)
   if (error) return postingDbError(error)
   if (!companyId) return NextResponse.json({ error: UI.errors.notFound }, { status: 404 })
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const r = await removePostingFile(createServiceRoleClient(), companyId, id, path)
   if (!r.ok) return NextResponse.json({ error: FILES.errors.notFound }, { status: 404 })

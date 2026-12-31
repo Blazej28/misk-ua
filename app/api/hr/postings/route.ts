@@ -6,6 +6,7 @@ import { sellerSnapshot } from '@/lib/invoicing/invoice-service'
 import { sanitizePosting, A1_REMINDER_COLS } from '@/lib/hr/posting/core'
 import { clearTiers } from '@/lib/hr/documents/tiers'
 import { UI } from '@/lib/hr/posting/posting-texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,13 +27,14 @@ export async function GET(request: NextRequest) {
       .eq('company_id', companyId!)
       .order('start_date', { ascending: false })
       .limit(500),
-    supabase
-      .from('attendance_workers')
-      .select(WORKER_FIELDS)
-      .eq('company_id', companyId!)
-      .is('archived_at', null)
-      .order('last_name')
-      .limit(3000),
+    allRows(
+      supabase
+        .from('attendance_workers')
+        .select(WORKER_FIELDS)
+        .eq('company_id', companyId!)
+        .is('archived_at', null)
+        .order('last_name'),
+    ),
     sellerSnapshot(companyId!),
   ])
   if (error) return postingDbError(error)
@@ -46,7 +48,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = String(b.company_id ?? '')
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const clean = sanitizePosting(b)
   if (clean.error) return NextResponse.json({ error: UI.errors[clean.error] }, { status: 400 })

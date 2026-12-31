@@ -1,5 +1,8 @@
 'use client'
 
+import { dueDateFor } from '@/lib/office/core'
+
+import { APP_LOCALE, HOME_CURRENCY } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Calculator, CheckCircle2, Loader2, RefreshCw, Save, Send, Trash2, Landmark } from 'lucide-react'
@@ -11,12 +14,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { dueDateFor } from '@/lib/office/core'
 import { useApp } from '@/lib/context'
 import { currentMonth, shiftMonth, monthLabel, monthLabelLower, recentMonths } from '@/lib/months'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { TaxInfoUpload } from '@/components/tax/tax-info-upload'
 import { InfoTip } from '@/components/personal/info-tip'
+import { round2 } from '@/lib/utils'
+import { taxDueDate } from '@/lib/tax/due-dates'
 
 type State = 'unpaid' | 'partial' | 'paid' | 'overpaid'
 
@@ -46,7 +50,7 @@ interface Obligation {
   payments: Payment[]
 }
 
-/** Pozycje rozliczenia miesiąca: typ, nazwa i dzień terminu w kolejnym miesiącu. */
+/** Pozycje rozliczenia miesiąca: typ i nazwa (termin liczy lib/tax/due-dates.ts). */
 const ROWS: { type: string; label: string; hint: string; day: number }[] = [
   { type: 'ZUS', label: 'ЄСВ', hint: 'За себе щокварталу, із зарплати щомісяця', day: 20 },
   { type: 'VAT', label: 'ПДВ', hint: 'За декларацією з ПДВ', day: 30 },
@@ -55,7 +59,12 @@ const ROWS: { type: string; label: string; hint: string; day: number }[] = [
   { type: 'PIT4', label: 'ПДФО і ВЗ із зарплати', hint: 'Сплата в день виплати зарплати', day: 20 },
   { type: 'FEE', label: 'Faktura za księgowość', hint: 'Opłata za usługi biura', day: 10 },
 ]
-const LABEL: Record<string, string> = { ...Object.fromEntries(ROWS.map(r => [r.type, r.label])), ZUS_SPOLKA: 'ЄСВ учасників', PPK: 'Інші внески', OTHER: 'Inne' }
+const LABEL: Record<string, string> = {
+  ...Object.fromEntries(ROWS.map(r => [r.type, r.label])),
+  ZUS_SPOLKA: 'ЄСВ учасників',
+  PPK: 'Інші внески',
+  OTHER: 'Inne',
+}
 
 const STATE: Record<State, { text: string; cls: string }> = {
   paid: { text: 'Zapłacone w całości', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
@@ -64,10 +73,8 @@ const STATE: Record<State, { text: string; cls: string }> = {
   unpaid: { text: 'Nieopłacone', cls: 'border-slate-200 bg-slate-50 text-slate-700' },
 }
 
-const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
-const plDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('pl-PL') : '-')
-const r2 = (n: number) => Math.round(n * 100) / 100
-const dueFor = (period: string, day: number) => dueDateFor(period, day)
+const pln = (v: number) => (Number(v) || 0).toLocaleString('uk-UA', { style: 'currency', currency: 'UAH' })
+const plDate = (d: string | null) => (d ? new Date(d).toLocaleDateString(APP_LOCALE) : '-')
 
 type Draft = Record<string, { amount: string; due_date: string; account_number: string }>
 
@@ -86,7 +93,9 @@ export default function TaxObligationsPage() {
   const load = useCallback(async () => {
     if (!cid) return
     try {
-      const r = await api<{ obligations: Obligation[]; can_edit: boolean }>(`/api/tax-obligations?company_id=${encodeURIComponent(cid)}`)
+      const r = await api<{ obligations: Obligation[]; can_edit: boolean }>(
+        `/api/tax-obligations?company_id=${encodeURIComponent(cid)}`,
+      )
       setAll(r.obligations)
       setCanEdit(r.can_edit)
     } catch (e) {
@@ -108,13 +117,13 @@ export default function TaxObligationsPage() {
       const o = current.find(x => x.tax_type === row.type)
       d[row.type] = {
         amount: o ? String(Number(o.amount)).replace('.', ',') : '',
-        due_date: o?.due_date ?? dueFor(period, row.day),
+        due_date: o?.due_date ?? taxDueDate(row.type, period, activeCompany?.legal_form),
         account_number: o?.account_number ?? '',
       }
     }
     setDraft(d)
     setNotes(current.find(o => o.notes)?.notes ?? '')
-  }, [current, period])
+  }, [current, period, activeCompany?.legal_form])
 
   const save = async (send: boolean) => {
     if (!cid) return
@@ -162,7 +171,10 @@ export default function TaxObligationsPage() {
     if (!cid) return
     setBusy('match')
     try {
-      const r = await api<{ linked: number; missing: number }>('/api/tax-obligations/payments', { method: 'POST', body: JSON.stringify({ company_id: cid }) })
+      const r = await api<{ linked: number; missing: number }>('/api/tax-obligations/payments', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: cid }),
+      })
       toast.success(
         `${r.linked ? `Przypisano ${r.linked} przelewów.` : 'Brak nowych przelewów do przypisania.'}${r.missing ? ` ${r.missing} przelewów do US/ZUS nie ma zobowiązania od księgowej.` : ''}`,
       )
@@ -178,7 +190,10 @@ export default function TaxObligationsPage() {
     if (!cid) return
     setBusy(p.id)
     try {
-      await api('/api/tax-obligations/payments', { method: 'DELETE', body: JSON.stringify({ company_id: cid, transaction_id: p.bank_transaction_id }) })
+      await api('/api/tax-obligations/payments', {
+        method: 'DELETE',
+        body: JSON.stringify({ company_id: cid, transaction_id: p.bank_transaction_id }),
+      })
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -188,19 +203,25 @@ export default function TaxObligationsPage() {
   }
 
   if (!activeCompany) {
-    return <div className="flex h-[50vh] items-center justify-center text-muted-foreground">Wybierz firmę, aby zobaczyć zobowiązania podatkowe</div>
+    return (
+      <div className="flex h-[50vh] items-center justify-center text-muted-foreground">
+        Wybierz firmę, aby zobaczyć zobowiązania podatkowe
+      </div>
+    )
   }
 
   // Okres rozliczony podatkowo: wszystkie wysłane zobowiązania zapłacone
   const settled = new Set(
     [...new Set((all ?? []).filter(o => o.sent_at).map(o => o.month))].filter(m =>
-      (all ?? []).filter(o => o.sent_at && o.month === m).every(o => o.payment_state === 'paid' || o.payment_state === 'overpaid'),
+      (all ?? [])
+        .filter(o => o.sent_at && o.month === m)
+        .every(o => o.payment_state === 'paid' || o.payment_state === 'overpaid'),
     ),
   )
   const sentAll = current.length > 0 && current.every(o => o.sent_at)
   const hasDraft = current.some(o => !o.sent_at)
   const open = (all ?? []).filter(o => o.sent_at && (o.payment_state === 'unpaid' || o.payment_state === 'partial'))
-  const openSum = r2(open.reduce((s, o) => s + Math.max(0, Number(o.amount) - Number(o.paid_amount || 0)), 0))
+  const openSum = round2(open.reduce((s, o) => s + Math.max(0, Number(o.amount) - Number(o.paid_amount || 0)), 0))
 
   return (
     <div className="space-y-6">
@@ -208,13 +229,24 @@ export default function TaxObligationsPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Calculator className="h-6 w-6" />
-            Zobowiązania podatkowe
-           <InfoTip icon="help" label="Co tu widać?">Kwoty ZUS, VAT, CIT i PIT wyliczone przez księgową i ich zapłata z wyciągu</InfoTip></h1>
+            Wyślij podatki klientowi
+            <InfoTip icon="help" label="Co tu widać?">
+              Kwoty ZUS, VAT, CIT i PIT wyliczone przez księgową i ich zapłata z wyciągu
+            </InfoTip>
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            VAT, CIT, PIT i ZUS w jednym miejscu: wgraj PDF z kwotami albo wpisz je niżej. Klient zobaczy je w „Do
+            zapłaty”.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {cid && <TaxInfoUpload companyId={cid} onDone={load} variant="default" />}
           <Button variant="outline" onClick={rematch} disabled={busy === 'match'}>
-            {busy === 'match' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            {busy === 'match' ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-2 h-4 w-4" />
+            )}
             Dopasuj przelewy
           </Button>
           <Button variant="outline" asChild>
@@ -246,7 +278,11 @@ export default function TaxObligationsPage() {
             <div>
               <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
                 Rozliczenie za {monthLabelLower(period)}
-                {settled.has(period) && <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">rozliczony podatkowo</Badge>}
+                {settled.has(period) && (
+                  <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                    rozliczony podatkowo
+                  </Badge>
+                )}
               </CardTitle>
               <CardDescription>
                 {canEdit
@@ -281,16 +317,23 @@ export default function TaxObligationsPage() {
                 if (!d) return null
                 if (!canEdit && !o) return null
                 return (
-                  <div key={row.type} className="grid gap-3 rounded-xl border p-3 md:grid-cols-[160px_1fr_1fr_1.4fr_auto] md:items-end">
+                  <div
+                    key={row.type}
+                    className="grid gap-3 rounded-xl border p-3 md:grid-cols-[160px_1fr_1fr_1.4fr_auto] md:items-end"
+                  >
                     <div>
                       <p className="font-semibold">{row.label}</p>
                       <p className="text-xs text-muted-foreground">{row.hint}</p>
                       {o && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {o.sent_at ? (
-                            <Badge variant="outline" className="border-emerald-200 text-emerald-700">wysłane {plDate(o.sent_at)}</Badge>
+                            <Badge variant="outline" className="border-emerald-200 text-emerald-700">
+                              wysłane {plDate(o.sent_at)}
+                            </Badge>
                           ) : (
-                            <Badge variant="outline" className="border-amber-300 text-amber-700">szkic</Badge>
+                            <Badge variant="outline" className="border-amber-300 text-amber-700">
+                              szkic
+                            </Badge>
                           )}
                         </div>
                       )}
@@ -298,29 +341,38 @@ export default function TaxObligationsPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Сума до сплати (грн)</Label>
                       <Input
+                        aria-label="Kwota do zapłaty (PLN)"
                         inputMode="decimal"
                         placeholder="np. 1 234,00"
                         value={d.amount}
                         disabled={!canEdit}
-                        onChange={e => setDraft(v => ({ ...v, [row.type]: { ...v[row.type], amount: e.target.value } }))}
+                        onChange={e =>
+                          setDraft(v => ({ ...v, [row.type]: { ...v[row.type], amount: e.target.value } }))
+                        }
                       />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">Termin</Label>
                       <Input
+                        aria-label="Termin"
                         type="date"
                         value={d.due_date}
                         disabled={!canEdit}
-                        onChange={e => setDraft(v => ({ ...v, [row.type]: { ...v[row.type], due_date: e.target.value } }))}
+                        onChange={e =>
+                          setDraft(v => ({ ...v, [row.type]: { ...v[row.type], due_date: e.target.value } }))
+                        }
                       />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">Rachunek (opcjonalnie)</Label>
                       <Input
+                        aria-label="Rachunek (opcjonalnie)"
                         placeholder={row.type.startsWith('ZUS') ? 'рахунок для ЄСВ' : 'рахунок для податку'}
                         value={d.account_number}
                         disabled={!canEdit}
-                        onChange={e => setDraft(v => ({ ...v, [row.type]: { ...v[row.type], account_number: e.target.value } }))}
+                        onChange={e =>
+                          setDraft(v => ({ ...v, [row.type]: { ...v[row.type], account_number: e.target.value } }))
+                        }
                       />
                     </div>
                     <div className="flex items-center gap-2 md:pb-0.5">
@@ -330,7 +382,13 @@ export default function TaxObligationsPage() {
                         </Badge>
                       )}
                       {canEdit && o && (
-                        <Button size="icon" variant="ghost" title="Usuń" onClick={() => remove(o)} disabled={busy === o.id}>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          title="Usuń"
+                          onClick={() => remove(o)}
+                          disabled={busy === o.id}
+                        >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
@@ -339,21 +397,37 @@ export default function TaxObligationsPage() {
                 )
               })}
               {!canEdit && current.length === 0 && (
-                <p className="py-4 text-center text-sm text-muted-foreground">Księgowa nie wysłała jeszcze kwot za {monthLabelLower(period)}.</p>
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  Księgowa nie wysłała jeszcze kwot za {monthLabelLower(period)}.
+                </p>
               )}
               {canEdit && (
                 <>
                   <div className="space-y-1">
                     <Label className="text-xs">Uwagi dla klienta (opcjonalnie)</Label>
-                    <Textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="np. VAT do przeniesienia na następny miesiąc, ZUS z ulgą na start…" />
+                    <Textarea
+                      aria-label="Uwagi dla klienta (opcjonalnie)"
+                      rows={2}
+                      value={notes}
+                      onChange={e => setNotes(e.target.value)}
+                      placeholder="np. VAT do przeniesienia na następny miesiąc, ZUS z ulgą na start…"
+                    />
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                     <Button variant="outline" onClick={() => save(false)} disabled={!!busy}>
-                      {busy === 'save' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                      {busy === 'save' ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Save className="mr-2 h-4 w-4" />
+                      )}
                       Zapisz szkic
                     </Button>
                     <Button onClick={() => save(true)} disabled={!!busy}>
-                      {busy === 'send' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                      {busy === 'send' ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="mr-2 h-4 w-4" />
+                      )}
                       {sentAll && !hasDraft ? 'Wyślij poprawione kwoty' : 'Zatwierdź i wyślij klientowi'}
                     </Button>
                   </div>
@@ -378,14 +452,16 @@ export default function TaxObligationsPage() {
               {(all ?? [])
                 .filter(o => o.sent_at)
                 .map(o => {
-                  const diff = r2(Number(o.paid_amount || 0) - Number(o.amount))
+                  const diff = round2(Number(o.paid_amount || 0) - Number(o.amount))
                   return (
                     <div key={o.id} className="rounded-xl border p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{LABEL[o.tax_type] ?? o.tax_type}</span>
                         <span className="text-sm text-muted-foreground">za {monthLabelLower(o.month)}</span>
                         {settled.has(o.month) && (
-                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">miesiąc rozliczony podatkowo</Badge>
+                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                            miesiąc rozliczony podatkowo
+                          </Badge>
                         )}
                         <span className="ml-auto text-sm tabular-nums">
                           {pln(Number(o.paid_amount || 0))} z {pln(Number(o.amount))}
@@ -398,18 +474,28 @@ export default function TaxObligationsPage() {
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         Termin {plDate(o.due_date)}
-                        {o.client_paid_at && o.payment_state !== 'paid' && o.payment_state !== 'overpaid' ? ` · klient potwierdził zapłatę ${plDate(o.client_paid_at)}` : ''}
+                        {o.client_paid_at && o.payment_state !== 'paid' && o.payment_state !== 'overpaid'
+                          ? ` · klient potwierdził zapłatę ${plDate(o.client_paid_at)}`
+                          : ''}
                         {o.reminder_sent_at ? ` · przypomnienie wysłane ${plDate(o.reminder_sent_at)}` : ''}
                       </p>
                       {o.payments.length > 0 && (
                         <ul className="mt-2 space-y-1 text-sm">
                           {o.payments.map(p => (
                             <li key={p.id} className="flex flex-wrap items-center gap-2 rounded bg-muted/50 px-2 py-1">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                               <span className="tabular-nums">{pln(Number(p.amount))}</span>
                               <span className="text-muted-foreground">{p.payment_date}</span>
-                              <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.bank_transactions?.title ?? ''}</span>
-                              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => unlink(p)} disabled={busy === p.id}>
+                              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                                {p.bank_transactions?.title ?? ''}
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 px-2 text-xs"
+                                onClick={() => unlink(p)}
+                                disabled={busy === p.id}
+                              >
                                 Odłącz
                               </Button>
                             </li>
@@ -423,7 +509,9 @@ export default function TaxObligationsPage() {
           )}
         </CardContent>
       </Card>
-      <p className="text-xs text-muted-foreground">Okres {monthLabel(period)}: podatki i składki za ten miesiąc płaci się w następnym.</p>
+      <p className="text-xs text-muted-foreground">
+        Okres {monthLabel(period)}: podatki i składki za ten miesiąc płaci się w następnym.
+      </p>
     </div>
   )
 }

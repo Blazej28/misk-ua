@@ -1,5 +1,7 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { TaxType, TaxObligation, TaxObligationStatus, TAX_TYPE_LABELS } from '@/lib/types'
+import { withEffectiveDue } from '@/lib/tax/due-dates'
 
 interface CompanyTaxSummary {
   company_id: string
@@ -23,7 +25,7 @@ interface UnpaidTaxObligationsResult {
 /**
  * Pobiera nieopłacone zobowiązania podatkowe dla użytkownika.
  * Główna funkcja do obsługi pytań o podatki przez WhatsApp.
- * 
+ *
  * @param userId - ID użytkownika
  * @param taxType - Typ podatku (opcjonalny, jeśli null pobiera wszystkie)
  * @param companyId - ID firmy (opcjonalny, jeśli null pobiera dla wszystkich firm użytkownika)
@@ -33,17 +35,17 @@ export async function getUnpaidTaxObligations(
   userId: string,
   taxType?: TaxType | null,
   companyId?: string | null,
-  month?: string | null
+  month?: string | null,
 ): Promise<UnpaidTaxObligationsResult> {
   const supabase = createServiceRoleClient()
-  
+
   try {
     // 1. Pobierz firmy użytkownika
     const { data: companyUsers, error: cuError } = await supabase
       .from('company_users')
       .select('company_id')
       .eq('user_id', userId)
-    
+
     if (cuError) {
       console.error('Error fetching user companies:', cuError)
       return {
@@ -53,10 +55,10 @@ export async function getUnpaidTaxObligations(
         total_amount: 0,
         total_paid: 0,
         total_pending: 0,
-        formatted_response: 'Przepraszam, wystąpił błąd. Spróbuj ponownie.'
+        formatted_response: 'Przepraszam, wystąpił błąd. Spróbuj ponownie.',
       }
     }
-    
+
     if (!companyUsers || companyUsers.length === 0) {
       return {
         success: true,
@@ -65,10 +67,10 @@ export async function getUnpaidTaxObligations(
         total_amount: 0,
         total_paid: 0,
         total_pending: 0,
-        formatted_response: 'Nie znaleziono firm przypisanych do Twojego konta.'
+        formatted_response: 'Nie znaleziono firm przypisanych do Twojego konta.',
       }
     }
-    
+
     // Filtruj po konkretnej firmie jeśli podano
     let companyIds = companyUsers.map(cu => cu.company_id)
     if (companyId) {
@@ -81,23 +83,20 @@ export async function getUnpaidTaxObligations(
           total_amount: 0,
           total_paid: 0,
           total_pending: 0,
-          formatted_response: 'Nie masz dostępu do tej firmy.'
+          formatted_response: 'Nie masz dostępu do tej firmy.',
         }
       }
     }
-    
+
     // 2. Pobierz nazwy firm
-    const { data: companies, error: cError } = await supabase
-      .from('companies')
-      .select('id, name')
-      .in('id', companyIds)
-    
+    const { data: companies, error: cError } = await supabase.from('companies').select('id, name').in('id', companyIds)
+
     if (cError) {
       console.error('Error fetching companies:', cError)
     }
-    
+
     const companyNames = new Map(companies?.map(c => [c.id, c.name]) || [])
-    
+
     // 3. Przygotuj zapytanie o zobowiązania
     // Dla ZUS pobieramy zarówno ZUS jak i ZUS_SPOLKA
     let taxTypes: TaxType[] | null = null
@@ -108,10 +107,10 @@ export async function getUnpaidTaxObligations(
         taxTypes = [taxType]
       }
     }
-    
+
     // Określ miesiąc
     const targetMonth = month || getCurrentMonth()
-    
+
     // 4. Pobierz zobowiązania z bazy
     let query = supabase
       .from('tax_obligations')
@@ -119,16 +118,16 @@ export async function getUnpaidTaxObligations(
       .in('company_id', companyIds)
       .not('sent_at', 'is', null)
       .in('status', ['pending', 'overdue', 'partially_paid'] as TaxObligationStatus[])
-    
+
     // Bez podanego miesiąca: wszystko nieopłacone do bieżącego miesiąca włącznie,
     // bo zaległość z poprzedniego miesiąca (np. VAT za październik płatny 25.11) też jest do zapłaty.
     query = month ? query.eq('month', targetMonth) : query.lte('month', targetMonth)
     if (taxTypes) {
       query = query.in('tax_type', taxTypes)
     }
-    
+
     const { data: obligations, error: obError } = await query.order('due_date', { ascending: true })
-    
+
     if (obError) {
       console.error('Error fetching tax obligations:', obError)
       return {
@@ -138,22 +137,22 @@ export async function getUnpaidTaxObligations(
         total_amount: 0,
         total_paid: 0,
         total_pending: 0,
-        formatted_response: 'Przepraszam, wystąpił błąd podczas pobierania danych. Spróbuj ponownie.'
+        formatted_response: 'Przepraszam, wystąpił błąd podczas pobierania danych. Spróbuj ponownie.',
       }
     }
-    
+
     // 5. Grupuj po firmach
     const companySummaries: CompanyTaxSummary[] = []
     let totalAmount = 0
     let totalPaid = 0
     let totalPending = 0
-    
+
     for (const cId of companyIds) {
-      const companyObligations = (obligations || []).filter(o => o.company_id === cId)
+      const companyObligations = withEffectiveDue(obligations).filter(o => o.company_id === cId)
       const companyTotal = companyObligations.reduce((sum, o) => sum + (o.amount || 0), 0)
       const companyPaid = companyObligations.reduce((sum, o) => sum + (o.paid_amount || 0), 0)
       const companyPending = companyTotal - companyPaid
-      
+
       if (companyObligations.length > 0 || !companyId) {
         companySummaries.push({
           company_id: cId,
@@ -161,33 +160,26 @@ export async function getUnpaidTaxObligations(
           obligations: companyObligations as TaxObligation[],
           total_amount: companyTotal,
           total_paid: companyPaid,
-          total_pending: companyPending
+          total_pending: companyPending,
         })
       }
-      
+
       totalAmount += companyTotal
       totalPaid += companyPaid
       totalPending += companyPending
     }
-    
+
     // 6. Sformatuj odpowiedź dla WhatsApp
-    const formattedResponse = formatTaxResponse(
-      companySummaries, 
-      taxType, 
-      totalPending,
-      targetMonth,
-      !month
-    )
-    
+    const formattedResponse = formatTaxResponse(companySummaries, taxType, totalPending, targetMonth, !month)
+
     return {
       success: true,
       companies: companySummaries,
       total_amount: totalAmount,
       total_paid: totalPaid,
       total_pending: totalPending,
-      formatted_response: formattedResponse
+      formatted_response: formattedResponse,
     }
-    
   } catch (error) {
     console.error('Exception in getUnpaidTaxObligations:', error)
     return {
@@ -197,7 +189,7 @@ export async function getUnpaidTaxObligations(
       total_amount: 0,
       total_paid: 0,
       total_pending: 0,
-      formatted_response: 'Przepraszam, wystąpił błąd. Spróbuj ponownie później.'
+      formatted_response: 'Przepraszam, wystąpił błąd. Spróbuj ponownie później.',
     }
   }
 }
@@ -218,54 +210,54 @@ function formatTaxResponse(
   taxType: TaxType | null | undefined,
   totalPending: number,
   month: string,
-  allUpToMonth = false
+  allUpToMonth = false,
 ): string {
   // Brak zobowiązań
   if (companies.length === 0 || companies.every(c => c.obligations.length === 0)) {
     const taxName = taxType ? TAX_TYPE_LABELS[taxType] : 'podatkow'
     return allUpToMonth
-      ? `Nie masz nieopłaconych ${taxName} (stan na ${new Date().toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw' })}, wg rozliczeń przekazanych przez księgową).`
+      ? `Nie masz nieopłaconych ${taxName} (stan na ${new Date().toLocaleDateString(APP_LOCALE, { timeZone: APP_TIME_ZONE })}, wg rozliczeń przekazanych przez księgową).`
       : `Nie masz zaległych ${taxName} do zapłaty za ${formatMonthName(month)}.`
   }
-  
+
   let response = ''
-  
+
   // Jedna firma
   if (companies.length === 1) {
     const company = companies[0]
     response = `${company.company_name}:\n`
-    
+
     for (const ob of company.obligations) {
       const dueDate = ob.due_date ? formatDate(ob.due_date) : '-'
       const pending = ob.amount - (ob.paid_amount || 0)
       const statusSuffix = ob.status === 'overdue' ? ' (PO TERMINIE!)' : ''
       response += `- ${TAX_TYPE_LABELS[ob.tax_type]}${periodLabel(ob.month)}: ${formatAmount(pending)} zl (termin: ${dueDate})${statusSuffix}\n`
     }
-    
+
     if (company.obligations.length > 1) {
       response += `\nRAZEM: ${formatAmount(company.total_pending)} zl`
     }
-  } 
+  }
   // Wiele firm
   else {
     for (const company of companies) {
       if (company.obligations.length === 0) continue
-      
+
       response += `${company.company_name}:\n`
-      
+
       for (const ob of company.obligations) {
         const dueDate = ob.due_date ? formatDate(ob.due_date) : '-'
         const pending = ob.amount - (ob.paid_amount || 0)
         const statusSuffix = ob.status === 'overdue' ? ' (!)' : ''
         response += `- ${TAX_TYPE_LABELS[ob.tax_type]}${periodLabel(ob.month)}: ${formatAmount(pending)} zl (${dueDate})${statusSuffix}\n`
       }
-      
+
       response += '\n'
     }
-    
+
     response += `SUMA: ${formatAmount(totalPending)} zl`
   }
-  
+
   return response.trim()
 }
 
@@ -279,7 +271,7 @@ function periodLabel(month: string | null | undefined): string {
  * Formatuje kwotę do polskiego formatu
  */
 function formatAmount(amount: number): string {
-  return amount.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return amount.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 /**
@@ -288,7 +280,7 @@ function formatAmount(amount: number): string {
 function formatDate(dateStr: string): string {
   try {
     const date = new Date(dateStr)
-    return date.toLocaleDateString('pl-PL')
+    return date.toLocaleDateString(APP_LOCALE)
   } catch {
     return dateStr
   }
@@ -300,8 +292,18 @@ function formatDate(dateStr: string): string {
 function formatMonthName(month: string): string {
   const [year, monthNum] = month.split('-')
   const monthNames = [
-    'styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec',
-    'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'
+    'січень',
+    'лютий',
+    'березень',
+    'квітень',
+    'травень',
+    'червень',
+    'липень',
+    'серпень',
+    'вересень',
+    'жовтень',
+    'листопад',
+    'грудень',
   ]
   const monthIndex = parseInt(monthNum) - 1
   return `${monthNames[monthIndex] || monthNum} ${year}`
@@ -317,41 +319,35 @@ export async function getUserByPhone(phone: string): Promise<{
   companies: { id: string; name: string }[]
 } | null> {
   const supabase = createServiceRoleClient()
-  
+
   // Normalizuj numer telefonu
   const normalizedPhone = phone.startsWith('+') ? phone : `+${phone}`
   const phoneWithoutPlus = phone.replace('+', '')
-  
+
   // Znajdź użytkownika
   const { data: user, error: userError } = await supabase
     .from('users')
     .select('id, name, email, phone')
     .or(`phone.eq.${normalizedPhone},phone.eq.${phoneWithoutPlus}`)
     .single()
-  
+
   if (userError || !user) {
     return null
   }
-  
+
   // Pobierz firmy użytkownika
-  const { data: companyUsers } = await supabase
-    .from('company_users')
-    .select('company_id')
-    .eq('user_id', user.id)
-  
+  const { data: companyUsers } = await supabase.from('company_users').select('company_id').eq('user_id', user.id)
+
   if (!companyUsers || companyUsers.length === 0) {
     return { ...user, companies: [] }
   }
-  
+
   // Pobierz nazwy firm
   const companyIds = companyUsers.map(cu => cu.company_id)
-  const { data: companies } = await supabase
-    .from('companies')
-    .select('id, name')
-    .in('id', companyIds)
-  
+  const { data: companies } = await supabase.from('companies').select('id, name').in('id', companyIds)
+
   return {
     ...user,
-    companies: companies || []
+    companies: companies || [],
   }
 }

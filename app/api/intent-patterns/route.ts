@@ -1,10 +1,11 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireStaff, requireSuperAdminUser } from '@/lib/auth/company-access'
+import { requireSuperAdminUser } from '@/lib/auth/company-access'
 
-export type IntentType = 
+export type IntentType =
   | 'ask_zus_due'
-  | 'ask_vat_due' 
+  | 'ask_vat_due'
   | 'ask_pit_due'
   | 'ask_cit_due'
   | 'ask_ppe_due'
@@ -28,7 +29,7 @@ export interface IntentPattern {
 
 // GET /api/intent-patterns - pobierz wszystkie wzorce
 export async function GET(request: NextRequest) {
-  const __u = await requireStaff()
+  const __u = await requireSuperAdminUser() // wzorce całej platformy – tylko superadmin (przegląd 15.12, F-19)
   if (__u.error) return __u.error
   try {
     const supabase = createServiceRoleClient()
@@ -54,34 +55,30 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Error fetching intent patterns:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd pobierania wzorców' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd pobierania wzorców' }, { status: 500 })
     }
 
     // Grupuj po intent_type
-    const grouped = (data || []).reduce((acc: Record<string, IntentPattern[]>, pattern: IntentPattern) => {
-      if (!acc[pattern.intent_type]) {
-        acc[pattern.intent_type] = []
-      }
-      acc[pattern.intent_type].push(pattern)
-      return acc
-    }, {} as Record<string, IntentPattern[]>)
+    const grouped = (data || []).reduce(
+      (acc: Record<string, IntentPattern[]>, pattern: IntentPattern) => {
+        if (!acc[pattern.intent_type]) {
+          acc[pattern.intent_type] = []
+        }
+        acc[pattern.intent_type].push(pattern)
+        return acc
+      },
+      {} as Record<string, IntentPattern[]>,
+    )
 
     return NextResponse.json({
       success: true,
       patterns: data,
       grouped,
-      count: data?.length || 0
+      count: data?.length || 0,
     })
-
   } catch (error) {
     console.error('Error in GET /api/intent-patterns:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -95,10 +92,7 @@ export async function POST(request: NextRequest) {
     const { intent_type, pattern, pattern_type, priority, description, created_by } = body
 
     if (!intent_type || !pattern) {
-      return NextResponse.json(
-        { success: false, error: 'Wymagane pola: intent_type, pattern' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Wymagane pola: intent_type, pattern' }, { status: 400 })
     }
 
     // Normalizuj wzorzec (lowercase, trim)
@@ -113,10 +107,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (existing) {
-      return NextResponse.json(
-        { success: false, error: 'Ten wzorzec już istnieje dla tej intencji' },
-        { status: 409 }
-      )
+      return NextResponse.json({ success: false, error: 'Ten wzorzec już istnieje dla tej intencji' }, { status: 409 })
     }
 
     const { data, error } = await supabase
@@ -128,31 +119,24 @@ export async function POST(request: NextRequest) {
         priority: priority || 50,
         description,
         created_by,
-        is_active: true
+        is_active: true,
       })
       .select()
       .single()
 
     if (error) {
       console.error('Error creating intent pattern:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd tworzenia wzorca' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd tworzenia wzorca' }, { status: 500 })
     }
 
     return NextResponse.json({
       success: true,
       pattern: data,
-      message: 'Wzorzec dodany pomyślnie'
+      message: 'Wzorzec dodany pomyślnie',
     })
-
   } catch (error) {
     console.error('Error in POST /api/intent-patterns:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -166,10 +150,7 @@ export async function PUT(request: NextRequest) {
     const { id, ...updates } = body
 
     if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'Wymagane pole: id' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Wymagane pole: id' }, { status: 400 })
     }
 
     // Normalizuj wzorzec jeśli jest aktualizowany
@@ -179,33 +160,21 @@ export async function PUT(request: NextRequest) {
 
     updates.updated_at = new Date().toISOString()
 
-    const { data, error } = await supabase
-      .from('intent_patterns')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single()
+    const { data, error } = await supabase.from('intent_patterns').update(updates).eq('id', id).select().single()
 
     if (error) {
       console.error('Error updating intent pattern:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd aktualizacji wzorca' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd aktualizacji wzorca' }, { status: 500 })
     }
 
     return NextResponse.json({
       success: true,
       pattern: data,
-      message: 'Wzorzec zaktualizowany'
+      message: 'Wzorzec zaktualizowany',
     })
-
   } catch (error) {
     console.error('Error in PUT /api/intent-patterns:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -219,35 +188,22 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get('id')
 
     if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'Wymagane pole: id' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'Wymagane pole: id' }, { status: 400 })
     }
 
-    const { error } = await supabase
-      .from('intent_patterns')
-      .delete()
-      .eq('id', id)
+    const { error } = await supabase.from('intent_patterns').delete().eq('id', id)
 
     if (error) {
       console.error('Error deleting intent pattern:', error)
-      return NextResponse.json(
-        { success: false, error: 'Błąd usuwania wzorca' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd usuwania wzorca' }, { status: 500 })
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Wzorzec usunięty'
+      message: 'Wzorzec usunięty',
     })
-
   } catch (error) {
     console.error('Error in DELETE /api/intent-patterns:', error)
-    return NextResponse.json(
-      { success: false, error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

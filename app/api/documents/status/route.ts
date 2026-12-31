@@ -16,7 +16,11 @@ const MAX_ITEMS = 200
  * Każda firma sprawdzana osobno – nie da się zmienić dokumentu firmy, do której osoba nie ma dostępu.
  */
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { items?: { kind?: string; id?: string }[]; status?: string; note?: string }
+  const body = (await request.json().catch(() => ({}))) as {
+    items?: { kind?: string; id?: string }[]
+    status?: string
+    note?: string
+  }
   const status = body.status
   if (!isFlowStatus(status)) return jsonError(400, FLOW_TEXTS.errBadStatus)
   const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 2000) : null
@@ -30,8 +34,8 @@ export async function POST(request: NextRequest) {
     const id = String(it.id ?? '')
     const g =
       kind === 'document'
-        ? await requireRowCompanyAccess('documents', id, { view: 'documents', ownOnly: true })
-        : await requireRowCompanyAccess('ksef_imported_invoices', id, { view: 'invoices' })
+        ? await requireRowCompanyAccess('documents', id, { view: 'documents', ownOnly: true, write: true })
+        : await requireRowCompanyAccess('ksef_imported_invoices', id, { view: 'invoices', write: true })
     if (g.error || !g.companyId) {
       results.push({ id, ok: false, error: 'not_found' })
       continue
@@ -51,8 +55,16 @@ export async function POST(request: NextRequest) {
   const failed = results.filter(r => !r.ok && r.error !== 'same')
   if (failed.length === results.length) {
     const e = failed[0]?.error
-    const msg = e === 'only_accountant' ? FLOW_TEXTS.onlyAccountant : e === 'booked_in_books' ? FLOW_TEXTS.bookedOnlyInBooks : FLOW_TEXTS.saveError
-    return NextResponse.json({ error: msg, results }, { status: e === 'not_found' ? 404 : e === 'save_failed' ? 500 : 403 })
+    const msg =
+      e === 'only_accountant'
+        ? FLOW_TEXTS.onlyAccountant
+        : e === 'booked_in_books'
+          ? FLOW_TEXTS.bookedOnlyInBooks
+          : FLOW_TEXTS.saveError
+    return NextResponse.json(
+      { error: msg, results },
+      { status: e === 'not_found' ? 404 : e === 'save_failed' ? 500 : 403 },
+    )
   }
   return NextResponse.json({ ok: true, results, updated: results.filter(r => r.ok).length })
 }

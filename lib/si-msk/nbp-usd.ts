@@ -25,7 +25,11 @@ export async function getNbpRateBefore(currency: string, date: string): Promise<
   const end = addDays(date, -1)
   const start = addDays(end, -10)
   const url = `https://api.nbp.pl/api/exchangerates/rates/a/${code.toLowerCase()}/${start}/${end}/?format=json`
-  const res = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
   if (res.status === 404) throw new Error(`NBP nie ma kursu ${code} sprzed ${date}`)
   if (!res.ok) throw new Error(`NBP odpowiedział błędem ${res.status}`)
   const json = (await res.json()) as { rates: { no: string; effectiveDate: string; mid: number }[] }
@@ -33,4 +37,3 @@ export async function getNbpRateBefore(currency: string, date: string): Promise<
   if (!last) throw new Error(`Brak kursu ${code} sprzed ${date}`)
   return { currency: code, rate: last.mid, date: last.effectiveDate, table: last.no }
 }
-

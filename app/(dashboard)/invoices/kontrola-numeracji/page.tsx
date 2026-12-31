@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
 import type { CheckEntry, CheckResult } from '@/lib/invoicing/numbering-check'
 import { NC_LOCALE, NC_T as T } from '@/lib/invoicing/numbering-check-texts'
@@ -21,7 +21,14 @@ interface Payload {
 }
 
 const fmtDate = (d: string) => new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString(NC_LOCALE)
-const fmtDateTime = (d: string) => new Date(d).toLocaleString(NC_LOCALE, { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const fmtDateTime = (d: string) =>
+  new Date(d).toLocaleString(NC_LOCALE, {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
 const hrefOf = (e: CheckEntry) =>
   e.source === 'ksef'
@@ -74,11 +81,17 @@ export default function NumberingCheckPage() {
   const dismiss = async (key: string, dismissed: boolean) => {
     if (!companyId) return
     try {
-      await api('/api/invoicing/numbering-check', { method: 'PATCH', body: JSON.stringify({ company_id: companyId, key, dismissed, note: dismissed ? note : null }) })
+      await api('/api/invoicing/numbering-check', {
+        method: 'PATCH',
+        body: JSON.stringify({ company_id: companyId, key, dismissed, note: dismissed ? note : null }),
+      })
       setExplaining(null)
       setNote('')
       // Zapis kontroli, żeby karta na liście faktur pokazywała aktualne liczby
-      await api('/api/invoicing/numbering-check', { method: 'POST', body: JSON.stringify({ company_id: companyId }) }).catch(() => null)
+      await api('/api/invoicing/numbering-check', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId }),
+      }).catch(() => null)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -88,7 +101,13 @@ export default function NumberingCheckPage() {
   const explainBox = (key: string) =>
     explaining === key ? (
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Input className="h-8 max-w-sm" placeholder={T.explainNote} value={note} onChange={e => setNote(e.target.value)} autoFocus />
+        <Input
+          className="h-8 max-w-sm"
+          placeholder={T.explainNote}
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          autoFocus
+        />
         <Button size="sm" onClick={() => dismiss(key, true)}>
           {T.explainSave}
         </Button>
@@ -143,7 +162,10 @@ export default function NumberingCheckPage() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          {T.lastCheck}: {data?.last ? `${fmtDateTime(data.last.checked_at)} (${T.triggers[data.last.trigger] ?? data.last.trigger})` : T.never}
+          {T.lastCheck}:{' '}
+          {data?.last
+            ? `${fmtDateTime(data.last.checked_at)} (${T.triggers[data.last.trigger] ?? data.last.trigger})`
+            : T.never}
           {r ? ` · ${T.window(fmtDate(r.window_from))} · ${T.invoicesChecked(r.invoices)}` : ''}
         </p>
       </div>
@@ -178,7 +200,7 @@ export default function NumberingCheckPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
-                  <SearchX className="h-5 w-5 text-amber-600" /> {T.gapsTitle}
+                  <SearchX className="h-5 w-5 text-amber-700 dark:text-amber-400" /> {T.gapsTitle}
                 </CardTitle>
                 <CardDescription>{T.gapsHelp}</CardDescription>
               </CardHeader>
@@ -188,7 +210,8 @@ export default function NumberingCheckPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-medium">
-                          {g.count === 1 ? g.from : `${g.from} – ${g.to}`} <span className="text-sm font-normal text-muted-foreground">({T.gapCount(g.count)})</span>
+                          {g.count === 1 ? g.from : `${g.from} – ${g.to}`}{' '}
+                          <span className="text-sm font-normal text-muted-foreground">({T.gapCount(g.count)})</span>
                         </p>
                         <p className="text-xs text-muted-foreground">{T.gapBetween(g.after, g.before)}</p>
                         {g.count > 1 && g.count <= 30 && <p className="mt-1 text-xs">{g.numbers.join(', ')}</p>}
@@ -215,7 +238,10 @@ export default function NumberingCheckPage() {
                   <div key={d.key} className="rounded-md border p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <p className="font-medium">
-                        {d.number} <span className="text-sm font-normal text-muted-foreground">· {d.kind === 'same' ? T.dupSame : T.dupDifferent}</span>
+                        {d.number}{' '}
+                        <span className="text-sm font-normal text-muted-foreground">
+                          · {d.kind === 'same' ? T.dupSame : T.dupDifferent}
+                        </span>
                       </p>
                       {explaining !== d.key && explainBox(d.key)}
                     </div>
@@ -231,7 +257,7 @@ export default function NumberingCheckPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
-                  <Copy className="h-5 w-5 text-amber-600" /> {T.possibleTitle}
+                  <Copy className="h-5 w-5 text-amber-700 dark:text-amber-400" /> {T.possibleTitle}
                 </CardTitle>
                 <CardDescription>{T.possibleHelp}</CardDescription>
               </CardHeader>
@@ -240,7 +266,10 @@ export default function NumberingCheckPage() {
                   <div key={p.key} className="rounded-md border p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <p className="font-medium">
-                        {p.buyer} <span className="text-sm font-normal text-muted-foreground">· {fmtDate(p.issue_date)} · {T.amount(p.gross, p.entries[0]?.currency ?? null)}</span>
+                        {p.buyer}{' '}
+                        <span className="text-sm font-normal text-muted-foreground">
+                          · {fmtDate(p.issue_date)} · {T.amount(p.gross, p.entries[0]?.currency ?? null)}
+                        </span>
                       </p>
                       {explaining !== p.key && explainBox(p.key)}
                     </div>
@@ -291,7 +320,13 @@ export default function NumberingCheckPage() {
                 <ul className="space-y-1 text-sm">
                   {data!.dismissed!.map(d => (
                     <li key={d.item_key} className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs">{d.item_key.split('|').slice(1).filter((v, i, a) => a.indexOf(v) === i).join(' – ')}</span>
+                      <span className="font-mono text-xs">
+                        {d.item_key
+                          .split('|')
+                          .slice(1)
+                          .filter((v, i, a) => a.indexOf(v) === i)
+                          .join(' – ')}
+                      </span>
                       {d.note && <span className="text-muted-foreground">· {d.note}</span>}
                       <Button size="sm" variant="ghost" onClick={() => dismiss(d.item_key, false)}>
                         {T.restore}

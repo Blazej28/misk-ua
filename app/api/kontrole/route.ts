@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof b.company_id === 'string' ? b.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'documents' })
+  const g = await requireCompanyAccess(companyId, { permission: 'documents', write: true })
   if (g.error) return g.error
   if (g.access.previewBy) return jsonError(403, IS.noAccess)
   const kind = typeof b.kind === 'string' ? b.kind : ''

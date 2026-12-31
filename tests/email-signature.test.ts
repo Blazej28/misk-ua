@@ -6,7 +6,8 @@ const sig = {
   enabled: true,
   full_name: 'Andrzej Demchuk',
   phone: '733 987 008',
-  company_lines: 'FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\ntel. +48 502 108 820\nNIP: 604-022-65-58\nKRS: 0000926966',
+  company_lines:
+    'FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\ntel. +48 502 108 820\nNIP: 604-022-65-58\nKRS: 0000926966',
   show_logo: true,
   theme: 'dark' as const,
 }
@@ -15,19 +16,38 @@ describe('stopki maili', () => {
   it('skraca formę prawną i składa dane firmy', () => {
     expect(shortCompanyName('FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ')).toBe('FACHOWCY Sp. z o.o.')
     expect(
-      defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', postal_code: '80-283', city: 'Gdańsk', street: 'Potokowa 2', nip: '6040226558', krs: '0000926966' }),
+      defaultCompanyLines({
+        name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ',
+        postal_code: '80-283',
+        city: 'Gdańsk',
+        street: 'Potokowa 2',
+        nip: '6040226558',
+        krs: '0000926966',
+      }),
     ).toBe('FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2\nКод: 6040226558\nKRS: 0000926966')
     // Dane z GUS wielkimi literami, adres z miastem i kodem po przecinku
-    expect(defaultCompanyLines({ name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ', address: 'POTOKOWA 2, GDAŃSK, 80-283', city: 'GDAŃSK', postal_code: '80-283' })).toBe(
-      'FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2',
-    )
-    expect(defaultCompanyLines({ street: 'ALEJA 3 MAJA 6/20', city: 'PIOTRKÓW TRYBUNALSKI', postal_code: '97-300' })).toBe('97-300 Piotrków Trybunalski\nAleja 3 Maja 6/20')
+    expect(
+      defaultCompanyLines({
+        name: 'FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ',
+        address: 'POTOKOWA 2, GDAŃSK, 80-283',
+        city: 'GDAŃSK',
+        postal_code: '80-283',
+      }),
+    ).toBe('FACHOWCY Sp. z o.o.\n80-283 Gdańsk\nul. Potokowa 2')
+    expect(
+      defaultCompanyLines({ street: 'ALEJA 3 MAJA 6/20', city: 'PIOTRKÓW TRYBUNALSKI', postal_code: '97-300' }),
+    ).toBe('97-300 Piotrków Trybunalski\nAleja 3 Maja 6/20')
   })
 
   it('cytat oryginału pod odpowiedzią', () => {
-    const q = quoteOriginal({ from: 'jan@firma.pl', subject: 'PD: Przychody 2026', body: 'Dzień dobry,\nw załączniku <plik>', at: '2026-12-01T21:58:00Z' })
-    expect(q.text).toContain('W dniu 1 grudnia 2026')
-    expect(q.text).toContain('jan@firma.pl napisał(a):\n> Dzień dobry,\n> w załączniku <plik>')
+    const q = quoteOriginal({
+      from: 'jan@firma.pl',
+      subject: 'PD: Przychody 2026',
+      body: 'Dzień dobry,\nw załączniku <plik>',
+      at: '2026-12-01T21:58:00Z',
+    })
+    expect(q.text).toContain('1 грудня 2026')
+    expect(q.text).toContain('jan@firma.pl пише:\n> Dzień dobry,\n> w załączniku <plik>')
     expect(q.html).toContain('&lt;plik&gt;')
     expect(q.html).toContain('border-left')
   })
@@ -43,7 +63,12 @@ describe('stopki maili', () => {
   })
 
   it('wersja tekstowa', () => {
-    expect(signatureText(sig).split('\n').slice(0, 4)).toEqual(['--', 'Andrzej Demchuk', 'tel: 733 987 008', 'FACHOWCY Sp. z o.o.'])
+    expect(signatureText(sig).split('\n').slice(0, 4)).toEqual([
+      '--',
+      'Andrzej Demchuk',
+      'tel: 733 987 008',
+      'FACHOWCY Sp. z o.o.',
+    ])
   })
 })
 

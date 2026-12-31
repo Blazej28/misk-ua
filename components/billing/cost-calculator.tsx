@@ -1,12 +1,13 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpToLine, Calculator, Loader2, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import {
   cleanCostModel,
   computePrices,
@@ -39,15 +40,15 @@ const GROUPS: { title: string; hint?: string; fields: { key: ScalarKey; label: s
       { key: 'supabase_usd', label: 'Supabase (baza + kopie)', unit: 'USD / mies.' },
       { key: 'ai_untracked_usd', label: 'AI poza licznikiem firm', unit: 'USD / mies.' },
       { key: 'ai_usd_per_1m', label: 'Średni koszt 1 mln tokenów', unit: 'USD' },
-      { key: 'other_pln', label: 'Inne koszty stałe', unit: 'zł / mies.' },
-      { key: 'usd_pln', label: 'Kurs USD', unit: 'zł' },
+      { key: 'other_pln', label: 'Inne koszty stałe', unit: 'грн / mies.' },
+      { key: 'usd_pln', label: 'Kurs USD', unit: 'грн' },
     ],
   },
   {
     title: 'Twoja praca',
     fields: [
       { key: 'work_hours', label: 'Godziny pracy', unit: 'rbh' },
-      { key: 'work_rate_pln', label: 'Stawka', unit: 'zł / h netto' },
+      { key: 'work_rate_pln', label: 'Stawka', unit: 'грн / h netto' },
       { key: 'work_months', label: 'Rozłożyć na', unit: 'miesięcy' },
     ],
   },
@@ -58,20 +59,22 @@ const GROUPS: { title: string; hint?: string; fields: { key: ScalarKey; label: s
       { key: 'storage_usd_gb_month', label: 'Cena miejsca', unit: 'USD / GB / mies.' },
       { key: 'archive_years', label: 'Trzymamy przez', unit: 'lat' },
       { key: 'backup_factor', label: 'Kopie zapasowe', unit: '× (2 = dane + kopia)' },
+      { key: 'server_copies', label: 'Serwery z danymi', unit: '× (zdublowane serwery = 2)' },
     ],
   },
   {
     title: 'Marża i abonamenty',
     fields: [
       { key: 'margin', label: 'Mnożnik marży', unit: '× (1,2 = +20%)' },
-      { key: 'subscriptions_pln', label: 'Suma abonamentów', unit: 'zł / mies. (pokrywa część kosztów)' },
-      { key: 'wa_out_direct_pln', label: 'Opłata operatora za wysłaną', unit: 'zł / wiadomość' },
+      { key: 'subscriptions_pln', label: 'Suma abonamentów', unit: 'грн / mies. (pokrywa część kosztów)' },
+      { key: 'wa_out_direct_pln', label: 'Opłata operatora za wysłaną', unit: 'грн / wiadomość' },
     ],
   },
 ]
 
-const zl = (n: number, d = 2) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d })} zł`
-const qty = (n: number) => n.toLocaleString('pl-PL')
+const zl = (n: number, d = 2) =>
+  `${n.toLocaleString(APP_LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d })} грн`
+const qty = (n: number) => n.toLocaleString(APP_LOCALE)
 
 /**
  * Kalkulator cennika zużycia (superadmin): z kosztów aplikacji liczy podstawę i ceny pozycji.
@@ -144,8 +147,8 @@ export function CostCalculator({ onApply }: { onApply: (p: Partial<UsagePricing>
       <div className="flex items-start gap-2 text-sm text-zinc-300">
         <Calculator className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
         <p>
-          Podstawa to koszty stałe miesiąca (serwer, AI poza licznikiem, Twoja praca) podzielone przez zużycie ważone mnożnikami. Cena
-          pozycji = (podstawa × mnożnik + koszt bezpośredni: tokeny lub archiwum) × marża.
+          Podstawa to koszty stałe miesiąca (serwer, AI poza licznikiem, Twoja praca) podzielone przez zużycie ważone
+          mnożnikami. Cena pozycji = (podstawa × mnożnik + koszt bezpośredni: tokeny lub archiwum) × marża.
         </p>
       </div>
 
@@ -159,8 +162,13 @@ export function CostCalculator({ onApply }: { onApply: (p: Partial<UsagePricing>
                   <Label htmlFor={`cm-${f.key}`} className="text-xs">
                     {f.label}
                   </Label>
-                  <Input id={`cm-${f.key}`} inputMode="decimal" value={form[f.key]} onChange={e => set(f.key, e.target.value)} />
-                  <p className="text-[11px] text-zinc-500">{f.unit}</p>
+                  <Input
+                    id={`cm-${f.key}`}
+                    inputMode="decimal"
+                    value={form[f.key]}
+                    onChange={e => set(f.key, e.target.value)}
+                  />
+                  <p className="text-[11px] text-zinc-400">{f.unit}</p>
                 </div>
               ))}
             </div>
@@ -231,31 +239,40 @@ export function CostCalculator({ onApply }: { onApply: (p: Partial<UsagePricing>
 
       <div className="space-y-1 text-xs text-zinc-400">
         <p>
-          Podstawa: <span className="font-medium text-zinc-200">{zl(res.base_pln, 4)}</span> za jednostkę ważoną ({qty(res.weighted_units)}{' '}
-          jednostek / mies.). Ilości to średnia wszystkich firm (bez wystawcy) z ostatnich {days} dni; możesz je zmienić, np. na
-          spodziewane po pozyskaniu klientów.
+          Podstawa: <span className="font-medium text-zinc-200">{zl(res.base_pln, 4)}</span> za jednostkę ważoną (
+          {qty(res.weighted_units)} jednostek / mies.). Ilości to średnia wszystkich firm (bez wystawcy) z ostatnich{' '}
+          {days} dni; możesz je zmienić, np. na spodziewane po pozyskaniu klientów.
         </p>
         <p>
-          Przy tych ilościach: przychód z zużycia i abonamentów {zl(res.revenue_pln)} / mies., koszty {zl(res.monthly_cost_pln)} / mies.,{' '}
+          Przy tych ilościach: przychód z zużycia i abonamentów {zl(res.revenue_pln)} / mies., koszty{' '}
+          {zl(res.monthly_cost_pln)} / mies.,{' '}
           <span className={balance >= 0 ? 'text-emerald-300' : 'text-red-300'}>wynik {zl(balance)}</span>.
         </p>
-        {res.weighted_units === 0 && <p className="text-amber-300">Brak zużycia do rozłożenia kosztów: wpisz spodziewane ilości.</p>}
+        {res.weighted_units === 0 && (
+          <p className="text-amber-300">Brak zużycia do rozłożenia kosztów: wpisz spodziewane ilości.</p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => onApply(toPricing(res))}>
           <ArrowUpToLine className="mr-2 h-4 w-4" /> Wstaw ceny do cennika
         </Button>
-        <Button size="sm" variant="outline" className="border-zinc-700 bg-zinc-900" onClick={saveModel} disabled={saving}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-zinc-700 bg-zinc-900"
+          onClick={saveModel}
+          disabled={saving}
+        >
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Zapisz założenia
         </Button>
         <Button size="sm" variant="ghost" className="text-zinc-400" onClick={() => setForm(toForm(DEFAULT_COST_MODEL))}>
           <RotateCcw className="mr-2 h-4 w-4" /> Domyślne
         </Button>
-        <p className="text-xs text-zinc-500">
-          {savedAt ? `Założenia zapisane ${new Date(savedAt).toLocaleDateString('pl-PL')}. ` : ''}„Wstaw” tylko wypełnia cennik powyżej; klienci
-          zobaczą ceny dopiero po „Zapisz cennik”.
+        <p className="text-xs text-zinc-400">
+          {savedAt ? `Założenia zapisane ${new Date(savedAt).toLocaleDateString(APP_LOCALE)}. ` : ''}„Wstaw” tylko
+          wypełnia cennik powyżej; klienci zobaczą ceny dopiero po „Zapisz cennik”.
         </p>
       </div>
     </div>

@@ -1,9 +1,20 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { notifyListChanged, PURCHASES_CHANGED, SALES_CHANGED, useLiveList } from '@/lib/live-list'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, Camera, CheckCheck, CheckCircle2, ExternalLink, FilePen, Loader2, RotateCw, Trash2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  CheckCheck,
+  CheckCircle2,
+  ExternalLink,
+  FilePen,
+  Loader2,
+  RotateCw,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +31,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LateDocumentAlerts } from './late-document-alerts'
+import { DocHoverPreview } from '@/components/documents/doc-hover-preview'
 import { toastWithUndo, UNDO_WINDOW_MS } from '@/lib/undo-toast'
 
 type Status = 'waiting' | 'reading' | 'error' | 'to_review' | 'approved'
@@ -29,6 +41,7 @@ interface PhotoInvoiceRow {
   created_at: string
   source: string | null
   file_url: string | null
+  mime_type?: string | null
   document_type: string | null
   payment_method?: string | null
   number: string | null
@@ -51,11 +64,24 @@ interface PhotoInvoiceRow {
 /** Błąd odczytu: AI uznało, że dokument nie jest zakupem tej firmy (np. faktura innego podmiotu) */
 const notPurchase = (e: string | null | undefined) => !!e && e.startsWith('AI uznało, że to nie jest zakup firmy')
 
-const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
-const fmtDateTime = (d: string) => new Date(d).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const fmtDate = (d: string | null) =>
+  d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString(APP_LOCALE) : '—'
+const fmtDateTime = (d: string) =>
+  new Date(d).toLocaleString(APP_LOCALE, {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 const money = (v: number | string | null, c: string | null) =>
-  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'UAH')
+  v === null || v === ''
+    ? '—'
+    : new Intl.NumberFormat(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) +
+      ' ' +
+      (c || 'UAH')
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
+/** „grudzień 2026” */
 const monthName = (m: string) =>
   `${new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)).toLocaleDateString('uk-UA', { month: 'long', timeZone: 'UTC' })} ${m.slice(0, 4)}`
 const SOURCE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
@@ -86,7 +112,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/documents/photo-invoices?companyId=${encodeURIComponent(companyId)}&kind=${kind}${showApproved ? '&recent=1' : ''}`, { cache: 'no-store' })
+      const res = await fetch(
+        `/api/documents/photo-invoices?companyId=${encodeURIComponent(companyId)}&kind=${kind}${showApproved ? '&recent=1' : ''}`,
+        { cache: 'no-store' },
+      )
       if (!res.ok) return setRows([])
       const j = (await res.json()) as { documents: PhotoInvoiceRow[]; canInvoice?: boolean }
       setRows(j.documents ?? [])
@@ -114,9 +143,15 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
   /** Szkice usunięte w karcie, ale jeszcze w oknie „Cofnij” (zapytanie do serwera idzie po 10 s) */
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const visible = useMemo(() => rows.filter(r => !hidden.has(r.id)), [rows, hidden])
-  const reviewable = useMemo(() => visible.filter(r => r.status === 'to_review' && (!sales || canInvoice)), [visible, sales, canInvoice])
+  const reviewable = useMemo(
+    () => visible.filter(r => r.status === 'to_review' && (!sales || canInvoice)),
+    [visible, sales, canInvoice],
+  )
   /** Sprzedaż: każdy niezatwierdzony szkic / odczyt można usunąć (pojedynczo albo zaznaczone) */
-  const discardable = useMemo(() => (sales && canInvoice ? visible.filter(r => r.status !== 'approved') : []), [visible, sales, canInvoice])
+  const discardable = useMemo(
+    () => (sales && canInvoice ? visible.filter(r => r.status !== 'approved') : []),
+    [visible, sales, canInvoice],
+  )
   const selectable = sales ? discardable : reviewable
   const pending = visible.filter(r => r.status !== 'approved')
   const failed = visible.filter(r => r.status === 'error').length
@@ -131,16 +166,27 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
       return n
     })
 
-  const approve = async (ids: string[]) => {
+  /** Faktury ze stawką „zw” bez podstawy zwolnienia: okno z polem (podpowiedź art. 113) i ponowne zatwierdzenie */
+  const [basisAsk, setBasisAsk] = useState<{ ids: string[]; value: string } | null>(null)
+  const approve = async (ids: string[], exemptionBasis?: string) => {
     if (!ids.length) return
     setBusy('bulk')
     try {
       const res = await fetch('/api/documents/photo-invoices/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, kind, ids }),
+        body: JSON.stringify({ companyId, kind, ids, ...(exemptionBasis ? { exemptionBasis } : {}) }),
       })
-      const j = (await res.json().catch(() => ({}))) as { results?: { id: string; ok: boolean; error?: string; alert?: { month: string } | null }[]; error?: string }
+      const j = (await res.json().catch(() => ({}))) as {
+        results?: {
+          id: string
+          ok: boolean
+          error?: string
+          alert?: { month: string } | null
+          needsExemptionBasis?: boolean
+        }[]
+        error?: string
+      }
       if (!res.ok || !j.results) {
         toast.error(j.error ?? 'Nie udało się zatwierdzić')
         return
@@ -151,7 +197,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
       // Lista poniżej od razu pokazuje zatwierdzone faktury (przejście na ich miesiąc i podświetlenie)
       const done = rows.filter(r => j.results!.some(x => x.ok && x.id === r.id) && r.invoice_id)
       const months = [...new Set(done.map(r => r.month).filter((m): m is string => !!m))].sort()
-      if (ok) toast.success(`${sales ? 'Додано до Продажів' : 'Додано до Покупок'}${months.length ? ` – ${months.map(monthName).join(', ')}` : ''}${ok > 1 ? ` (документів: ${ok})` : ''}`)
+      if (ok)
+        toast.success(
+          `${sales ? 'Додано до Продажів' : 'Додано до Покупок'}${months.length ? ` – ${months.map(monthName).join(', ')}` : ''}${ok > 1 ? ` (документів: ${ok})` : ''}`,
+        )
       if (done.length)
         notifyListChanged(sales ? SALES_CHANGED : PURCHASES_CHANGED, {
           ids: done.map(r => (sales ? `app-${r.invoice_id}` : r.invoice_id!)),
@@ -159,7 +208,9 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         })
       if (bad.length) toast.error(`Nie zatwierdzono ${bad.length}: ${bad[0].error ?? 'błąd'}`)
       if (alerts.length)
-        toast.warning(`Uwaga: ${alerts.length === 1 ? 'dokument dotyczy' : `${alerts.length} dokumenty dotyczą`} okresu już rozliczonego (${[...new Set(alerts.map(a => monthLabel(a.alert!.month)))].join(', ')}). Zobacz alarm nad listą.`)
+        toast.warning(
+          `Uwaga: ${alerts.length === 1 ? 'dokument dotyczy' : `${alerts.length} dokumenty dotyczą`} okresu już rozliczonego (${[...new Set(alerts.map(a => monthLabel(a.alert!.month)))].join(', ')}). Zobacz alarm nad listą.`,
+        )
       setSelected(new Set())
       setAlertsKey(k => k + 1)
       await load()
@@ -201,7 +252,9 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         toast.error(j.error ?? 'Не вдалося видалити документ')
         return
       }
-      toast.success(keep ? 'Видалено з рахунків – файл залишився в «Мої документи» як необліковий' : 'Документ видалено')
+      toast.success(
+        keep ? 'Видалено з рахунків – файл залишився в «Мої документи» як необліковий' : 'Документ видалено',
+      )
       setRemoving(null)
       setRows(rs => rs.filter(x => x.id !== r.id))
     } finally {
@@ -220,7 +273,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         body: JSON.stringify({ companyId, ids, keepFile }),
         keepalive,
       })
-      return (await res.json().catch(() => ({}))) as { results?: { id: string; ok: boolean; fileKept?: boolean; error?: string }[]; error?: string }
+      return (await res.json().catch(() => ({}))) as {
+        results?: { id: string; ok: boolean; fileKept?: boolean; error?: string }[]
+        error?: string
+      }
     },
     [companyId],
   )
@@ -256,7 +312,10 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
         const bad = (j.results ?? []).filter(r => !r.ok)
         if (!j.results) toast.error(j.error ?? 'Не вдалося видалити чернетки')
         else if (bad.length) toast.error(`Не видалено ${bad.length}: ${bad[0].error ?? 'помилка'}`)
-        else if (!keepFile && j.results.some(r => r.fileKept)) toast.info('Деякі файли залишилися в «Мої документи» – видалити їх може лише особа, яка їх додала, або власник.')
+        else if (!keepFile && j.results.some(r => r.fileKept))
+          toast.info(
+            'Деякі файли залишилися в «Мої документи» – видалити їх може лише особа, яка їх додала, або власник.',
+          )
       } catch {
         toast.error('Не вдалося видалити чернетки')
       } finally {
@@ -300,7 +359,8 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
     router.push(sales ? `/invoices/sales/${r.invoice_id}` : `/ksef/${r.invoice_id}?from=invoices`)
   }
 
-  if (!visible.length && !showApproved && !hidden.size) return <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
+  if (!visible.length && !showApproved && !hidden.size)
+    return <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
   return (
     <>
       <LateDocumentAlerts key={alertsKey} companyId={companyId} kind={sales ? 'sale' : 'purchase'} />
@@ -319,11 +379,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               Do miesiąca trafia dopiero po zatwierdzeniu.
             </p>
             {failed > 0 && (
-              <p role="alert" className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p
+                role="alert"
+                className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy pozycji na czerwono –
-                  {sales ? ' kliknij „Przygotuj szkic”, żeby spróbować jeszcze raz.' : ' kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Видалити / це не наш документ”.'}
+                  Nie udało się odczytać {failed === 1 ? '1 dokumentu' : `${failed} dokumentów`}. Przyczyna jest przy
+                  pozycji na czerwono –
+                  {sales
+                    ? ' kliknij „Przygotuj szkic”, żeby spróbować jeszcze raz.'
+                    : ' kliknij „Odczytaj ponownie”, a gdy to nie jest dokument tej firmy – „Видалити / це не наш документ”.'}
                 </span>
               </p>
             )}
@@ -333,14 +399,28 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               {showApproved ? 'Ukryj zatwierdzone' : 'Pokaż zatwierdzone (30 dni)'}
             </Button>
             {discardable.length > 0 && (
-              <Button size="sm" variant="outline" className="text-destructive" disabled={busy === 'bulk' || !chosenDiscard.length} onClick={() => setDiscarding(chosenDiscard)}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive"
+                disabled={busy === 'bulk' || !chosenDiscard.length}
+                onClick={() => setDiscarding(chosenDiscard)}
+              >
                 <Trash2 className="mr-1 h-4 w-4" />
                 Видалити позначені{chosenDiscard.length ? ` (${chosenDiscard.length})` : ''}
               </Button>
             )}
             {reviewable.length > 0 && (
-              <Button size="sm" disabled={busy === 'bulk' || !chosen.length} onClick={() => approve(chosen.map(r => r.id))}>
-                {busy === 'bulk' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-1 h-4 w-4" />}
+              <Button
+                size="sm"
+                disabled={busy === 'bulk' || !chosen.length}
+                onClick={() => approve(chosen.map(r => r.id))}
+              >
+                {busy === 'bulk' ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCheck className="mr-1 h-4 w-4" />
+                )}
                 Sprawdzone, zatwierdź{chosen.length ? ` (${chosen.length})` : ''}
               </Button>
             )}
@@ -372,20 +452,30 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                 <TableRow key={r.id}>
                   <TableCell>
                     {(sales ? canInvoice && r.status !== 'approved' : r.status === 'to_review') && (
-                      <Checkbox aria-label="Zaznacz" checked={selected.has(r.id)} onCheckedChange={v => toggle(r.id, !!v)} />
+                      <Checkbox
+                        aria-label="Zaznacz"
+                        checked={selected.has(r.id)}
+                        onCheckedChange={v => toggle(r.id, !!v)}
+                      />
                     )}
                   </TableCell>
                   <TableCell>
                     <div className="max-w-[170px] truncate font-medium" title={r.number ?? undefined}>
                       {r.number ?? '—'}
                     </div>
-                    <div className="max-w-[170px] truncate text-xs text-muted-foreground">{r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}</div>
+                    <div className="max-w-[170px] truncate text-xs text-muted-foreground">
+                      {r.counterparty ?? (sales ? 'nabywca nieodczytany' : 'sprzedawca nieodczytany')}
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div>{fmtDate(r.sale_date ?? r.issue_date ?? r.created_at)}</div>
                     {r.month && <div className="text-xs text-muted-foreground">→ {monthLabel(r.month)}</div>}
                     {r.settled.length > 0 && (
-                      <Badge variant="outline" className="mt-1 border-destructive text-destructive" title={r.settled.map(s => s.label).join('\n')}>
+                      <Badge
+                        variant="outline"
+                        className="mt-1 border-destructive text-destructive"
+                        title={r.settled.map(s => s.label).join('\n')}
+                      >
                         okres rozliczony
                       </Badge>
                     )}
@@ -393,14 +483,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                   <TableCell className="text-right tabular-nums">
                     {money(r.gross, r.currency)}
                     {r.payment_method && r.payment_method in SPOT_METHOD_LABEL && (
-                      <div className="text-xs text-muted-foreground">zapłacono: {SPOT_METHOD_LABEL[r.payment_method as SpotMethod]}</div>
+                      <div className="text-xs text-muted-foreground">
+                        zapłacono: {SPOT_METHOD_LABEL[r.payment_method as SpotMethod]}
+                      </div>
                     )}
                   </TableCell>
                   <TableCell className="text-sm">
                     <div className="max-w-[160px] truncate">{r.uploaded_by_name ?? '—'}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Camera className="h-3 w-3 shrink-0" />
-                      {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} · {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'}
+                      {r.document_type === 'receipt' ? 'paragon' : 'zdjęcie'} ·{' '}
+                      {SOURCE[r.source ?? ''] ?? 'Moje dokumenty'}
                     </div>
                     <div className="text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</div>
                   </TableCell>
@@ -414,7 +507,9 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                         {r.reviewed_at ? `, ${fmtDateTime(r.reviewed_at)}` : ''}
                       </div>
                     )}
-                    {r.status === 'error' && r.error && <div className="mt-1 whitespace-normal break-words text-xs text-destructive">{r.error}</div>}
+                    {r.status === 'error' && r.error && (
+                      <div className="mt-1 whitespace-normal break-words text-xs text-destructive">{r.error}</div>
+                    )}
                     {r.status === 'to_review' && r.doubts && r.doubts.length > 0 && (
                       <ul className="mt-1 list-disc space-y-0.5 whitespace-normal break-words pl-4 text-xs text-amber-800 dark:text-amber-200">
                         {r.doubts.map(d => (
@@ -425,16 +520,31 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                     {!sales && r.status === 'error' && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r)}>
-                          {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RotateCw className="mr-1 h-4 w-4" />}
+                          {busy === r.id ? (
+                            <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                          ) : (
+                            <RotateCw className="mr-1 h-4 w-4" />
+                          )}
                           Odczytaj ponownie
                         </Button>
                         {notPurchase(r.error) && (
-                          <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => toPurchase(r, true)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === r.id}
+                            onClick={() => toPurchase(r, true)}
+                          >
                             <CheckCircle2 className="mr-1 h-4 w-4" />
                             To jednak nasz zakup – dodaj mimo to
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" className="text-destructive" disabled={!!busy && busy.startsWith(r.id)} onClick={() => setRemoving(r)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive"
+                          disabled={!!busy && busy.startsWith(r.id)}
+                          onClick={() => setRemoving(r)}
+                        >
                           <Trash2 className="mr-1 h-4 w-4" />
                           Видалити / це не наш документ
                         </Button>
@@ -444,12 +554,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                   <TableCell className="w-[1%] text-right">
                     <div className="flex flex-col items-end gap-1">
                       {r.file_url && (
-                        <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs" title="Zdjęcie dokumentu">
-                          <a href={r.file_url} target="_blank" rel="noreferrer">
-                            <ExternalLink className="mr-1 h-3.5 w-3.5" />
-                            Zdjęcie
-                          </a>
-                        </Button>
+                        <DocHoverPreview
+                          doc={{ name: r.file_url.split('?')[0], mime: r.mime_type ?? '', fileUrl: r.file_url }}
+                          label={r.number ?? r.counterparty ?? 'Zdjęcie dokumentu'}
+                        >
+                          <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
+                            <a href={r.file_url} target="_blank" rel="noreferrer">
+                              <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                              Zdjęcie
+                            </a>
+                          </Button>
+                        </DocHoverPreview>
                       )}
                       {r.invoice_id && (
                         <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => open(r)}>
@@ -458,19 +573,40 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
                         </Button>
                       )}
                       {r.status === 'to_review' && (!sales || canInvoice) && (
-                        <Button size="sm" className="h-7 px-2 text-xs" disabled={busy === 'bulk'} onClick={() => approve([r.id])}>
+                        <Button
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          disabled={busy === 'bulk'}
+                          onClick={() => approve([r.id])}
+                        >
                           <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
                           Zatwierdź
                         </Button>
                       )}
                       {sales && canInvoice && !r.invoice_id && r.status === 'error' && (
-                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy === r.id} onClick={() => toDraft(r)}>
-                          {busy === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <FilePen className="mr-1 h-3.5 w-3.5" />}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={busy === r.id}
+                          onClick={() => toDraft(r)}
+                        >
+                          {busy === r.id ? (
+                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FilePen className="mr-1 h-3.5 w-3.5" />
+                          )}
                           Przygotuj szkic
                         </Button>
                       )}
                       {sales && canInvoice && r.status !== 'approved' && (
-                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" disabled={busy === 'bulk' || busy === r.id} onClick={() => setDiscarding([r])}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                          disabled={busy === 'bulk' || busy === r.id}
+                          onClick={() => setDiscarding([r])}
+                        >
                           <Trash2 className="mr-1 h-3.5 w-3.5" />
                           Видалити
                         </Button>
@@ -489,10 +625,53 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
             </TableBody>
           </Table>
         </div>
+        <AlertDialog open={!!basisAsk} onOpenChange={o => !o && !busy && setBasisAsk(null)}>
+          <AlertDialogContent className="sm:max-w-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Podstawa zwolnienia z VAT</AlertDialogTitle>
+              <AlertDialogDescription>
+                {basisAsk && basisAsk.ids.length > 1 ? `${basisAsk.ids.length} faktury mają` : 'Faktura ma'} stawkę
+                „zw”, a na fakturze nie odczytaliśmy podstawy zwolnienia (zwykle stoi na dole faktury). Sprawdź
+                podpowiedź, popraw, jeśli na fakturze jest inna, i kliknij „Zatwierdź”. Kolejne faktury tej firmy wezmą
+                ją same.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <input
+              aria-label="Podstawa zwolnienia z VAT"
+              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              value={basisAsk?.value ?? ''}
+              maxLength={256}
+              onChange={e => setBasisAsk(b => (b ? { ...b, value: e.target.value } : b))}
+            />
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={!!busy}>Anuluj</AlertDialogCancel>
+              <Button
+                disabled={!!busy || !basisAsk?.value.trim()}
+                onClick={async () => {
+                  if (!basisAsk) return
+                  const { ids, value } = basisAsk
+                  setBasisAsk(null)
+                  await approve(ids, value.trim())
+                }}
+              >
+                {busy === 'bulk' ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-1 h-4 w-4" />
+                )}
+                Zatwierdź
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <AlertDialog open={!!discarding} onOpenChange={o => !o && setDiscarding(null)}>
           <AlertDialogContent className="sm:max-w-md">
             <AlertDialogHeader>
-              <AlertDialogTitle>{discarding && discarding.length > 1 ? `Видалити позначені чернетки (${discarding.length})?` : 'Видалити цю чернетку рахунку?'}</AlertDialogTitle>
+              <AlertDialogTitle>
+                {discarding && discarding.length > 1
+                  ? `Видалити позначені чернетки (${discarding.length})?`
+                  : 'Видалити цю чернетку рахунку?'}
+              </AlertDialogTitle>
               <AlertDialogDescription className="break-words">
                 {discarding?.length === 1
                   ? `${discarding[0].number ?? 'без номера'}${discarding[0].counterparty ? ` · ${discarding[0].counterparty}` : ''} · ${money(discarding[0].gross, discarding[0].currency)}. `
@@ -502,10 +681,17 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
             </AlertDialogHeader>
             <AlertDialogFooter className="gap-2 sm:flex-col-reverse sm:justify-start sm:gap-2">
               <AlertDialogCancel className="w-full">Скасувати</AlertDialogCancel>
-              <Button variant="destructive" className="h-auto min-h-9 w-full whitespace-normal" onClick={() => discarding && discard(discarding, false)}>
+              <Button
+                variant="destructive"
+                className="h-auto min-h-9 w-full whitespace-normal"
+                onClick={() => discarding && discard(discarding, false)}
+              >
                 Видалити чернетку і файл
               </Button>
-              <Button className="h-auto min-h-9 w-full whitespace-normal" onClick={() => discarding && discard(discarding, true)}>
+              <Button
+                className="h-auto min-h-9 w-full whitespace-normal"
+                onClick={() => discarding && discard(discarding, true)}
+              >
                 Видалити лише чернетку, файл залишити в «Мої документи»
               </Button>
             </AlertDialogFooter>
@@ -517,8 +703,11 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               <AlertDialogTitle>Видалити цей документ із Закупівель?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
                 {removing?.counterparty ? `${removing.counterparty} · ` : ''}
-                {removing ? `${fmtDate(removing.issue_date ?? removing.created_at)} · ${money(removing.gross, removing.currency)}. ` : ''}
-                Документ не потрапить до витрат компанії. Можна залишити файл у «Мої документи» (позначений як необліковий) або видалити його повністю.
+                {removing
+                  ? `${fmtDate(removing.issue_date ?? removing.created_at)} · ${money(removing.gross, removing.currency)}. `
+                  : ''}
+                Документ не потрапить до витрат компанії. Можна залишити файл у «Мої документи» (позначений як
+                необліковий) або видалити його повністю.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {/* Przyciski jeden pod drugim (pełna szerokość, tekst się zawija) – w jednym rzędzie nie mieściły się w oknie */}
@@ -526,11 +715,20 @@ export function PhotoInvoicesCard({ companyId, kind }: { companyId: string; kind
               <AlertDialogCancel className="w-full" disabled={!!busy}>
                 Скасувати
               </AlertDialogCancel>
-              <Button variant="destructive" className="h-auto min-h-9 w-full whitespace-normal" disabled={!!busy} onClick={() => removing && remove(removing, false)}>
+              <Button
+                variant="destructive"
+                className="h-auto min-h-9 w-full whitespace-normal"
+                disabled={!!busy}
+                onClick={() => removing && remove(removing, false)}
+              >
                 {busy === `${removing?.id}:all` ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
                 Видалити повністю (з файлом)
               </Button>
-              <Button className="h-auto min-h-9 w-full whitespace-normal" disabled={!!busy} onClick={() => removing && remove(removing, true)}>
+              <Button
+                className="h-auto min-h-9 w-full whitespace-normal"
+                disabled={!!busy}
+                onClick={() => removing && remove(removing, true)}
+              >
                 {busy === `${removing?.id}:keep` ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
                 Видалити із Закупівель, файл залишити
               </Button>

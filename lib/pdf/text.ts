@@ -80,6 +80,9 @@ export function pageToLines(items: PdfItem[]): string[] {
 /** Cały tekst PDF (strony rozdzielone pustą linią) albo null, gdy nie ma warstwy tekstowej. */
 export async function pdfPlainText(buf: Uint8Array, maxPages = 60): Promise<string | null> {
   const { pages } = await readPdfText(buf, maxPages)
-  const text = pages.map(p => pageToLines(p).join('\n')).join('\n\n').trim()
+  const text = pages
+    .map(p => pageToLines(p).join('\n'))
+    .join('\n\n')
+    .trim()
   return text.length > 20 ? text : null
 }

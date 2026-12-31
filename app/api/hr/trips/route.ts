@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireHrAccess } from '@/lib/hr/access'
+import { hrRefsInCompany, requireHrAccess } from '@/lib/hr/access'
+import { allRows } from '@/lib/supabase/fetch-all'
 import { migration160Error } from '@/lib/db-missing-160'
 import { settleTrip } from '@/lib/hr/trips/core'
 import { DT, str, tripInput } from '@/lib/hr/trips/input'
@@ -28,12 +29,13 @@ export async function GET(request: NextRequest) {
       .eq('company_id', companyId!)
       .order('last_name'),
     // Kadry trzymają ludzi z list obecności w attendance_workers (nie w employees)
-    supabase
-      .from('attendance_workers')
-      .select('id, first_name, last_name, active')
-      .eq('company_id', companyId!)
-      .order('last_name')
-      .limit(2000),
+    allRows(
+      supabase
+        .from('attendance_workers')
+        .select('id, first_name, last_name, active')
+        .eq('company_id', companyId!)
+        .order('last_name'),
+    ),
   ])
   if (error) return migration160Error(error)!
   const items = await loadTripItems(
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = String(b.company_id ?? '')
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const input = tripInput(b)
   if (!DT.test(input.start) || !DT.test(input.end))
@@ -110,6 +112,10 @@ export async function POST(request: NextRequest) {
     status: b.status === 'settled' ? 'settled' : 'draft',
     notes: str(b.notes, 2000) || null,
     updated_at: new Date().toISOString(),
+  }
+  // Osoba delegowana musi być z tej firmy (przegląd 15.12, B-06)
+  if (!(await hrRefsInCompany(companyId, { employee_id: row.employee_id, worker_id: row.worker_id }))) {
+    return NextResponse.json({ error: 'Вибрана особа не належить до цієї компанії' }, { status: 400 })
   }
   const q = id
     ? supabase.from('business_trips').update(row).eq('id', id).eq('company_id', companyId).select('id').single()

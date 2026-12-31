@@ -1,0 +1,10 @@
+# Rodzaj korekty faktury (22.12.2026). Polski	English	Deutsch	Русский	Українська
+Wystaw korektę	Issue a correction	Korrektur ausstellen	Выставить корректировку	Виставити коригування
+Rodzaj korekty	Type of correction	Art der Korrektur	Вид корректировки	Вид коригування
+Do zera	To zero	Auf null	До нуля	До нуля
+Faktura wystawiona pomyłkowo albo na zły NIP. Razem z korektą daje 0 zł.	Invoice issued by mistake or with the wrong tax ID. Together with the correction it totals 0 zł.	Rechnung versehentlich oder mit falscher Steuernummer ausgestellt. Zusammen mit der Korrektur ergibt sie 0 zł.	Счёт выставлен по ошибке или на неверный NIP. Вместе с корректировкой даёт 0 zł.	Рахунок виставлено помилково або на неправильний NIP. Разом із коригуванням дає 0 zł.
+Zmiana kwoty	Change of amount	Betragsänderung	Изменение суммы	Зміна суми
+Rabat, zwrot części, zła cena, ilość albo stawka VAT.	Discount, partial return, wrong price, quantity or VAT rate.	Rabatt, Teilrückgabe, falscher Preis, falsche Menge oder falscher MwSt.-Satz.	Скидка, частичный возврат, неверная цена, количество или ставка НДС.	Знижка, часткове повернення, неправильна ціна, кількість або ставка ПДВ.
+Zmiana danych lub opisu	Change of details or description	Änderung von Daten oder Beschreibung	Изменение данных или описания	Зміна даних або опису
+Nazwa, adres albo nazwa pozycji. Kwoty bez zmian.	Name, address or item name. Amounts unchanged.	Name, Adresse oder Positionsbezeichnung. Beträge unverändert.	Название, адрес или название позиции. Суммы без изменений.	Назва, адреса або назва позиції. Суми без змін.
+Wystawiona pomyłkowo	Issued by mistake	Versehentlich ausgestellt	Выставлен по ошибке	Виставлено помилково

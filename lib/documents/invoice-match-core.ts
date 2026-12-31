@@ -29,7 +29,7 @@ export function numberSearchPart(raw: string | null | undefined): string | null 
   return nums.sort((a, b) => b.length - a.length)[0]
 }
 
-const cleanNip = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '').replace(/^(?:48)?(\d{10})$/, '$1')
+const cleanNip = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
 
 export interface InvoiceKey {
   number: string | null | undefined
@@ -56,9 +56,15 @@ export function sameInvoice(a: InvoiceKey, b: InvoiceKey): boolean {
 }
 
 /** Etykieta powiązania na liście „Moje dokumenty”. */
-export function linkLabel(link: { duplicate?: boolean; ksefNumber?: string | null; salesNumber?: string | null; salesDraft?: boolean }): string | null {
+export function linkLabel(link: {
+  duplicate?: boolean
+  ksefNumber?: string | null
+  salesNumber?: string | null
+  salesDraft?: boolean
+}): string | null {
   if (link.duplicate) return 'Wysłana drugi raz (dubel) – liczy się pierwszy egzemplarz'
-  if (link.ksefNumber) return `Jest w KSeF${link.ksefNumber ? ` (${link.ksefNumber})` : ''} – ważniejsza jest wersja z KSeF, zdjęcie zostaje w historii`
+  if (link.ksefNumber)
+    return `Jest w KSeF${link.ksefNumber ? ` (${link.ksefNumber})` : ''} – ważniejsza jest wersja z KSeF, zdjęcie zostaje w historii`
   if (link.salesDraft) return 'Szkic faktury sprzedaży czeka na zatwierdzenie'
   if (link.salesNumber) return `W Fakturach jako ${link.salesNumber}`
   return null

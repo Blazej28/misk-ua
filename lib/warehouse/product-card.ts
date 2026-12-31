@@ -1,4 +1,6 @@
 import type { WarehouseMove } from './store'
+import { round2 } from '@/lib/utils'
+import { todayInCountry } from '@/lib/today'
 
 export interface PriceEntry {
   date: string
@@ -36,11 +38,10 @@ export interface ProductCard {
   byMonth: { month: string; qty: number }[]
 }
 
-const r2 = (x: number) => Math.round(x * 100) / 100
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 
 /** Karta produktu z historii ruchów: ceny w czasie, dostawcy, opisy z faktur i zużycie. */
-export function productCard(moves: WarehouseMove[], today = new Date().toISOString().slice(0, 10)): ProductCard {
+export function productCard(moves: WarehouseMove[], today = todayInCountry()): ProductCard {
   const ins = moves.filter(m => m.kind === 'in')
   const prices: PriceEntry[] = ins
     .filter(m => m.unit_price != null && m.unit_price > 0)
@@ -59,7 +60,10 @@ export function productCard(moves: WarehouseMove[], today = new Date().toISOStri
   const oldest = prices[prices.length - 1]
   const newest = prices[0]
 
-  const sup = new Map<string, { n: number; qty: number; value: number; pq: number; min: number | null; last: number | null; date: string }>()
+  const sup = new Map<
+    string,
+    { n: number; qty: number; value: number; pq: number; min: number | null; last: number | null; date: string }
+  >()
   for (const m of ins) {
     const k = m.seller_name?.trim() || 'Nieznany dostawca'
     const a = sup.get(k) ?? { n: 0, qty: 0, value: 0, pq: 0, min: null, last: null, date: '' }
@@ -79,7 +83,7 @@ export function productCard(moves: WarehouseMove[], today = new Date().toISOStri
       seller,
       purchases: a.n,
       qty: r3(a.qty),
-      avg_price: a.pq > 0 ? r2(a.value / a.pq) : null,
+      avg_price: a.pq > 0 ? round2(a.value / a.pq) : null,
       min_price: a.min,
       last_price: a.last,
       last_date: a.date,
@@ -91,7 +95,11 @@ export function productCard(moves: WarehouseMove[], today = new Date().toISOStri
   const issuedTotal = r3(outs.reduce((s, m) => s + m.qty, 0))
   const issued12m = r3(outs.filter(m => m.move_date > yearAgo).reduce((s, m) => s + m.qty, 0))
   const first = outs.reduce((d, m) => (d === '' || m.move_date < d ? m.move_date : d), '')
-  const months = first ? (Number(today.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + (Number(today.slice(5, 7)) - Number(first.slice(5, 7))) + 1 : 0
+  const months = first
+    ? (Number(today.slice(0, 4)) - Number(first.slice(0, 4))) * 12 +
+      (Number(today.slice(5, 7)) - Number(first.slice(5, 7))) +
+      1
+    : 0
   const tgt = new Map<string, number>()
   const mon = new Map<string, number>()
   for (const m of outs) {
@@ -105,15 +113,20 @@ export function productCard(moves: WarehouseMove[], today = new Date().toISOStri
     prices,
     minPrice: ps.length ? Math.min(...ps) : null,
     maxPrice: ps.length ? Math.max(...ps) : null,
-    avgPrice: wq > 0 ? r2(prices.reduce((s, p) => s + p.price * p.qty, 0) / wq) : null,
-    priceChangePct: oldest && newest && oldest !== newest && oldest.price > 0 ? Math.round(((newest.price - oldest.price) / oldest.price) * 1000) / 10 : null,
+    avgPrice: wq > 0 ? round2(prices.reduce((s, p) => s + p.price * p.qty, 0) / wq) : null,
+    priceChangePct:
+      oldest && newest && oldest !== newest && oldest.price > 0
+        ? Math.round(((newest.price - oldest.price) / oldest.price) * 1000) / 10
+        : null,
     suppliers,
     descriptions,
     issuedTotal,
     issued12m,
     monthlyAvg: months > 0 ? r3(issuedTotal / months) : null,
     byTarget: [...tgt.entries()].map(([target, qty]) => ({ target, qty: r3(qty) })).sort((a, b) => b.qty - a.qty),
-    byMonth: [...mon.entries()].map(([month, qty]) => ({ month, qty: r3(qty) })).sort((a, b) => a.month.localeCompare(b.month)),
+    byMonth: [...mon.entries()]
+      .map(([month, qty]) => ({ month, qty: r3(qty) }))
+      .sort((a, b) => a.month.localeCompare(b.month)),
   }
 }
 

@@ -6,13 +6,18 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { EXISTING_FEATURES, analyzeNeeds } from '@/lib/demo/personalize'
 import { BRAND_EVENT, BRAND_PRESETS, applyBrandColor, colorFromWords, normalizeHex } from '@/lib/brand-color'
 import { writeActiveCompanyId } from '@/lib/active-company'
-
-/** Podsumowanie ostatniej personalizacji (pokazuje je pasek demo po odświeżeniu). */
-export const personalizedKey = (companyId: string) => `miska-personalized:${companyId}`
+import { rememberPersonalized } from '@/lib/demo/personalized-note'
 
 interface Props {
   open: boolean
@@ -87,14 +92,12 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
         }
         window.dispatchEvent(new CustomEvent(BRAND_EVENT, { detail: { companyId, color } }))
       }
-      try {
-        sessionStorage.setItem(
-          personalizedKey(companyId),
-          JSON.stringify({ features: chosen.map(f => f.id), missing: j.wishlist ?? analysis.missing.map(f => f.id), color }),
-        )
-      } catch {
-        /* nic */
-      }
+      rememberPersonalized(companyId, {
+        features: chosen.map(f => f.id),
+        missing: j.wishlist ?? analysis.missing.map(f => f.id),
+        color,
+        needs,
+      })
       toast.success('Demo dopasowane do Ciebie')
       if (userId) writeActiveCompanyId(userId, companyId)
       // Moduły wczytują się przy starcie, więc odświeżamy program
@@ -115,7 +118,8 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
             <Wand2 className="h-5 w-5 text-primary" /> Spersonalizuj demo
           </DialogTitle>
           <DialogDescription>
-            Napisz, czego potrzebujesz w swoim programie. To, co MiSKA już potrafi, włączymy od razu w tym demo. Resztę przygotujemy dla Ciebie.
+            Napisz, czego potrzebujesz w swoim programie. To, co MiSKa już potrafi, włączymy od razu w tym demo. Resztę
+            przygotujemy dla Ciebie.
           </DialogDescription>
         </DialogHeader>
 
@@ -154,7 +158,11 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
             )}
             {others.length > 0 && (
               <div>
-                <button type="button" className="text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => setShowAll(v => !v)}>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                  onClick={() => setShowAll(v => !v)}
+                >
                   {showAll ? 'Ukryj pozostałe funkcje' : `Dodaj inne funkcje programu (${others.length})`}
                 </button>
                 {showAll && (
@@ -188,7 +196,10 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
                   </li>
                 ))}
               </ul>
-              <p className="text-xs text-muted-foreground">Pojawią się w menu po lewej jako „Napiszemy dla Ciebie”. Cały Twój opis trafi do naszego zespołu, więc nic nie zginie.</p>
+              <p className="text-xs text-muted-foreground">
+                Pojawią się w menu po lewej jako „Napiszemy dla Ciebie”. Cały Twój opis trafi do naszego zespołu, więc
+                nic nie zginie.
+              </p>
             </section>
           )}
 
@@ -205,13 +216,24 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
                   aria-label={p.name}
                   onClick={() => setColor(color === p.hex ? null : p.hex)}
                   className="grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-background transition hover:scale-110"
-                  style={{ background: p.hex, boxShadow: color === p.hex ? `0 0 0 2px var(--background), 0 0 0 4px ${p.hex}` : undefined }}
+                  style={{
+                    background: p.hex,
+                    boxShadow: color === p.hex ? `0 0 0 2px var(--background), 0 0 0 4px ${p.hex}` : undefined,
+                  }}
                 >
                   {color === p.hex && <Check className="h-4 w-4 text-white" />}
                 </button>
               ))}
-              <label className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" title="Dowolny kolor">
-                <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={color ?? '#1f2f6b'} onChange={e => setColor(normalizeHex(e.target.value))} />
+              <label
+                className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]"
+                title="Dowolny kolor"
+              >
+                <input
+                  type="color"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  value={color ?? '#1f2f6b'}
+                  onChange={e => setColor(normalizeHex(e.target.value))}
+                />
               </label>
               {color && (
                 <span className="ml-1 inline-flex items-center gap-2 text-xs text-muted-foreground">
@@ -224,13 +246,26 @@ export function PersonalizeDemoDialog({ open, onOpenChange, companyId, userId }:
               )}
             </div>
             <div className="flex gap-2">
-              <Input value={colorWords} onChange={e => setColorWords(e.target.value)} placeholder="Albo opisz kolor słowami, np. butelkowa zieleń, pudrowy róż" />
-              <Button type="button" variant="outline" disabled={!wordsColor} onClick={() => wordsColor && setColor(wordsColor)}>
-                {wordsColor && <span className="mr-1.5 h-3.5 w-3.5 rounded-full border" style={{ background: wordsColor }} />}
+              <Input
+                value={colorWords}
+                onChange={e => setColorWords(e.target.value)}
+                placeholder="Albo opisz kolor słowami, np. butelkowa zieleń, pudrowy róż"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!wordsColor}
+                onClick={() => wordsColor && setColor(wordsColor)}
+              >
+                {wordsColor && (
+                  <span className="mr-1.5 h-3.5 w-3.5 rounded-full border" style={{ background: wordsColor }} />
+                )}
                 Ustaw
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Kolor zmienisz albo przywrócisz standardowy w Ustawieniach programu, w sekcji Kolorystyka.</p>
+            <p className="text-xs text-muted-foreground">
+              Kolor zmienisz albo przywrócisz standardowy w Ustawieniach programu, w sekcji Kolor firmy.
+            </p>
           </section>
         </div>
 

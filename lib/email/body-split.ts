@@ -23,7 +23,11 @@ const QUOTE_START = [
 const HEADER_FROM = /^(od|from)\s*:/i
 const HEADER_NEXT = /^(data|wysłano|do|temat|sent|date|to|subject)\s*:/i
 
-const SIG_START = [/^--\s*$/, /^\[(obraz|image|logo)[^\]]*\]\s*$/i, /^(pozdrawiam|z poważaniem|serdecznie pozdrawiam|pozdrowienia|best regards|regards|kind regards)\b/i]
+const SIG_START = [
+  /^--\s*$/,
+  /^\[(obraz|image|logo)[^\]]*\]\s*$/i,
+  /^(pozdrawiam|z poważaniem|serdecznie pozdrawiam|pozdrowienia|best regards|regards|kind regards)\b/i,
+]
 const CONTACT = /^(tel|tel\.|telefon|mob|kom|gsm|fax|nip|krs|regon|ul\.|e-?mail|www\.|\+?\d[\d\s-]{7,}$)/i
 
 export function splitEmailBody(raw: string): { main: string; rest: string } {
@@ -34,7 +38,10 @@ export function splitEmailBody(raw: string): { main: string; rest: string } {
   // 1. Początek cytowanej wcześniejszej wiadomości
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim()
-    if (QUOTE_START.some(r => r.test(l)) || (HEADER_FROM.test(l) && lines.slice(i + 1, i + 4).some(n => HEADER_NEXT.test(n.trim())))) {
+    if (
+      QUOTE_START.some(r => r.test(l)) ||
+      (HEADER_FROM.test(l) && lines.slice(i + 1, i + 4).some(n => HEADER_NEXT.test(n.trim())))
+    ) {
       cut = i
       break
     }

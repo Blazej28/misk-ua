@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createServiceRoleClient } from '@/lib/supabase/server'
+import { withUserRead } from '@/lib/supabase/user-client'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadContractors } from '@/lib/invoicing/contractors-list'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,9 @@ export async function GET(request: NextRequest) {
   const g = await guardCompany(companyId)
   if (g.error) return g.error
   try {
-    return NextResponse.json({ contractors: await loadContractors(createServiceRoleClient(), companyId!) })
+    // Odczyt z tokenem użytkownika: RLS w bazie jako druga linia obrony (J-01)
+    const contractors = await withUserRead(g.user, db => loadContractors(db, companyId!))
+    return NextResponse.json({ contractors })
   } catch (e) {
     return dbError((e as Error).message)
   }

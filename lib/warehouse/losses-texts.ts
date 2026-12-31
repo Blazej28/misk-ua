@@ -1,4 +1,6 @@
-/** Тексти: повернення, втрати й терміни придатності на Складі (UA). */
+import { APP_LOCALE } from '@/lib/country'
+
+/** Teksty: zwroty, straty i terminy ważności w Magazynie (PL). W SK/UA ten plik ma teksty w języku kraju. */
 export const WL_T = {
   locale: 'uk-UA',
   currency: 'грн',
@@ -10,6 +12,7 @@ export const WL_T = {
     expired: 'Прострочений товар',
     other: 'Інша втрата (загублений, крадіжка…)',
   } as Record<string, string>,
+  /** Krótko w historii ruchów */
   short: {
     return_supplier: 'повернення постачальнику',
     damaged: 'пошкоджений',

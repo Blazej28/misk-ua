@@ -12,7 +12,10 @@ let fonts: { regular: Uint8Array; bold: Uint8Array } | null = null
 async function pdfFonts() {
   if (fonts) return fonts
   const dir = path.join(process.cwd(), 'lib/hr/contracts/fonts')
-  const [regular, bold] = await Promise.all([fs.readFile(path.join(dir, 'LiberationSans-Regular.ttf')), fs.readFile(path.join(dir, 'LiberationSans-Bold.ttf'))])
+  const [regular, bold] = await Promise.all([
+    fs.readFile(path.join(dir, 'LiberationSans-Regular.ttf')),
+    fs.readFile(path.join(dir, 'LiberationSans-Bold.ttf')),
+  ])
   fonts = { regular, bold }
   return fonts
 }
@@ -36,6 +39,14 @@ export async function POST(request: NextRequest) {
   const text = clean(b.text, 60000).trim()
   if (!text) return jsonError(400, NA_SRV.selectText)
   const meta = Array.isArray(b.meta) ? b.meta.slice(0, 4).map(m => clean(m, 300)) : []
-  const pdf = await buildTextPdf({ title: clean(b.title, 200).trim() || NA_SRV.pdfTitle, meta, text, fonts: await pdfFonts(), creator: NA_SRV.pdfCreator })
-  return new NextResponse(Buffer.from(pdf), { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' } })
+  const pdf = await buildTextPdf({
+    title: clean(b.title, 200).trim() || NA_SRV.pdfTitle,
+    meta,
+    text,
+    fonts: await pdfFonts(),
+    creator: NA_SRV.pdfCreator,
+  })
+  return new NextResponse(Buffer.from(pdf), {
+    headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' },
+  })
 }

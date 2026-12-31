@@ -63,7 +63,12 @@ export function ProtocolProjectPanel({ invoiceId, onChange }: { invoiceId: strin
           </Link>
           {info.how ? <span className="text-muted-foreground"> (rozpoznany {info.how})</span> : null}
         </span>
-        <button type="button" className="text-xs text-muted-foreground hover:underline" disabled={busy} onClick={() => send({ project_id: null }, 'Odpięto projekt')}>
+        <button
+          type="button"
+          className="text-xs text-muted-foreground hover:underline"
+          disabled={busy}
+          onClick={() => send({ project_id: null }, 'Odpięto projekt')}
+        >
           Odepnij
         </button>
       </div>
@@ -73,7 +78,9 @@ export function ProtocolProjectPanel({ invoiceId, onChange }: { invoiceId: strin
   return (
     <div className="mt-3 space-y-2 rounded-md border bg-background/60 p-3">
       <p className="font-medium">
-        {info.suggestion ? `Budowy „${info.suggestion}” nie ma na liście projektów` : 'Faktura nie jest przypisana do projektu'}
+        {info.suggestion
+          ? `Budowy „${info.suggestion}” nie ma na liście projektów`
+          : 'Faktura nie jest przypisana do projektu'}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Input
@@ -87,7 +94,9 @@ export function ProtocolProjectPanel({ invoiceId, onChange }: { invoiceId: strin
         <Button
           size="sm"
           disabled={busy || !name.trim()}
-          onClick={() => send({ create: true, name: name.trim() }, `Założono projekt „${name.trim()}” i dodano do niego fakturę`)}
+          onClick={() =>
+            send({ create: true, name: name.trim() }, `Założono projekt „${name.trim()}” i dodano do niego fakturę`)
+          }
         >
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FolderPlus className="mr-2 h-4 w-4" />}
           Utwórz projekt i dodaj fakturę

@@ -57,7 +57,10 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
   const save = async () => {
     setSaving(true)
     try {
-      await api('/api/invoicing/settings/email', { method: 'PUT', body: JSON.stringify({ ...s, company_id: companyId }) })
+      await api('/api/invoicing/settings/email', {
+        method: 'PUT',
+        body: JSON.stringify({ ...s, company_id: companyId }),
+      })
       toast.success('Zapisano')
     } catch (e) {
       toast.error((e as Error).message)
@@ -70,8 +73,8 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
     <div className="space-y-4">
       {!data.configured && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-          Wysyłka e-maili czeka na konfigurację: w Vercel trzeba dodać zmienne <b>RESEND_API_KEY</b> i <b>EMAIL_FROM</b> (konto
-          Resend z zweryfikowaną domeną). Ustawienia poniżej można zapisać już teraz.
+          Wysyłka e-maili czeka na konfigurację: w Vercel trzeba dodać zmienne <b>RESEND_API_KEY</b> i <b>EMAIL_FROM</b>{' '}
+          (konto Resend z zweryfikowaną domeną). Ustawienia poniżej można zapisać już teraz.
         </div>
       )}
       <Card>
@@ -91,6 +94,7 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
             <div className="space-y-1.5">
               <Label>Odpowiedzi kieruj na adres</Label>
               <Input
+                aria-label="Odpowiedzi kieruj na adres"
                 value={s.email_reply_to}
                 placeholder={s.seller_email || 'np. biuro@firma.pl'}
                 onChange={e => set('email_reply_to', e.target.value)}
@@ -103,11 +107,22 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
           </div>
           <div className="space-y-1.5">
             <Label>Temat</Label>
-            <Input value={s.email_subject} placeholder={data.defaults.invoice.subject} onChange={e => set('email_subject', e.target.value)} />
+            <Input
+              aria-label="Temat"
+              value={s.email_subject}
+              placeholder={data.defaults.invoice.subject}
+              onChange={e => set('email_subject', e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Treść</Label>
-            <Textarea rows={8} value={s.email_body} placeholder={data.defaults.invoice.body} onChange={e => set('email_body', e.target.value)} />
+            <Textarea
+              aria-label="Treść"
+              rows={8}
+              value={s.email_body}
+              placeholder={data.defaults.invoice.body}
+              onChange={e => set('email_body', e.target.value)}
+            />
           </div>
         </CardContent>
       </Card>
@@ -116,8 +131,8 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
         <CardHeader>
           <CardTitle className="text-base">Automatyczne przypomnienia o płatności</CardTitle>
           <CardDescription>
-            Codziennie rano sprawdzamy niezapłacone faktury z e-mailem nabywcy i wysyłamy przypomnienie przed terminem i w wybrane
-            dni po terminie (najwyżej jedno dziennie). Przypomnienia można wyłączyć na pojedynczej fakturze.
+            Codziennie rano sprawdzamy niezapłacone faktury z e-mailem nabywcy i wysyłamy przypomnienie przed terminem i
+            w wybrane dni po terminie (najwyżej jedno dziennie). Przypomnienia można wyłączyć na pojedynczej fakturze.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -129,6 +144,7 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
             <div className="space-y-1.5">
               <Label>Dni przed terminem (0 = bez)</Label>
               <Input
+                aria-label="Dni przed terminem (0 = bez)"
                 type="number"
                 min={0}
                 max={60}
@@ -138,16 +154,32 @@ export function EmailSettingsTab({ companyId }: { companyId: string }) {
             </div>
             <div className="space-y-1.5">
               <Label>Dni po terminie (oddziel przecinkami)</Label>
-              <Input value={String(s.reminder_after_days)} onChange={e => set('reminder_after_days', e.target.value)} placeholder="1, 7, 14" />
+              <Input
+                aria-label="Dni po terminie (oddziel przecinkami)"
+                value={String(s.reminder_after_days)}
+                onChange={e => set('reminder_after_days', e.target.value)}
+                placeholder="1, 7, 14"
+              />
             </div>
           </div>
           <div className="space-y-1.5">
             <Label>Temat przypomnienia</Label>
-            <Input value={s.reminder_subject} placeholder={data.defaults.reminder.subject} onChange={e => set('reminder_subject', e.target.value)} />
+            <Input
+              aria-label="Temat przypomnienia"
+              value={s.reminder_subject}
+              placeholder={data.defaults.reminder.subject}
+              onChange={e => set('reminder_subject', e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Treść przypomnienia</Label>
-            <Textarea rows={8} value={s.reminder_body} placeholder={data.defaults.reminder.body} onChange={e => set('reminder_body', e.target.value)} />
+            <Textarea
+              aria-label="Treść przypomnienia"
+              rows={8}
+              value={s.reminder_body}
+              placeholder={data.defaults.reminder.body}
+              onChange={e => set('reminder_body', e.target.value)}
+            />
           </div>
         </CardContent>
       </Card>

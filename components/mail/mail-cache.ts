@@ -1,5 +1,6 @@
 'use client'
 
+import { onSessionReset } from '@/lib/session-reset'
 import type { MailListItem, MailMessage } from '@/lib/mail/types'
 
 /**
@@ -16,6 +17,10 @@ const lists = new Map<string, { items: MailListItem[]; hasMore: boolean; at: num
 const blobs = new Map<string, Blob>()
 let blobBytes = 0
 const pending = new Map<string, Promise<MailMessage>>()
+onSessionReset(() => {
+  for (const m of [messages, lists, blobs, pending]) m.clear()
+  blobBytes = 0
+})
 
 const touch = <K, V>(m: Map<K, V>, k: K, v: V, max: number) => {
   m.delete(k)
@@ -47,7 +52,8 @@ export function loadOnce(k: string, fn: () => Promise<MailMessage>): Promise<Mai
 export const isLoading = (k: string) => pending.has(k)
 
 export const cachedList = (k: string) => lists.get(k) ?? null
-export const rememberList = (k: string, items: MailListItem[], hasMore: boolean) => touch(lists, k, { items, hasMore, at: Date.now() }, MAX_LISTS)
+export const rememberList = (k: string, items: MailListItem[], hasMore: boolean) =>
+  touch(lists, k, { items, hasMore, at: Date.now() }, MAX_LISTS)
 
 /** Załącznik pobrany raz (podgląd, „Do Moich dokumentów”, odpowiedź z protokołem) – kolejne użycie bez pobierania z serwera. */
 export async function attachmentBlob(url: string): Promise<Blob> {

@@ -3,6 +3,7 @@
  * (NIP, a bez NIP po nazwie), z rozbiciem na miesiące wybranego okresu. Sprzedaż z kasy to jedna grupa.
  */
 import type { KpirRow } from './book'
+import { round2 } from '@/lib/utils'
 
 export const CASH_KEY = 'kasa'
 
@@ -14,8 +15,6 @@ export interface ContractorRevenue {
   months: Record<number, number>
   total: number
 }
-
-const r2 = (v: number) => Math.round(v * 100) / 100
 
 export function contractorKey(row: Pick<KpirRow, 'nip' | 'name' | 'source'>): string {
   if (row.source === 'kasa') return CASH_KEY
@@ -46,8 +45,8 @@ export function groupRevenueByContractor(rows: KpirRow[], from = 1, to = 12): Co
       map.set(key, g)
     }
     g.count++
-    g.months[m] = r2((g.months[m] ?? 0) + amount)
-    g.total = r2(g.total + amount)
+    g.months[m] = round2((g.months[m] ?? 0) + amount)
+    g.total = round2(g.total + amount)
   }
   return [...map.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pl'))
 }

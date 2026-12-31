@@ -1,4 +1,5 @@
-import { EXTRA_KINDS, expiryStatus } from './kinds'
+import { EXTRA_KINDS, FOREIGN_DRIVER_KINDS, expiryStatus } from './kinds'
+import { needsLegalization } from '@/lib/hr/legalization/assess'
 import { DT } from './docs-texts'
 
 /**
@@ -24,6 +25,8 @@ export interface ComplianceWorker {
   active: boolean
   archived_at?: string | null
   medical_exam_valid_until?: string | null
+  /** Obywatelstwo (kod kraju) – świadectwo kierowcy wymagamy tylko od osób spoza UE/EOG. */
+  citizenship?: string | null
 }
 export interface ComplianceDoc {
   id: string
@@ -68,10 +71,15 @@ const norm = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, 
 export const IMPLICIT_MEDICAL_CONTRACTS: string[] = DT.implicitMedicalContracts
 
 /** Rodzaje wymagane dla osoby: z listy stanowiska i „wszyscy”, plus badania przy umowie o pracę. */
-export function requiredFor(worker: Pick<ComplianceWorker, 'position' | 'contract_type'>, reqs: RequirementRow[]) {
+export function requiredFor(
+  worker: Pick<ComplianceWorker, 'position' | 'contract_type' | 'citizenship'>,
+  reqs: RequirementRow[],
+) {
   const pos = norm(worker.position)
   const out: { kind: string; title: string | null }[] = []
+  const foreign = needsLegalization(worker)
   const add = (kind: string, title: string | null) => {
+    if (FOREIGN_DRIVER_KINDS.includes(kind) && !foreign) return
     if (!out.some(x => x.kind === kind)) out.push({ kind, title })
   }
   // najpierw konkretne stanowisko (ma pierwszeństwo nazwy), potem „wszyscy”
@@ -85,25 +93,64 @@ const isCurrent = (d: ComplianceDoc) => !d.replaced_by && d.review_status !== 'r
 
 /** Najlepszy dokument danego rodzaju: bezterminowy albo z najpóźniejszą datą ważności. */
 function best(docs: ComplianceDoc[]) {
-  return [...docs].sort((a, b) => (b.valid_until ?? '9999-12-31').localeCompare(a.valid_until ?? '9999-12-31'))[0] ?? null
+  return (
+    [...docs].sort((a, b) => (b.valid_until ?? '9999-12-31').localeCompare(a.valid_until ?? '9999-12-31'))[0] ?? null
+  )
 }
 
-function itemFor(kind: string, title: string | null, required: boolean, doc: ComplianceDoc | null, today: string): ComplianceItem {
+function itemFor(
+  kind: string,
+  title: string | null,
+  required: boolean,
+  doc: ComplianceDoc | null,
+  today: string,
+): ComplianceItem {
   if (!doc) return { kind, title, required, status: 'missing', days: null, valid_until: null, doc_id: null }
   const st = expiryStatus(doc, today)
-  const status: ItemStatus = st.status === 'expired' ? 'expired' : doc.review_status === 'pending' ? 'pending' : st.status === 'expiring' ? 'expiring' : 'ok'
-  return { kind, title: title ?? doc.title ?? null, required, status, days: st.days, valid_until: doc.valid_until, doc_id: doc.id }
+  const status: ItemStatus =
+    st.status === 'expired'
+      ? 'expired'
+      : doc.review_status === 'pending'
+        ? 'pending'
+        : st.status === 'expiring'
+          ? 'expiring'
+          : 'ok'
+  return {
+    kind,
+    title: title ?? doc.title ?? null,
+    required,
+    status,
+    days: st.days,
+    valid_until: doc.valid_until,
+    doc_id: doc.id,
+  }
 }
 
-export function workerCompliance(worker: ComplianceWorker, docs: ComplianceDoc[], reqs: RequirementRow[], today: string): WorkerCompliance {
+export function workerCompliance(
+  worker: ComplianceWorker,
+  docs: ComplianceDoc[],
+  reqs: RequirementRow[],
+  today: string,
+): WorkerCompliance {
   const mine = docs.filter(d => d.worker_id === worker.id && EXTRA_KINDS.includes(d.kind) && isCurrent(d))
   const required = requiredFor(worker, reqs)
   const items: ComplianceItem[] = []
   for (const r of required) {
     let doc = best(mine.filter(d => d.kind === r.kind))
     // badania wpisane tylko w kartotece („Orzeczenie ważne do”) bez skanu też się liczą
-    if (r.kind === 'medical' && worker.medical_exam_valid_until && (!doc || (doc.valid_until && doc.valid_until < worker.medical_exam_valid_until)))
-      doc = { id: doc?.id ?? '', worker_id: worker.id, kind: 'medical', title: doc?.title ?? null, valid_until: worker.medical_exam_valid_until, review_status: doc?.review_status ?? 'approved' }
+    if (
+      r.kind === 'medical' &&
+      worker.medical_exam_valid_until &&
+      (!doc || (doc.valid_until && doc.valid_until < worker.medical_exam_valid_until))
+    )
+      doc = {
+        id: doc?.id ?? '',
+        worker_id: worker.id,
+        kind: 'medical',
+        title: doc?.title ?? null,
+        valid_until: worker.medical_exam_valid_until,
+        review_status: doc?.review_status ?? 'approved',
+      }
     const item = itemFor(r.kind, r.title, true, doc, today)
     items.push({ ...item, doc_id: item.doc_id || null })
   }
@@ -134,7 +181,11 @@ export const inScope = (w: ComplianceWorker) => w.active && !w.archived_at
 /** Klucz zestawu braków i przeterminowanych dokumentów firmy (zmiana = nowe powiadomienie). */
 export function problemKey(rows: { worker: Pick<ComplianceWorker, 'id'>; items: ComplianceItem[] }[]) {
   return rows
-    .flatMap(r => r.items.filter(i => i.status === 'missing' || i.status === 'expired').map(i => `${r.worker.id}:${i.kind}:${i.status}`))
+    .flatMap(r =>
+      r.items
+        .filter(i => i.status === 'missing' || i.status === 'expired')
+        .map(i => `${r.worker.id}:${i.kind}:${i.status}`),
+    )
     .sort()
     .join('|')
 }

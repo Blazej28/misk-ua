@@ -1,9 +1,12 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { getTemplate } from '@/lib/invoicing/industry-categories'
 import { buildSupplierRules, ruleFor } from '@/lib/invoicing/supplier-rules'
+import { AI_MODELS } from '@/lib/ai/models'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * AI przypisuje kategorie kosztów do faktur zakupowych z KSeF (bez kategorii).
@@ -21,7 +24,7 @@ import { buildSupplierRules, ruleFor } from '@/lib/invoicing/supplier-rules'
  * miska_learning_events (trigger w bazie) – z niego liczona jest trafność MiSKi.
  */
 
-const MODEL = process.env.CATEGORY_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.CATEGORY_AI_MODEL || process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 const BATCH = 25
 /** Bez XML czekamy na jego pobranie (pozycje faktury dużo mówią); po tylu dniach oceniamy po samym dostawcy. */
 const XML_WAIT_DAYS = 3
@@ -51,7 +54,9 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 export function lineNames(xml: string | null | undefined): string[] {
   if (!xml) return []
   try {
-    const names = parseFaXml(xml).lines.map(l => clean(l.name)).filter(Boolean)
+    const names = parseFaXml(xml)
+      .lines.map(l => clean(l.name))
+      .filter(Boolean)
     return [...new Set(names)].slice(0, 8).map(n => n.slice(0, 90))
   } catch {
     return []
@@ -113,7 +118,10 @@ export function parseAnswer(text: string, categories: string[]): Map<number, str
 }
 
 /** Przypisuje kategorie fakturom zakupowym jednej firmy, aż do `deadline` (ms) albo `max` faktur. */
-export async function categorizeCompanyPurchases(companyId: string, opts: { deadline: number; max?: number }): Promise<CategorizeResult> {
+export async function categorizeCompanyPurchases(
+  companyId: string,
+  opts: { deadline: number; max?: number },
+): Promise<CategorizeResult> {
   const out: CategorizeResult = { checked: 0, assigned: 0, ruled: 0, errors: 0 }
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase
@@ -148,10 +156,14 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
   const rules = buildSupplierRules(
     (manual ?? [])
       .filter(r => nameById.has(String(r.category_id)))
-      .map(r => ({ sellerNip: (r.seller_nip as string | null) ?? null, sellerName: (r.seller_name as string | null) ?? null, categoryId: String(r.category_id) })),
+      .map(r => ({
+        sellerNip: (r.seller_nip as string | null) ?? null,
+        sellerName: (r.seller_name as string | null) ?? null,
+        categoryId: String(r.category_id),
+      })),
   )
   // Wspólne wzorce MiSK (miska_learned_patterns) są na razie tylko zbierane do analizy i jako przyszłe podpowiedzi –
-  // nie wpisują kategorii same. Kategorię automatycznie nadaje tylko własna reguła firmy albo AI (decyzja 12.12.2026).
+  // nie wpisują kategorii same. Kategorię automatycznie nadaje tylko własna reguła firmy albo AI.
   if (!useAi && !rules.size) return out
   const examples: { seller: string; category: string }[] = []
   const seenSellers = new Set<string>()
@@ -219,14 +231,24 @@ export async function categorizeCompanyPurchases(companyId: string, opts: { dead
 
     let answer: Map<number, string>
     try {
+      await assertAiBudget(companyId)
       const { text, usage } = await generateText({
         model: MODEL,
         abortSignal: AbortSignal.timeout(Math.max(10_000, Math.min(60_000, opts.deadline - Date.now()))),
-        prompt: buildPrompt({ industry, companyName: String(company.name ?? ''), categories: categories.map(c => c.name), examples, invoices }),
+        prompt: buildPrompt({
+          industry,
+          companyName: String(company.name ?? ''),
+          categories: categories.map(c => c.name),
+          examples,
+          invoices,
+        }),
         maxOutputTokens: 2000,
       })
       await recordAiTokens({ companyId, source: 'invoice-categories', model: MODEL, usage })
-      answer = parseAnswer(text, categories.map(c => c.name))
+      answer = parseAnswer(
+        text,
+        categories.map(c => c.name),
+      )
     } catch (e) {
       console.error('[ai-categorize]', companyId, (e as Error).message?.slice(0, 200))
       out.errors++
@@ -259,7 +281,11 @@ async function setCategory(
   now: string,
 ): Promise<boolean> {
   const base = { category_id: categoryId, category_ai: true, category_ai_checked_at: now }
-  let { error } = await supabase.from('ksef_imported_invoices').update({ ...base, category_source: source }).eq('id', id).is('category_id', null)
+  let { error } = await supabase
+    .from('ksef_imported_invoices')
+    .update({ ...base, category_source: source })
+    .eq('id', id)
+    .is('category_id', null)
   if (error && (error.code === 'PGRST204' || error.code === '42703')) {
     ;({ error } = await supabase.from('ksef_imported_invoices').update(base).eq('id', id).is('category_id', null))
   }
@@ -270,18 +296,23 @@ async function setCategory(
 export async function categorizeAllCompanies(deadline: number): Promise<Record<string, CategorizeResult>> {
   const supabase = createServiceRoleClient()
   // Odśwież wspólne wzorce MiSK (tylko do analizy) z decyzji istniejących firm – usunięta firma znika z nich przy następnym odświeżeniu
-  await supabase.rpc('miska_refresh_learned_patterns', { p_min_companies: 3 }).then(({ error }) => error && console.warn('[ai-categorize] wspólne reguły:', error.message))
+  await supabase
+    .rpc('miska_refresh_learned_patterns', { p_min_companies: 3 })
+    .then(({ error }) => error && console.warn('[ai-categorize] wspólne reguły:', error.message))
   const [{ data: aiCompanies }, { data: fresh }] = await Promise.all([
     supabase.from('companies').select('id').eq('ai_categorize', true),
-    supabase
-      .from('ksef_imported_invoices')
-      .select('company_id')
-      .eq('subject_type', 'Subject2')
-      .is('category_id', null)
-      .gte('created_at', new Date(Date.now() - RULES_ONLY_DAYS * 86400000).toISOString())
-      .limit(5000),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select('company_id')
+        .eq('subject_type', 'Subject2')
+        .is('category_id', null)
+        .gte('created_at', new Date(Date.now() - RULES_ONLY_DAYS * 86400000).toISOString()),
+    ),
   ])
-  const ids = [...new Set([...(aiCompanies ?? []).map(c => String(c.id)), ...(fresh ?? []).map(r => String(r.company_id))])]
+  const ids = [
+    ...new Set([...(aiCompanies ?? []).map(c => String(c.id)), ...(fresh ?? []).map(r => String(r.company_id))]),
+  ]
   const result: Record<string, CategorizeResult> = {}
   for (const id of ids) {
     const c = { id }

@@ -39,12 +39,48 @@ export interface OutgoingTx {
   id: string
   counterparty_name: string | null
   counterparty_account: string | null
+  title?: string | null
 }
 
 const CYR: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i',
-  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts',
-  ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ъ: '', ю: 'iu', я: 'ia', ы: 'y', э: 'e', ё: 'e', ў: 'u',
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'h',
+  ґ: 'g',
+  д: 'd',
+  е: 'e',
+  є: 'ie',
+  ж: 'zh',
+  з: 'z',
+  и: 'y',
+  і: 'i',
+  ї: 'i',
+  й: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'kh',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'shch',
+  ь: '',
+  ъ: '',
+  ю: 'iu',
+  я: 'ia',
+  ы: 'y',
+  э: 'e',
+  ё: 'e',
+  ў: 'u',
 }
 
 /** Małe litery, bez ogonków i znaków, cyrylica przepisana na łacinkę. */
@@ -80,18 +116,37 @@ export function skeleton(word: string): string {
     .replace(/(.)\1+/g, '$1')
 }
 
-const nameTokens = (s: string | null | undefined) =>
-  normText(s)
-    .split(' ')
-    .filter(t => t.length >= 2)
-    .map(skeleton)
+/**
+ * Słowa nazwy po normalizacji. Te same nazwy sprzedawców i odbiorców przelewów porównujemy z każdą osobą z Kadr
+ * (faktury × osoby, przelewy × osoby), a normalizacja jest kosztowna – wynik pamiętamy (firma z 300
+ * osobami i 40 tys. faktur liczyła się ponad 100 s, ponad limit crona). Pamięć ograniczona: po TOKENS_MAX czyszczona.
+ */
+const TOKENS_MAX = 20_000
+const tokensCache = new Map<string, { list: readonly string[]; set: ReadonlySet<string> }>()
+function tokensOf(s: string | null | undefined) {
+  const key = s ?? ''
+  let t = tokensCache.get(key)
+  if (!t) {
+    const list = Object.freeze(
+      normText(key)
+        .split(' ')
+        .filter(w => w.length >= 2)
+        .map(skeleton),
+    )
+    t = { list, set: new Set(list) }
+    if (tokensCache.size >= TOKENS_MAX) tokensCache.clear()
+    tokensCache.set(key, t)
+  }
+  return t
+}
+const nameTokens = (s: string | null | undefined): readonly string[] => tokensOf(s).list
 
 /**
  * Czy nazwa sprzedawcy zawiera imię i nazwisko osoby (kolejność dowolna, np. „KOVALENKO OLENA USŁUGI”).
  * Nazwisko dwuczłonowe (Kowalska-Nowak): wystarczy jeden człon, ale imię musi być.
  */
 export function nameMatches(sellerName: string | null | undefined, first: string, last: string): boolean {
-  const seller = new Set(nameTokens(sellerName))
+  const seller = tokensOf(sellerName).set
   if (!seller.size) return false
   const firsts = nameTokens(first)
   const lasts = nameTokens(last).filter(t => t.length >= 3)
@@ -108,7 +163,10 @@ export function personNameKey(first: string, last: string): string {
 
 /** Same cyfry (NIP / PESEL / РНОКПП / IČO …); prefiks kraju (PL, SK) odpada. */
 export function cleanId(v: string | null | undefined): string {
-  return (v ?? '').toUpperCase().replace(/^[A-Z]{2}(?=\d)/, '').replace(/\D/g, '')
+  return (v ?? '')
+    .toUpperCase()
+    .replace(/^[A-Z]{2}(?=\d)/, '')
+    .replace(/\D/g, '')
 }
 
 /** Numer rachunku bez spacji; IBAN PL… i krajowy 26 cyfr porównujemy po samych cyfrach (ostatnie 26). */
@@ -149,34 +207,96 @@ export interface InvoiceOverlapInput {
 
 export const pKey = (p: Pick<HrPerson, 'kind' | 'id'>) => `${p.kind}:${p.id}`
 
+/**
+ * Rachunki wspólne: ten sam numer konta na wyciągu pod nazwiskami różnych osób (np. jedna osoba odbiera
+ * wypłaty za kilku pracowników, konto pośrednika). Takiego konta nie przypisujemy nikomu.
+ */
+export function sharedAccounts(outgoing: OutgoingTx[] = []): Set<string> {
+  const names = new Map<string, string[]>()
+  for (const t of outgoing) {
+    const acc = cleanAccount(t.counterparty_account)
+    const name = normText(t.counterparty_name)
+    if (!acc || !name) continue
+    const list = names.get(acc) ?? []
+    if (!list.includes(name)) list.push(name)
+    names.set(acc, list)
+  }
+  const out = new Set<string>()
+  for (const [acc, list] of names) {
+    if (list.length < 2) continue
+    // Różne zapisy tej samej osoby („ANDRII KOWALCZUK” i „ANDRII KOWALCZUK UL. …”) to nie konto wspólne
+    const keys = list.map(n => nameTokens(n))
+    const same = keys.every(
+      k => keys[0].slice(0, 2).every(t => k.includes(t)) || k.slice(0, 2).every(t => keys[0].includes(t)),
+    )
+    if (!same) out.add(acc)
+  }
+  return out
+}
+
+/** „Повернення / відшкодування / компенсація витрат” (po normText, czyli łacinką), rosyjskie „возврат” i polskie „zwrot”. */
+const REIMBURSEMENT = new RegExp(
+  `\\b(zwrot|${['повернен', 'відшкод', 'возврат', 'возмещ', 'компенсація витрат'].map(normText).join('|')})`,
+)
+
+/** Przelew „ZWROT ZA …” = zwrot pracownikowi za zakupy zapłacone z własnych pieniędzy, nie zapłata za jego usługę. */
+export const isReimbursementText = (s: string | null | undefined) => REIMBURSEMENT.test(normText(s))
+export const isReimbursement = (t: Pick<OutgoingTx, 'title'>) => isReimbursementText(t.title)
+
 /** Rachunki, na które firma przelewała pieniądze tej osobie (wg nazwy odbiorcy na wyciągu) + rachunek z kartoteki. */
-export function personAccounts(p: HrPerson, outgoing: OutgoingTx[] = []): Set<string> {
+export function personAccounts(
+  p: HrPerson,
+  outgoing: OutgoingTx[] = [],
+  shared: Set<string> = sharedAccounts(outgoing),
+): Set<string> {
   const out = new Set<string>()
   const own = cleanAccount(p.bank_account)
   if (own) out.add(own)
   for (const t of outgoing) {
     const acc = cleanAccount(t.counterparty_account)
-    if (acc && nameMatches(t.counterparty_name, p.first_name, p.last_name)) out.add(acc)
+    if (acc && !shared.has(acc) && nameMatches(t.counterparty_name, p.first_name, p.last_name)) out.add(acc)
   }
   return out
 }
 
 /**
+ * Sprzedawca to spółka / firma z osobowością prawną (sp. z o.o., S.A., spółka jawna, GmbH, ТОВ …), a nie osoba.
+ * Taka faktura nie jest „od osoby z Kadr”, nawet gdy pracownik ją zapłacił z własnych pieniędzy
+ * i dostał zwrot na swoje konto albo jego PESEL jest w treści (np. badania, szkolenie).
+ */
+export function isCompanySeller(sellerName: string | null | undefined): boolean {
+  const n = ` ${normText(sellerName)} `
+  // Spółka cywilna to wspólnicy – osoby fizyczne
+  if (/ (spolka cywilna|s c) /.test(n)) return false
+  return / (sp z o o|sp zoo|spolka|sp k|sp j|sp p|s a|sa|s k a|ska|gmbh|ag|ltd|llc|inc|plc|s r o|sro|a s|kft|bv|tov) /.test(
+    n,
+  )
+}
+
+/**
  * Dopasowanie osób z Kadr do sprzedawców z faktur kosztowych.
  * NIP / PESEL / numer rachunku = „pewne”, samo imię i nazwisko = „prawdopodobne”.
+ * Przy spółce jako sprzedawcy liczy się tylko NIP: zwrot pracownikowi za zakupy (paliwo, materiały) i PESEL
+ * w treści faktury (badania, szkolenia) to nie faktura od tej osoby.
  * Wynik: jedna para osoba ↔ sprzedawca (klucz NIP, a bez NIP – znormalizowana nazwa) z listą faktur.
  */
 export function detectInvoiceOverlaps(input: InvoiceOverlapInput): InvoiceOverlap[] {
   const skip = new Set(input.skipContractTypes ?? ['b2b'])
   const people = input.people.filter(p => !skip.has(p.contract_type ?? ''))
   const pairs = new Map<string, InvoiceOverlap>()
-  const accountsBy = new Map(people.map(p => [pKey(p), personAccounts(p, input.outgoing)]))
+  const shared = sharedAccounts(input.outgoing)
+  const accountsBy = new Map(people.map(p => [pKey(p), personAccounts(p, input.outgoing, shared)]))
 
   for (const inv of input.invoices) {
     const sellerNip = cleanId(inv.seller_nip)
     const otherKey = sellerNip.length >= 8 ? `nip:${sellerNip}` : `name:${normText(inv.seller_name)}`
     if (otherKey === 'name:') continue
-    const paidTo = [...(input.invoiceAccounts?.get(inv.id) ?? []), ...(input.invoiceXmlAccounts?.get(inv.id) ?? [])].map(cleanAccount).filter(Boolean)
+    const company = isCompanySeller(inv.seller_name)
+    const paidTo = company
+      ? []
+      : [...(input.invoiceAccounts?.get(inv.id) ?? []), ...(input.invoiceXmlAccounts?.get(inv.id) ?? [])]
+          .map(cleanAccount)
+          .filter(Boolean)
     for (const p of people) {
       const kinds: MatchKind[] = []
       const nip = cleanId(p.nip)
@@ -272,10 +392,14 @@ export interface MonthAmounts {
 }
 
 /** Zestawienie miesięczne: wypłaty z Kadr i faktury tej osoby, miesiące z obiema kwotami na górze listy decyzji. */
-export function mergeMonths(hr: { period: string; amount: number }[], inv: { period: string; amount: number }[]): MonthAmounts[] {
+export function mergeMonths(
+  hr: { period: string; amount: number }[],
+  inv: { period: string; amount: number }[],
+): MonthAmounts[] {
   const m = new Map<string, MonthAmounts>()
   const get = (p: string) => m.get(p) ?? (m.set(p, { period: p, hr: 0, invoices: 0 }), m.get(p)!)
   for (const r of hr) if (r.period) get(r.period).hr = Math.round((get(r.period).hr + r.amount) * 100) / 100
-  for (const r of inv) if (r.period) get(r.period).invoices = Math.round((get(r.period).invoices + r.amount) * 100) / 100
+  for (const r of inv)
+    if (r.period) get(r.period).invoices = Math.round((get(r.period).invoices + r.amount) * 100) / 100
   return [...m.values()].sort((a, b) => b.period.localeCompare(a.period))
 }

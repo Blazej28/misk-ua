@@ -1,8 +1,8 @@
 /**
- * Готові налаштування поштових серверів (IMAP/SMTP) найпоширеніших провайдерів в Україні.
- * mx: частини MX-записів домену, за якими розпізнаємо провайдера корпоративної адреси;
- * domains: публічні скриньки (напр. @ukr.net), розпізнані за доменом.
- * Версії PL/SK мають тут своїх провайдерів – решта модуля «Пошта» спільна.
+ * Gotowe ustawienia serwerów poczty (IMAP/SMTP) najczęstszych dostawców w kraju wersji.
+ * mx: fragmenty rekordów MX domeny, po których rozpoznajemy dostawcę firmowego adresu;
+ * domains: adresy publicznych skrzynek (np. @wp.pl) rozpoznawane po samej domenie.
+ * Wersje SK/UA mają tu swoich dostawców – reszta modułu Poczta jest wspólna.
  */
 export interface MailPreset {
   id: string
@@ -16,6 +16,13 @@ export interface MailPreset {
 }
 
 export const MAIL_PRESETS: MailPreset[] = [
+  {
+    id: 'godaddy',
+    name: 'GoDaddy (Workspace Email)',
+    imap: { host: 'imap.secureserver.net', port: 993, secure: true },
+    smtp: { host: 'smtpout.secureserver.net', port: 465, secure: true },
+    mx: ['secureserver.net'],
+  },
   {
     id: 'gmail',
     name: 'Gmail / Google Workspace',
@@ -67,5 +74,37 @@ export const MAIL_PRESETS: MailPreset[] = [
     imap: { host: 'imap.zoho.eu', port: 993, secure: true },
     smtp: { host: 'smtp.zoho.eu', port: 465, secure: true },
     mx: ['zoho.eu', 'zoho.com'],
+  },
+  {
+    id: 'wp',
+    name: 'WP Poczta',
+    imap: { host: 'imap.wp.pl', port: 993, secure: true },
+    smtp: { host: 'smtp.wp.pl', port: 465, secure: true },
+    hint: 'wp',
+    domains: ['wp.pl'],
+  },
+  {
+    id: 'onet',
+    name: 'Onet Poczta',
+    imap: { host: 'imap.poczta.onet.pl', port: 993, secure: true },
+    smtp: { host: 'smtp.poczta.onet.pl', port: 465, secure: true },
+    hint: 'onet',
+    domains: ['onet.pl', 'op.pl', 'onet.eu', 'vp.pl', 'poczta.onet.pl'],
+  },
+  {
+    id: 'interia',
+    name: 'Interia Poczta',
+    imap: { host: 'poczta.interia.pl', port: 993, secure: true },
+    smtp: { host: 'poczta.interia.pl', port: 465, secure: true },
+    hint: 'interia',
+    domains: ['interia.pl', 'interia.eu', 'poczta.fm', 'interiowy.pl', 'intmail.pl', 'interia.com'],
+  },
+  {
+    id: 'o2',
+    name: 'o2 / Tlen',
+    imap: { host: 'poczta.o2.pl', port: 993, secure: true },
+    smtp: { host: 'poczta.o2.pl', port: 465, secure: true },
+    hint: 'o2',
+    domains: ['o2.pl', 'tlen.pl', 'go2.pl'],
   },
 ]

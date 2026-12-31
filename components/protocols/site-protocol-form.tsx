@@ -8,8 +8,15 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { cleanItem, fmtMoney, protocolNet, SITE_PROTOCOL_UNITS, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
+import {
+  cleanItem,
+  fmtMoney,
+  protocolNet,
+  SITE_PROTOCOL_UNITS,
+  type SiteProtocolItem,
+} from '@/lib/invoicing/site-protocols'
 import { SiteProtocolDocument } from './site-protocol-document'
+import { todayInCountry } from '@/lib/today'
 
 /** Projekt przypisany protokolantowi (z jego panelu). */
 export interface ProtocolProject {
@@ -51,10 +58,17 @@ export function ProjectContracts({ project }: { project: ProtocolProject }) {
         <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="font-medium">Umowa {c.contract_number ?? 'bez numeru'}</span>
-          {c.contract_date && <span className="text-muted-foreground">z {c.contract_date.split('-').reverse().join('.')}</span>}
+          {c.contract_date && (
+            <span className="text-muted-foreground">z {c.contract_date.split('-').reverse().join('.')}</span>
+          )}
           {c.subject && <span className="min-w-0 truncate text-muted-foreground">· {c.subject}</span>}
           {c.has_file && (
-            <a className="text-primary hover:underline" href={`/api/protokolant/contracts/${c.id}`} target="_blank" rel="noopener noreferrer">
+            <a
+              className="text-primary hover:underline"
+              href={`/api/protokolant/contracts/${c.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Podgląd
             </a>
           )}
@@ -82,12 +96,19 @@ export interface SiteProtocolFormValues {
   items: { name: string; unit: string; quantity: string; unit_price: string }[]
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 
-export function emptyProtocolForm(prefill: Partial<Record<keyof SiteProtocolFormValues, unknown>> = {}): SiteProtocolFormValues {
+export function emptyProtocolForm(
+  prefill: Partial<Record<keyof SiteProtocolFormValues, unknown>> = {},
+): SiteProtocolFormValues {
   const s = (k: keyof SiteProtocolFormValues, d = '') => (typeof prefill[k] === 'string' ? (prefill[k] as string) : d)
   const items = Array.isArray(prefill.items)
-    ? (prefill.items as SiteProtocolItem[]).map(i => ({ name: i.name, unit: i.unit, quantity: String(i.quantity).replace('.', ','), unit_price: String(i.unit_price).replace('.', ',') }))
+    ? (prefill.items as SiteProtocolItem[]).map(i => ({
+        name: i.name,
+        unit: i.unit,
+        quantity: String(i.quantity).replace('.', ','),
+        unit_price: String(i.unit_price).replace('.', ','),
+      }))
     : []
   return {
     project_id: s('project_id'),
@@ -110,7 +131,9 @@ export function emptyProtocolForm(prefill: Partial<Record<keyof SiteProtocolForm
 
 /** Dane do wysłania w API (pozycje policzone tak samo jak na serwerze). */
 export function protocolPayload(v: SiteProtocolFormValues) {
-  const items = v.items.map(i => cleanItem({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price })).filter((i): i is SiteProtocolItem => !!i)
+  const items = v.items
+    .map(i => cleanItem({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price }))
+    .filter((i): i is SiteProtocolItem => !!i)
   return {
     ...v,
     project_id: v.project_id || null,
@@ -161,7 +184,7 @@ export function SiteProtocolForm({
   itemSuggestions?: { name: string; unit: string; unit_price: number }[]
   /** Wcześniej wpisani przedstawiciele zleceniodawcy do wyboru (pole zawsze można też wpisać ręcznie) */
   representativeSuggestions?: string[]
-  /** Przedstawiciel wykonawcy: przy jednoosobowej działalności zawsze ta sama osoba (fixed), w innych firmach wcześniej wpisane osoby do wyboru */
+  /** Przedstawiciel wykonawcy: przy JDG właściciel na stałe (fixed), w innych firmach wcześniej wpisane osoby do wyboru */
   contractorRep?: { name: string | null; fixed: boolean; suggestions: string[] }
   /** Napis przycisku zapisu (firma: „Zapisz zmiany”). */
   saveLabel?: string
@@ -171,12 +194,20 @@ export function SiteProtocolForm({
   const set = (k: keyof SiteProtocolFormValues, val: string) => setV(prev => ({ ...prev, [k]: val }))
   const setItem = (i: number, k: keyof SiteProtocolFormValues['items'][number], val: string) =>
     setV(prev => ({ ...prev, items: prev.items.map((it, j) => (j === i ? { ...it, [k]: val } : it)) }))
-  // Przedstawiciel wykonawcy: przy jednoosobowej działalności zawsze ta sama osoba; gdzie indziej pusty = ostatnio wpisana osoba
+  // Przedstawiciel wykonawcy: przy JDG zawsze właściciel; gdzie indziej pusty = ostatnio wpisana osoba
   const repName = contractorRep?.name ?? ''
   const repFixed = !!contractorRep?.fixed
   useEffect(() => {
     if (!repName) return
-    setV(prev => (repFixed ? (prev.contractor_representative === repName ? prev : { ...prev, contractor_representative: repName }) : prev.contractor_representative.trim() ? prev : { ...prev, contractor_representative: repName }))
+    setV(prev =>
+      repFixed
+        ? prev.contractor_representative === repName
+          ? prev
+          : { ...prev, contractor_representative: repName }
+        : prev.contractor_representative.trim()
+          ? prev
+          : { ...prev, contractor_representative: repName },
+    )
   }, [repName, repFixed])
   const payload = useMemo(() => protocolPayload(v), [v])
   const project = projects.find(x => x.id === v.project_id) ?? null
@@ -199,9 +230,11 @@ export function SiteProtocolForm({
         project_id: id,
         site: p?.name ?? prev.site,
         // Umowa podpięta do projektu podstawia się sama
-        contract_number: p ? projectContractNumbers(p)[0] ?? (otherClient ? '' : prev.contract_number) : prev.contract_number,
+        contract_number: p
+          ? (projectContractNumbers(p)[0] ?? (otherClient ? '' : prev.contract_number))
+          : prev.contract_number,
         client_name: p?.buyer_name || prev.client_name,
-        client_nip: otherClient ? p?.buyer_nip ?? '' : p?.buyer_nip || prev.client_nip,
+        client_nip: otherClient ? (p?.buyer_nip ?? '') : p?.buyer_nip || prev.client_nip,
         client_address: otherClient ? '' : prev.client_address,
         client_representative: otherClient ? '' : prev.client_representative,
       }
@@ -217,7 +250,15 @@ export function SiteProtocolForm({
     setV(prev => ({
       ...prev,
       items: prev.items.map((it, j) =>
-        j !== i ? it : { ...it, name, ...(hit && !it.unit_price ? { unit: hit.unit, unit_price: String(hit.unit_price).replace('.', ',') } : {}) },
+        j !== i
+          ? it
+          : {
+              ...it,
+              name,
+              ...(hit && !it.unit_price
+                ? { unit: hit.unit, unit_price: String(hit.unit_price).replace('.', ',') }
+                : {}),
+            },
       ),
     }))
   }
@@ -238,7 +279,11 @@ export function SiteProtocolForm({
                   value={v.project_id}
                   onChange={e => pickProject(e.target.value)}
                 >
-                  <option value="">{projects.length ? 'Wybierz projekt…' : 'Brak projektów na liście – wpisz budowę niżej albo dodaj projekt'}</option>
+                  <option value="">
+                    {projects.length
+                      ? 'Wybierz projekt…'
+                      : 'Brak projektów na liście – wpisz budowę niżej albo dodaj projekt'}
+                  </option>
                   {projects.map(p => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -274,7 +319,11 @@ export function SiteProtocolForm({
                 ))}
               </select>
             ) : (
-              <Input value={v.contract_number} onChange={e => set('contract_number', e.target.value)} placeholder="np. 12/2026" />
+              <Input
+                value={v.contract_number}
+                onChange={e => set('contract_number', e.target.value)}
+                placeholder="np. 12/2026"
+              />
             )}
           </Field>
           <Field label="Data sporządzenia">
@@ -331,18 +380,27 @@ export function SiteProtocolForm({
               <Input value={v.contractor_name} onChange={e => set('contractor_name', e.target.value)} />
             </Field>
             <Field label="NIP">
-              <Input value={v.contractor_nip} onChange={e => set('contractor_nip', e.target.value)} inputMode="numeric" />
+              <Input
+                value={v.contractor_nip}
+                onChange={e => set('contractor_nip', e.target.value)}
+                inputMode="numeric"
+              />
             </Field>
             <Field label="W imieniu działa (przedstawiciel wykonawcy)">
               <Input
                 value={contractorRep?.fixed && contractorRep.name ? contractorRep.name : v.contractor_representative}
                 onChange={e => set('contractor_representative', e.target.value)}
                 readOnly={!!contractorRep?.fixed}
-                list={contractorRep?.suggestions.length && !contractorRep.fixed ? 'site-protocol-contractor-reps' : undefined}
+                title={contractorRep?.fixed ? 'Jednoosobowa działalność: zawsze właściciel firmy' : undefined}
+                list={
+                  contractorRep?.suggestions.length && !contractorRep.fixed
+                    ? 'site-protocol-contractor-reps'
+                    : undefined
+                }
                 autoComplete="off"
               />
               {contractorRep?.fixed ? (
-                <p className="text-xs text-muted-foreground">Jednoosobowa działalność – zawsze ta sama osoba.</p>
+                <p className="text-xs text-muted-foreground">Jednoosobowa działalność – zawsze właściciel firmy.</p>
               ) : contractorRep?.suggestions.length ? (
                 <datalist id="site-protocol-contractor-reps">
                   {contractorRep.suggestions.map(r => (
@@ -369,17 +427,33 @@ export function SiteProtocolForm({
                     list={itemSuggestions.length ? 'site-protocol-works' : undefined}
                     value={it.name}
                     onChange={e => setItemName(i, e.target.value)}
-                    placeholder={itemSuggestions.length ? 'wybierz z listy albo wpisz' : 'np. malowanie mieszkań na gotowo'}
+                    placeholder={
+                      itemSuggestions.length ? 'wybierz z listy albo wpisz' : 'np. malowanie mieszkań na gotowo'
+                    }
                   />
                 </Field>
                 <Field label={i === 0 ? 'Jedn.' : ''} className="col-span-3 sm:col-span-1">
-                  <Input list="site-protocol-units" value={it.unit} onChange={e => setItem(i, 'unit', e.target.value)} />
+                  <Input
+                    list="site-protocol-units"
+                    value={it.unit}
+                    onChange={e => setItem(i, 'unit', e.target.value)}
+                  />
                 </Field>
                 <Field label={i === 0 ? 'Ilość' : ''} className="col-span-3 sm:col-span-2">
-                  <Input value={it.quantity} inputMode="decimal" onChange={e => setItem(i, 'quantity', e.target.value)} placeholder="1" />
+                  <Input
+                    value={it.quantity}
+                    inputMode="decimal"
+                    onChange={e => setItem(i, 'quantity', e.target.value)}
+                    placeholder="1"
+                  />
                 </Field>
                 <Field label={i === 0 ? 'Stawka netto' : ''} className="col-span-3 sm:col-span-2">
-                  <Input value={it.unit_price} inputMode="decimal" onChange={e => setItem(i, 'unit_price', e.target.value)} placeholder="0,00" />
+                  <Input
+                    value={it.unit_price}
+                    inputMode="decimal"
+                    onChange={e => setItem(i, 'unit_price', e.target.value)}
+                    placeholder="0,00"
+                  />
                 </Field>
                 <div className="col-span-2 flex h-9 items-center justify-end gap-1 sm:col-span-2">
                   <span className="truncate text-right text-sm tabular-nums">{line ? fmtMoney(line.net) : ''}</span>
@@ -389,7 +463,15 @@ export function SiteProtocolForm({
                     size="icon"
                     className="shrink-0"
                     aria-label="Usuń pozycję"
-                    onClick={() => setV(prev => ({ ...prev, items: prev.items.length > 1 ? prev.items.filter((_, j) => j !== i) : [{ name: '', unit: 'm2', quantity: '', unit_price: '' }] }))}
+                    onClick={() =>
+                      setV(prev => ({
+                        ...prev,
+                        items:
+                          prev.items.length > 1
+                            ? prev.items.filter((_, j) => j !== i)
+                            : [{ name: '', unit: 'm2', quantity: '', unit_price: '' }],
+                      }))
+                    }
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -412,7 +494,17 @@ export function SiteProtocolForm({
             ))}
           </datalist>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-            <Button type="button" variant="outline" size="sm" onClick={() => setV(prev => ({ ...prev, items: [...prev.items, { name: '', unit: 'm2', quantity: '', unit_price: '' }] }))}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setV(prev => ({
+                  ...prev,
+                  items: [...prev.items, { name: '', unit: 'm2', quantity: '', unit_price: '' }],
+                }))
+              }
+            >
               <Plus className="mr-1.5 h-4 w-4" /> Dodaj pracę
             </Button>
             <div className="text-sm">
@@ -439,7 +531,8 @@ export function SiteProtocolForm({
         </Button>
         {canSubmit && (
           <Button type="button" disabled={busy} onClick={() => onSave(v, true)}>
-            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Wyślij do zatwierdzenia
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Wyślij do
+            zatwierdzenia
           </Button>
         )}
       </div>

@@ -1,8 +1,10 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { buildVatRegister } from '@/lib/jpk/vat-register'
 import { loadJpkSettings, registerCsv } from '@/lib/jpk/jpk-service'
 import { loadPurchaseReconciliation } from '@/lib/jpk/reconcile'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,14 +17,14 @@ export async function GET(request: NextRequest) {
   const year = Number(p.get('year'))
   const month = Number(p.get('month'))
   if (!Number.isInteger(year) || year < 2000 || !Number.isInteger(month) || month < 1 || month > 12)
-    return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
+    return apiError(400, 'invalid_period')
   try {
     const s = await loadJpkSettings(companyId!)
     const basis = p.get('basis') === 'issue' ? 'issue' : p.get('basis') === 'sale' ? 'sale' : s.jpk_tax_basis
     const reg = await buildVatRegister(companyId!, year, month, basis)
     if (p.get('format') === 'csv') {
       const kind = p.get('kind') === 'purchases' ? 'purchases' : 'sales'
-      const name = `reiestr-pdv_${kind === 'sales' ? 'prodazhi' : 'pokupky'}_${year}-${String(month).padStart(2, '0')}.csv`
+      const name = `rejestr_${kind === 'sales' ? 'sprzedazy' : 'zakupow'}_${year}-${String(month).padStart(2, '0')}.csv`
       return new NextResponse(registerCsv(reg, kind), {
         headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` },
       })
@@ -31,6 +33,6 @@ export async function GET(request: NextRequest) {
     const reconcile = await loadPurchaseReconciliation(companyId!, year, month).catch(() => null)
     return NextResponse.json({ register: reg, basis, reconcile })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }

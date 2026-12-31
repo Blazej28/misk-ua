@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -10,14 +11,22 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { matchesSearch } from '@/lib/search-text'
 import { stocktakeTotals, type Stocktake, type StocktakeLine } from '@/lib/warehouse/stocktake-core'
 import { cn } from '@/lib/utils'
+import { noFormula } from '@/lib/security/csv-safe'
 
-const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
+const money = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qty = (v: number) => v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 3 })
 const parse = (s: string) => {
   const t = s.replace(/\s/g, '').replace(',', '.')
   if (t === '') return null
@@ -42,7 +51,9 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
   const load = useCallback(async () => {
     if (!companyId) return
     try {
-      const r = await api<{ stocktake: Stocktake; lines: StocktakeLine[] }>(`/api/invoicing/warehouse/stocktakes/${id}?company_id=${companyId}`)
+      const r = await api<{ stocktake: Stocktake; lines: StocktakeLine[] }>(
+        `/api/invoicing/warehouse/stocktakes/${id}?company_id=${companyId}`,
+      )
       setSt(r.stocktake)
       setLines(r.lines)
       setDraft({})
@@ -56,7 +67,10 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
   }, [load])
 
   const post = <T,>(body: Record<string, unknown>) =>
-    api<T>(`/api/invoicing/warehouse/stocktakes/${id}`, { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) })
+    api<T>(`/api/invoicing/warehouse/stocktakes/${id}`, {
+      method: 'POST',
+      body: JSON.stringify({ company_id: companyId, ...body }),
+    })
 
   // wiersze z wpisanymi (jeszcze niezapisanymi) ilościami
   const merged = useMemo(
@@ -81,7 +95,10 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
     }
     setSaving(true)
     try {
-      await post({ action: 'save', counts: Object.entries(draft).map(([line_id, v]) => ({ line_id, counted: parse(v) })) })
+      await post({
+        action: 'save',
+        counts: Object.entries(draft).map(([line_id, v]) => ({ line_id, counted: parse(v) })),
+      })
       setLines(merged)
       setDraft({})
       if (!quiet) toast.success('Spis zapisany')
@@ -117,8 +134,21 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
     }
   }
   const csv = () => {
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const rows = [['Lp', 'Kategoria', 'Nazwa', 'J.m.', 'Stan w programie', 'Policzono', 'Różnica', 'Cena netto', 'Wartość spisu', 'Wartość różnicy']]
+    const esc = (v: unknown) => `"${noFormula(String(v ?? '')).replace(/"/g, '""')}"`
+    const rows = [
+      [
+        'Lp',
+        'Kategoria',
+        'Nazwa',
+        'J.m.',
+        'Stan w programie',
+        'Policzono',
+        'Różnica',
+        'Cena netto',
+        'Wartość spisu',
+        'Wartość różnicy',
+      ],
+    ]
     merged.forEach((l, i) => {
       const d = l.counted == null ? null : l.counted - l.expected
       const p = l.unit_price ?? 0
@@ -143,7 +173,9 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
     URL.revokeObjectURL(a.href)
   }
 
-  const shown = merged.filter(l => matchesSearch([l.name, l.category], q) && (!onlyDiff || (l.counted != null && l.counted !== l.expected)))
+  const shown = merged.filter(
+    l => matchesSearch([l.name, l.category], q) && (!onlyDiff || (l.counted != null && l.counted !== l.expected)),
+  )
   const grouped = useMemo(() => {
     const m = new Map<string, StocktakeLine[]>()
     for (const l of shown) m.set(l.category ?? 'Inne', [...(m.get(l.category ?? 'Inne') ?? []), l])
@@ -185,7 +217,8 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
           {isOpen && (
             <>
               <Button variant="outline" disabled={!dirty || saving} onClick={() => save()}>
-                {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />} Zapisz spis{dirty ? ` (${dirty})` : ''}
+                {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}{' '}
+                Zapisz spis{dirty ? ` (${dirty})` : ''}
               </Button>
               <Button disabled={saving} onClick={() => setClosing(true)}>
                 <Lock className="mr-1.5 h-4 w-4" /> Zamknij remanent
@@ -208,13 +241,21 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
           <Card key={k} className="print:border-0 print:shadow-none">
             <CardContent className="p-3 print:p-1">
               <div className="text-xs text-muted-foreground print:text-black">{k}</div>
-              <div className={cn('text-lg font-semibold tabular-nums print:text-sm', k === 'Różnice' && totals.diffValue < 0 && 'text-red-600')}>{v}</div>
+              <div
+                className={cn(
+                  'text-lg font-semibold tabular-nums print:text-sm',
+                  k === 'Różnice' && totals.diffValue < 0 && 'text-red-600',
+                )}
+              >
+                {v}
+              </div>
             </CardContent>
           </Card>
         ))}
       </div>
       <p className="text-xs text-muted-foreground print:hidden">
-        Wartości liczone po średniej cenie zakupu z faktur (albo ostatniej, gdy średniej brak). Zamknięcie zapisze korekty stanów na dzień {st.stocktake_date} dla pozycji z różnicą.
+        Wartości liczone po średniej cenie zakupu z faktur (albo ostatniej, gdy średniej brak). Zamknięcie zapisze
+        korekty stanów na dzień {st.stocktake_date} dla pozycji z różnicą.
       </p>
 
       <div className="flex flex-wrap items-center gap-3 print:hidden">
@@ -262,21 +303,38 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
                       <>
                         <Input
                           inputMode="decimal"
-                          className={cn('ml-auto h-8 w-24 text-right tabular-nums print:hidden', bad && 'border-red-500 text-red-600')}
-                          value={l.id in draft ? draft[l.id] : l.counted == null ? '' : String(l.counted).replace('.', ',')}
+                          className={cn(
+                            'ml-auto h-8 w-24 text-right tabular-nums print:hidden',
+                            bad && 'border-red-500 text-red-600',
+                          )}
+                          value={
+                            l.id in draft ? draft[l.id] : l.counted == null ? '' : String(l.counted).replace('.', ',')
+                          }
                           onChange={e => setDraft({ ...draft, [l.id]: e.target.value })}
                         />
-                        <span className="hidden tabular-nums print:inline">{l.counted == null ? '…………' : qty(l.counted)}</span>
+                        <span className="hidden tabular-nums print:inline">
+                          {l.counted == null ? '…………' : qty(l.counted)}
+                        </span>
                       </>
                     ) : (
                       <span className="tabular-nums">{l.counted == null ? '—' : qty(l.counted)}</span>
                     )}
                   </td>
-                  <td className={cn('py-1 pr-2 text-right tabular-nums', d != null && d < 0 && 'text-red-600', d != null && d > 0 && 'text-emerald-600')}>
+                  <td
+                    className={cn(
+                      'py-1 pr-2 text-right tabular-nums',
+                      d != null && d < 0 && 'text-red-600',
+                      d != null && d > 0 && 'text-emerald-700 dark:text-emerald-400',
+                    )}
+                  >
                     {d == null || d === 0 ? (d === 0 ? '0' : '') : `${d > 0 ? '+' : ''}${qty(d)}`}
                   </td>
-                  <td className="py-1 pr-2 text-right tabular-nums">{l.unit_price == null ? '—' : money(l.unit_price)}</td>
-                  <td className="py-1 text-right tabular-nums">{l.counted == null ? '' : money(l.counted * (l.unit_price ?? 0))}</td>
+                  <td className="py-1 pr-2 text-right tabular-nums">
+                    {l.unit_price == null ? '—' : money(l.unit_price)}
+                  </td>
+                  <td className="py-1 text-right tabular-nums">
+                    {l.counted == null ? '' : money(l.counted * (l.unit_price ?? 0))}
+                  </td>
                 </tr>
               )
             })}
@@ -297,15 +355,17 @@ export default function StocktakeSheetPage({ params }: { params: Promise<{ id: s
           <DialogHeader>
             <DialogTitle>Zamknąć remanent?</DialogTitle>
             <DialogDescription>
-              Spisano {totals.counted} z {totals.lines} pozycji, różnice w {totals.differences} ({money(totals.diffValue)} грн). Dla pozycji z różnicą zapiszę korektę stanu na dzień{' '}
-              {st.stocktake_date}. Po zamknięciu spisu nie da się już zmienić.
+              Spisano {totals.counted} z {totals.lines} pozycji, różnice w {totals.differences} (
+              {money(totals.diffValue)} грн). Dla pozycji z różnicą zapiszę korektę stanu na dzień {st.stocktake_date}.
+              Po zamknięciu spisu nie da się już zmienić.
             </DialogDescription>
           </DialogHeader>
           {totals.counted < totals.lines && (
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={asZero} onCheckedChange={v => setAsZero(!!v)} className="mt-0.5" />
               <span>
-                Niespisane pozycje ({totals.lines - totals.counted}) traktuj jako 0 (nie ma ich w magazynie). Bez zaznaczenia ich stan zostaje bez zmian.
+                Niespisane pozycje ({totals.lines - totals.counted}) traktuj jako 0 (nie ma ich w magazynie). Bez
+                zaznaczenia ich stan zostaje bez zmian.
               </span>
             </label>
           )}

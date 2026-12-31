@@ -18,11 +18,24 @@ export const DIRECTION_LABEL: Record<HandoverDirection, string> = {
   to_client: 'Wydanie dokumentów klientowi (koniec współpracy)',
 }
 
-export const FORM_LABEL: Record<HandoverItem['form'], string> = { paper: 'papier', electronic: 'elektronicznie', both: 'papier i elektronicznie' }
+export const FORM_LABEL: Record<HandoverItem['form'], string> = {
+  paper: 'papier',
+  electronic: 'elektronicznie',
+  both: 'papier i elektronicznie',
+}
 
 /** Typowa lista dokumentów; księgowa odznacza, czego nie ma, i dopisuje własne pozycje. */
-export function defaultItems(opts: { books: 'kpir' | 'ryczalt' | 'full' | 'unknown'; employees: boolean }): HandoverItem[] {
-  const it = (name: string, form: HandoverItem['form'] = 'both'): HandoverItem => ({ name, period: '', form, qty: '', included: true })
+export function defaultItems(opts: {
+  books: 'kpir' | 'ryczalt' | 'full' | 'unknown'
+  employees: boolean
+}): HandoverItem[] {
+  const it = (name: string, form: HandoverItem['form'] = 'both'): HandoverItem => ({
+    name,
+    period: '',
+    form,
+    qty: '',
+    included: true,
+  })
   const books =
     opts.books === 'full'
       ? 'Księgi rachunkowe: dziennik, księga główna, księgi pomocnicze, zestawienia obrotów i sald'

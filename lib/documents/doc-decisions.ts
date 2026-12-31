@@ -31,12 +31,19 @@ export function emailIn(text: string): string | null {
 }
 
 /** Klucze dokumentu od najdokładniejszego: nadawca maila + rodzaj, kontrahent + rodzaj, sam rodzaj. */
-export function decisionKeys(input: { kind: DocKind; confident: boolean; texts?: (string | null | undefined)[]; counterparty?: string | null }): string[] {
+export function decisionKeys(input: {
+  kind: DocKind
+  confident: boolean
+  texts?: (string | null | undefined)[]
+  counterparty?: string | null
+}): string[] {
   const keys: string[] = []
   const k = input.confident ? input.kind : 'other'
   const sender = (input.texts ?? []).map(t => emailIn(t ?? '')).find(Boolean)
   if (sender) keys.push(`sender:${sender}|${k}`)
-  const party = plain(input.counterparty ?? '').replace(/\s+/g, ' ').trim()
+  const party = plain(input.counterparty ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (party.length >= 3) keys.push(`party:${party.slice(0, 80)}|${k}`)
   if (input.confident && input.kind !== 'other') keys.push(`kind:${input.kind}`)
   return keys
@@ -62,7 +69,10 @@ export function learnedFor(keys: string[], decisions: DocDecision[]): Learned | 
 }
 
 /** Wyuczona akcja (wspólna dla wybranych dokumentów) na pierwsze miejsce propozycji MiSKi. */
-export function applyLearned(ranked: { top: DocAction[]; rest: DocAction[] }, learned: (DocAction | null | undefined)[]): { top: DocAction[]; rest: DocAction[]; learned: DocAction | null } {
+export function applyLearned(
+  ranked: { top: DocAction[]; rest: DocAction[] },
+  learned: (DocAction | null | undefined)[],
+): { top: DocAction[]; rest: DocAction[]; learned: DocAction | null } {
   const set = [...new Set(learned)]
   const a = set.length === 1 ? set[0] : null
   if (!a || (!ranked.top.includes(a) && !ranked.rest.includes(a))) return { ...ranked, learned: null }

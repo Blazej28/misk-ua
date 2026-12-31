@@ -8,10 +8,13 @@ import { DEFAULT_LAYOUT, normalizeLayout, type CalLayout, type CalSide } from '@
  * Od razu z localStorage (bez mignięcia), potem z konta osoby (ten sam układ na każdym urządzeniu); zmiany zapisują się na koncie.
  */
 const LS_KEY = 'misk:calendar-panel'
-type State = { layout: CalLayout; sheetOpen: boolean; lastSide: Exclude<CalSide, 'hidden'> }
+/** quiet = nowy układ: panel „na wierzchu” startuje zwinięty (nie zasłania ekranu); ustawienia osoby się nie zmieniają */
+type State = { layout: CalLayout; sheetOpen: boolean; lastSide: Exclude<CalSide, 'hidden'>; quiet: boolean }
 
-let state: State = { layout: DEFAULT_LAYOUT, sheetOpen: false, lastSide: 'right' }
+let state: State = { layout: DEFAULT_LAYOUT, sheetOpen: false, lastSide: 'right', quiet: false }
 let started = false
+/** Osoba zmieniła układ, zanim przyszedł zapis z konta – spóźniona odpowiedź nie może cofnąć zmiany. */
+let changed = false
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
@@ -31,7 +34,7 @@ function start() {
   fetch('/api/kalendarz-panel?layout_only=1', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(j => {
-      if (!j?.layout) return
+      if (!j?.layout || changed) return
       const layout = normalizeLayout(j.layout)
       state = { ...state, layout, lastSide: layout.side === 'hidden' ? state.lastSide : layout.side }
       try {
@@ -57,8 +60,9 @@ export function useCalPanel(): State {
 }
 
 export function setCalLayout(next: CalLayout | ((l: CalLayout) => CalLayout)) {
+  changed = true
   const layout = normalizeLayout(typeof next === 'function' ? next(state.layout) : next)
-  state = { ...state, layout, lastSide: layout.side === 'hidden' ? state.lastSide : layout.side }
+  state = { ...state, layout, lastSide: layout.side === 'hidden' ? state.lastSide : layout.side, quiet: false }
   try {
     window.localStorage.setItem(LS_KEY, JSON.stringify(layout))
   } catch {
@@ -75,6 +79,15 @@ export function setCalLayout(next: CalLayout | ((l: CalLayout) => CalLayout)) {
   }, 700)
 }
 
+let quieted = false
+/** Raz po otwarciu programu; pierwsze kliknięcie kalendarza pokazuje panel jak zwykle. */
+export function startCalPanelQuiet() {
+  if (quieted) return
+  quieted = true
+  state = { ...state, quiet: true }
+  emit()
+}
+
 export function setCalSheet(open: boolean) {
   state = { ...state, sheetOpen: open }
   emit()
@@ -84,7 +97,8 @@ export function setCalSheet(open: boolean) {
 export function toggleCalPanel(wide: boolean) {
   if (!wide) return setCalSheet(!state.sheetOpen)
   const l = state.layout
-  if (l.side === 'hidden') setCalLayout({ ...l, side: state.lastSide, collapsed: false })
+  if (state.quiet && l.side !== 'hidden' && l.mode === 'overlay' && !l.pinned) setCalLayout({ ...l, collapsed: false })
+  else if (l.side === 'hidden') setCalLayout({ ...l, side: state.lastSide, collapsed: false })
   else if (l.collapsed) setCalLayout({ ...l, collapsed: false })
   else setCalLayout({ ...l, side: 'hidden' })
 }

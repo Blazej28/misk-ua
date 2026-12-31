@@ -65,7 +65,7 @@ export function AbsenceBanner() {
         panelShown && 'xl:hidden',
       )}
     >
-      <Plane className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
+      <Plane className="mt-0.5 h-4 w-4 shrink-0 text-orange-700 dark:text-orange-400" />
       <div className="min-w-0 flex-1">
         <span className="font-semibold">{AT.bannerTitle}: </span>
         {shown.map((a, i) => (

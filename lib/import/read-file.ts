@@ -5,13 +5,13 @@ import type { Cell } from './tabular'
 
 /** Wynik wczytania pliku w przeglądarce: gotowy JPK albo tabela do dopasowania kolumn. */
 export type ReadResult =
-  | { kind: 'jpk'; parsed: ParsedImport }
-  | { kind: 'table'; format: 'csv' | 'xlsx'; rows: Cell[][] }
+  { kind: 'jpk'; parsed: ParsedImport } | { kind: 'table'; format: 'csv' | 'xlsx'; rows: Cell[][] }
 
 export const MAX_IMPORT_FILE = 20 * 1024 * 1024
 
 export async function readImportFile(file: File): Promise<ReadResult> {
-  if (file.size > MAX_IMPORT_FILE) throw new Error('Plik jest za duży (maks. 20 MB). Podziel eksport na krótsze okresy.')
+  if (file.size > MAX_IMPORT_FILE)
+    throw new Error('Plik jest za duży (maks. 20 MB). Podziel eksport na krótsze okresy.')
   const name = file.name.toLowerCase()
   if (name.endsWith('.xls') || name.endsWith('.ods')) {
     throw new Error('Ten format arkusza nie jest obsługiwany. Otwórz plik w Excelu i zapisz jako .xlsx albo .csv.')

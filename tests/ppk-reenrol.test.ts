@@ -13,7 +13,9 @@ describe('autozapis PPK 2027', () => {
     expect(reenrolGroup(null)).toBe('unknown')
   })
   it('pismo dla 55+ mówi o wniosku', () => {
-    expect(noticeText({ company: 'X', employee: 'Jan Nowak', group: 'on_request' })).toContain('wyłącznie na Pana/Pani wniosek')
+    expect(noticeText({ company: 'X', employee: 'Jan Nowak', group: 'on_request' })).toContain(
+      'wyłącznie na Pana/Pani wniosek',
+    )
     expect(noticeText({ company: 'X', employee: 'Jan Nowak', group: 'auto' })).toContain('najwcześniej 1 marca 2027')
   })
 })

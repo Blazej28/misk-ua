@@ -1,13 +1,18 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
-import { z } from 'zod'
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { APP_LOCALE } from '@/lib/country'
+import { z } from 'zod'
+import { round2 } from '@/lib/utils'
 
 /**
  * Faktura sprzedaży ze zdjęcia / PDF (wystawiona poza aplikacją, np. ręcznie albo w innym programie) – część bez serwera.
  * Odczyt AI → dane szkicu z ORYGINALNYM numerem i datami. Szkic nie jest wystawiany ani wysyłany do KSeF bez potwierdzenia.
  */
 
-const num = z.preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v), z.number().finite())
+const num = z.preprocess(
+  v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v),
+  z.number().finite(),
+)
 
 export const PhotoAi = z.object({
   is_invoice: z.boolean().catch(false),
@@ -41,12 +46,16 @@ export const PhotoAi = z.object({
   net_total: num.nullish().catch(null),
   vat_total: num.nullish().catch(null),
   currency: z.string().nullish().catch(null),
+  exemption_basis: z.string().nullish().catch(null),
   confidence: num.catch(0),
   note: z.string().nullish().catch(null),
 })
 export type PhotoAiRaw = z.infer<typeof PhotoAi>
 
-export const photoPrompt = (company: { name: string; nip: string | null }) => `Przeczytaj załączoną fakturę (zdjęcie albo PDF). Wystawiła ją nasza firma (SPRZEDAWCA): "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}. Nabywca to druga strona – nie myl go z naszą firmą.
+export const photoPrompt = (company: {
+  name: string
+  nip: string | null
+}) => `Przeczytaj załączoną fakturę (zdjęcie albo PDF). Wystawiła ją nasza firma (SPRZEDAWCA): "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}. Nabywca to druga strona – nie myl go z naszą firmą.
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 {
@@ -71,7 +80,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "correction_reason": przy korekcie przyczyna korekty (krótko) albo null,
  "currency": waluta ("UAH"),
  "confidence": pewność odczytu numeru, nabywcy i kwot od 0 do 1,
- "note": jedno krótkie zdanie po polsku, co jest nieczytelne albo niepewne (albo null)
+ "note": jedno krótkie zdanie po ukraińsku, co jest nieczytelne albo niepewne (albo null)
 }
 Kwoty jako liczby z kropką ("1 005,29 грн" = 1005.29). Pismo odręczne czytaj starannie. Nie zgaduj — brak danych to null.`
 
@@ -106,24 +115,28 @@ export interface PhotoInvoice {
   correctionReason: string | null
   netTotal: number | null
   vatTotal: number | null
+  /** Podstawa zwolnienia z VAT (stawka „zw”), np. „art. 113 ust. 1 i 9 ustawy o VAT” */
+  exemptionBasis?: string | null
 }
 
 const str = (s: string | null | undefined, max = 300) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   return v || null
 }
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
-const round2 = (n: number) => Math.round(n * 100) / 100
-const money = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10 ? round2(n) : null)
+const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
+const money = (n: number | null | undefined) =>
+  typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10 ? round2(n) : null
 
 /** Kod stawki VAT aplikacji z odczytu („5%”, 5, „zw”). */
 export function vatCode(v: number | string | null | undefined): string | null {
   if (v === null || v === undefined) return null
   const t = String(v).toLowerCase().replace('%', '').trim()
-  if (/^z/.test(t)) return 'zw'
+  if (/^(z|звільн)/.test(t)) return 'zw'
+  if (/^без/.test(t)) return 'bez'
   const n = Number(t.replace(',', '.'))
-  if (n === 0) return '0 KR'
-  return [23, 8, 5].includes(n) ? String(n) : null
+  if (n === 0) return '0'
+  return [20, 14, 7].includes(n) ? String(n) : null
 }
 
 export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInvoice {
@@ -142,7 +155,13 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
       quantity = 1
       unitPrice = value
     }
-    items.push({ name, unit: str(it.unit, 20) ?? 'szt.', quantity, unit_price: unitPrice, vat_rate: vatCode(it.vat_rate) ?? DEFAULT_VAT })
+    items.push({
+      name,
+      unit: str(it.unit, 20) ?? 'szt.',
+      quantity,
+      unit_price: unitPrice,
+      vat_rate: vatCode(it.vat_rate) ?? DEFAULT_VAT,
+    })
   }
   const nip = (ai.buyer_nip ?? '').replace(/\D/g, '')
   const ours = (ourNip ?? '').replace(/\D/g, '')
@@ -169,16 +188,42 @@ export function toPhotoInvoice(ai: PhotoAiRaw, ourNip?: string | null): PhotoInv
     correctionReason: str(ai.correction_reason, 300),
     netTotal: money(ai.net_total),
     vatTotal: money(ai.vat_total),
+    exemptionBasis: items.some(i => i.vat_rate === 'zw') ? exemptionBasisOf(ai.exemption_basis) : null,
   }
+}
+
+/** Podstawa zwolnienia z odczytu: bez „Czynność zwolniona … na podst.”, najwyżej 256 znaków (limit KSeF P_19A). */
+export function exemptionBasisOf(raw: string | null | undefined): string | null {
+  let v = str(raw, 400)
+  if (!v) return null
+  v = v.replace(/^.*?\bna\s+podst(?:\.|awie)\s*/i, '').replace(/[.\s]+$/, '')
+  if (!/\d|art|§|dyrektyw/i.test(v)) return null
+  if (/^art/i.test(v) && /ustawy$/i.test(v)) v = `${v} o VAT`
+  return v.slice(0, 256) || null
+}
+
+/** Podstawa zwolnienia z dowolnego zdania (np. uwagi AI „…na podst. art. 113 ust. 1 i 9, więc…”); bez artykułu – null. */
+export function basisFromText(t: string | null | undefined): string | null {
+  const m = (t ?? '').match(/art\.?\s*\d+[a-z]?(?:\s*(?:ust|pkt)\.?\s*\d+[a-z]?(?:\s*(?:i|oraz|,)\s*\d+[a-z]?)*)*/i)
+  return m ? exemptionBasisOf(`${m[0].replace(/\s+/g, ' ').trim()} ustawy`) : null
 }
 
 /** Ostrzeżenia do szkicu: brak numeru / NIP-u, różnica sumy z odczytem. */
 export function photoWarnings(p: PhotoInvoice, builtGross: number | null): string[] {
   const w: string[] = []
-  if (!p.number) w.push('Nie odczytałem numeru faktury – po wystawieniu dostanie kolejny numer z aplikacji. Wpisz oryginalny numer w szkicu.')
+  if (!p.number)
+    w.push(
+      'Nie odczytałem numeru faktury – po wystawieniu dostanie kolejny numer z aplikacji. Wpisz oryginalny numer w szkicu.',
+    )
   if (!p.buyerNip) w.push('Brak NIP-u nabywcy – sprawdź w szkicu.')
   if (p.grossTotal !== null && builtGross !== null && Math.abs(p.grossTotal - builtGross) >= 0.01)
-    w.push(`Suma z pozycji (${builtGross.toFixed(2).replace('.', ',')} грн) różni się od kwoty na zdjęciu (${p.grossTotal.toFixed(2).replace('.', ',')} грн) – sprawdź pozycje.`)
+    w.push(
+      `Suma z pozycji (${builtGross.toFixed(2).replace('.', ',')} грн) różni się od kwoty na zdjęciu (${p.grossTotal.toFixed(2).replace('.', ',')} грн) – sprawdź pozycje.`,
+    )
+  if (p.items.some(i => i.vat_rate === 'zw') && !p.exemptionBasis)
+    w.push(
+      'Stawka „zw”, ale nie odczytałem podstawy zwolnienia z VAT – przy zatwierdzeniu weźmiemy ją z poprzedniej faktury firmy; jeśli to inna podstawa, wpisz ją w „Edytuj”.',
+    )
   if (p.confidence < 0.7 || p.note) w.push(p.note ?? 'Odczyt zdjęcia jest niepewny – sprawdź pozycje i kwoty.')
   return w
 }
@@ -201,12 +246,16 @@ export interface PhotoDraftLine {
 }
 
 const plMoney = (n: number, currency = 'UAH') =>
-  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency === 'UAH' ? 'грн' : currency}`
+  `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency === 'UAH' ? 'грн' : currency}`
 const plDate = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '—')
 
 /** Krótkie podsumowanie jednego szkicu ze zdjęcia (WhatsApp). */
 export function formatPhotoDraft(d: PhotoDraftLine): string {
-  const pay = d.paymentMethod ? `${PAY_LABEL[d.paymentMethod] ?? d.paymentMethod}${d.paid ? ', zapłacona' : ''}` : d.paid ? 'zapłacona' : null
+  const pay = d.paymentMethod
+    ? `${PAY_LABEL[d.paymentMethod] ?? d.paymentMethod}${d.paid ? ', zapłacona' : ''}`
+    : d.paid
+      ? 'zapłacona'
+      : null
   return [
     `🧾 *Faktura ${d.number ?? '(bez numeru)'}* ze zdjęcia – nie ma jej w KSeF ani w Fakturach`,
     `Nabywca: ${d.buyerName ?? '❓ nieznany'}${d.buyerNip ? `, NIP ${d.buyerNip}` : ''}${d.buyerFromRegistry ? ' (nazwa z rejestru po NIP)' : ''}`,

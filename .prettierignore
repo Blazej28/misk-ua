@@ -1,0 +1,13 @@
+# Pliki generowane, dane i migracje SQL – bez formatowania
+.next/
+.cache/
+node_modules/
+public/
+pnpm-lock.yaml
+scripts/*.sql
+lib/i18n/*.json
+tests/fixtures/
+*.md
+next-env.d.ts
+# Generowana z menu przez tests/workspace-v2.test.ts
+docs/implementation/omega-product-v2/mapa-tras.md

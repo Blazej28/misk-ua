@@ -1,5 +1,6 @@
+import { round2 } from '@/lib/utils'
 /**
- * Kalkulacja ceny pozycji oferty z kosztów (cennik robocizny FACHOWCY, wzory z arkusza
+ * Kalkulacja ceny pozycji oferty z kosztów (cennik robocizny KUPCY, wzory z arkusza
  * „Zestawienie cen robocizny”). Włączana tylko dla firm z wierszem w offer_costing_settings.
  *
  * Oznaczenia jak w arkuszu (cena za jednostkę):
@@ -56,8 +57,9 @@ const n = (v: unknown): number => {
   const x = Number(v.replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(x) ? x : 0
 }
-const hasValue = (v: unknown) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(n(v)))
-export const round2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
+const hasValue = (v: unknown) =>
+  (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(n(v)))
+export { round2 }
 
 export interface CostingResult {
   waste_pct: number
@@ -126,12 +128,32 @@ export function calcCosting(c: ItemCosting, offer: OfferCosting): CostingResult 
 }
 
 /** Cena oferty z cennika przy podanych procentach (do zapisania jako cena netto w cenniku). */
-export function catalogPrice(p: { cost_base_material?: number | string | null; cost_aux_material?: number | string | null; cost_labor?: number | string | null }, s: OfferCosting): number {
-  return round2(calcCosting({ base: String(p.cost_base_material ?? 0), aux: String(p.cost_aux_material ?? 0), labor: String(p.cost_labor ?? 0) }, { ...s, mode: 'cost' }).price)
+export function catalogPrice(
+  p: {
+    cost_base_material?: number | string | null
+    cost_aux_material?: number | string | null
+    cost_labor?: number | string | null
+  },
+  s: OfferCosting,
+): number {
+  return round2(
+    calcCosting(
+      {
+        base: String(p.cost_base_material ?? 0),
+        aux: String(p.cost_aux_material ?? 0),
+        labor: String(p.cost_labor ?? 0),
+      },
+      { ...s, mode: 'cost' },
+    ).price,
+  )
 }
 
 /** Czy pozycja cennika ma rozpisane koszty (materiał pomocniczy lub robocizna). */
-export function hasCatalogCosts(p: { cost_aux_material?: number | string | null; cost_labor?: number | string | null; cost_base_material?: number | string | null }): boolean {
+export function hasCatalogCosts(p: {
+  cost_aux_material?: number | string | null
+  cost_labor?: number | string | null
+  cost_base_material?: number | string | null
+}): boolean {
   return p.cost_labor != null || p.cost_aux_material != null || p.cost_base_material != null
 }
 
@@ -217,9 +239,27 @@ export function suggestOverhead(items: CostItem[], todayMonth: string, months = 
 /** Wartości pozycji z wcześniejszych ofert (podpowiedzi przy kalkulacji). */
 export interface ItemPriceHistory {
   /** Ostatnio użyte (najnowsza oferta z tą pozycją) */
-  last: { offer_number: string; accepted: boolean; date: string; base: number; aux: number; labor: number; price: number } | null
+  last: {
+    offer_number: string
+    accepted: boolean
+    date: string
+    base: number
+    aux: number
+    labor: number
+    price: number
+  } | null
   /** Ostatnio zaakceptowane (domyślne przy dodaniu pozycji do nowej oferty) */
-  accepted: { offer_number: string; date: string; base: number; aux: number; labor: number; client_labor: number | null; waste_pct: number | null; profit_pct: number | null; overhead_pct: number | null } | null
+  accepted: {
+    offer_number: string
+    date: string
+    base: number
+    aux: number
+    labor: number
+    client_labor: number | null
+    waste_pct: number | null
+    profit_pct: number | null
+    overhead_pct: number | null
+  } | null
   /** Średnia z 3 ostatnich ofert (materiał pomocniczy i robocizna) */
   avg3: { count: number; aux: number; labor: number } | null
 }
@@ -238,7 +278,11 @@ const optNum = (v: unknown) => (hasValue(v) ? n(v) : null)
  * Historia cen pozycji cennika z ofert firmy. offers: od najnowszej. Pomija bieżącą ofertę (excludeId).
  * Jedna oferta liczy się raz na pozycję (pierwsze wystąpienie pozycji w ofercie).
  */
-export function itemPriceHistory(offers: HistoryOffer[], productIds: string[], excludeId?: string | null): Record<string, ItemPriceHistory> {
+export function itemPriceHistory(
+  offers: HistoryOffer[],
+  productIds: string[],
+  excludeId?: string | null,
+): Record<string, ItemPriceHistory> {
   const out: Record<string, ItemPriceHistory> = {}
   const seen: Record<string, { aux: number; labor: number }[]> = {}
   for (const id of productIds) {
@@ -257,7 +301,16 @@ export function itemPriceHistory(offers: HistoryOffer[], productIds: string[], e
       const aux = n(c.aux)
       const labor = n(c.labor)
       const h = out[pid]
-      if (!h.last) h.last = { offer_number: o.number, accepted: o.status === 'accepted', date: o.issue_date, base, aux, labor, price: n(it.unit_price) }
+      if (!h.last)
+        h.last = {
+          offer_number: o.number,
+          accepted: o.status === 'accepted',
+          date: o.issue_date,
+          base,
+          aux,
+          labor,
+          price: n(it.unit_price),
+        }
       if (!h.accepted && o.status === 'accepted') {
         h.accepted = {
           offer_number: o.number,

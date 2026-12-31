@@ -1,5 +1,12 @@
 /**
- * Języki interfejsu MiSKA.
+ * MiSK Україна: do wyboru tylko ukraiński (domyślny), rosyjski i angielski.
+ * Polski i niemiecki są w tej wersji wyłączone (polski zostaje tylko jako język źródłowy napisów).
+ */
+export const ENABLED_UI_LANGUAGES = ['uk', 'ru', 'en'] as const satisfies readonly UiLanguage[]
+
+export const DEFAULT_UI_LANGUAGE = 'uk' satisfies UiLanguage
+/**
+ * Języki interfejsu MiSKa.
  *
  * Program jest pisany po polsku, a tłumaczenie działa na gotowej stronie: każdy napis
  * (tekst, placeholder, podpowiedź) szukamy w słowniku „polski → wybrany język”.
@@ -16,17 +23,10 @@ export const ALL_UI_LANGUAGES = [
 ] as const
 
 export type UiLanguage = (typeof ALL_UI_LANGUAGES)[number]['code']
-export type TargetLanguage = Exclude<UiLanguage, 'pl'>
-
-/**
- * MiSK Україна: do wyboru tylko ukraiński (domyślny), rosyjski i angielski.
- * Polski i niemiecki są w tej wersji wyłączone (polski zostaje tylko jako język źródłowy napisów).
- */
-export const ENABLED_UI_LANGUAGES = ['uk', 'ru', 'en'] as const satisfies readonly UiLanguage[]
-export const DEFAULT_UI_LANGUAGE = 'uk' satisfies UiLanguage
-
-/** Języki pokazywane w przełączniku (kolejność jak w ENABLED_UI_LANGUAGES). */
+/** Języki do wyboru w tej wersji. */
 export const UI_LANGUAGES = ENABLED_UI_LANGUAGES.map(code => ALL_UI_LANGUAGES.find(l => l.code === code)!)
+
+export type TargetLanguage = Exclude<UiLanguage, 'pl'>
 
 export const LANG_COOKIE = 'msk_lang'
 export const LANG_STORAGE = 'msk-lang'

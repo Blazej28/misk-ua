@@ -4,13 +4,13 @@ import { Check, Eye, KeyRound, Loader2, Minus } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useCompanyAccess } from '@/lib/use-company-access'
-import { MODULE_LEVEL_LABELS, PERMISSIONS, PERSON_MODULES, roleLabel, type ModuleLevel } from '@/lib/team'
+import { MODULE_LEVEL_LABELS, PERMISSIONS, PERSON_MODULES, memberRoleLabel, type ModuleLevel } from '@/lib/team'
 import { MY_ACCESS_TEXTS as T } from '@/lib/team-access-texts'
 
 function Mark({ level }: { level: ModuleLevel }) {
-  if (level === 'full') return <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-  if (level === 'view') return <Eye className="h-4 w-4 shrink-0 text-sky-600" />
-  return <Minus className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+  if (level === 'full') return <Check className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+  if (level === 'view') return <Eye className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />
+  return <Minus className="h-4 w-4 shrink-0 text-muted-foreground" />
 }
 
 /** „Moje dostępy”: każda osoba w firmie widzi swoją rolę, uprawnienia i dostęp do modułów. */
@@ -25,8 +25,8 @@ export function MyAccess({ companyId, companyName }: { companyId: string; compan
       </Card>
     )
   }
-  const role = access.isSuperAdmin ? 'company_owner' : access.role ?? ''
-  const perms = PERMISSIONS
+  const role = access.isSuperAdmin ? 'company_owner' : (access.role ?? '')
+  const perms = PERMISSIONS.filter(p => p.key !== 'chief_accountant' || role === 'accountant')
   const mods = PERSON_MODULES.filter(m => access.myModules?.[m.key])
   return (
     <Card>
@@ -39,7 +39,7 @@ export function MyAccess({ companyId, companyName }: { companyId: string; compan
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">{T.role}:</span>
-          <Badge variant="secondary">{roleLabel(role)}</Badge>
+          <Badge variant="secondary">{memberRoleLabel(role, access.permissions)}</Badge>
         </div>
         {access.ownOnly && <p className="text-sm text-muted-foreground">{T.ownOnly}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -65,7 +65,9 @@ export function MyAccess({ companyId, companyName }: { companyId: string; compan
                       <Mark level={l} />
                       <span className={l === 'none' ? 'text-muted-foreground' : ''}>
                         {m.label}
-                        {l === 'view' && <span className="text-muted-foreground"> · {MODULE_LEVEL_LABELS.view.toLowerCase()}</span>}
+                        {l === 'view' && (
+                          <span className="text-muted-foreground"> · {MODULE_LEVEL_LABELS.view.toLowerCase()}</span>
+                        )}
                       </span>
                     </li>
                   )

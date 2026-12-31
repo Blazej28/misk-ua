@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { Link2, Loader2, Mail } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
 
@@ -26,7 +34,15 @@ interface Prepared {
   subject: string
   body: string
   link: string
-  history: { id: string; kind: Kind; to_email: string; subject: string; status: string; error: string | null; created_at: string }[]
+  history: {
+    id: string
+    kind: Kind
+    to_email: string
+    subject: string
+    status: string
+    error: string | null
+    created_at: string
+  }[]
 }
 
 /** Kopiuje do schowka link do faktury (podgląd i pobranie faktury z protokołem odbioru). */
@@ -113,7 +129,10 @@ export function InvoiceEmailDialog({
   const send = async () => {
     setSending(true)
     try {
-      await api(`/api/invoicing/invoices/${invoiceId}/email`, { method: 'POST', body: JSON.stringify({ kind, ...form }) })
+      await api(`/api/invoicing/invoices/${invoiceId}/email`, {
+        method: 'POST',
+        body: JSON.stringify({ kind, ...form }),
+      })
       toast.success(`Wysłano: ${KIND_LABEL[kind].toLowerCase()}`)
       setOpen(false)
       onSent?.()
@@ -131,19 +150,21 @@ export function InvoiceEmailDialog({
           <DialogHeader>
             <DialogTitle>Wyślij e-mail</DialogTitle>
             <DialogDescription>
-              Wiadomość zawiera link do podglądu i wydruku faktury. Po przyjęciu w KSeF dołączamy też plik XML e-faktury.
+              Wiadomość zawiera link do podglądu i wydruku faktury. Po przyjęciu w KSeF dołączamy też plik XML
+              e-faktury.
             </DialogDescription>
           </DialogHeader>
           {p && !p.configured && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-              Wysyłka e-maili nie jest jeszcze włączona. Administrator musi dodać w Vercel zmienne RESEND_API_KEY i EMAIL_FROM.
+              Wysyłka e-maili nie jest jeszcze włączona. Administrator musi dodać w Vercel zmienne RESEND_API_KEY i
+              EMAIL_FROM.
             </div>
           )}
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>Rodzaj wiadomości</Label>
               <Select value={kind} onValueChange={v => prepare(v as Kind)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Rodzaj wiadomości">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -156,16 +177,29 @@ export function InvoiceEmailDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Do</Label>
-                <Input value={form.to} placeholder="adres@firma.pl" onChange={e => setForm({ ...form, to: e.target.value })} />
+                <Input
+                  aria-label="Do"
+                  value={form.to}
+                  placeholder="adres@firma.pl"
+                  onChange={e => setForm({ ...form, to: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Kopia (opcjonalnie)</Label>
-                <Input value={form.cc} onChange={e => setForm({ ...form, cc: e.target.value })} />
+                <Input
+                  aria-label="Kopia (opcjonalnie)"
+                  value={form.cc}
+                  onChange={e => setForm({ ...form, cc: e.target.value })}
+                />
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Temat</Label>
-              <Input value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} />
+              <Input
+                aria-label="Temat"
+                value={form.subject}
+                onChange={e => setForm({ ...form, subject: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Treść</Label>
@@ -183,7 +217,8 @@ export function InvoiceEmailDialog({
                 <ul className="mt-2 space-y-1">
                   {p.history.map(h => (
                     <li key={h.id} className={h.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
-                      {new Date(h.created_at).toLocaleString('pl-PL')} · {KIND_LABEL[h.kind] ?? h.kind} · {h.to_email}
+                      {new Date(h.created_at).toLocaleString(APP_LOCALE)} · {KIND_LABEL[h.kind] ?? h.kind} ·{' '}
+                      {h.to_email}
                       {h.status === 'failed' ? ` · błąd: ${h.error}` : ''}
                     </li>
                   ))}

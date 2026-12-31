@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import type { Overview } from './ui'
 
 /** Dane panelu przechowalni (komplety, klienci, pojazdy, miejsca, opłaty, wizyty, wiadomości do wysłania). */

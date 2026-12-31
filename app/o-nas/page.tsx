@@ -6,23 +6,61 @@ import { COMPANY } from '@/lib/company/info'
 import s from '@/components/public-site/site.module.css'
 import { PhoneActions } from '@/components/public-site/phone-actions'
 import { siteFonts } from '@/components/public-site/fonts'
-import { PRICES_VISIBLE } from '@/lib/pricing/visibility'
+import { FEATURES } from '@/lib/marketing/features'
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { SiteThemeToggle } from '@/components/public-site/site-header'
+
+/** 5 najnowszych nazw z NEWS (lib/marketing/features.ts) – strona „O nas” aktualizuje się sama przy każdym wdrożeniu. */
+const RECENT = [...(FEATURES.news?.items ?? [])]
+  .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  .slice(0, 5)
+  .map(n => n.name)
 
 export const metadata: Metadata = {
   title: 'O nas – V TASK sp. z o.o. | Moja Super Księgowa',
   description:
-    'MiSKA tworzy V TASK sp. z o.o. z Katowic, software house: aplikacje webowe i mobilne, eCommerce, systemy CRM i rozwiązania AI. Pytania i wdrożenia: 731 282 923.',
+    'MiSKa tworzy V TASK sp. z o.o. z Katowic, software house: aplikacje webowe i mobilne, eCommerce, systemy CRM i rozwiązania AI. Pytania i wdrożenia: 731 282 923.',
 }
 
 export const dynamic = 'force-static'
 
 const SERVICES = [
-  { label: 'Web', title: 'Aplikacje webowe', text: 'Platformy, portale klienta, panele administracyjne i narzędzia wewnętrzne skrojone pod Twoje procesy.', stack: 'React · Next.js · Node.js · Java' },
-  { label: 'Mobile', title: 'Aplikacje mobilne', text: 'Aplikacje na iOS i Android z jednego kodu, zintegrowane z Twoim backendem i systemami.', stack: 'React Native · Flutter' },
-  { label: 'Sprzedaż', title: 'Sklepy eCommerce', text: 'Sklepy internetowe z integracją płatności, magazynu, kurierów i marketplace’ów.', stack: 'Shopify · WooCommerce · headless' },
-  { label: 'Wizerunek', title: 'Strony internetowe', text: 'Szybkie, czytelne strony firmowe z dobrym SEO i panelem do samodzielnej edycji treści.', stack: 'Astro · WordPress · CMS' },
-  { label: 'Procesy', title: 'Systemy CRM', text: 'CRM dopasowany do Twojej sprzedaży: lejki, oferty, automatyczne przypomnienia i raporty.', stack: 'custom · HubSpot · Pipedrive' },
-  { label: 'Rozwój', title: 'Utrzymanie i modernizacja', text: 'Przejmujemy istniejące systemy, robimy audyt kodu, aktualizujemy i rozwijamy je bez przestojów.', stack: 'audyt · migracje · chmura' },
+  {
+    label: 'Web',
+    title: 'Aplikacje webowe',
+    text: 'Platformy, portale klienta, panele administracyjne i narzędzia wewnętrzne skrojone pod Twoje procesy.',
+    stack: 'React · Next.js · Node.js · Java',
+  },
+  {
+    label: 'Mobile',
+    title: 'Aplikacje mobilne',
+    text: 'Aplikacje na iOS i Android z jednego kodu, zintegrowane z Twoim backendem i systemami.',
+    stack: 'React Native · Flutter',
+  },
+  {
+    label: 'Sprzedaż',
+    title: 'Sklepy eCommerce',
+    text: 'Sklepy internetowe z integracją płatności, magazynu, kurierów i marketplace’ów.',
+    stack: 'Shopify · WooCommerce · headless',
+  },
+  {
+    label: 'Wizerunek',
+    title: 'Strony internetowe',
+    text: 'Szybkie, czytelne strony firmowe z dobrym SEO i panelem do samodzielnej edycji treści.',
+    stack: 'Astro · WordPress · CMS',
+  },
+  {
+    label: 'Procesy',
+    title: 'Systemy CRM',
+    text: 'CRM dopasowany do Twojej sprzedaży: lejki, oferty, automatyczne przypomnienia i raporty.',
+    stack: 'custom · HubSpot · Pipedrive',
+  },
+  {
+    label: 'Rozwój',
+    title: 'Utrzymanie i modernizacja',
+    text: 'Przejmujemy istniejące systemy, robimy audyt kodu, aktualizujemy i rozwijamy je bez przestojów.',
+    stack: 'audyt · migracje · chmura',
+  },
 ]
 
 const BOARD = [
@@ -32,7 +70,8 @@ const BOARD = [
     photo: '/images/zespol/maritsa-mkrtchyan.jpeg',
     position: '57% 20%',
     bio: 'Wieloletnie doświadczenie w zarządzaniu operacyjnym i rozwoju biznesu w sektorze usług HR.',
-    quote: 'Odpowiada za rozwój firmy i długofalowe relacje z klientami: wskazuje, co usprawnić, i dobiera do tego technologię.',
+    quote:
+      'Odpowiada za rozwój firmy i długofalowe relacje z klientami: wskazuje, co usprawnić, i dobiera do tego technologię.',
   },
   {
     name: 'Błażej Dąbrowski',
@@ -40,7 +79,8 @@ const BOARD = [
     photo: '/images/zespol/blazej-dabrowski.jpeg',
     position: '50% 30%',
     bio: 'Przedsiębiorca z wieloletnim doświadczeniem w budowaniu biznesów w różnych sektorach.',
-    quote: 'Odpowiada za relacje z klientami i partnerami, nowe możliwości współpracy i inicjowanie projektów technologicznych.',
+    quote:
+      'Odpowiada za relacje z klientami i partnerami, nowe możliwości współpracy i inicjowanie projektów technologicznych.',
   },
 ]
 
@@ -53,11 +93,26 @@ export default function AboutPage() {
             vtask<b>.</b>
           </Link>
           <nav className={s.nav} aria-label="Nawigacja">
-            <a href="#uslugi" className={s.navHide}>Usługi</a>
-            <a href="#produkty" className={s.navHide}>Produkty</a>
-            <a href="#zespol" className={s.navHide}>Zespół</a>
-            <Link href="/welcome" className={s.navHide}>MiSKA</Link>
-            <a href="#kontakt" className={`${s.btn} ${s.btnSm}`}>Kontakt</a>
+            <a href="#uslugi" className={s.navHide}>
+              Usługi
+            </a>
+            <a href="#produkty" className={s.navHide}>
+              Produkty
+            </a>
+            <a href="#zespol" className={s.navHide}>
+              Zespół
+            </a>
+            <Link href="/welcome" className={s.navHide}>
+              MiSKA
+            </Link>
+            <a href="#kontakt" className={`${s.btn} ${s.btnSm}`}>
+              Kontakt
+            </a>
+            {/* Wybór języka programu (ten sam co na logowaniu i w menu konta) */}
+            <span className={s.navTools}>
+              <LanguageSwitcher className={s.navLang} />
+              <SiteThemeToggle />
+            </span>
           </nav>
         </div>
       </header>
@@ -71,12 +126,22 @@ export default function AboutPage() {
                 Technologia, która <em>pracuje</em> na Twój biznes.
               </h1>
               <p className={s.lead}>
-                {COMPANY.name} tworzy aplikacje webowe i mobilne, sklepy internetowe, systemy CRM i rozwiązania oparte na AI.
-                Jesteśmy twórcami programu księgowego MiSKA, aplikacji vtask i serwisu z kolorowankami dla dzieci Fikumiku.
+                {COMPANY.name} tworzy aplikacje webowe i mobilne, sklepy internetowe, systemy CRM i rozwiązania oparte
+                na AI. Jesteśmy twórcami programu księgowego MiSKA, aplikacji vtask i serwisu z kolorowankami dla dzieci
+                Fikumiku.
               </p>
               <div className={s.actions}>
-                <a href={COMPANY.phoneHref} className={s.btn}>Zadzwoń: 731 282 923 →</a>
-                <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnLine}`}>Napisz na WhatsApp</a>
+                <a href={COMPANY.phoneHref} className={s.btn}>
+                  Zadzwoń: 731 282 923 →
+                </a>
+                <a
+                  href={COMPANY.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${s.btn} ${s.btnLine}`}
+                >
+                  Napisz na WhatsApp
+                </a>
                 <a href={COMPANY.appUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnLine}`}>
                   Zobacz vtask.app
                 </a>
@@ -85,16 +150,50 @@ export default function AboutPage() {
 
             <aside className={s.card} aria-label="Dane spółki">
               <div className={s.cardHead}>
-                <span className={s.mono}><span className={s.dot} aria-hidden="true" />spółka aktywna</span>
+                <span className={s.mono}>
+                  <span className={s.dot} aria-hidden="true" />
+                  spółka aktywna
+                </span>
                 <span className={`${s.mono} ${s.muted}`}>dane z KRS</span>
               </div>
               <ul className={s.facts}>
-                <li><span>Nazwa</span><span>{COMPANY.name}</span></li>
-                {COMPANY.address && <li><span>Siedziba</span><span>{COMPANY.address}</span></li>}
-                {COMPANY.nip && <li><span>NIP</span><span>{COMPANY.nip}</span></li>}
-                {COMPANY.regon && <li><span>REGON</span><span>{COMPANY.regon}</span></li>}
-                {COMPANY.krs && <li><span>KRS</span><span>{COMPANY.krs}</span></li>}
-                <li><span>Telefon</span><span><a href={COMPANY.phoneHref}>{COMPANY.phone}</a> · <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a></span></li>
+                <li>
+                  <span>Nazwa</span>
+                  <span>{COMPANY.name}</span>
+                </li>
+                {COMPANY.address && (
+                  <li>
+                    <span>Siedziba</span>
+                    <span>{COMPANY.address}</span>
+                  </li>
+                )}
+                {COMPANY.nip && (
+                  <li>
+                    <span>NIP</span>
+                    <span>{COMPANY.nip}</span>
+                  </li>
+                )}
+                {COMPANY.regon && (
+                  <li>
+                    <span>REGON</span>
+                    <span>{COMPANY.regon}</span>
+                  </li>
+                )}
+                {COMPANY.krs && (
+                  <li>
+                    <span>KRS</span>
+                    <span>{COMPANY.krs}</span>
+                  </li>
+                )}
+                <li>
+                  <span>Telefon</span>
+                  <span>
+                    <a href={COMPANY.phoneHref}>{COMPANY.phone}</a> ·{' '}
+                    <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">
+                      WhatsApp
+                    </a>
+                  </span>
+                </li>
               </ul>
               <div className={`${s.cardFoot} ${s.mono}`}>pytania o program i wdrożenia: pon.–pt. 8:00–16:00</div>
             </aside>
@@ -103,10 +202,34 @@ export default function AboutPage() {
 
         <section className={s.strip} aria-label="Najważniejsze informacje">
           <div className={`${s.wrap} ${s.stripGrid}`}>
-            <div className={s.fact}><strong>Katowice</strong><span>siedziba spółki, projekty w całej Europie</span></div>
-            <div className={s.fact}><strong>3 produkty</strong><span>MiSKA (księgowość z AI), vtask (praca tymczasowa) i Fikumiku (kolorowanki dla dzieci)</span></div>
-            <div className={s.fact}><strong>PL · EN</strong><span>pracujemy po polsku i angielsku</span></div>
-            <div className={s.fact}><strong><a href={COMPANY.phoneHref} className={s.plainLink}>731 282 923</a></strong><span>pytania i wdrożenia · <a href={COMPANY.phoneHref}>zadzwoń</a> · <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a></span></div>
+            <div className={s.fact}>
+              <strong>Katowice</strong>
+              <span>siedziba spółki, projekty w całej Europie</span>
+            </div>
+            <div className={s.fact}>
+              <strong>3 produkty</strong>
+              <span>
+                Moja Super Księgowa (MiSK – Twój portfel biznesowy), vtask (praca tymczasowa) i Fikumiku (kolorowanki
+                dla dzieci)
+              </span>
+            </div>
+            <div className={s.fact}>
+              <strong>PL · EN</strong>
+              <span>pracujemy po polsku i angielsku</span>
+            </div>
+            <div className={s.fact}>
+              <strong>
+                <a href={COMPANY.phoneHref} className={s.plainLink}>
+                  731 282 923
+                </a>
+              </strong>
+              <span>
+                pytania i wdrożenia · <a href={COMPANY.phoneHref}>zadzwoń</a> ·{' '}
+                <a href={COMPANY.whatsappHref} target="_blank" rel="noopener noreferrer">
+                  WhatsApp
+                </a>
+              </span>
+            </div>
           </div>
         </section>
 
@@ -114,14 +237,20 @@ export default function AboutPage() {
           <div className={s.wrap}>
             <div className={s.head}>
               <h2 id="services-heading">Czym się zajmujemy</h2>
-              <p>Od strony internetowej po system, na którym działa cała firma. Każdy projekt prowadzimy od pomysłu do wdrożenia i dalszego rozwoju.</p>
+              <p>
+                Od strony internetowej po system, na którym działa cała firma. Każdy projekt prowadzimy od pomysłu do
+                wdrożenia i dalszego rozwoju.
+              </p>
             </div>
 
             <article className={s.pipeline} aria-labelledby="ai-heading">
               <div>
                 <p className={s.label}>AI pipelines</p>
                 <h3 id="ai-heading">AI, które wykonuje pracę, a nie tylko odpowiada na pytania</h3>
-                <p>Dokumenty, maile i zgłoszenia trafiają do pipeline’u, który odczytuje dane i zapisuje wynik w Twoim systemie. Człowiek zatwierdza tylko wyjątki. Tak działa odczyt faktur w MiSKA.</p>
+                <p>
+                  Dokumenty, maile i zgłoszenia trafiają do pipeline’u, który odczytuje dane i zapisuje wynik w Twoim
+                  systemie. Człowiek zatwierdza tylko wyjątki. Tak działa odczyt faktur w MiSKA.
+                </p>
                 <ul className={s.uses} aria-label="Przykładowe zastosowania">
                   <li>odczyt faktur i umów</li>
                   <li>chatbot na danych firmy</li>
@@ -131,11 +260,41 @@ export default function AboutPage() {
                 </ul>
               </div>
               <ol className={s.flow} aria-label="Jak działa AI pipeline">
-                <li><div><strong>Dane wejściowe</strong><span>PDF, e-mail, formularz, skan</span></div><em>input</em></li>
-                <li><div><strong>Ekstrakcja i przygotowanie</strong><span>OCR, podział na fragmenty, czyszczenie</span></div><em>prep</em></li>
-                <li className={s.core}><div><strong>Model AI</strong><span>rozumie treść, wyciąga dane, klasyfikuje</span></div><em>LLM</em></li>
-                <li><div><strong>Walidacja</strong><span>reguły biznesowe i akceptacja człowieka</span></div><em>check</em></li>
-                <li><div><strong>Twój system</strong><span>CRM, ERP, księgowość</span></div><em>output</em></li>
+                <li>
+                  <div>
+                    <strong>Dane wejściowe</strong>
+                    <span>PDF, e-mail, formularz, skan</span>
+                  </div>
+                  <em>input</em>
+                </li>
+                <li>
+                  <div>
+                    <strong>Ekstrakcja i przygotowanie</strong>
+                    <span>OCR, podział na fragmenty, czyszczenie</span>
+                  </div>
+                  <em>prep</em>
+                </li>
+                <li className={s.core}>
+                  <div>
+                    <strong>Model AI</strong>
+                    <span>rozumie treść, wyciąga dane, klasyfikuje</span>
+                  </div>
+                  <em>LLM</em>
+                </li>
+                <li>
+                  <div>
+                    <strong>Walidacja</strong>
+                    <span>reguły biznesowe i akceptacja człowieka</span>
+                  </div>
+                  <em>check</em>
+                </li>
+                <li>
+                  <div>
+                    <strong>Twój system</strong>
+                    <span>CRM, ERP, księgowość</span>
+                  </div>
+                  <em>output</em>
+                </li>
               </ol>
             </article>
 
@@ -156,30 +315,61 @@ export default function AboutPage() {
           <div className={s.wrap}>
             <div className={s.head}>
               <div>
-                <p className={s.label} style={{ marginBottom: 14 }}>Nasz własny produkt</p>
+                <p className={s.label} style={{ marginBottom: 14 }}>
+                  Nasz własny produkt
+                </p>
                 <h2 id="product-heading">vtask: praca tymczasowa na mapie, w kilka minut</h2>
               </div>
-              <p>Marketplace, który łączy firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć: oferta na mapie, aplikowanie jednym kliknięciem, czat z firmą.</p>
+              <p>
+                Marketplace, który łączy firmy szukające ludzi do pracy na dziś z osobami gotowymi ją podjąć: oferta na
+                mapie, aplikowanie jednym kliknięciem, czat z firmą.
+              </p>
             </div>
 
             <div className={s.productMain}>
               <ul className={s.features}>
-                <li><strong>Oferty na mapie</strong><span>Wyszukiwanie po odległości i stawce.</span></li>
-                <li><strong>Logowanie kodem SMS</strong><span>Rejestracja w mniej niż minutę.</span></li>
-                <li><strong>Czat na żywo</strong><span>Rozmowa z firmą od razu po aplikowaniu.</span></li>
-                <li><strong>Płatności i KSeF</strong><span>Płatności online i automatyczne e-faktury.</span></li>
+                <li>
+                  <strong>Oferty na mapie</strong>
+                  <span>Wyszukiwanie po odległości i stawce.</span>
+                </li>
+                <li>
+                  <strong>Logowanie kodem SMS</strong>
+                  <span>Rejestracja w mniej niż minutę.</span>
+                </li>
+                <li>
+                  <strong>Czat na żywo</strong>
+                  <span>Rozmowa z firmą od razu po aplikowaniu.</span>
+                </li>
+                <li>
+                  <strong>Płatności i KSeF</strong>
+                  <span>Płatności online i automatyczne e-faktury.</span>
+                </li>
               </ul>
               <div className={s.phoneWrap} aria-hidden="true">
                 <div className={s.phone}>
                   <div className={s.screen}>
-                    <div className={s.appBar}><i />Oferty w pobliżu<span>≤ 5 km</span></div>
-                    <span className={s.pin} style={{ left: '28%', top: '30%' }}>32 zł/h</span>
-                    <span className={`${s.pin} ${s.pinHot}`} style={{ left: '70%', top: '41%' }}>45 zł/h</span>
-                    <span className={s.pin} style={{ left: '38%', top: '62%' }}>30 zł/h</span>
-                    <span className={s.pin} style={{ left: '80%', top: '22%' }}>38 zł/h</span>
+                    <div className={s.appBar}>
+                      <i />
+                      Oferty w pobliżu<span>≤ 5 km</span>
+                    </div>
+                    <span className={s.pin} style={{ left: '28%', top: '30%' }}>
+                      32 грн/h
+                    </span>
+                    <span className={`${s.pin} ${s.pinHot}`} style={{ left: '70%', top: '41%' }}>
+                      45 грн/h
+                    </span>
+                    <span className={s.pin} style={{ left: '38%', top: '62%' }}>
+                      30 грн/h
+                    </span>
+                    <span className={s.pin} style={{ left: '80%', top: '22%' }}>
+                      38 грн/h
+                    </span>
                     <span className={s.me} />
                     <div className={s.sheet}>
-                      <div className={s.sheetRow}><b>Kelner na wesele</b><span className={s.rate}>45 zł/h</span></div>
+                      <div className={s.sheetRow}>
+                        <b>Kelner na wesele</b>
+                        <span className={s.rate}>45 грн/h</span>
+                      </div>
                       <small>Sobota 14:00–23:00 · 1,2 km od Ciebie</small>
                       <div className={s.apply}>Aplikuj</div>
                     </div>
@@ -192,11 +382,28 @@ export default function AboutPage() {
               <div>
                 <p className={s.label}>Program księgowy</p>
                 <h3 id="miska-heading">MiSKA: Moja Interaktywna Super Księgowa AI</h3>
-                <p>Program księgowy online z asystentką AI, który łączy firmę z jej księgową lub biurem rachunkowym: faktury i KSeF, dokumenty, księgowość, kadry i płace, kontakt przez WhatsApp.</p>
+                <p>
+                  Program księgowy online z asystentką AI MiSKą, który łączy firmę z jej księgową lub biurem
+                  rachunkowym: faktury i KSeF, bank, dokumenty, księgowość, kadry i płace, Panel inwestora, Panel biura
+                  z AML, kontakt przez WhatsApp. Dane polskiej wersji są w UE (Frankfurt).
+                </p>
+                {RECENT.length > 0 && (
+                  <p>
+                    <strong>Ostatnio dodaliśmy</strong> (stan na {FEATURES.updated}): {RECENT.join(' · ')}.{' '}
+                    <Link href="/welcome#nowosci">Wszystkie nowości →</Link>
+                  </p>
+                )}
               </div>
               <div className={s.actions} style={{ marginTop: 0 }}>
-                <Link href="/welcome" className={s.btn}>Poznaj MiSKA →</Link>
-                <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link>
+                <Link href="/welcome" className={s.btn}>
+                  Poznaj program →
+                </Link>
+                <Link href="/funkcje" className={`${s.btn} ${s.btnLine}`}>
+                  Wszystkie funkcje
+                </Link>
+                <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>
+                  Cennik
+                </Link>
               </div>
             </article>
 
@@ -204,10 +411,15 @@ export default function AboutPage() {
               <div>
                 <p className={s.label}>Dla rodzin</p>
                 <h3 id="fikumiku-heading">Fikumiku: kolorowanki, które rysuje Twoje dziecko</h3>
-                <p>Dziecko mówi, co chce pokolorować, a Fiku rysuje to w chwilę. Książeczki i bajki do druku, kolorowanki ze zdjęć i activity booki z łamigłówkami.</p>
+                <p>
+                  Dziecko mówi, co chce pokolorować, a Fiku rysuje to w chwilę. Książeczki i bajki do druku, kolorowanki
+                  ze zdjęć i activity booki z łamigłówkami.
+                </p>
               </div>
               <div className={s.actions} style={{ marginTop: 0 }}>
-                <a href="https://fikumiku.studio" target="_blank" rel="noopener" className={s.btn}>Poznaj Fikumiku →</a>
+                <a href="https://fikumiku.studio" target="_blank" rel="noopener" className={s.btn}>
+                  Poznaj Fikumiku →
+                </a>
               </div>
             </article>
           </div>
@@ -217,13 +429,22 @@ export default function AboutPage() {
           <div className={s.wrap}>
             <div className={s.head}>
               <h2 id="team-heading">Ludzie V TASK</h2>
-              <p>Zarząd dba o relacje i cele biznesowe, zespół inżynierski o to, żeby technologia działała. Z jednymi i drugimi rozmawiasz bezpośrednio.</p>
+              <p>
+                Zarząd dba o relacje i cele biznesowe, zespół inżynierski o to, żeby technologia działała. Z jednymi i
+                drugimi rozmawiasz bezpośrednio.
+              </p>
             </div>
             <div className={s.board}>
               {BOARD.map(m => (
                 <article key={m.name} className={s.leader}>
                   <figure>
-                    <Image src={m.photo} alt={`${m.name}, ${m.role.split(' · ')[0]} ${COMPANY.name}`} fill sizes="(max-width: 720px) 100vw, 300px" style={{ objectPosition: m.position }} />
+                    <Image
+                      src={m.photo}
+                      alt={`${m.name}, ${m.role.split(' · ')[0]} ${COMPANY.name}`}
+                      fill
+                      sizes="(max-width: 720px) 100vw, 300px"
+                      style={{ objectPosition: m.position }}
+                    />
                   </figure>
                   <div className={s.leaderBody}>
                     <p className={s.label}>Zarząd</p>
@@ -241,12 +462,19 @@ export default function AboutPage() {
         <section className={`${s.section} ${s.band} ${s.contact}`} id="kontakt" aria-labelledby="contact-heading">
           <div className={`${s.wrap} ${s.contactGrid}`}>
             <div>
-              <h2 id="contact-heading">Opowiedz nam, co <em>budujesz</em>.</h2>
-              <p>Zadzwoń w sprawie MiSKA, wdrożenia albo własnego projektu. Możesz też zostawić kontakt w czacie MiSKA w prawym dolnym rogu.</p>
+              <h2 id="contact-heading">
+                Opowiedz nam, co <em>budujesz</em>.
+              </h2>
+              <p>
+                Zadzwoń w sprawie MiSKA, wdrożenia albo własnego projektu. Możesz też zostawić kontakt w czacie MiSKA w
+                prawym dolnym rogu.
+              </p>
             </div>
             <div className={s.reach}>
               <div className={s.reachRow}>
-                <a href={COMPANY.phoneHref} className={s.reachNumber}>{COMPANY.phone}</a>
+                <a href={COMPANY.phoneHref} className={s.reachNumber}>
+                  {COMPANY.phone}
+                </a>
                 <small>pytania i wdrożenia</small>
                 <PhoneActions className={s.reachActions} />
               </div>
@@ -263,27 +491,65 @@ export default function AboutPage() {
         <div className={s.wrap}>
           <div className={s.cols}>
             <div>
-              <Link href="/welcome" className={s.logo}>vtask<b>.</b></Link>
-              <p className={s.tagline}>Aplikacje, eCommerce, CRM i AI dla firm w Polsce i Europie. Twórcy programu MiSKA.</p>
+              <Link href="/welcome" className={s.logo}>
+                vtask<b>.</b>
+              </Link>
+              <p className={s.tagline}>
+                Aplikacje, eCommerce, CRM i AI dla firm w Polsce i Europie. Twórcy programu MiSKA.
+              </p>
             </div>
             <div>
               <p className={s.label}>Spółka</p>
               <p className={s.legal}>
                 {COMPANY.name}
-                {COMPANY.address && <><br />{COMPANY.address}</>}
-                {COMPANY.nip && <><br />NIP {COMPANY.nip}</>}
-                {(COMPANY.regon || COMPANY.krs) && <><br />{[COMPANY.regon && `REGON ${COMPANY.regon}`, COMPANY.krs && `KRS ${COMPANY.krs}`].filter(Boolean).join(' · ')}</>}
+                {COMPANY.address && (
+                  <>
+                    <br />
+                    {COMPANY.address}
+                  </>
+                )}
+                {COMPANY.nip && (
+                  <>
+                    <br />
+                    NIP {COMPANY.nip}
+                  </>
+                )}
+                {(COMPANY.regon || COMPANY.krs) && (
+                  <>
+                    <br />
+                    {[COMPANY.regon && `REGON ${COMPANY.regon}`, COMPANY.krs && `KRS ${COMPANY.krs}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </>
+                )}
               </p>
             </div>
             <div>
               <p className={s.label}>Na skróty</p>
               <ul>
-                <li><Link href="/welcome">MiSKA – strona główna</Link></li>
-                <li><Link href="/welcome#cennik">{PRICES_VISIBLE ? 'Cennik' : 'Ceny'}</Link></li>
-                <li><a href="https://fikumiku.studio" target="_blank" rel="noopener">Fikumiku – kolorowanki dla dzieci</a></li>
-                <li><Link href="/login">Zaloguj się</Link></li>
-                <li><Link href="/regulamin">Regulamin</Link></li>
-                <li><Link href="/polityka-prywatnosci">Polityka prywatności</Link></li>
+                <li>
+                  <Link href="/welcome">MiSKa – strona główna</Link>
+                </li>
+                <li>
+                  <Link href="/funkcje">Funkcje MiSKa</Link>
+                </li>
+                <li>
+                  <Link href="/welcome#cennik">Cennik</Link>
+                </li>
+                <li>
+                  <a href="https://fikumiku.studio" target="_blank" rel="noopener">
+                    Fikumiku – kolorowanki dla dzieci
+                  </a>
+                </li>
+                <li>
+                  <Link href="/login">Zaloguj się</Link>
+                </li>
+                <li>
+                  <Link href="/regulamin">Regulamin</Link>
+                </li>
+                <li>
+                  <Link href="/polityka-prywatnosci">Polityka prywatności</Link>
+                </li>
               </ul>
             </div>
           </div>

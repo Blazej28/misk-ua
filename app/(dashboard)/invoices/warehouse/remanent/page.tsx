@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import type { Stocktake } from '@/lib/warehouse/stocktake-core'
 
@@ -35,7 +35,9 @@ export default function StocktakesPage() {
   const load = useCallback(async () => {
     if (!companyId) return
     try {
-      const r = await api<{ enabled: boolean; setup?: string; stocktakes: Stocktake[] }>(`/api/invoicing/warehouse/stocktakes?company_id=${companyId}`)
+      const r = await api<{ enabled: boolean; setup?: string; stocktakes: Stocktake[] }>(
+        `/api/invoicing/warehouse/stocktakes?company_id=${companyId}`,
+      )
       setSetup(r.enabled ? null : (r.setup ?? null))
       setList(r.stocktakes)
     } catch (e) {
@@ -77,21 +79,31 @@ export default function StocktakesPage() {
           </Button>
         }
       />
-      {setup && <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Remanent: {setup}</div>}
+      {setup && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          Remanent: {setup}
+        </div>
+      )}
 
       {!setup && !open && (
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-end">
             <div className="space-y-1.5">
               <Label>Stan na dzień</Label>
-              <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+              <Input aria-label="Stan na dzień" type="date" value={date} onChange={e => setDate(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>Nazwa</Label>
-              <Input placeholder={`Remanent ${date.slice(0, 4)}`} value={title} onChange={e => setTitle(e.target.value)} />
+              <Input
+                aria-label="Nazwa"
+                placeholder={`Remanent ${date.slice(0, 4)}`}
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+              />
             </div>
             <Button disabled={creating || !date} onClick={create}>
-              {creating ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />} Nowy remanent
+              {creating ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}{' '}
+              Nowy remanent
             </Button>
           </CardContent>
         </Card>
@@ -107,7 +119,11 @@ export default function StocktakesPage() {
         <Card>
           <CardContent className="divide-y p-0">
             {list.map(s => (
-              <Link key={s.id} href={`/invoices/warehouse/remanent/${s.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+              <Link
+                key={s.id}
+                href={`/invoices/warehouse/remanent/${s.id}`}
+                className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50"
+              >
                 <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{s.title ?? 'Remanent'}</div>
@@ -115,7 +131,13 @@ export default function StocktakesPage() {
                     stan na {s.stocktake_date} · spisano {s.counted ?? 0} z {s.lines ?? 0} poz.
                   </div>
                 </div>
-                <span className={s.status === 'open' ? 'text-xs font-medium text-amber-600' : 'text-xs text-muted-foreground'}>
+                <span
+                  className={
+                    s.status === 'open'
+                      ? 'text-xs font-medium text-amber-700 dark:text-amber-400'
+                      : 'text-xs text-muted-foreground'
+                  }
+                >
                   {s.status === 'open' ? 'w trakcie' : `zamknięty ${s.closed_at?.slice(0, 10) ?? ''}`}
                 </span>
               </Link>

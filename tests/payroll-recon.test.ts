@@ -1,3 +1,4 @@
+import { LEDGER } from '@/lib/hr/payroll-recon/texts'
 import { describe, expect, it } from 'vitest'
 import {
   cellDate,
@@ -11,7 +12,6 @@ import {
   type ReconPersonInput,
 } from '@/lib/hr/payroll-recon/core'
 import { demandLetterHtml, reconSheetRows } from '@/lib/hr/payroll-recon/export'
-import { LEDGER } from '@/lib/hr/payroll-recon/texts'
 
 // Wyłącznie fikcyjne osoby i kwoty.
 const due = (id: string, period: string, date: string, amount: number, deductions = 0) => ({

@@ -1,8 +1,8 @@
 /**
- * Google Календар – тексти версії UA. Код модуля (lib/gcal/*) спільний для PL, SK і UA; відрізняється лише цей файл.
+ * Kalendarz Google – teksty wersji PL. Kod modułu (lib/gcal/*) jest wspólny dla PL, SK i UA; różni się tylko ten plik.
  */
 export const GT = {
-  /** Мова відповідей і описів від AI */
+  /** Język odpowiedzi i opisów od AI */
   language: 'українська',
   name: 'Google Календар',
   integrationDesc:
@@ -33,7 +33,7 @@ export const GT = {
   addToCalendar: 'Додати до календаря',
   added: (title: string) => `Додано до Google Календаря: ${title}`,
   openInGoogle: 'Відкрити в Google',
-  // форма
+  // formularz
   fTitle: 'Назва',
   fDate: 'Дата',
   fStart: 'З',
@@ -47,7 +47,7 @@ export const GT = {
   fNoDate: 'У листі немає однозначного терміну – вкажіть дату й час.',
   fConflict: (list: string) => `Увага, у цей час у вас уже є: ${list}`,
   fConnectFirst: 'Спершу підключіть Google Календар (Інтеграції → «Google Календар»).',
-  // бронювання з листів
+  // rezerwacje z maili
   bookingTitle: 'Візити з Booksy та інших систем бронювання',
   bookingDesc:
     'Налаштуйте в пошті пересилання листів від Booksy (новий візит, зміна, скасування) на адресу MiSK компанії. MiSK сам додасть візит до вашого календаря, перенесе його або видалить.',
@@ -65,7 +65,7 @@ export const GT = {
   phone: 'Тел.',
   bookingNo: '№ бронювання',
   bookingFromNote: (source: string) => `Додано MiSK з листа ${source}.`,
-  // MiSKA
+  // MiSKa
   miskaConfirmAdd: (title: string, when: string) => `Додати до Google Календаря: «${title}», ${when}?`,
   miskaAdded: (title: string, when: string) => `Додано до Google Календаря: «${title}», ${when}.`,
   miskaOpenCalendar: 'Відкрити календар',

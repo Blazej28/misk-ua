@@ -24,7 +24,9 @@ describe('sanitizeEmployeeInput', () => {
   })
 
   it('odrzuca zły PESEL, status i datę', () => {
-    expect(sanitizeEmployeeInput({ first_name: 'A', last_name: 'B', pesel: '123' })).toEqual({ error: 'PESEL musi mieć 11 cyfr' })
+    expect(sanitizeEmployeeInput({ first_name: 'A', last_name: 'B', pesel: '123' })).toEqual({
+      error: 'PESEL musi mieć 11 cyfr',
+    })
     expect(sanitizeEmployeeInput({ status: 'boss' }, { partial: true })).toEqual({ error: 'Nieprawidłowy status' })
     expect(sanitizeEmployeeInput({ hire_date: '1.1.2026' }, { partial: true })).toEqual({ error: 'Nieprawidłowa data' })
   })

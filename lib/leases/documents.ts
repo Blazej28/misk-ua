@@ -10,7 +10,12 @@ import { linkLeaseInvoices } from './server'
  */
 
 export type LeaseDocType = 'contract' | 'schedule' | 'annex' | 'other'
-export const LEASE_DOC_LABEL: Record<LeaseDocType, string> = { contract: 'Umowa', schedule: 'Harmonogram', annex: 'Aneks', other: 'Inny plik' }
+export const LEASE_DOC_LABEL: Record<LeaseDocType, string> = {
+  contract: 'Umowa',
+  schedule: 'Harmonogram',
+  annex: 'Aneks',
+  other: 'Inny plik',
+}
 
 const norm = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
@@ -47,7 +52,11 @@ export function pickLease(r: ContractReading, leases: LeaseRow[], vehicleId: str
 }
 
 /** Pola z odczytu do zapisania w umowie (tylko te, które umowa ma puste — nie nadpisujemy wpisanych ręcznie). */
-export function fieldsFromReading(r: ContractReading, existing: Record<string, unknown> | null, vehicleId: string | null): Record<string, unknown> {
+export function fieldsFromReading(
+  r: ContractReading,
+  existing: Record<string, unknown> | null,
+  vehicleId: string | null,
+): Record<string, unknown> {
   const passenger = r.vehicle?.passenger
   const fuel = r.vehicle?.fuel
   const vehicle = r.subject_kind === 'vehicle' || !!r.vehicle
@@ -57,7 +66,9 @@ export function fieldsFromReading(r: ContractReading, existing: Record<string, u
     contract_number: r.contract_number,
     lease_type: r.lease_type,
     subject_kind: r.subject_kind ?? (vehicle ? 'vehicle' : null),
-    subject_name: r.subject_name ?? ([r.vehicle?.make, r.vehicle?.model, r.vehicle?.registration].filter(Boolean).join(' ') || null),
+    subject_name:
+      r.subject_name ??
+      ([r.vehicle?.make, r.vehicle?.model, r.vehicle?.registration].filter(Boolean).join(' ') || null),
     vehicle_id: vehicleId,
     start_date: r.start_date,
     end_date: r.end_date,
@@ -100,9 +111,22 @@ export async function attachLeaseDocument(opts: {
 }): Promise<{ leaseId: string | null; created: boolean; message: string | null }> {
   const supabase = createServiceRoleClient()
   try {
-    const { data: company } = await supabase.from('companies').select('id, name, nip').eq('id', opts.companyId).maybeSingle()
-    const readable = opts.file && (opts.docType === 'contract' || opts.docType === 'schedule' || opts.docType === 'annex' || !opts.leaseId)
-    const read = readable && company ? await readLeaseContract({ file: opts.file!, company: { id: company.id, name: company.name ?? '', nip: company.nip ?? null }, userId: opts.userId }) : { reading: null }
+    const { data: company } = await supabase
+      .from('companies')
+      .select('id, name, nip')
+      .eq('id', opts.companyId)
+      .maybeSingle()
+    const readable =
+      opts.file &&
+      (opts.docType === 'contract' || opts.docType === 'schedule' || opts.docType === 'annex' || !opts.leaseId)
+    const read =
+      readable && company
+        ? await readLeaseContract({
+            file: opts.file!,
+            company: { id: company.id, name: company.name ?? '', nip: company.nip ?? null },
+            userId: opts.userId,
+          })
+        : { reading: null }
     const r = read.reading && read.reading.is_lease !== false ? read.reading : null
 
     const [{ data: leases }, { data: cars }] = await Promise.all([
@@ -115,10 +139,10 @@ export async function attachLeaseDocument(opts: {
       const vin = norm(r.vehicle.vin)
       const byVin = vin.length === 17 ? (cars ?? []).find(c => norm(c.vin) === vin) : undefined
       const reg = normalizeRegistration(r.vehicle.registration)
-      vehicleId = byVin?.id ?? (reg.length >= 4 ? findRegistrationInText(reg, cars ?? [])?.id ?? null : null)
+      vehicleId = byVin?.id ?? (reg.length >= 4 ? (findRegistrationInText(reg, cars ?? [])?.id ?? null) : null)
     }
 
-    let lease = opts.leaseId ? all.find(l => l.id === opts.leaseId) ?? null : r ? pickLease(r, all, vehicleId) : null
+    let lease = opts.leaseId ? (all.find(l => l.id === opts.leaseId) ?? null) : r ? pickLease(r, all, vehicleId) : null
     let created = false
     if (!lease && r && r.lessor_name && (opts.docType === 'contract' || opts.docType === 'schedule')) {
       const fields = fieldsFromReading(r, null, vehicleId)
@@ -139,14 +163,30 @@ export async function attachLeaseDocument(opts: {
       created = true
     } else if (lease && r) {
       const fields = fieldsFromReading(r, lease, vehicleId)
-      if (Object.keys(fields).length) await supabase.from('leases').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', lease.id)
+      if (Object.keys(fields).length)
+        await supabase
+          .from('leases')
+          .update({ ...fields, updated_at: new Date().toISOString() })
+          .eq('id', lease.id)
     }
     if (!lease) {
-      return { leaseId: null, created: false, message: 'Wygląda na dokument leasingu, ale nie wiem, do której umowy go przypiąć. Przypnij go w „Leasingi”.' }
+      return {
+        leaseId: null,
+        created: false,
+        message: 'Wygląda na dokument leasingu, ale nie wiem, do której umowy go przypiąć. Przypnij go w „Leasingi”.',
+      }
     }
 
-    await supabase.from('documents').update({ lease_id: lease.id, lease_doc_type: opts.docType, ...(lease.vehicle_id || vehicleId ? { vehicle_id: lease.vehicle_id ?? vehicleId } : {}) }).eq('id', opts.documentId)
-    if (opts.docType === 'contract' && !lease.document_id) await supabase.from('leases').update({ document_id: opts.documentId }).eq('id', lease.id)
+    await supabase
+      .from('documents')
+      .update({
+        lease_id: lease.id,
+        lease_doc_type: opts.docType,
+        ...(lease.vehicle_id || vehicleId ? { vehicle_id: lease.vehicle_id ?? vehicleId } : {}),
+      })
+      .eq('id', opts.documentId)
+    if (opts.docType === 'contract' && !lease.document_id)
+      await supabase.from('leases').update({ document_id: opts.documentId }).eq('id', lease.id)
     const linked = await linkLeaseInvoices(opts.companyId).catch(() => ({ linked: 0 }))
     const what = `${lease.lessor_name}${lease.contract_number ? `, umowa ${lease.contract_number}` : r?.contract_number ? `, umowa ${r.contract_number}` : ''}`
     const inv = linked.linked ? ` Przypięto też faktur leasingowych z KSeF: ${linked.linked}.` : ''

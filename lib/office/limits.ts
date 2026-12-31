@@ -1,19 +1,25 @@
 /**
- * Limity roczne firmy liczone od sprzedaży narastająco w roku (bez importów serwerowych):
- *  - zwolnienie podmiotowe z VAT (art. 113 ustawy o VAT): 240 000 zł od 2026 r. (wcześniej 200 000 zł),
- *  - ryczałt: przychody do 2 000 000 euro, żeby zostać na ryczałcie w kolejnym roku,
- *  - KPiR: przychody od 2 500 000 euro = pełne księgi rachunkowe od 1 stycznia kolejnego roku.
- * Euro przelicza się po średnim kursie NBP z pierwszego dnia roboczego października roku, w którym liczymy przychody.
- * Wartości są orientacyjne (sprzedaż netto z faktur i kasy fiskalnej; bez np. sprzedaży środków trwałych).
+ * Limity roczne firmy w Ukrainie liczone od sprzedaży narastająco w roku (bez importów serwerowych).
+ * Program sam dobiera limity do formy opodatkowania; w ustawieniach firmy (companies.limit_settings)
+ * można limit zawsze pokazać, ukryć albo wpisać własną kwotę.
+ *  - обов’язкова реєстрація платником ПДВ: 1 000 000 грн оподатковуваних постачань за останні 12 місяців (п. 181.1 ПКУ),
+ *  - ліміт доходу групи єдиного податку (п. 291.4 ПКУ, kwoty w lib/country/ua/stawki-2026.ts).
+ * Wartości są orientacyjne (sprzedaż z faktur i kasy od 1 stycznia, nie przychód kasowy ФОП).
  */
-import { accountingScope } from '@/lib/tax-forms'
+import { APP_LOCALE } from '@/lib/country'
+import { FOP_GROUPS_2026, type FopGroup } from '@/lib/country/ua/stawki-2026'
+import { round2 } from '@/lib/utils'
 
-/** Kurs EUR (NBP) z 1. dnia roboczego października danego roku. */
-export const EUR_RATE_OCTOBER: Record<number, { rate: number; date: string }> = {
-  2026: { rate: 4.377, date: '1.10.2026' },
+export const LIMIT_KEYS = ['vat', 'ryczalt'] as const
+export type LimitKey = (typeof LIMIT_KEYS)[number]
+export type LimitMode = 'auto' | 'on' | 'off'
+
+export interface LimitSetting {
+  mode?: LimitMode
+  amount?: number | null
 }
+export type LimitSettings = Partial<Record<LimitKey, LimitSetting>>
 
-export type LimitKey = 'vat' | 'ryczalt' | 'books'
 export type LimitLevel = 'ok' | 'near' | 'over'
 
 export interface LimitCheck {
@@ -26,8 +32,12 @@ export interface LimitCheck {
   level: LimitLevel
   /** Co się stanie po przekroczeniu */
   consequence: string
-  /** Skąd limit (kurs euro, przepis) */
+  /** Skąd limit (przepis) */
   basis: string
+  /** Od czego liczone (np. „sprzedaż brutto”) */
+  measure: string
+  /** Kwota limitu wpisana ręcznie w ustawieniach firmy */
+  custom?: boolean
 }
 
 export interface LimitCompany {
@@ -35,21 +45,26 @@ export interface LimitCompany {
   tax_form?: string | null
   accounting_records?: string | null
   vat_payer?: boolean | null
+  /** Ставка єдиного податку групи 3 (3 або 5); порожньо = група 1–2 */
+  ryczalt_rate?: number | null
+  limit_settings?: LimitSettings | null
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-
-export function vatExemptionLimit(year: number): number {
-  return year >= 2026 ? 240_000 : 200_000
+/** Sprzedaż od 1 stycznia: netto (faktury), brutto, osobom prywatnym bez NIP, z kasy fiskalnej. */
+export interface LimitRevenue {
+  net: number
+  gross?: number
+  b2c?: number
+  cash?: number
 }
 
-/** Kurs euro dla limitów liczonych od przychodów roku `year` (gdy nieznany: ostatni znany, estimated = true). */
-export function eurRateFor(year: number): { rate: number; date: string; estimated: boolean } {
-  const exact = EUR_RATE_OCTOBER[year]
-  if (exact) return { ...exact, estimated: false }
-  const years = Object.keys(EUR_RATE_OCTOBER).map(Number).sort((a, b) => a - b)
-  const prev = years.filter(y => y <= year).pop() ?? years[0]
-  return { ...EUR_RATE_OCTOBER[prev], estimated: true }
+/** Обов’язкова реєстрація платником ПДВ: постачання за 12 місяців (грн). */
+export const VAT_REGISTRATION_LIMIT = 1_000_000
+
+/** Група єдиного податку: 3 – gdy wpisano stawkę 3/5%, inaczej 2 (grupy 1 nie odróżniamy, ma niższy limit). null = nie dotyczy. */
+export function singleTaxGroup(c: LimitCompany): FopGroup | null {
+  if (c.tax_form !== 'ryczalt') return null
+  return Number(c.ryczalt_rate) > 0 ? 3 : 2
 }
 
 /** Ile dni roku minęło do `today` (dla prognozy na koniec roku). */
@@ -68,49 +83,110 @@ export function levelFor(used: number, projected: number, limit: number): LimitL
   return 'ok'
 }
 
-/**
- * Limity, które dotyczą firmy, z wykorzystaniem w roku `year` na dzień `today` (YYYY-MM-DD).
- * revenue = sprzedaż netto w PLN od 1 stycznia.
- */
-export function limitChecks(company: LimitCompany, revenue: number, year: number, today: string): LimitCheck[] {
-  const scope = accountingScope(company)
-  const progress = yearProgress(year, today)
-  // Prognoza dopiero po miesiącu roku (wcześniej za mało danych)
-  const projected = progress >= 1 ? revenue : progress > 1 / 12 ? r2(revenue / progress) : revenue
-  const eur = eurRateFor(year)
-  const rateTxt = `${eur.rate.toFixed(4).replace('.', ',')} zł (kurs NBP z ${eur.date}${eur.estimated ? ' – limit zmieni się po kursie z 1 października ' + year : ''})`
-  const next = year + 1
-  const out: LimitCheck[] = []
-  const push = (key: LimitKey, label: string, limit: number, consequence: string, basis: string) =>
-    out.push({ key, label, limit, used: r2(revenue), pct: limit > 0 ? Math.round((revenue / limit) * 1000) / 10 : 0, projected, level: levelFor(revenue, projected, limit), consequence, basis })
+/** Opis jednego limitu: kiedy program pokazuje go sam, ile wynosi i od czego się liczy. */
+export interface LimitDefinition {
+  key: LimitKey
+  label: string
+  /** Krótko, kogo dotyczy */
+  who: string
+  /** Czy program sam pokazuje ten limit tej firmie */
+  auto: boolean
+  limit: number
+  measure: string
+  consequence: string
+  basis: string
+}
 
-  if (company.vat_payer === false) {
-    push(
-      'vat',
-      'Zwolnienie z VAT',
-      vatExemptionLimit(year),
-      'Przed przekroczeniem limitu trzeba złożyć VAT-R; VAT nalicza się już od sprzedaży, którą limit przekroczono. Gdy działalność ruszyła w trakcie roku, limit liczy się proporcjonalnie.',
-      `art. 113 ustawy o VAT, ${vatExemptionLimit(year).toLocaleString('pl-PL')} zł w ${year} r.`,
-    )
-  }
-  if (scope.known && scope.ryczalt) {
-    push(
-      'ryczalt',
-      `Ryczałt w ${next} r.`,
-      Math.round((2_000_000 * eur.rate) / 1000) * 1000,
-      `Po przekroczeniu w ${next} r. ryczałt nie przysługuje – firma przechodzi na skalę albo podatek liniowy (wybór do 20. dnia miesiąca po pierwszym przychodzie w ${next} r.).`,
-      `2 000 000 euro × ${rateTxt}`,
-    )
-  } else if (scope.known && scope.kpir) {
-    push(
-      'books',
-      `KPiR w ${next} r.`,
-      Math.round(2_500_000 * eur.rate),
-      `Po przekroczeniu od 1 stycznia ${next} r. obowiązują pełne księgi rachunkowe (plan kont, polityka rachunkowości, bilans), a za ${next} r. JPK_KR_PD.`,
-      `2 500 000 euro × ${rateTxt} (ustawa o rachunkowości)`,
-    )
+const fmt = (n: number) => n.toLocaleString(APP_LOCALE)
+
+/** Wszystkie limity z domyślną kwotą i informacją, czy dotyczą firmy (do ustawień i do liczenia). */
+export function limitDefinitions(company: LimitCompany, year: number): LimitDefinition[] {
+  const group = singleTaxGroup(company)
+  // Платників єдиного податку поріг обов’язкової реєстрації не стосується (п. 181.1 ПКУ)
+  const vatApplies = company.vat_payer === false && group === null
+  const groupLimit = FOP_GROUPS_2026[group ?? 3].incomeLimitUah ?? 0
+  return [
+    {
+      key: 'vat',
+      label: 'Реєстрація платником ПДВ',
+      who: 'компанії та ФОП на загальній системі, які не є платниками ПДВ',
+      auto: vatApplies,
+      limit: VAT_REGISTRATION_LIMIT,
+      measure: 'продажі без ПДВ з 1 січня',
+      consequence:
+        'Якщо оподатковувані постачання за останні 12 місяців перевищили 1 000 000 грн, заяву на реєстрацію подають до 10 числа наступного місяця.',
+      basis: `п. 181.1 ПКУ, ${fmt(VAT_REGISTRATION_LIMIT)} грн за 12 місяців`,
+    },
+    {
+      key: 'ryczalt',
+      label: `Ліміт доходу${group ? ` ${group} групи` : ' єдиного податку'} у ${year} р.`,
+      who: 'ФОП і компанії на єдиному податку',
+      auto: group !== null,
+      limit: groupLimit,
+      measure: 'продажі без ПДВ з 1 січня',
+      consequence:
+        'Дохід понад ліміт оподатковують за ставкою 15%, а з наступного кварталу потрібно перейти до вищої групи або на загальну систему.',
+      basis: `п. 291.4 ПКУ, ${fmt(groupLimit)} грн на рік (за мінімальною зарплатою 2026 р.${year > 2026 ? '; на наступні роки сума зміниться' : ''})`,
+    },
+  ]
+}
+
+/** Ustawienia limitów firmy z bazy (jsonb) – tylko znane klucze i poprawne wartości. */
+export function cleanLimitSettings(raw: unknown): LimitSettings {
+  const out: LimitSettings = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const key of LIMIT_KEYS) {
+    const v = (raw as Record<string, unknown>)[key]
+    if (!v || typeof v !== 'object') continue
+    const mode = (v as LimitSetting).mode
+    const amount = Number((v as LimitSetting).amount)
+    const s: LimitSetting = {}
+    if (mode === 'on' || mode === 'off') s.mode = mode
+    if (Number.isFinite(amount) && amount > 0 && amount < 1e12) s.amount = Math.round(amount * 100) / 100
+    if (s.mode || s.amount) out[key] = s
   }
   return out
 }
 
-export const LEVEL_LABEL: Record<LimitLevel, string> = { ok: 'w normie', near: 'blisko limitu', over: 'przekroczony' }
+/**
+ * Limity, które dotyczą firmy, z wykorzystaniem w roku `year` na dzień `today` (YYYY-MM-DD).
+ * revenue = sprzedaż netto w UAH od 1 stycznia (liczba) albo pełne dane sprzedaży.
+ */
+export function limitChecks(
+  company: LimitCompany,
+  revenue: number | LimitRevenue,
+  year: number,
+  today: string,
+): LimitCheck[] {
+  const rev: LimitRevenue = typeof revenue === 'number' ? { net: revenue } : revenue
+  const settings = cleanLimitSettings(company.limit_settings)
+  const progress = yearProgress(year, today)
+  // Prognoza dopiero po miesiącu roku (wcześniej za mało danych)
+  const project = (v: number) => (progress >= 1 ? v : progress > 1 / 12 ? round2(v / progress) : v)
+  const out: LimitCheck[] = []
+  for (const d of limitDefinitions(company, year)) {
+    const s = settings[d.key]
+    const show = s?.mode === 'on' || (s?.mode !== 'off' && d.auto)
+    if (!show) continue
+    const limit = s?.amount ?? d.limit
+    const used = round2(rev.net)
+    const projected = project(used)
+    out.push({
+      key: d.key,
+      label: d.label,
+      limit,
+      used,
+      pct: limit > 0 ? Math.round((used / limit) * 1000) / 10 : 0,
+      projected,
+      level: levelFor(used, projected, limit),
+      consequence: d.consequence,
+      basis: s?.amount ? `сума з налаштувань компанії (за законом: ${fmt(d.limit)} грн – ${d.basis})` : d.basis,
+      measure: d.measure,
+      ...(s?.amount ? { custom: true } : {}),
+    })
+  }
+  return out
+}
+
+export const LEVEL_LABEL: Record<LimitLevel, string> = { ok: 'у нормі', near: 'близько до ліміту', over: 'перевищено' }
+export const MODE_LABEL: Record<LimitMode, string> = { auto: 'Автоматично', on: 'Завжди показувати', off: 'Сховати' }

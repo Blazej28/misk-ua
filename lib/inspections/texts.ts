@@ -1,18 +1,15 @@
+import { APP_LOCALE } from '@/lib/country'
 import type { InspectionItemDef, InspectionTemplate, PeriodWords } from './core'
 
 /**
- * Kontrola z urzędu (UA: Перевірка від держоргану) – teksty, szablony kontroli i słowa wersji UA.
+ * Kontrola z urzędu – teksty, szablony kontroli i słowa wersji UA.
  * Kod (lib/inspections/core.ts, collect.ts, store.ts, export.ts, trasy /api/kontrole, ekrany /client/kontrole)
  * jest wspólny dla PL, SK i UA; kraj zmienia tylko ten plik.
- * Szablony wg organów UA: ДПС (документальна, ПДВ, фактична – РРО/ПРРО, ЄСВ і ПДФО податкового агента),
- * ПФУ (лікарняні i декретні – ФСС włączony do ПФУ od 2023), Держпраці (інспекційне відвідування), центр зайнятості.
- * Pominięte względem PL: kontrola celno-skarbowa (KAS) – w UA kontrola celna dotyczy nielicznych firm; w razie potrzeby
- * „Інша перевірка” z własną listą. JPK nie istnieje – pozycja ПДВ to deklaracje i reєстр податкових накладних.
  */
 
 export const LOCALE = 'uk-UA'
 
-/** Усі документи, які можуть вимагати органи (шаблони вибирають із цього списку). */
+/** Wszystkie dokumenty, o które mogą prosić urzędy (szablony wybierają z tej listy). */
 export const ITEMS: Record<string, InspectionItemDef> = {
   ledger: {
     key: 'ledger',
@@ -115,15 +112,46 @@ export const TEMPLATES: InspectionTemplate[] = [
     label: 'Документальна перевірка ДПС (прибуток / єдиний податок)',
     authority: 'Державна податкова служба',
     description: 'Податкова перевіряє облік, доходи і витрати, сплату податку на прибуток або єдиного податку.',
-    keywords: ['документальн', 'податок на прибуток', 'податку на прибуток', 'єдиного податку', 'єдиний податок', 'податкова', 'податкової', 'дпс'],
-    items: ['ledger', 'sales', 'purchases', 'bank', 'cash', 'taxes', 'contracts', 'assets', 'st_authorization', 'st_place', 'st_accounts', 'st_complete'],
+    keywords: [
+      'документальн',
+      'податок на прибуток',
+      'податку на прибуток',
+      'єдиного податку',
+      'єдиний податок',
+      'податкова',
+      'податкової',
+      'дпс',
+    ],
+    items: [
+      'ledger',
+      'sales',
+      'purchases',
+      'bank',
+      'cash',
+      'taxes',
+      'contracts',
+      'assets',
+      'st_authorization',
+      'st_place',
+      'st_accounts',
+      'st_complete',
+    ],
   },
   {
     key: 'dps_pdv',
     label: 'Перевірка ПДВ / бюджетне відшкодування',
     authority: 'Державна податкова служба',
-    description: 'Перевірка декларацій з ПДВ, податкових накладних, первинних документів і платежів – напр. перед бюджетним відшкодуванням.',
-    keywords: ['пдв', 'бюджетн відшкодуван', 'бюджетне відшкодування', 'бюджетного відшкодування', 'податкових накладних', 'податкові накладні', 'податкової накладної'],
+    description:
+      'Перевірка декларацій з ПДВ, податкових накладних, первинних документів і платежів – напр. перед бюджетним відшкодуванням.',
+    keywords: [
+      'пдв',
+      'бюджетн відшкодуван',
+      'бюджетне відшкодування',
+      'бюджетного відшкодування',
+      'податкових накладних',
+      'податкові накладні',
+      'податкової накладної',
+    ],
     items: ['vat', 'sales', 'purchases', 'bank', 'contracts', 'transport', 'st_authorization', 'st_accounts'],
   },
   {
@@ -138,25 +166,72 @@ export const TEMPLATES: InspectionTemplate[] = [
     key: 'esv',
     label: 'Перевірка ЄСВ і ПДФО (роботодавець)',
     authority: 'Державна податкова служба',
-    description: 'Перевірка нарахування та сплати ЄСВ, ПДФО і військового збору з зарплат, звітності податкового агента.',
-    keywords: ['єсв', 'єдиного внеску', 'єдиний внесок', 'пдфо', 'податкового агента', 'податковий агент', 'військового збору'],
-    items: ['zus', 'payroll', 'employment', 'attendance', 'sick', 'registrations', 'bank', 'st_authorization', 'st_people', 'st_complete'],
+    description:
+      'Перевірка нарахування та сплати ЄСВ, ПДФО і військового збору з зарплат, звітності податкового агента.',
+    keywords: [
+      'єсв',
+      'єдиного внеску',
+      'єдиний внесок',
+      'пдфо',
+      'податкового агента',
+      'податковий агент',
+      'військового збору',
+    ],
+    items: [
+      'zus',
+      'payroll',
+      'employment',
+      'attendance',
+      'sick',
+      'registrations',
+      'bank',
+      'st_authorization',
+      'st_people',
+      'st_complete',
+    ],
   },
   {
     key: 'pfu',
     label: 'Перевірка ПФУ (лікарняні, декретні)',
     authority: 'Пенсійний фонд України',
-    description: 'ПФУ перевіряє правильність призначення та виплати допомоги з тимчасової непрацездатності і вагітності та пологів.',
-    keywords: ['пенсійн', 'пфу', 'фонд соціального страхування', 'фсс', 'лікарнян', 'матеріального забезпечення', 'страхових виплат'],
+    description:
+      'ПФУ перевіряє правильність призначення та виплати допомоги з тимчасової непрацездатності і вагітності та пологів.',
+    keywords: [
+      'пенсійн',
+      'пфу',
+      'фонд соціального страхування',
+      'фсс',
+      'лікарнян',
+      'матеріального забезпечення',
+      'страхових виплат',
+    ],
     items: ['sick', 'payroll', 'employment', 'attendance', 'zus', 'bank', 'st_authorization', 'st_people'],
   },
   {
     key: 'dpp',
     label: 'Інспекційне відвідування Держпраці',
     authority: 'Державна служба з питань праці',
-    description: 'Інспектор праці перевіряє трудові договори, робочий час, зарплату, охорону праці і неоформлених працівників.',
-    keywords: ['держпрац', 'інспекційн', 'інспектор праці', 'інспектора праці', 'трудового законодавства', 'неоформлен'],
-    items: ['employment', 'personal_files', 'attendance', 'payroll', 'hr_docs', 'regulations', 'foreigners', 'st_authorization', 'st_people'],
+    description:
+      'Інспектор праці перевіряє трудові договори, робочий час, зарплату, охорону праці і неоформлених працівників.',
+    keywords: [
+      'держпрац',
+      'інспекційн',
+      'інспектор праці',
+      'інспектора праці',
+      'трудового законодавства',
+      'неоформлен',
+    ],
+    items: [
+      'employment',
+      'personal_files',
+      'attendance',
+      'payroll',
+      'hr_docs',
+      'regulations',
+      'foreigners',
+      'st_authorization',
+      'st_people',
+    ],
   },
   {
     key: 'czn',
@@ -174,14 +249,41 @@ export const TEMPLATES: InspectionTemplate[] = [
     keywords: [],
     items: ['sales', 'purchases', 'bank', 'contracts', 'st_authorization'],
   },
+  {
+    // Bez kontroli: kopia wszystkich dokumentów firmy z programu za okres (prawo do przenoszenia danych, zmiana programu)
+    key: 'eksport_danych',
+    label: 'Експорт даних компанії (копія, без перевірки)',
+    authority: 'Компанія – власна копія',
+    description:
+      'Усі документи компанії з програми за вибраний період в одному пакеті ZIP: рахунки, виписки, каса, реєстр ПДВ, договори, кадри і зарплата, з описом у CSV.',
+    keywords: ['експорт даних компанії', 'експорт даних фірми', 'копія даних компанії', 'eksport danych firmy'],
+    items: [
+      'ledger',
+      'sales',
+      'purchases',
+      'bank',
+      'cash',
+      'fiscal',
+      'vat',
+      'taxes',
+      'contracts',
+      'assets',
+      'payroll',
+      'zus',
+      'employment',
+      'attendance',
+      'hr_docs',
+      'foreigners',
+    ],
+  },
 ]
 
 export const FALLBACK_KIND = 'dps_doc'
 
-/** Види зобов’язань (tax_obligations.tax_type), що є внесками (ЄСВ) – пункт звітності з ЄСВ, решта – податки. */
+/** Rodzaje zobowiązań (tax_obligations.tax_type) będące składkami – pozycja ZUS, reszta to podatki. */
 export const SOCIAL_TAX_TYPES = ['ZUS', 'ZUS_SPOLKA']
 
-/** Текст зразка заяви (PDF на підпис). */
+/** Treść wzoru oświadczenia (PDF do podpisu). */
 export function statementText(
   key: string,
   c: {
@@ -227,10 +329,22 @@ export const PERIOD_WORDS: PeriodWords = {
   quarter: ['квартал', 'кварталу', 'кварталі', 'кв'],
 }
 
-/** «у мене перевірка …», «підготуй документи до перевірки …» */
+/** „mam kontrolę …”, „przygotuj dokumenty do kontroli …” */
 export const COMMAND_WORDS = {
   topic: ['перевірк', 'інспекційн', 'інспекці'],
-  intent: ['маю ', 'у мене', 'в мене', 'буде', 'підготу', 'збер', 'повідомлен', 'прийде', 'приходить', 'почина', 'які документи'],
+  intent: [
+    'маю ',
+    'у мене',
+    'в мене',
+    'буде',
+    'підготу',
+    'збер',
+    'повідомлен',
+    'прийде',
+    'приходить',
+    'почина',
+    'які документи',
+  ],
 }
 
 export const IT = {
@@ -240,6 +354,9 @@ export const IT = {
     'Коли орган повідомляє про перевірку, створіть її тут або завантажте лист – MiSKA збере документи з програми в одне місце (як посилання, без копіювання), покаже, чого бракує, і попросить решту.',
   newInspection: 'Нова перевірка',
   fromNotice: 'Завантажити лист або e-mail про перевірку',
+  /** Przycisk „Eksport danych firmy” (rodzaj eksport_danych) */
+  exportData: 'Експорт даних компанії',
+  exportCreate: 'Зібрати документи',
   none: 'Поки що немає жодної перевірки.',
   kind: 'Вид перевірки',
   authority: 'Орган',
@@ -308,7 +425,7 @@ export const IT = {
   hintMiska: 'Можна також написати MiSKA: «у мене перевірка ЄСВ, підготуй документи з 01.2025 до 06.2025».',
 }
 
-/** Тексти сервера (API, сповіщення, MiSKA, пакет). */
+/** Teksty serwera (API, powiadomienia, MiSKa, paczka). */
 export const IS = {
   noAccess: 'Немає доступу до цієї компанії',
   notFound: 'Такої перевірки немає',
@@ -349,7 +466,7 @@ export const IS = {
   aiCountry: 'Україна',
 }
 
-/** Описи записів із програми (lib/inspections/collect.ts). */
+/** Opisy rekordów zebranych z programu (lib/inspections/collect.ts). */
 export const SRC = {
   document: 'Документ',
   contract: 'Договір',
@@ -369,6 +486,7 @@ export const SRC = {
     `${type ?? 'Податок'} за ${month ? `${month.slice(5, 7)}.${month.slice(0, 4)}` : '?'}${status === 'paid' ? ' – сплачено' : ''}`,
   zusDecl: (type: string | null, month: number, year: number) =>
     `Звіт ${type || 'ЄСВ'} за ${String(month).padStart(2, '0')}.${year}`,
-  payroll: (start: string | null) => `Відомість зарплати${start ? ` за ${start.slice(5, 7)}.${start.slice(0, 4)}` : ''}`,
+  payroll: (start: string | null) =>
+    `Відомість зарплати${start ? ` за ${start.slice(5, 7)}.${start.slice(0, 4)}` : ''}`,
   attendance: (period: string | null) => `Табель${period ? ` за ${period.slice(5, 7)}.${period.slice(0, 4)}` : ''}`,
 }

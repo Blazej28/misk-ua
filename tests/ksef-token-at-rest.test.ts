@@ -9,7 +9,9 @@ describe('tokeny KSeF w bazie tylko zaszyfrowane', () => {
   it('szyfruje i odszyfrowuje', () => {
     const sealed = sealKsefToken('eyJhbGciOi.payload.sig')!
     expect(sealed.startsWith('kt1.')).toBe(true)
-    expect(sealed).not.toContain('eyJ')
+    // jawny token nie może się pojawić w szyfrogramie; 3 znaki „eyJ” mogły wypaść losowo w base64url (fałszywy alarm)
+    expect(sealed).not.toContain('eyJhbGciOi')
+    expect(sealed).not.toContain('payload')
     expect(openKsefToken(sealed)).toBe('eyJhbGciOi.payload.sig')
   })
   it('stary jawny wiersz czyta bez zmian, pusty zostaje pusty, nie szyfruje 2×', () => {
@@ -26,6 +28,8 @@ describe('tokeny KSeF w bazie tylko zaszyfrowane', () => {
     expect(patch.token_valid_until).toBe('x')
     expect(patch.access_token).not.toBe('a')
     expect(openKsefTokens(patch)).toMatchObject({ access_token: 'a', refresh_token: 'r' })
-    expect(sealKsefTokens({ access_token: null, last_error: null } as { access_token: null; last_error: null })).toEqual({ access_token: null, last_error: null })
+    expect(
+      sealKsefTokens({ access_token: null, last_error: null } as { access_token: null; last_error: null }),
+    ).toEqual({ access_token: null, last_error: null })
   })
 })

@@ -5,6 +5,7 @@
  */
 
 import { daysLate, lateInterest } from '@/lib/invoicing/late-interest'
+import { round2 } from '@/lib/utils'
 
 export interface SettlementLine {
   account_number: string
@@ -51,14 +52,18 @@ export interface PartySummary {
   items: number
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-export const partyKeyOf = (nip: string | null, name: string | null) => (nip ? `nip:${nip}` : `name:${(name ?? '').trim().toLowerCase()}`)
+export const partyKeyOf = (nip: string | null, name: string | null) =>
+  nip ? `nip:${nip}` : `name:${(name ?? '').trim().toLowerCase()}`
 
 /** Pozycje rozrachunkowe na dzień `onDate` (zapisy późniejsze pomijamy). Zwraca także rozliczone, gdy `all`. */
-export function settlementItems(lines: SettlementLine[], onDate: string, opts: { all?: boolean } = {}): SettlementItem[] {
+export function settlementItems(
+  lines: SettlementLine[],
+  onDate: string,
+  opts: { all?: boolean } = {},
+): SettlementItem[] {
   const groups = new Map<string, SettlementLine[]>()
   for (const l of lines) {
-    if (l.booking_date > onDate || !(l.amount > 0)) continue
+    if (l.booking_date > onDate || !l.amount) continue
     const k = `${l.account_number}|${partyKeyOf(l.counterparty_nip, l.counterparty_name)}`
     if (!groups.has(k)) groups.set(k, [])
     groups.get(k)!.push(l)
@@ -72,15 +77,42 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
     // dokumenty: pierwsza strona dokumentu to obciążenie, przeciwna — zapłata/korekta
     const docs = new Map<string, SettlementItem & { chargeSide: 'Wn' | 'Ma' }>()
     const loose: SettlementLine[] = []
-    for (const l of ls) {
-      const doc = (l.settlement_doc ?? '').trim()
+    for (const raw of ls) {
+      const doc = (raw.settlement_doc ?? '').trim()
+      // storno czerwone (kwota ujemna): przy znanym dokumencie cofa jego obciążenie albo zapłatę po tej samej
+      // stronie, bez dokumentu usuwa taki sam wcześniejszy zapis, a w pozostałych przypadkach działa jak zapis
+      // po stronie przeciwnej
+      if (raw.amount < 0 && !doc) {
+        const i = loose.findIndex(x => x.side === raw.side && round2(x.amount + raw.amount) === 0)
+        if (i >= 0) {
+          loose.splice(i, 1)
+          continue
+        }
+      }
+      const l: SettlementLine =
+        raw.amount < 0 && !docs.has(doc) ? { ...raw, amount: -raw.amount, side: raw.side === 'Wn' ? 'Ma' : 'Wn' } : raw
       if (!doc) {
         loose.push(l)
         continue
       }
       let it = docs.get(doc)
       if (!it) {
-        it = { account, partyKey, nip, name, doc, docDate: l.booking_date, dueDate: l.due_date, direction: l.side === 'Wn' ? 1 : -1, original: 0, settled: 0, remaining: 0, payments: [], daysOverdue: 0, chargeSide: l.side }
+        it = {
+          account,
+          partyKey,
+          nip,
+          name,
+          doc,
+          docDate: l.booking_date,
+          dueDate: l.due_date,
+          direction: l.side === 'Wn' ? 1 : -1,
+          original: 0,
+          settled: 0,
+          remaining: 0,
+          payments: [],
+          daysOverdue: 0,
+          chargeSide: l.side,
+        }
         docs.set(doc, it)
       }
       if (l.side === it.chargeSide) {
@@ -88,12 +120,16 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
         if (!it.dueDate && l.due_date) it.dueDate = l.due_date
       } else {
         it.settled += l.amount
-        it.payments.push({ date: l.booking_date, amount: l.amount })
+        const undone = l.amount < 0 ? it.payments.findIndex(p => round2(p.amount + l.amount) === 0) : -1
+        if (undone >= 0) it.payments.splice(undone, 1)
+        else it.payments.push({ date: l.booking_date, amount: l.amount })
       }
     }
     // zapłaty bez dokumentu: FIFO na otwarte dokumenty z przeciwną stroną obciążenia
     const open = () =>
-      [...docs.values()].filter(d => d.original - d.settled > 0.004).sort((a, b) => (a.dueDate ?? a.docDate).localeCompare(b.dueDate ?? b.docDate))
+      [...docs.values()]
+        .filter(d => d.original - d.settled > 0.004)
+        .sort((a, b) => (a.dueDate ?? a.docDate).localeCompare(b.dueDate ?? b.docDate))
     for (const l of loose) {
       let rest = l.amount
       for (const d of open()) {
@@ -101,7 +137,7 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
         if (d.chargeSide === l.side) continue
         const a = Math.min(rest, d.original - d.settled)
         d.settled += a
-        d.payments.push({ date: l.booking_date, amount: r2(a) })
+        d.payments.push({ date: l.booking_date, amount: round2(a) })
         rest -= a
       }
       if (rest > 0.004) {
@@ -109,7 +145,22 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
         const key = `__${l.side}`
         let it = docs.get(key)
         if (!it) {
-          it = { account, partyKey, nip, name, doc: '', docDate: l.booking_date, dueDate: null, direction: l.side === 'Wn' ? 1 : -1, original: 0, settled: 0, remaining: 0, payments: [], daysOverdue: 0, chargeSide: l.side }
+          it = {
+            account,
+            partyKey,
+            nip,
+            name,
+            doc: '',
+            docDate: l.booking_date,
+            dueDate: null,
+            direction: l.side === 'Wn' ? 1 : -1,
+            original: 0,
+            settled: 0,
+            remaining: 0,
+            payments: [],
+            daysOverdue: 0,
+            chargeSide: l.side,
+          }
           docs.set(key, it)
         }
         it.original += rest
@@ -117,10 +168,10 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
     }
     // nadpłaty kompensują się z otwartymi pozycjami przeciwnej strony tylko w saldzie kontrahenta, pozycje zostają osobno
     for (const d of docs.values()) {
-      const remaining = r2(d.original - d.settled)
+      const remaining = round2(d.original - d.settled)
       const { chargeSide: _c, ...item } = d
-      item.original = r2(item.original)
-      item.settled = r2(item.settled)
+      item.original = round2(item.original)
+      item.settled = round2(item.settled)
       item.remaining = remaining
       // dokument rozliczony z nadwyżką zapłaty (np. korekta) — zmienia kierunek
       if (remaining < 0) {
@@ -131,7 +182,9 @@ export function settlementItems(lines: SettlementLine[], onDate: string, opts: {
       if (opts.all || item.remaining > 0.004) out.push(item)
     }
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'pl') || (a.dueDate ?? a.docDate).localeCompare(b.dueDate ?? b.docDate))
+  return out.sort(
+    (a, b) => a.name.localeCompare(b.name, 'pl') || (a.dueDate ?? a.docDate).localeCompare(b.dueDate ?? b.docDate),
+  )
 }
 
 export const AGING_BUCKETS: { key: string; label: string; from: number; to: number }[] = [
@@ -149,8 +202,8 @@ export function aging(items: SettlementItem[]) {
   const res = AGING_BUCKETS.map(b => ({ ...b, receivable: 0, payable: 0 }))
   for (const it of items) {
     const b = res.find(x => it.daysOverdue >= x.from && it.daysOverdue <= x.to) ?? res[0]
-    if (it.direction === 1) b.receivable = r2(b.receivable + it.remaining)
-    else b.payable = r2(b.payable + it.remaining)
+    if (it.direction === 1) b.receivable = round2(b.receivable + it.remaining)
+    else b.payable = round2(b.payable + it.remaining)
   }
   return res
 }
@@ -161,16 +214,25 @@ export function partySummaries(items: SettlementItem[]): PartySummary[] {
   for (const it of items) {
     let p = m.get(it.partyKey)
     if (!p) {
-      p = { partyKey: it.partyKey, nip: it.nip, name: it.name, receivable: 0, payable: 0, overdueReceivable: 0, overduePayable: 0, items: 0 }
+      p = {
+        partyKey: it.partyKey,
+        nip: it.nip,
+        name: it.name,
+        receivable: 0,
+        payable: 0,
+        overdueReceivable: 0,
+        overduePayable: 0,
+        items: 0,
+      }
       m.set(it.partyKey, p)
     }
     p.items++
     if (it.direction === 1) {
-      p.receivable = r2(p.receivable + it.remaining)
-      if (it.daysOverdue > 0) p.overdueReceivable = r2(p.overdueReceivable + it.remaining)
+      p.receivable = round2(p.receivable + it.remaining)
+      if (it.daysOverdue > 0) p.overdueReceivable = round2(p.overdueReceivable + it.remaining)
     } else {
-      p.payable = r2(p.payable + it.remaining)
-      if (it.daysOverdue > 0) p.overduePayable = r2(p.overduePayable + it.remaining)
+      p.payable = round2(p.payable + it.remaining)
+      if (it.daysOverdue > 0) p.overduePayable = round2(p.overduePayable + it.remaining)
     }
   }
   return [...m.values()].sort((a, b) => b.receivable + b.payable - (a.receivable + a.payable))
@@ -195,11 +257,27 @@ export function interestRows(items: SettlementItem[], ratePct: number, onDate: s
     if (it.direction !== 1 || !it.dueDate || !it.doc) continue
     for (const p of it.payments) {
       const days = daysLate(it.dueDate, p.date)
-      if (days > 0) rows.push({ doc: it.doc, dueDate: it.dueDate, amount: p.amount, paidDate: p.date, days, interest: lateInterest(p.amount, ratePct, days) })
+      if (days > 0)
+        rows.push({
+          doc: it.doc,
+          dueDate: it.dueDate,
+          amount: p.amount,
+          paidDate: p.date,
+          days,
+          interest: lateInterest(p.amount, ratePct, days),
+        })
     }
     if (it.remaining > 0.004) {
       const days = daysLate(it.dueDate, onDate)
-      if (days > 0) rows.push({ doc: it.doc, dueDate: it.dueDate, amount: it.remaining, paidDate: null, days, interest: lateInterest(it.remaining, ratePct, days) })
+      if (days > 0)
+        rows.push({
+          doc: it.doc,
+          dueDate: it.dueDate,
+          amount: it.remaining,
+          paidDate: null,
+          days,
+          interest: lateInterest(it.remaining, ratePct, days),
+        })
     }
   }
   return rows

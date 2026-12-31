@@ -13,8 +13,19 @@ describe('Pobierz dane: pola z rejestru', () => {
   })
 
   it('inna firma po JDG: forma prawna, PKD i opodatkowanie podmienione', () => {
-    const r = taxFieldsFromRegistry(jdgRyczalt, { source: 'GUS', name: 'FACHOWCY SP. Z O.O.', krs: '0000123456', pkd: '41.00.A' }, { sameEntity: false })
-    expect(r).toEqual({ legal_form: 'spolka_zoo', pkd_main: '41.00', tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, ip_box: false })
+    const r = taxFieldsFromRegistry(
+      jdgRyczalt,
+      { source: 'GUS', name: 'FACHOWCY SP. Z O.O.', krs: '0000123456', pkd: '41.00.A' },
+      { sameEntity: false },
+    )
+    expect(r).toEqual({
+      legal_form: 'spolka_zoo',
+      pkd_main: '41.00',
+      tax_form: 'not_set',
+      ryczalt_rate: null,
+      accounting_records: null,
+      ip_box: false,
+    })
   })
 
   it('inna firma bez PKD i formy w rejestrze: nic nie zostaje po poprzedniej', () => {

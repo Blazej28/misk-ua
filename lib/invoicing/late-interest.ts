@@ -4,7 +4,7 @@
  * Bez importów serwerowych.
  */
 
-const round2 = (n: number) => Math.round(n * 100) / 100
+import { round2 } from '@/lib/utils'
 
 export function daysLate(dueDate: string, onDate: string): number {
   const a = Date.UTC(+dueDate.slice(0, 4), +dueDate.slice(5, 7) - 1, +dueDate.slice(8, 10))
@@ -18,10 +18,13 @@ export function lateInterest(amount: number, annualRatePct: number, days: number
   return round2((amount * annualRatePct * days) / 36500)
 }
 
-/** Rekompensata w EUR wg wartości świadczenia w PLN: 40 / 70 / 100 EUR. */
+/**
+ * Rekompensata w EUR wg wartości świadczenia w PLN (art. 10 ust. 1): 40 EUR – nie wyższa niż 5000 zł,
+ * 70 EUR – wyższa niż 5000 zł i niższa niż 50 000 zł, 100 EUR – równa lub wyższa niż 50 000 zł.
+ */
 export function compensationEur(grossPln: number): 40 | 70 | 100 {
-  if (grossPln < 5000) return 40
-  if (grossPln <= 50000) return 70
+  if (grossPln <= 5000) return 40
+  if (grossPln < 50000) return 70
   return 100
 }
 

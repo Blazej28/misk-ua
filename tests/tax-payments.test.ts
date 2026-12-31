@@ -1,10 +1,24 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
+vi.mock('@/lib/tax/info-pdf-ai', () => ({ readTaxInfoPdf: vi.fn() }))
 
-import { isFundingTransfer, obligationStatus, paymentState, pickObligation, taxPeriod, taxTxKind, taxTypesFor } from '@/lib/tax/match'
+import {
+  isFundingTransfer,
+  obligationStatus,
+  paymentState,
+  pickObligation,
+  taxPeriod,
+  taxTxKind,
+  taxTypesFor,
+} from '@/lib/tax/match'
 
-const tx = (title: string, amount: number, booking_date = '2026-10-28', counterparty_name = 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE') => ({
+const tx = (
+  title: string,
+  amount: number,
+  booking_date = '2026-10-28',
+  counterparty_name = 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE',
+) => ({
   id: title,
   title,
   amount,
@@ -56,14 +70,22 @@ describe('przelewy do US/ZUS', () => {
     const vat = 'vat'
     const credits = [{ amount: 4204.46, booking_date: '2026-10-27', bank_account_id: main }]
     // -4 204,46 na rachunku VAT + 4 204,46 na głównym = przeniesienie
-    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: vat }, credits)).toBe(true)
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: vat }, credits)).toBe(
+      true,
+    )
     // przelew do US z rachunku głównego, na który wpłynęły te pieniądze, jest zapłatą
-    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: main }, credits)).toBe(false)
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: main }, credits)).toBe(
+      false,
+    )
     // inna kwota albo zbyt odległa data – zapłata
     expect(isFundingTransfer({ amount: -64248, booking_date: '2026-10-27', bank_account_id: vat }, credits)).toBe(false)
-    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-11-05', bank_account_id: vat }, credits)).toBe(false)
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-11-05', bank_account_id: vat }, credits)).toBe(
+      false,
+    )
     // bez informacji o rachunku nie zgadujemy
-    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: null }, credits)).toBe(false)
+    expect(isFundingTransfer({ amount: -4204.46, booking_date: '2026-10-27', bank_account_id: null }, credits)).toBe(
+      false,
+    )
   })
 
   it('stan zapłaty: pełna, częściowa, nadpłata', () => {
@@ -106,7 +128,16 @@ Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|
     expect(r.period).toBe('2026-09')
     expect(r.author).toBe('Daria Polejowska')
     expect(r.items).toEqual([
-      { tax_type: 'VAT', label: 'podatek VAT', symbol: 'VAT-7', period: '2026-09', amount: 64248, due_date: '2026-10-26', account_number: '39 1010 0071 2222 6040 2265 5800', title: 'VAT-7' },
+      {
+        tax_type: 'VAT',
+        label: 'podatek VAT',
+        symbol: 'VAT-7',
+        period: '2026-09',
+        amount: 64248,
+        due_date: '2026-10-26',
+        account_number: '39 1010 0071 2222 6040 2265 5800',
+        title: 'VAT-7',
+      },
     ])
   })
 
@@ -118,8 +149,21 @@ Z|podatek dochodowy CIT|CIT-8|26M09|11 340,00||39 1010 0071 2222 6040 2265 5800|
 
   it('odczytany dokument pasuje do przelewów z wyciągu', () => {
     const items = [...parseTaxInfoLines(vat).items, ...parseTaxInfoLines(cit).items]
-    const obs = items.map(i => ({ id: i.tax_type, month: i.period, tax_type: i.tax_type, amount: i.amount, paid_amount: 0, sent_at: 'x' }))
-    const t = (title: string, amount: number) => ({ id: title, title, amount, booking_date: '2026-10-27', counterparty_name: 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE' })
+    const obs = items.map(i => ({
+      id: i.tax_type,
+      month: i.period,
+      tax_type: i.tax_type,
+      amount: i.amount,
+      paid_amount: 0,
+      sent_at: 'x',
+    }))
+    const t = (title: string, amount: number) => ({
+      id: title,
+      title,
+      amount,
+      booking_date: '2026-10-27',
+      counterparty_name: 'URZĄD SKARBOWY CENTRUM ROZLICZENIOWE',
+    })
     expect(pickObligation(t('N 6040226558 26M09 VAT-7 39 1010 (PRZELEW US VAT)', -64248), obs)?.id).toBe('VAT')
     expect(pickObligation(t('N 6040226558 26M09 CIT-8 39 1010 (PRZELEW US VAT)', -11340), obs)?.id).toBe('CIT')
   })
@@ -143,7 +187,9 @@ describe('informacja podatkowa dodana w „Moje dokumenty”', () => {
   it('rozpoznaje kandydata niezależnie od wybranego typu dokumentu', async () => {
     vi.mock('@/lib/tax/info-pdf-ai', () => ({ readTaxInfoPdf: vi.fn() }))
     const { looksLikeTaxInfo } = await import('@/lib/tax/import')
-    expect(looksLikeTaxInfo({ mime: 'application/pdf', texts: ['informacja podatkowa 09.2026 CIT fachowcy.pdf'] })).toBe(true)
+    expect(
+      looksLikeTaxInfo({ mime: 'application/pdf', texts: ['informacja podatkowa 09.2026 CIT fachowcy.pdf'] }),
+    ).toBe(true)
     expect(looksLikeTaxInfo({ mime: 'application/pdf', authority: 'us', texts: ['skan.pdf'] })).toBe(true)
     expect(looksLikeTaxInfo({ mime: 'application/pdf', kind: 'invoice', texts: ['FV 12/2026.pdf'] })).toBe(false)
     expect(looksLikeTaxInfo({ mime: 'image/jpeg', texts: ['informacja podatkowa.jpg'] })).toBe(false)

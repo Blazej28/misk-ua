@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
   const from = sp.get('from')
   const to = sp.get('to')
   const key = sp.get('key')
-  if (!isDate(from) || !isDate(to) || !key) return NextResponse.json({ error: 'Brak okresu albo grupy' }, { status: 400 })
+  if (!isDate(from) || !isDate(to) || !key)
+    return NextResponse.json({ error: 'Brak okresu albo grupy' }, { status: 400 })
   const field: GroupField = sp.get('group') === 'scope' ? 'scope' : 'category'
   const partParam = sp.get('part')
   const part: CostPart = partParam === 'project' || partParam === 'overhead' ? partParam : 'all'

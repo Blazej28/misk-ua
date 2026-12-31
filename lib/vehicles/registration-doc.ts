@@ -1,15 +1,17 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { formatRegistration, normalizeRegistration, type FuelType } from './core'
 import { VEHICLE_FILE_TYPES } from './ai'
 import type { RateClass } from './mileage'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt AI dowodu rejestracyjnego (zdjęcia obu stron albo PDF) do formularza „Dodaj auto”. Nic nie zapisuje.
  */
 
-const MODEL = process.env.VEHICLE_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.VEHICLE_AI_MODEL || process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 const MAX_BYTES = 10 * 1024 * 1024
 
 const Result = z.object({
@@ -53,7 +55,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "engine_cc": pojemność silnika w cm3 (pole P.1, liczba) albo null,
  "category": kategoria pojazdu (pole J), np. "M1", "N1", albo null,
  "inspection_due_date": termin następnego badania technicznego z pieczątki "YYYY-MM-DD" (najpóźniejsza data) albo null,
- "note": jedno krótkie zdanie po polsku, gdy coś jest nieczytelne, inaczej null
+ "note": jedno krótkie zdanie po ukraińsku, gdy coś jest nieczytelne, inaczej null
 }
 Nie zgaduj: nieczytelne pole to null. VIN i numer rejestracyjny czytaj znak po znaku.`
 
@@ -61,7 +63,8 @@ const str = (s: string | null | undefined, max = 100) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   return v || null
 }
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
+const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
 
 /** Kod paliwa z dowodu (P.3) → rodzaj paliwa w aplikacji. */
 export function fuelFromCode(code: string | null | undefined): FuelType | null {
@@ -92,7 +95,10 @@ export function parseRegistrationReading(text: string): RegistrationReading | nu
   const reg = normalizeRegistration(d.registration)
   const vin = (d.vin ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   const cc = typeof d.engine_cc === 'number' && d.engine_cc > 0 && d.engine_cc < 20000 ? Math.round(d.engine_cc) : null
-  const year = typeof d.production_year === 'number' && d.production_year >= 1950 && d.production_year <= 2100 ? Math.round(d.production_year) : null
+  const year =
+    typeof d.production_year === 'number' && d.production_year >= 1950 && d.production_year <= 2100
+      ? Math.round(d.production_year)
+      : null
   const category = str(d.category, 10)?.toUpperCase() ?? null
   return {
     registration: reg.length >= 4 && reg.length <= 10 ? formatRegistration(reg) : null,
@@ -109,10 +115,14 @@ export function parseRegistrationReading(text: string): RegistrationReading | nu
   }
 }
 
-export async function readRegistrationDocument(files: { bytes: Uint8Array; mime: string }[], companyId: string | null): Promise<{ reading: RegistrationReading | null; error?: string }> {
+export async function readRegistrationDocument(
+  files: { bytes: Uint8Array; mime: string }[],
+  companyId: string | null,
+): Promise<{ reading: RegistrationReading | null; error?: string }> {
   const usable = files.filter(f => VEHICLE_FILE_TYPES.includes(f.mime) && f.bytes.length <= MAX_BYTES).slice(0, 4)
   if (usable.length === 0) return { reading: null, error: 'Wyślij zdjęcie (JPG/PNG) albo PDF dowodu, do 10 MB' }
   try {
+    await assertAiBudget(companyId)
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(60_000),
@@ -133,7 +143,9 @@ export async function readRegistrationDocument(files: { bytes: Uint8Array; mime:
     })
     await recordAiTokens({ companyId, source: 'vehicles', model: MODEL, usage })
     const reading = parseRegistrationReading(text)
-    return reading ? { reading } : { reading: null, error: 'To nie wygląda na dowód rejestracyjny albo zdjęcie jest nieczytelne' }
+    return reading
+      ? { reading }
+      : { reading: null, error: 'To nie wygląda na dowód rejestracyjny albo zdjęcie jest nieczytelne' }
   } catch (e) {
     console.error('[vehicles/registration-doc] AI error', e instanceof Error ? e.message : e)
     return { reading: null, error: 'Nie udało się odczytać dowodu' }

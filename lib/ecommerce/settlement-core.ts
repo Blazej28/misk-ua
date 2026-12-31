@@ -6,8 +6,7 @@
  */
 
 import type { OpKind, ShopOrderInput } from './types'
-
-const r2 = (n: number) => Math.round(n * 100) / 100
+import { round2 } from '@/lib/utils'
 
 export interface OpLite {
   id: string
@@ -55,16 +54,23 @@ export function groupPayouts(ops: OpLite[]): { groups: PayoutGroup[]; pending: s
   const groups: PayoutGroup[] = []
   const pending: string[] = []
   for (const list of byProvider.values()) {
-    list.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || (a.kind === 'payout' ? 1 : 0) - (b.kind === 'payout' ? 1 : 0))
+    list.sort(
+      (a, b) =>
+        a.occurredAt.localeCompare(b.occurredAt) || (a.kind === 'payout' ? 1 : 0) - (b.kind === 'payout' ? 1 : 0),
+    )
     let bucket: OpLite[] = []
     for (const o of list) {
       if (o.kind !== 'payout') {
         bucket.push(o)
         continue
       }
-      const sum = (k: OpKind) => r2(bucket.filter(b => b.kind === k).reduce((s, b) => s + b.amount, 0) + (k === 'fee' ? bucket.reduce((s, b) => s + (b.fee ?? 0), 0) : 0))
-      const balance = r2(bucket.reduce((s, b) => s + b.amount + (b.fee ?? 0), 0))
-      const amount = r2(Math.abs(o.amount))
+      const sum = (k: OpKind) =>
+        round2(
+          bucket.filter(b => b.kind === k).reduce((s, b) => s + b.amount, 0) +
+            (k === 'fee' ? bucket.reduce((s, b) => s + (b.fee ?? 0), 0) : 0),
+        )
+      const balance = round2(bucket.reduce((s, b) => s + b.amount + (b.fee ?? 0), 0))
+      const amount = round2(Math.abs(o.amount))
       groups.push({
         payoutId: o.id,
         provider: o.provider,
@@ -76,7 +82,7 @@ export function groupPayouts(ops: OpLite[]): { groups: PayoutGroup[]; pending: s
         fees: sum('fee'),
         other: sum('other'),
         balance,
-        difference: r2(amount - balance),
+        difference: round2(amount - balance),
       })
       bucket = []
     }
@@ -85,7 +91,7 @@ export function groupPayouts(ops: OpLite[]): { groups: PayoutGroup[]; pending: s
   return { groups, pending }
 }
 
-// ---------- Zamówienie ↔ faktura wystawiona poza MiSK ----------
+// Zamówienie ↔ faktura wystawiona poza MiSK
 
 export interface InvoiceLite {
   source: 'app' | 'ksef'
@@ -101,19 +107,22 @@ export interface InvoiceLite {
 }
 
 const norm = (s: string | null | undefined) =>
-  (s ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
+  (s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
 /** Dni od b do a (a później = dodatnie) */
-const dayDiff = (a: string, b: string) => (Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) / 86_400_000
+const dayDiff = (a: string, b: string) =>
+  (Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) / 86_400_000
 
 /**
  * Faktura do zamówienia: numer zamówienia w treści faktury, albo ta sama kwota brutto w 0–14 dniach
  * od zamówienia + ten sam NIP lub nazwisko kupującego. Zwraca fakturę tylko, gdy jest jedna pewna.
  */
-export function pickInvoiceForOrder(order: Pick<ShopOrderInput, 'externalId' | 'orderDate' | 'total' | 'currency' | 'buyerNip' | 'buyerName' | 'buyerCompany'>, invoices: InvoiceLite[]): InvoiceLite | null {
+export function pickInvoiceForOrder(
+  order: Pick<
+    ShopOrderInput,
+    'externalId' | 'orderDate' | 'total' | 'currency' | 'buyerNip' | 'buyerName' | 'buyerCompany'
+  >,
+  invoices: InvoiceLite[],
+): InvoiceLite | null {
   const byText = invoices.filter(i => i.text && order.externalId.length >= 8 && i.text.includes(order.externalId))
   if (byText.length === 1) return byText[0]
   const nip = (order.buyerNip ?? '').replace(/\D/g, '')
@@ -134,7 +143,7 @@ export function pickInvoiceForOrder(order: Pick<ShopOrderInput, 'externalId' | '
   return hits.length === 1 ? hits[0] : null
 }
 
-// ---------- Pozycje faktury z zamówienia ----------
+// Pozycje faktury z zamówienia
 
 export interface OrderInvoiceItem {
   name: string
@@ -145,14 +154,32 @@ export interface OrderInvoiceItem {
 }
 
 /** Pozycje faktury (ceny brutto z Allegro) + dostawa jako osobna pozycja. */
-export function orderInvoiceItems(order: Pick<ShopOrderInput, 'lines' | 'deliveryCost' | 'total'>, vatRate: string, deliveryName: string, unit = 'шт.'): OrderInvoiceItem[] {
-  const items: OrderInvoiceItem[] = order.lines.map(l => ({ name: l.name.slice(0, 250), unit, quantity: l.qty, unit_price: r2(l.unitGross), vat_rate: vatRate }))
-  if (order.deliveryCost > 0) items.push({ name: deliveryName, unit: 'посл.', quantity: 1, unit_price: r2(order.deliveryCost), vat_rate: vatRate })
+export function orderInvoiceItems(
+  order: Pick<ShopOrderInput, 'lines' | 'deliveryCost' | 'total'>,
+  vatRate: string,
+  deliveryName: string,
+  unit = 'шт.',
+): OrderInvoiceItem[] {
+  const items: OrderInvoiceItem[] = order.lines.map(l => ({
+    name: l.name.slice(0, 250),
+    unit,
+    quantity: l.qty,
+    unit_price: round2(l.unitGross),
+    vat_rate: vatRate,
+  }))
+  if (order.deliveryCost > 0)
+    items.push({
+      name: deliveryName,
+      unit: 'посл.',
+      quantity: 1,
+      unit_price: round2(order.deliveryCost),
+      vat_rate: vatRate,
+    })
   return items
 }
 
 /** Czy suma pozycji zgadza się z kwotą zamówienia (rabaty Allegro, dopłaty) – inaczej faktura wymaga sprawdzenia. */
 export function itemsMatchTotal(items: OrderInvoiceItem[], total: number): boolean {
-  const sum = r2(items.reduce((s, i) => s + i.quantity * i.unit_price, 0))
+  const sum = round2(items.reduce((s, i) => s + i.quantity * i.unit_price, 0))
   return Math.abs(sum - total) < 0.015
 }

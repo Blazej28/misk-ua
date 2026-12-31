@@ -9,7 +9,11 @@ export default function InvoiceImportPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-5xl px-4 pt-2 pb-8 sm:px-6 lg:px-8">
-        {activeCompany ? <ImportWizard companyId={activeCompany.id} companyNip={activeCompany.nip} /> : <p className="text-muted-foreground">Wybierz firmę.</p>}
+        {activeCompany ? (
+          <ImportWizard companyId={activeCompany.id} companyNip={activeCompany.nip} />
+        ) : (
+          <p className="text-muted-foreground">Wybierz firmę.</p>
+        )}
       </div>
     </div>
   )

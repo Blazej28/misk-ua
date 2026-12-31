@@ -1,5 +1,7 @@
+import { readChecked } from '@/lib/supabase/checked'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { leaseInvoiceText } from '@/lib/leases/core'
+import { readInvoiceDoc } from '@/lib/invoice-doc'
 
 /**
  * Dokument (nota odsetkowa, korekta, dopłata) dotyczący jednej albo WIELU innych faktur zakupowych.
@@ -25,24 +27,25 @@ export interface RelationRow extends RelatedRow {
 
 const ROW = 'id, invoice_number, issue_date, gross_amount, currency, payment_status, seller_name'
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const unxml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
-
-/** Pozycje dokumentu: opis (P_7) i kwota pozycji (brutto P_11A, inaczej netto P_11). */
+/** Pozycje dokumentu: opis i kwota pozycji (brutto, inaczej netto). */
 export function documentLines(xml: string | null | undefined): { text: string; amount: number | null }[] {
-  if (!xml) return []
-  const out: { text: string; amount: number | null }[] = []
-  for (const m of xml.matchAll(/<FaWiersz>([\s\S]*?)<\/FaWiersz>/g)) {
-    const w = m[1]
-    const text = unxml(/<P_7>([^<]*)<\/P_7>/.exec(w)?.[1] ?? '')
-    const raw = /<P_11A>([^<]*)<\/P_11A>/.exec(w)?.[1] ?? /<P_11>([^<]*)<\/P_11>/.exec(w)?.[1]
-    const n = raw === undefined ? NaN : Number(raw.replace(',', '.'))
-    if (text) out.push({ text, amount: Number.isFinite(n) ? n : null })
-  }
-  return out
+  const doc = readInvoiceDoc(xml)
+  if (!doc) return []
+  return doc.lines
+    .filter(l => l.name)
+    .map(l => {
+      const raw = l.gross ?? l.net
+      const n = raw === undefined ? NaN : Number(raw.replace(',', '.'))
+      return { text: l.name, amount: Number.isFinite(n) ? n : null }
+    })
 }
 
 /** Tekst dokumentu do szukania numerów innych faktur: uwagi, opis AI, pozycje i dodatkowe opisy z XML. */
-export function invoiceSearchText(inv: { notes?: string | null; ai_description?: string | null; xml_content?: string | null }): string {
+export function invoiceSearchText(inv: {
+  notes?: string | null
+  ai_description?: string | null
+  xml_content?: string | null
+}): string {
   return [inv.notes ?? '', inv.ai_description ?? '', leaseInvoiceText(inv.xml_content ?? null)].join(' | ')
 }
 
@@ -55,7 +58,10 @@ export function numberInText(num: string | null | undefined, text: string): bool
 
 /** Dni opóźnienia z opisu pozycji: „6 dni opóźnienia”, „9 dní omeškania”, „6 днів прострочення”. */
 export function daysLateIn(text: string): number | null {
-  const m = /(\d{1,4})\s*(?:dni|dzień|dnia|dní|deň|dňa|днів|дні|день|дн\.|days?)(?![A-Za-z\u00C0-\u024F\u0400-\u04FF])/i.exec(text)
+  const m =
+    /(\d{1,4})\s*(?:dni|dzień|dnia|dní|deň|dňa|днів|дні|день|дн\.|days?)(?![A-Za-z\u00C0-\u024F\u0400-\u04FF])/i.exec(
+      text,
+    )
   return m ? Number(m[1]) : null
 }
 
@@ -71,7 +77,12 @@ export interface FoundRelation {
  * i dni opóźnienia (najdłuższe) – np. nota odsetkowa za dwie raty leasingu → dwie faktury, każda ze swoimi odsetkami.
  */
 export function findReferencedAll(
-  doc: { notes?: string | null; ai_description?: string | null; xml_content?: string | null; invoice_number?: string | null },
+  doc: {
+    notes?: string | null
+    ai_description?: string | null
+    xml_content?: string | null
+    invoice_number?: string | null
+  },
   candidates: { id: string; invoice_number: string | null }[],
 ): FoundRelation[] {
   const text = invoiceSearchText(doc)
@@ -89,7 +100,12 @@ export function findReferencedAll(
       related_invoice_id: c.id,
       amount: amounts.length ? Math.round(amounts.reduce((s, a) => s + a, 0) * 100) / 100 : null,
       days_late: days.length ? Math.max(...days) : null,
-      description: mine.length ? mine.map(l => l.text).join(' | ').slice(0, 500) : null,
+      description: mine.length
+        ? mine
+            .map(l => l.text)
+            .join(' | ')
+            .slice(0, 500)
+        : null,
     })
   }
   return out
@@ -111,7 +127,11 @@ type Inv = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function sameSeller(q: any, inv: Inv): any {
-  return inv.seller_nip ? q.eq('seller_nip', inv.seller_nip) : inv.seller_name ? q.eq('seller_name', inv.seller_name) : null
+  return inv.seller_nip
+    ? q.eq('seller_nip', inv.seller_nip)
+    : inv.seller_name
+      ? q.eq('seller_name', inv.seller_name)
+      : null
 }
 
 async function saveAuto(companyId: string, docId: string, found: FoundRelation[]): Promise<boolean> {
@@ -134,17 +154,29 @@ export async function autoLinkRelated(inv: Inv): Promise<boolean> {
   const supabase = createServiceRoleClient()
   let changed = false
   if (!inv.related_invoice_set_at) {
-    const { count } = await supabase.from('invoice_relations').select('id', { count: 'exact', head: true }).eq('invoice_id', inv.id)
+    const { count } = await supabase
+      .from('invoice_relations')
+      .select('id', { count: 'exact', head: true })
+      .eq('invoice_id', inv.id)
     if (!count) {
       const q = sameSeller(
-        supabase.from('ksef_imported_invoices').select('id, invoice_number').eq('company_id', inv.company_id).eq('subject_type', 'Subject2').neq('id', inv.id),
+        supabase
+          .from('ksef_imported_invoices')
+          .select('id, invoice_number')
+          .eq('company_id', inv.company_id)
+          .eq('subject_type', 'Subject2')
+          .neq('id', inv.id),
         inv,
       )
       if (q) {
-        const { data } = await q.order('issue_date', { ascending: false }).limit(500)
-        const { data: back } = await supabase.from('invoice_relations').select('invoice_id').eq('related_invoice_id', inv.id)
+        const { data } = await readChecked(q.order('issue_date', { ascending: false }).limit(500))
+        const { data: back } = await readChecked(
+          supabase.from('invoice_relations').select('invoice_id').eq('related_invoice_id', inv.id),
+        )
         const pointingHere = new Set((back ?? []).map(b => String(b.invoice_id)))
-        const list = ((data ?? []) as { id: string; invoice_number: string | null }[]).filter(c => !pointingHere.has(c.id))
+        const list = ((data ?? []) as { id: string; invoice_number: string | null }[]).filter(
+          c => !pointingHere.has(c.id),
+        )
         if (await saveAuto(inv.company_id, inv.id, findReferencedAll(inv, list))) changed = true
       }
     }
@@ -162,19 +194,41 @@ export async function autoLinkRelated(inv: Inv): Promise<boolean> {
     )
     if (q) {
       if (inv.issue_date) q = q.gte('issue_date', inv.issue_date)
-      const { data } = await q.order('issue_date', { ascending: true }).limit(60)
+      const { data } = await readChecked(q.order('issue_date', { ascending: true }).limit(60))
       const docs = ((data ?? []) as Inv[]).filter(d => numberInText(inv.invoice_number, invoiceSearchText(d)))
       if (docs.length) {
-        const { data: had } = await supabase.from('invoice_relations').select('invoice_id').in('invoice_id', docs.map(d => d.id))
+        const { data: had } = await readChecked(
+          supabase
+            .from('invoice_relations')
+            .select('invoice_id')
+            .in(
+              'invoice_id',
+              docs.map(d => d.id),
+            ),
+        )
         const done = new Set((had ?? []).map(h => String(h.invoice_id)))
         for (const d of docs) {
           if (done.has(d.id)) continue
           // Cały dokument naraz – nota za kilka faktur łączy się od razu ze wszystkimi
-          const { data: cands } = await sameSeller(
-            supabase.from('ksef_imported_invoices').select('id, invoice_number').eq('company_id', inv.company_id).eq('subject_type', 'Subject2').neq('id', d.id),
-            inv,
-          )!.limit(500)
-          if (await saveAuto(inv.company_id, d.id, findReferencedAll(d, (cands ?? []) as { id: string; invoice_number: string | null }[]))) changed = true
+          const { data: cands } = await readChecked(
+            sameSeller(
+              supabase
+                .from('ksef_imported_invoices')
+                .select('id, invoice_number')
+                .eq('company_id', inv.company_id)
+                .eq('subject_type', 'Subject2')
+                .neq('id', d.id),
+              inv,
+            )!.limit(500),
+          )
+          if (
+            await saveAuto(
+              inv.company_id,
+              d.id,
+              findReferencedAll(d, (cands ?? []) as { id: string; invoice_number: string | null }[]),
+            )
+          )
+            changed = true
         }
       }
     }
@@ -184,18 +238,34 @@ export async function autoLinkRelated(inv: Inv): Promise<boolean> {
 
 async function rowsFor(ids: string[]): Promise<Map<string, RelatedRow>> {
   if (!ids.length) return new Map()
-  const { data } = await createServiceRoleClient().from('ksef_imported_invoices').select(ROW).in('id', ids)
+  const { data } = await readChecked(createServiceRoleClient().from('ksef_imported_invoices').select(ROW).in('id', ids))
   return new Map(((data ?? []) as RelatedRow[]).map(r => [r.id, r]))
 }
 
 export async function relatedView(inv: Inv, search?: string) {
   const supabase = createServiceRoleClient()
   const [rel, from, opts] = await Promise.all([
-    supabase.from('invoice_relations').select('related_invoice_id, amount, days_late, source').eq('invoice_id', inv.id).eq('company_id', inv.company_id),
-    supabase.from('invoice_relations').select('invoice_id, amount, days_late, source').eq('related_invoice_id', inv.id).eq('company_id', inv.company_id),
+    supabase
+      .from('invoice_relations')
+      .select('related_invoice_id, amount, days_late, source')
+      .eq('invoice_id', inv.id)
+      .eq('company_id', inv.company_id),
+    supabase
+      .from('invoice_relations')
+      .select('invoice_id, amount, days_late, source')
+      .eq('related_invoice_id', inv.id)
+      .eq('company_id', inv.company_id),
     (() => {
-      let q = supabase.from('ksef_imported_invoices').select(ROW).eq('company_id', inv.company_id).eq('subject_type', 'Subject2').neq('id', inv.id)
-      const s = (search ?? '').trim().replace(/[%,()]/g, ' ').trim()
+      let q = supabase
+        .from('ksef_imported_invoices')
+        .select(ROW)
+        .eq('company_id', inv.company_id)
+        .eq('subject_type', 'Subject2')
+        .neq('id', inv.id)
+      const s = (search ?? '')
+        .trim()
+        .replace(/[%,()*"\\:]/g, ' ')
+        .trim()
       if (s) q = q.or(`invoice_number.ilike.%${s}%,seller_name.ilike.%${s}%`)
       else {
         const same = sameSeller(q, inv)
@@ -204,17 +274,39 @@ export async function relatedView(inv: Inv, search?: string) {
       return q.order('issue_date', { ascending: false }).limit(30)
     })(),
   ])
-  const relRows = (rel.data ?? []) as { related_invoice_id: string; amount: number | null; days_late: number | null; source: string }[]
-  const fromRows = (from.data ?? []) as { invoice_id: string; amount: number | null; days_late: number | null; source: string }[]
+  const relRows = (rel.data ?? []) as {
+    related_invoice_id: string
+    amount: number | null
+    days_late: number | null
+    source: string
+  }[]
+  const fromRows = (from.data ?? []) as {
+    invoice_id: string
+    amount: number | null
+    days_late: number | null
+    source: string
+  }[]
   const map = await rowsFor([...relRows.map(r => r.related_invoice_id), ...fromRows.map(r => r.invoice_id)])
-  const join = (id: string, r: { amount: number | null; days_late: number | null; source: string }): RelationRow | null => {
+  const join = (
+    id: string,
+    r: { amount: number | null; days_late: number | null; source: string },
+  ): RelationRow | null => {
     const row = map.get(id)
-    return row ? { ...row, amount: r.amount === null ? null : Number(r.amount), days_late: r.days_late, source: r.source } : null
+    return row
+      ? { ...row, amount: r.amount === null ? null : Number(r.amount), days_late: r.days_late, source: r.source }
+      : null
   }
-  const byDate = (a: RelationRow, b: RelationRow) => String(a.issue_date ?? '').localeCompare(String(b.issue_date ?? ''))
+  const byDate = (a: RelationRow, b: RelationRow) =>
+    String(a.issue_date ?? '').localeCompare(String(b.issue_date ?? ''))
   return {
-    related: relRows.map(r => join(r.related_invoice_id, r)).filter((r): r is RelationRow => !!r).sort(byDate),
-    linked_from: fromRows.map(r => join(r.invoice_id, r)).filter((r): r is RelationRow => !!r).sort(byDate),
+    related: relRows
+      .map(r => join(r.related_invoice_id, r))
+      .filter((r): r is RelationRow => !!r)
+      .sort(byDate),
+    linked_from: fromRows
+      .map(r => join(r.invoice_id, r))
+      .filter((r): r is RelationRow => !!r)
+      .sort(byDate),
     options: (opts.data ?? []) as RelatedRow[],
   }
 }

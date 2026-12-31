@@ -17,6 +17,26 @@ import { addDays, nextWorkingDay } from '@/lib/country/ua/calendar'
 
 export { nextWorkingDay }
 
+/** W stanie wojennym święta nie są wolne – wolne są tylko weekendy. */
+export function isWorkingDay(dateIso: string): boolean {
+  const d = new Date(dateIso + 'T12:00:00Z').getUTCDay()
+  return d !== 0 && d !== 6
+}
+
+/** Dzień, w którym mija `n` dni roboczych po dacie (bez niej samej). */
+export function addWorkingDays(dateIso: string, n: number): string {
+  let d = dateIso
+  for (let left = n; left > 0;) {
+    d = addDays(d, 1)
+    if (isWorkingDay(d)) left--
+  }
+  return d
+}
+
+/** „Najbliższe” na ekranach biura: 5 dni roboczych. Kafelek, lista „Dziś” i obciążenie zespołu mają ten sam zakres. */
+export const DUE_WORKING_DAYS = 5
+export const dueWindowEnd = (today: string): string => addWorkingDays(today, DUE_WORKING_DAYS)
+
 export interface DeadlineProfile {
   id: string
   name: string
@@ -43,7 +63,8 @@ export interface Deadline {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
-const isFop = (p: DeadlineProfile) => (p.legal_form ? p.legal_form === 'jdg' : !['cit_19', 'cit_9', 'estonski_cit'].includes(p.tax_form ?? ''))
+const isFop = (p: DeadlineProfile) =>
+  p.legal_form ? p.legal_form === 'jdg' : !['cit_19', 'cit_9', 'estonski_cit'].includes(p.tax_form ?? '')
 
 /** Grupa єдиного податку: 3 = pewna (płatnik ПДВ albo stawka 3/5%), null = nie wiadomo, 0 = загальна система. */
 function singleTaxGroup(p: DeadlineProfile): 3 | 0 | null {
@@ -57,11 +78,15 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
   const out: Deadline[] = []
   const push = (nominal: string, code: string, label: string, period: string, kind: Deadline['kind'], shift = true) => {
     const date = shift ? nextWorkingDay(nominal) : nominal
-    if (date >= from && date <= to) out.push({ date, nominal, companyId: p.id, company: p.name, code, label, period, kind })
+    if (date >= from && date <= to)
+      out.push({ date, nominal, companyId: p.id, company: p.name, code, label, period, kind })
   }
   const fop = isFop(p)
   // Forma nieustawiona: pokazujemy tylko to, co dotyczy każdego ФОП (ЄСВ, ПДВ, pracownicy)
-  const group = fop && (p.tax_form === 'ryczalt' || p.tax_form === 'skala' || p.tax_form === 'liniowy') ? singleTaxGroup(p) : undefined
+  const group =
+    fop && (p.tax_form === 'ryczalt' || p.tax_form === 'skala' || p.tax_form === 'liniowy')
+      ? singleTaxGroup(p)
+      : undefined
   const maybe = group === null
   const y1 = Number(to.slice(0, 4))
   for (let y = Number(from.slice(0, 4)) - 1; y <= y1; y++) {
@@ -77,7 +102,8 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
       if (maybe) push(`${y}-${pad(m)}-20`, 'ЄП', 'Єдиний податок і військовий збір (якщо 1–2 група)', per, 'pit')
       if (p.hasEmployees) {
         push(`${next}-20`, 'ЄСВ', 'ЄСВ із зарплати (ПДФО і військовий збір – у день виплати)', per, 'zus')
-        if (!fop || y < 2026) push(`${next}-20`, 'Розрахунок', 'Податковий розрахунок ПДФО, ВЗ і ЄСВ за працівників', per, 'payer')
+        if (!fop || y < 2026)
+          push(`${next}-20`, 'Розрахунок', 'Податковий розрахунок ПДФО, ВЗ і ЄСВ за працівників', per, 'payer')
       }
       if (m % 3 !== 0) continue
       // po kwartale
@@ -85,7 +111,8 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
       const qPer = `${q} кв. ${y}`
       const end = lastDay(y, m)
       if (fop) push(`${next}-20`, 'ЄСВ', 'ЄСВ за себе', qPer, 'zus')
-      if (fop && p.hasEmployees && y >= 2026) push(addDays(end, 40), 'Розрахунок', 'Податковий розрахунок ПДФО, ВЗ і ЄСВ за працівників', qPer, 'payer')
+      if (fop && p.hasEmployees && y >= 2026)
+        push(addDays(end, 40), 'Розрахунок', 'Податковий розрахунок ПДФО, ВЗ і ЄСВ за працівників', qPer, 'payer')
       if (group === 3 || maybe) {
         const note = maybe ? ' (якщо 3 група)' : ''
         push(addDays(end, 40), 'ЄП', `Декларація єдиного податку${note}`, qPer, 'pit')
@@ -105,7 +132,13 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
       push(`${y + 1}-05-11`, 'ПДФО', 'Сплата ПДФО і військового збору за декларацією', String(y), 'annual')
     }
     if (!fop) {
-      push(addDays(end, 60), 'Прибуток', 'Річна декларація з податку на прибуток і фінансова звітність', String(y), 'annual')
+      push(
+        addDays(end, 60),
+        'Прибуток',
+        'Річна декларація з податку на прибуток і фінансова звітність',
+        String(y),
+        'annual',
+      )
       push(addDays(end, 70), 'Прибуток', 'Сплата податку на прибуток за рік', String(y), 'cit')
     }
   }
@@ -114,12 +147,33 @@ export function deadlinesFor(p: DeadlineProfile, from: string, to: string): Dead
 
 /** Plik iCalendar (.ics) z terminami — do zaimportowania w Google/Outlook. */
 export function deadlinesIcs(items: Deadline[]): string {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '')
   const escIcs = (s: string) => s.replace(/[\;,]/g, m => `\\${m}`).replace(/\n/g, '\\n')
   const ev = items.map(d => {
     const day = d.date.replace(/-/g, '')
     const next = addDays(d.date, 1).replace(/-/g, '')
-    return ['BEGIN:VEVENT', `UID:${d.companyId}-${d.nominal}-${encodeURIComponent(d.code)}-${d.period.replace(/\D/g, '')}@misk.work`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${next}`, `SUMMARY:${escIcs(`${d.code}: ${d.company}`)}`, `DESCRIPTION:${escIcs(`${d.label} – період ${d.period}`)}`, 'END:VEVENT'].join('\r\n')
+    return [
+      'BEGIN:VEVENT',
+      `UID:${d.companyId}-${d.nominal}-${encodeURIComponent(d.code)}-${d.period.replace(/\D/g, '')}@misk.work`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${day}`,
+      `DTEND;VALUE=DATE:${next}`,
+      `SUMMARY:${escIcs(`${d.code}: ${d.company}`)}`,
+      `DESCRIPTION:${escIcs(`${d.label} – період ${d.period}`)}`,
+      'END:VEVENT',
+    ].join('\r\n')
   })
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MiSK//Terminy//UK', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n'
+  return (
+    [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//MiSK//Terminy//UK',
+      'CALSCALE:GREGORIAN',
+      ...ev,
+      'END:VCALENDAR',
+    ].join('\r\n') + '\r\n'
+  )
 }

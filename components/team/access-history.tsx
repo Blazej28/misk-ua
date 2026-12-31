@@ -1,9 +1,18 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import { KeyRound, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { MODULE_LEVEL_LABELS, PERMISSIONS, PERSON_MODULES, roleLabel, type ModuleLevel } from '@/lib/team'
+import {
+  accessLabel,
+  AGENCY_ROLE_LABELS,
+  MODULE_LEVEL_LABELS,
+  PERMISSIONS,
+  PERSON_MODULES,
+  type ModuleLevel,
+} from '@/lib/team'
+import { TMT } from '@/lib/mail/team-access-texts'
 import { groupAccessHistory, type AccessEntry, type InviteGroup } from '@/lib/access-history-group'
 
 type Entry = AccessEntry
@@ -23,7 +32,10 @@ const T = {
     changed: 'Зміна дозволів',
     removed: 'Забраний доступ',
     share_confirmed: 'Підтверджене надання доступу',
+    exported: 'Eksport danych',
+    support_viewed: 'Перегляд підтримки MiSK',
   } as Record<string, string>,
+  items: 'pozycji',
   by: 'виконав(ла):',
   system: 'MiSK',
   support: 'підтримка MiSK',
@@ -31,7 +43,7 @@ const T = {
   added: 'додано',
   removedPerms: 'забрано',
   more: 'Показати більше',
-  // Запрошення і його прийняття / скасування показуємо як один запис на особу
+  // Zaproszenie i jego przyjęcie / anulowanie pokazujemy jako jeden wpis na osobę
   states: {
     accepted: 'Наданий доступ',
     pending: 'Запрошення – очікує',
@@ -50,15 +62,29 @@ const PERM_LABEL = new Map<string, string>([
   ...PERMISSIONS.map(p => [p.key, p.label] as [string, string]),
   // Poziomy modułów osoby („module:projects:view” → „Projekty…: Tylko podgląd”)
   ...PERSON_MODULES.flatMap(m =>
-    (['full', 'view', 'none'] as ModuleLevel[]).map(l => [`module:${m.key}:${l}`, `${m.label}: ${MODULE_LEVEL_LABELS[l]}`] as [string, string]),
+    (['full', 'view', 'none'] as ModuleLevel[]).map(
+      l => [`module:${m.key}:${l}`, `${m.label}: ${MODULE_LEVEL_LABELS[l]}`] as [string, string],
+    ),
   ),
 ])
 
+const permName = (p: string) =>
+  p.startsWith('agency:foreman:')
+    ? `${AGENCY_ROLE_LABELS.foreman} (projekt)`
+    : p === 'agency:recruiter'
+      ? AGENCY_ROLE_LABELS.recruiter
+      : p.startsWith('agency:of:')
+        ? 'Wybrana agencja (Agencja pracy)'
+        : (PERM_LABEL.get(p) ?? p)
+
 function permsDiff(before: string[] | null, after: string[] | null): string | null {
   if (!before || !after) return null
-  const add = after.filter(p => !before.includes(p)).map(p => PERM_LABEL.get(p) ?? p)
-  const del = before.filter(p => !after.includes(p)).map(p => PERM_LABEL.get(p) ?? p)
-  const parts = [add.length ? `${T.added}: ${add.join(', ')}` : '', del.length ? `${T.removedPerms}: ${del.join(', ')}` : ''].filter(Boolean)
+  const add = [...new Set(after.filter(p => !before.includes(p)).map(permName))]
+  const del = [...new Set(before.filter(p => !after.includes(p)).map(permName))]
+  const parts = [
+    add.length ? `${T.added}: ${add.join(', ')}` : '',
+    del.length ? `${T.removedPerms}: ${del.join(', ')}` : '',
+  ].filter(Boolean)
   return parts.length ? parts.join('; ') : null
 }
 
@@ -67,13 +93,17 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(LOCALE)
 const byWho = (e: Entry) => (e.source === 'superadmin' ? T.support : e.who || T.system)
 
 function inviteLines(g: InviteGroup): { text: string; tone?: 'wait' }[] {
-  const lines: { text: string; tone?: 'wait' }[] = [{ text: `${T.invitedBy}: ${when(g.invite.at)} · ${T.by} ${byWho(g.invite)}` }]
+  const lines: { text: string; tone?: 'wait' }[] = [
+    { text: `${T.invitedBy}: ${when(g.invite.at)} · ${T.by} ${byWho(g.invite)}` },
+  ]
   if (g.state === 'accepted') {
     if (g.outcome) lines.push({ text: `${T.acceptedAt}: ${when(g.outcome.at)}` })
   } else if (g.state === 'revoked') {
     if (g.outcome) lines.push({ text: `${T.revokedAt}: ${when(g.outcome.at)} · ${T.by} ${byWho(g.outcome)}` })
   } else if (g.state === 'expired') {
-    lines.push({ text: g.invite.inviteExpiresAt ? `${T.expiredAt}: ${day(g.invite.inviteExpiresAt)}` : T.states.expired })
+    lines.push({
+      text: g.invite.inviteExpiresAt ? `${T.expiredAt}: ${day(g.invite.inviteExpiresAt)}` : T.states.expired,
+    })
   } else {
     lines.push({
       text: g.invite.inviteExpiresAt ? `${T.waiting} (${T.validUntil} ${day(g.invite.inviteExpiresAt)})` : T.waiting,
@@ -83,13 +113,24 @@ function inviteLines(g: InviteGroup): { text: string; tone?: 'wait' }[] {
   return lines
 }
 
+const mailLevelName = (l: string) => TMT.levels[l as keyof typeof TMT.levels] ?? l
+/** „Skrzynka biuro@firma.pl: Brak dostępu → Tylko podgląd” (w zaproszeniu sam nadany poziom). */
+const mailboxLines = (e: Entry) =>
+  (e.mailboxes ?? []).map(
+    m =>
+      `${TMT.historyMailbox} ${m.email}: ${e.action === 'invited' ? '' : `${mailLevelName(m.from)} → `}${mailLevelName(m.to)}`,
+  )
+
 function detail(e: Entry): string {
-  const role = e.role ? roleLabel(e.role) : ''
+  if (e.action === 'exported')
+    return [e.scope ?? '', typeof e.count === 'number' ? `${e.count} ${T.items}` : ''].filter(Boolean).join(' · ')
+  const role = e.role ? accessLabel(e.role, e.permissions) : ''
   if (e.action === 'changed') {
-    const r = e.roleBefore && e.roleBefore !== e.role ? `${roleLabel(e.roleBefore)} → ${role}` : role
-    return [r, permsDiff(e.permissionsBefore, e.permissions)].filter(Boolean).join(' · ')
+    const r =
+      e.roleBefore && e.roleBefore !== e.role ? `${accessLabel(e.roleBefore, e.permissionsBefore)} → ${role}` : role
+    return [r, permsDiff(e.permissionsBefore, e.permissions), ...mailboxLines(e)].filter(Boolean).join(' · ')
   }
-  return [role, e.cascade ? T.cascade : ''].filter(Boolean).join(' · ')
+  return [role, e.cascade ? T.cascade : '', ...mailboxLines(e)].filter(Boolean).join(' · ')
 }
 
 /** Firma → Dostępy firmy: historia nadawania i odbierania dostępu (zaproszenia, zmiany uprawnień, odebrania). */
@@ -144,13 +185,22 @@ export function AccessHistory({ companyId }: { companyId: string }) {
                   return (
                     <li key={r.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-start sm:gap-4">
                       <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">{when(r.at)}</span>
-                      <span className={`shrink-0 font-medium sm:w-44 ${r.state === 'pending' ? 'text-amber-600' : ''}`}>{T.states[r.state]}</span>
+                      <span
+                        className={`shrink-0 font-medium sm:w-44 ${r.state === 'pending' ? 'text-amber-700 dark:text-amber-400' : ''}`}
+                      >
+                        {T.states[r.state]}
+                      </span>
                       <span className="min-w-0 break-words">
                         <span className="font-medium">{whom ?? '—'}</span>
                         {email && whom !== email && <span className="text-muted-foreground"> ({email})</span>}
-                        {detail(r.invite) && <span className="block text-xs text-muted-foreground">{detail(r.invite)}</span>}
+                        {detail(r.invite) && (
+                          <span className="block text-xs text-muted-foreground">{detail(r.invite)}</span>
+                        )}
                         {inviteLines(r).map((l, i) => (
-                          <span key={i} className={`block text-xs ${l.tone === 'wait' ? 'text-amber-600' : 'text-muted-foreground'}`}>
+                          <span
+                            key={i}
+                            className={`block text-xs ${l.tone === 'wait' ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+                          >
                             {l.text}
                           </span>
                         ))}
@@ -176,7 +226,11 @@ export function AccessHistory({ companyId }: { companyId: string }) {
               })}
             </ul>
             {rows.length > limit && (
-              <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setLimit(l => l + 50)}>
+              <button
+                type="button"
+                className="text-sm font-medium text-primary hover:underline"
+                onClick={() => setLimit(l => l + 50)}
+              >
                 {T.more}
               </button>
             )}

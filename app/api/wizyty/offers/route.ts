@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyBookings, readBody } from '@/lib/bookings/api'
 import { createOffer, listOffers } from '@/lib/bookings/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 

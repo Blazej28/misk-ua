@@ -38,13 +38,19 @@ describe('hrywna jako waluta krajowa', () => {
     expect(reading.lines.map(l => l.rate)).toEqual(['20', '7', '14'])
     const sum = faSummary(buildPurchaseXml(reading, { name: 'ТОВ Кобзар', nip: '41001236' }))!
     expect(sum.currency).toBe('UAH')
-    const totals = Object.values(sum.groups).reduce((t, g) => ({ net: t.net + g.net, vat: t.vat + g.vat }), { net: 0, vat: 0 })
+    const totals = Object.values(sum.groups).reduce((t, g) => ({ net: t.net + g.net, vat: t.vat + g.vat }), {
+      net: 0,
+      vat: 0,
+    })
     expect(totals).toEqual({ net: 1300, vat: 235 })
   })
 
   it('sprzedaż bez ПДВ nie wpada do stawki 20%', () => {
     const line = makeLine({ name: 'Послуга', rate: 'bez', value: 500, prices: 'net' })!
-    const xml = buildPurchaseXml({ ...toPurchaseReading({ items: [], confidence: 1 } as never), lines: [line], currency: 'UAH' }, { name: 'A', nip: null })
+    const xml = buildPurchaseXml(
+      { ...toPurchaseReading({ items: [], confidence: 1 } as never), lines: [line], currency: 'UAH' },
+      { name: 'A', nip: null },
+    )
     expect(xml).toContain('<P_13_7>500.00</P_13_7>')
     expect(xml).not.toContain('P_14_1')
     expect(rateCode('без ПДВ')).toBe('zw')

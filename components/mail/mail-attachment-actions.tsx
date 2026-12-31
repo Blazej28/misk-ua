@@ -25,7 +25,7 @@ const savedCache = new Map<string, Saved>()
 
 /**
  * „Co z tym zrobić?” przy załącznikach maila: zaznaczanie, zapis w Moich dokumentach (po kolei – limit
- * zapytań Microsoft 365 i IMAP) i okno akcji MiSKI. Zwraca też pliki do „Prześlij dalej mailem” i protokołu.
+ * zapytań Microsoft 365 i IMAP) i okno akcji MiSKi. Zwraca też pliki do „Prześlij dalej mailem” i protokołu.
  */
 export function useMailAttachmentActions(opts: {
   companyId: string | null
@@ -44,12 +44,16 @@ export function useMailAttachmentActions(opts: {
   // inny mail: zaznaczenie od nowa (id załączników powtarzają się między mailami)
   useEffect(() => setSelected(new Set()), [opts.msgKey])
 
-  const toggle = useCallback((id: string) => setSelected(s => {
-    const n = new Set(s)
-    if (n.has(id)) n.delete(id)
-    else n.add(id)
-    return n
-  }), [])
+  const toggle = useCallback(
+    (id: string) =>
+      setSelected(s => {
+        const n = new Set(s)
+        if (n.has(id)) n.delete(id)
+        else n.add(id)
+        return n
+      }),
+    [],
+  )
   const clear = useCallback(() => setSelected(new Set()), [])
   const isSaved = (attId: string) => !!opts.msgKey && savedCache.has(`${opts.msgKey}|${attId}`)
 

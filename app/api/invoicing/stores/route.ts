@@ -3,6 +3,8 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, guardCompanyAdmin, dbError } from '@/lib/invoicing/api-guard'
 import { cleanCategory } from '@/lib/invoicing/categories'
 import { STORE_COLUMNS, listStores, toStore } from '@/lib/invoicing/stores'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,12 +22,13 @@ export async function GET(request: NextRequest) {
     const stores = await listStores(companyId!)
     if (!stores.length) return NextResponse.json({ categories: [] })
     const supabase = createServiceRoleClient()
-    const { data } = await supabase
-      .from('ksef_imported_invoices')
-      .select('store_id')
-      .eq('company_id', companyId!)
-      .not('store_id', 'is', null)
-      .limit(20000)
+    const { data } = await allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select('store_id')
+        .eq('company_id', companyId!)
+        .not('store_id', 'is', null),
+    )
     const counts = new Map<string, number>()
     for (const r of data ?? []) counts.set(r.store_id as string, (counts.get(r.store_id as string) ?? 0) + 1)
     // Ten sam kształt co /api/invoicing/categories, żeby wspólne komponenty działały dla obu list
@@ -53,9 +56,14 @@ export async function POST(request: NextRequest) {
     .maybeSingle()
   const { data, error } = await supabase
     .from('invoice_stores')
-    .insert({ company_id: companyId, name: c.name, color: c.color ?? 'slate', sort_order: c.sort_order ?? Number(last?.sort_order ?? 0) + 10 })
+    .insert({
+      company_id: companyId,
+      name: c.name,
+      color: c.color ?? 'slate',
+      sort_order: c.sort_order ?? Number(last?.sort_order ?? 0) + 10,
+    })
     .select(STORE_COLUMNS)
     .single()
-  if (error) return NextResponse.json({ error: dupMsg(error.message) }, { status: 400 })
+  if (error) return NextResponse.json({ error: dupMsg(safeErrorText(error.message)) }, { status: 400 })
   return NextResponse.json({ category: toStore(data) })
 }

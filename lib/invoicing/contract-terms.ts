@@ -8,6 +8,8 @@
  * Gdy płatność za fakturę przychodzi niższa, różnica dzieli się na te pozycje.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type DeductionKind = 'retention_short' | 'retention_long' | 'cost' | 'other'
 export type Base = 'gross' | 'net'
 
@@ -33,8 +35,6 @@ export interface DeductionLine {
   amount: number
   due_date: string | null
 }
-
-export const round2 = (n: number) => Math.round(n * 100) / 100
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null
@@ -99,7 +99,10 @@ export function addMonths(date: string, months: number): string {
 }
 
 /** Terminy zwrotu kaucji z daty odbioru końcowego (zakończenia projektu). */
-export function retentionDueDates(t: Pick<ContractTerms, 'retention_short_days' | 'retention_long_months'>, endDate: string | null) {
+export function retentionDueDates(
+  t: Pick<ContractTerms, 'retention_short_days' | 'retention_long_months'>,
+  endDate: string | null,
+) {
   const ok = !!endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)
   return {
     short: ok && t.retention_short_days !== null ? addDays(endDate!, t.retention_short_days) : null,
@@ -141,16 +144,22 @@ export function expectedDeductions(
   }
   for (const c of t.deductions) {
     const amount = c.mode === 'percent' ? round2((baseOf(c.base) * c.value) / 100) : round2(c.value)
-    lines.push({ kind: 'cost', label: c.mode === 'percent' ? `${c.label} ${c.value}%` : c.label, amount, due_date: null })
+    lines.push({
+      kind: 'cost',
+      label: c.mode === 'percent' ? `${c.label} ${c.value}%` : c.label,
+      amount,
+      due_date: null,
+    })
   }
   return lines.filter(l => l.amount > 0)
 }
 
-export const sumLines = (lines: Pick<DeductionLine, 'amount'>[]) => round2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
+export const sumLines = (lines: Pick<DeductionLine, 'amount'>[]) =>
+  round2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
 
 /**
  * Porównuje niedopłatę (brutto − wpłaty) z tym, co wynika z umowy.
- *  - matches: niedopłata równa potrąceniom z umowy (z tolerancją 1 грн na zaokrąglenia),
+ *  - matches: niedopłata równa potrąceniom z umowy (z tolerancją 1 zł na zaokrąglenia),
  *  - unexplained > 0: kontrahent zapłacił mniej, niż tłumaczy umowa (reszta zostaje do zapłaty),
  *  - unexplained < 0: potrącił mniej, niż przewiduje umowa.
  */

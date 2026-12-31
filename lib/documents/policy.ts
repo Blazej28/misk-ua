@@ -1,6 +1,8 @@
+import { APP_LOCALE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { PolicyData } from './analyze'
 import { policyVehicleFor } from '@/lib/vehicles/policy-match'
+import { policyStatus, todayInPoland } from '@/lib/insurance/status'
 
 /**
  * Polisa z dokumentu → „Moje polisy” bez duplikatów:
@@ -24,23 +26,29 @@ const norm = (n: string | null | undefined) => (n ?? '').toUpperCase().replace(/
 const DAY = 86_400_000
 const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / DAY)
 const pl = (d: string) => d.split('-').reverse().join('.')
-const money = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-function statusFor(end: string) {
-  const today = new Date().toISOString().slice(0, 10)
-  if (end < today) return 'expired'
-  return days(end, today) <= 30 ? 'expiring_soon' : 'active'
-}
+const statusFor = (end: string) => policyStatus('active', end)
+/** Nowa data końca: przypomnienia mają przyjść ponownie. */
+const RESET_REMINDERS = { reminder_month_sent_at: null, reminder_week_sent_at: null }
 
 /**
  * Ostrzeżenie o nieaktualnej polisie (koniec ochrony przed dziś). Gdy auto ma aktualną polisę w „Moje polisy”, podajemy ją.
  * Zwraca pusty tekst, gdy polisa jest aktualna albo nie znamy daty końca.
  */
-export async function expiredPolicyWarning(companyId: string, d: Pick<PolicyData, 'endDate' | 'type' | 'insuredObject'>, today = new Date().toISOString().slice(0, 10)): Promise<string> {
+export async function expiredPolicyWarning(
+  companyId: string,
+  d: Pick<PolicyData, 'endDate' | 'type' | 'insuredObject'>,
+  today = todayInPoland(),
+): Promise<string> {
   if (!d.endDate || d.endDate >= today) return ''
   let current = ''
   try {
-    const { vehicleId } = await policyVehicleFor(companyId, { policy_type: d.type, insured_object: d.insuredObject, notes: null })
+    const { vehicleId } = await policyVehicleFor(companyId, {
+      policy_type: d.type,
+      insured_object: d.insuredObject,
+      notes: null,
+    })
     if (vehicleId) {
       const supabase = createServiceRoleClient()
       const { data } = await supabase
@@ -53,13 +61,13 @@ export async function expiredPolicyWarning(companyId: string, d: Pick<PolicyData
         .order('end_date', { ascending: false })
         .limit(1)
       const p = data?.[0] as { policy_number: string; end_date: string } | undefined
-      if (p) current = ` Aktualna polisa tego auta w „Moje polisy”: nr ${p.policy_number}, ważna do ${pl(p.end_date)}.`
-      else current = ' To auto nie ma w „Moje polisy” aktualnej polisy – dodaj obecną polisę.'
+      if (p) current = ` Чинний поліс цього авто в «Мої поліси»: № ${p.policy_number}, діє до ${pl(p.end_date)}.`
+      else current = ' Для цього авто в «Мої поліси» немає чинного поліса – додайте поточний поліс.'
     }
   } catch {
     // bez auta: samo ostrzeżenie
   }
-  return `⚠️ Polisa nieaktualna – ochrona skończyła się ${pl(d.endDate)}.${current}`
+  return `⚠️ Поліс нечинний – захист закінчився ${pl(d.endDate)}.${current}`
 }
 
 const appendNote = (notes: string | null, line: string) => (notes ? `${notes}\n${line}` : line).slice(-5000)
@@ -90,10 +98,12 @@ export async function upsertPolicyFromDocument(opts: {
   const list = (rows ?? []) as ExistingPolicy[]
   const own = norm(d.number)
   const base = norm(d.baseNumber)
-  const sameNumber = list.filter(p => (own && norm(p.policy_number) === own) || (base && norm(p.policy_number) === base))
+  const sameNumber = list.filter(
+    p => (own && norm(p.policy_number) === own) || (base && norm(p.policy_number) === base),
+  )
   // Najnowszy okres tej polisy
   const existing = sameNumber.sort((a, b) => b.end_date.localeCompare(a.end_date))[0]
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInPoland()
   // Dokument starego okresu: powiązanie zostaje, ale mówimy wprost, że ta polisa jest nieaktualna
   const withExpiry = async (r: PolicyResult): Promise<PolicyResult> => {
     const warning = await expiredPolicyWarning(opts.companyId, d, today)
@@ -106,36 +116,57 @@ export async function upsertPolicyFromDocument(opts: {
     const label = `${pl(today)}: ${opts.documentName}`
 
     // Ten sam okres albo starszy dokument tej polisy — tylko powiązanie
-    if (start && end && ((start === existing.start_date && end === existing.end_date && d.relation !== 'annex') || end < existing.start_date)) {
-      return withExpiry({ policyId: existing.id, action: 'linked', message: `Dokument powiązany z polisą ${existing.policy_number} w „Moje polisy”.` })
+    if (
+      start &&
+      end &&
+      ((start === existing.start_date && end === existing.end_date && d.relation !== 'annex') ||
+        end < existing.start_date)
+    ) {
+      return withExpiry({
+        policyId: existing.id,
+        action: 'linked',
+        message: `Документ пов’язано з полісом ${existing.policy_number} у «Мої поліси».`,
+      })
     }
 
-    const insideCurrent = start ? start >= existing.start_date && start < existing.end_date && days(existing.end_date, start) > 45 : false
+    const insideCurrent = start
+      ? start >= existing.start_date && start < existing.end_date && days(existing.end_date, start) > 45
+      : false
     if (d.relation === 'annex' || (insideCurrent && d.relation !== 'renewal')) {
-      const extra = [d.insuredObject, d.sumInsured ? `suma ${d.sumInsured}` : null, d.premium !== null ? `składka ${money(d.premium)} zł` : null]
+      const extra = [
+        d.insuredObject,
+        d.sumInsured ? `suma ${d.sumInsured}` : null,
+        d.premium !== null ? `składka ${money(d.premium)} грн` : null,
+      ]
         .filter(Boolean)
         .join(', ')
       const patch: Record<string, unknown> = {
-        notes: appendNote(existing.notes, `Aneks / rozszerzenie (${label})${extra ? `: ${extra}` : ''}`),
+        notes: appendNote(existing.notes, `Додаткова угода / розширення (${label})${extra ? `: ${extra}` : ''}`),
         updated_at: new Date().toISOString(),
       }
       if (end && end > existing.end_date) {
         patch.end_date = end
         patch.status = statusFor(end)
+        Object.assign(patch, RESET_REMINDERS)
       }
       await supabase.from('insurance_policies').update(patch).eq('id', existing.id)
-      return { policyId: existing.id, action: 'annex', message: `Aneks dopisany do polisy ${existing.policy_number} w „Moje polisy”.` }
+      return {
+        policyId: existing.id,
+        action: 'annex',
+        message: `Додаткову угоду додано до поліса ${existing.policy_number} у «Мої поліси».`,
+      }
     }
 
     if (start && end && start >= existing.start_date) {
       // Kontynuacja: nowy okres tej samej polisy
-      const prev = `Poprzedni okres ${pl(existing.start_date)}–${pl(existing.end_date)}, składka ${money(Number(existing.premium_amount) || 0)} zł`
+      const prev = `Poprzedni okres ${pl(existing.start_date)}–${pl(existing.end_date)}, składka ${money(Number(existing.premium_amount) || 0)} грн`
       await supabase
         .from('insurance_policies')
         .update({
           start_date: start,
           end_date: end,
           status: statusFor(end),
+          ...(end !== existing.end_date ? RESET_REMINDERS : {}),
           premium_amount: d.premium ?? Number(existing.premium_amount) ?? 0,
           premium_frequency: d.frequency,
           ...(d.insurer ? { insurer_name: d.insurer } : {}),
@@ -150,30 +181,48 @@ export async function upsertPolicyFromDocument(opts: {
       return {
         policyId: existing.id,
         action: 'renewed',
-        message: `Polisa ${existing.policy_number} przedłużona do ${pl(end)} w „Moje polisy” (bez nowej pozycji).`,
+        message: `Поліс ${existing.policy_number} продовжено до ${pl(end)} у «Мої поліси» (без нового запису).`,
       }
     }
-    return withExpiry({ policyId: existing.id, action: 'linked', message: `Dokument powiązany z polisą ${existing.policy_number} w „Moje polisy”.` })
+    return withExpiry({
+      policyId: existing.id,
+      action: 'linked',
+      message: `Документ пов’язано з полісом ${existing.policy_number} у «Мої поліси».`,
+    })
   }
 
   if (!d.number || !d.insurer || !d.startDate || !d.endDate) {
     return {
       policyId: null,
       action: null,
-      message: 'Dokument zapisany, ale nie udało się odczytać numeru, ubezpieczyciela albo okresu ochrony — dodaj polisę w „Moje polisy” ręcznie.',
+      message:
+        'Документ збережено, але не вдалося прочитати номер, страховика або період захисту — додайте поліс у «Мої поліси» вручну.',
     }
   }
   if (d.endDate < d.startDate) {
-    return { policyId: null, action: null, message: 'Dokument zapisany, ale okres ochrony jest nieprawidłowy — dodaj polisę w „Moje polisy” ręcznie.' }
+    return {
+      policyId: null,
+      action: null,
+      message: 'Документ збережено, але період захисту неправильний — додайте поліс у «Мої поліси» вручну.',
+    }
   }
   // Stara (wygasła) polisa bez wpisu w „Moje polisy”: nie dodajemy nowej pozycji, tylko ostrzegamy
   if (d.endDate < today) {
     const warning = await expiredPolicyWarning(opts.companyId, d, today)
-    return { policyId: null, action: null, expired: true, message: `${warning} Zapisano tylko w „Moje dokumenty”, bez nowej pozycji w „Moje polisy”.` }
+    return {
+      policyId: null,
+      action: null,
+      expired: true,
+      message: `${warning} Збережено лише в «Мої документи», без нового запису в «Мої поліси».`,
+    }
   }
 
   // Polisa auta z kartoteki (numer rejestracyjny / VIN w przedmiocie ubezpieczenia) → przypisana do auta
-  const vehicleId = await policyVehicleFor(opts.companyId, { policy_type: d.type, insured_object: d.insuredObject, notes: opts.description })
+  const vehicleId = await policyVehicleFor(opts.companyId, {
+    policy_type: d.type,
+    insured_object: d.insuredObject,
+    notes: opts.description,
+  })
     .then(r => r.vehicleId)
     .catch(() => null)
   const { data: pol, error } = await supabase
@@ -191,9 +240,14 @@ export async function upsertPolicyFromDocument(opts: {
       premium_amount: d.premium ?? 0,
       premium_frequency: d.frequency,
       document_url: opts.documentUrl,
-      notes: [d.sumInsured ? `Suma ubezpieczenia: ${d.sumInsured}` : null, d.relation === 'annex' ? 'Dodano z aneksu — brak polisy bazowej w systemie' : null, opts.description]
-        .filter(Boolean)
-        .join('\n') || null,
+      notes:
+        [
+          d.sumInsured ? `Suma ubezpieczenia: ${d.sumInsured}` : null,
+          d.relation === 'annex' ? 'Dodano z aneksu — brak polisy bazowej w systemie' : null,
+          opts.description,
+        ]
+          .filter(Boolean)
+          .join('\n') || null,
       source: 'upload',
       created_by: opts.userId,
     })
@@ -201,7 +255,11 @@ export async function upsertPolicyFromDocument(opts: {
     .single()
   if (error || !pol) {
     console.error('[documents/policy] insert error', error)
-    return { policyId: null, action: null, message: 'Dokument zapisany, ale nie udało się dodać polisy do „Moje polisy”.' }
+    return {
+      policyId: null,
+      action: null,
+      message: 'Документ збережено, але не вдалося додати поліс до «Мої поліси».',
+    }
   }
-  return { policyId: pol.id, action: 'created', message: `Polisa ${d.number} dodana do „Moje polisy”.` }
+  return { policyId: pol.id, action: 'created', message: `Поліс ${d.number} додано до «Мої поліси».` }
 }

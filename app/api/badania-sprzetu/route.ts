@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { cleanInspectionInput, isSubjectKind, isSupervision, type QualifiedOperator } from '@/lib/equipment/core'
 import {
   createInspection,
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({ inspections, subjects, operators }, NO_STORE)
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -67,7 +67,7 @@ async function documentOf(companyId: string, v: unknown): Promise<string | null 
 
 async function guardWrite(body: Record<string, unknown> | null) {
   const companyId = typeof body?.company_id === 'string' ? body.company_id : null
-  const g = await requireCompanyAccess(companyId, { permission: 'fleet' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet', write: true })
   if (g.error) return { error: g.error }
   if (g.access.previewBy ?? g.access.user.previewBy) return { error: jsonError(403, ET.preview) }
   return { companyId: companyId!, userId: g.access.user.id as string }
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
     if (r === 'bad_subject') return jsonError(400, ET.errSubject)
     return NextResponse.json({ ok: true, ...r })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -114,14 +114,14 @@ export async function PATCH(request: NextRequest) {
     if (r === 'bad_subject') return jsonError(400, ET.errSubject)
     return NextResponse.json({ ok: true, ...r })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
 export async function DELETE(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('company_id')
-  const g = await requireCompanyAccess(companyId, { permission: 'fleet' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet', write: true })
   if (g.error) return g.error
   if (g.access.previewBy ?? g.access.user.previewBy) return jsonError(403, ET.preview)
   const id = sp.get('id') ?? ''
@@ -131,6 +131,6 @@ export async function DELETE(request: NextRequest) {
     if (!ok) return jsonError(404, ET.notFound)
     return NextResponse.json({ ok: true })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }

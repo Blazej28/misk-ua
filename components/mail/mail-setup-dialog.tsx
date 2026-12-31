@@ -72,11 +72,27 @@ export function MailSetupDialog({
     setPresetId(id)
     const p = presets.find(x => x.id === id)
     if (p) {
-      setF(v => ({ ...v, imap_host: p.imap.host, imap_port: String(p.imap.port), imap_secure: p.imap.secure, smtp_host: p.smtp.host, smtp_port: String(p.smtp.port), smtp_secure: p.smtp.secure }))
+      setF(v => ({
+        ...v,
+        imap_host: p.imap.host,
+        imap_port: String(p.imap.port),
+        imap_secure: p.imap.secure,
+        smtp_host: p.smtp.host,
+        smtp_port: String(p.smtp.port),
+        smtp_secure: p.smtp.secure,
+      }))
       setAdvanced(false)
     } else {
       const domain = email.split('@')[1] ?? ''
-      setF(v => ({ ...v, imap_host: domain ? `imap.${domain}` : '', smtp_host: domain ? `smtp.${domain}` : '', imap_port: '993', smtp_port: '465', imap_secure: true, smtp_secure: true }))
+      setF(v => ({
+        ...v,
+        imap_host: domain ? `imap.${domain}` : '',
+        smtp_host: domain ? `smtp.${domain}` : '',
+        imap_port: '993',
+        smtp_port: '465',
+        imap_secure: true,
+        smtp_secure: true,
+      }))
       setAdvanced(true)
     }
   }
@@ -126,11 +142,11 @@ export function MailSetupDialog({
   }
 
   const preset = presets.find(p => p.id === presetId)
-  const hint = preset?.hint ? MT.presetHints[preset.hint] ?? null : null
+  const hint = preset?.hint ? (MT.presetHints[preset.hint] ?? null) : null
   // Już przy wpisywaniu adresu (np. @onet.pl): ostrzeżenie, że trzeba włączyć IMAP w poczcie
   const typedDomain = email.trim().toLowerCase().split('@')[1] ?? ''
   const typedPreset = typedDomain ? presets.find(p => p.domains?.includes(typedDomain)) : undefined
-  const typedHint = typedPreset?.hint ? MT.presetHints[typedPreset.hint] ?? null : null
+  const typedHint = typedPreset?.hint ? (MT.presetHints[typedPreset.hint] ?? null) : null
   // Gmail: zamiast „włącz IMAP” (w Gmailu zawsze włączony) – instrukcja hasła do aplikacji z linkami
   const isGmail = presetId === 'gmail'
   const typedGmail = typedPreset?.id === 'gmail'
@@ -145,11 +161,18 @@ export function MailSetupDialog({
       <ol className="space-y-2">
         {(G.steps as readonly { text: string; link?: string; label?: string }[]).map((s, i) => (
           <li key={i} className="flex gap-2 text-xs leading-relaxed">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">{i + 1}</span>
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">
+              {i + 1}
+            </span>
             <span className="min-w-0">
               {s.text}
               {s.link && (
-                <a href={s.link} target="_blank" rel="noopener noreferrer" className="mt-1 flex w-fit items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-sky-700 underline-offset-2 shadow-sm hover:underline dark:bg-sky-900 dark:text-sky-100">
+                <a
+                  href={s.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 flex w-fit items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-sky-700 underline-offset-2 shadow-sm hover:underline dark:bg-sky-900 dark:text-sky-100"
+                >
                   <ExternalLink className="h-3.5 w-3.5" />
                   {s.label}
                 </a>
@@ -163,7 +186,9 @@ export function MailSetupDialog({
         {G.notPassword}
       </p>
       <p className="mt-1 text-xs leading-relaxed opacity-90">{G.noAppPasswords}</p>
-      {gmailWorkspace && <p className="mt-2 rounded-md bg-white/70 p-2 text-xs dark:bg-sky-900/60">{G.workspace(domain)}</p>}
+      {gmailWorkspace && (
+        <p className="mt-2 rounded-md bg-white/70 p-2 text-xs dark:bg-sky-900/60">{G.workspace(domain)}</p>
+      )}
     </div>
   )
   const hintBox = (text: string) => (
@@ -194,9 +219,23 @@ export function MailSetupDialog({
           <div className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="mail-email">{MT.setupEmail}</Label>
-              <Input id="mail-email" type="email" autoFocus value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && check()} placeholder={MT.emailPlaceholder} />
+              <Input
+                id="mail-email"
+                type="email"
+                autoFocus
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && check()}
+                placeholder={MT.emailPlaceholder}
+              />
             </div>
-            {typedGmail ? <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-950 dark:bg-sky-950 dark:text-sky-100">{G.typedNote}</p> : typedHint && hintBox(typedHint)}
+            {typedGmail ? (
+              <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-950 dark:bg-sky-950 dark:text-sky-100">
+                {G.typedNote}
+              </p>
+            ) : (
+              typedHint && hintBox(typedHint)
+            )}
             <Button onClick={check} disabled={busy} className="w-full">
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {busy ? MT.setupChecking : MT.setupCheck}
@@ -206,11 +245,20 @@ export function MailSetupDialog({
 
         {step === 'choose' && (
           <div className="space-y-3">
-            {detect?.kind === 'microsoft' && <p className="text-sm font-medium">{MT.setupDetected('Microsoft 365 / Outlook')}</p>}
+            {detect?.kind === 'microsoft' && (
+              <p className="text-sm font-medium">{MT.setupDetected('Microsoft 365 / Outlook')}</p>
+            )}
             <div className="rounded-lg border p-3">
               <p className="mb-1 font-medium">{MT.setupMicrosoft}</p>
-              <p className="mb-3 text-sm text-muted-foreground">{microsoft ? MT.setupMicrosoftHint : MT.setupMicrosoftOff}</p>
-              <Button disabled={!microsoft} onClick={() => (window.location.href = `/api/poczta/microsoft/start?email=${encodeURIComponent(email.trim())}${isPrivate ? '&private=1' : companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`)}>
+              <p className="mb-3 text-sm text-muted-foreground">
+                {microsoft ? MT.setupMicrosoftHint : MT.setupMicrosoftOff}
+              </p>
+              <Button
+                disabled={!microsoft}
+                onClick={() =>
+                  (window.location.href = `/api/poczta/microsoft/start?email=${encodeURIComponent(email.trim())}${isPrivate ? '&private=1' : companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`)
+                }
+              >
                 <ShieldCheck className="mr-2 h-4 w-4" />
                 {MT.setupMicrosoft}
               </Button>
@@ -231,11 +279,16 @@ export function MailSetupDialog({
             {detect?.preset && <p className="text-sm font-medium">{MT.setupDetected(detect.preset.name)}</p>}
             <div className="space-y-1">
               <Label>{MT.setupEmail}</Label>
-              <Input value={email} disabled />
+              <Input aria-label={MT.setupEmail} value={email} disabled />
             </div>
             <div className="space-y-1">
               <Label>{MT.setupProvider}</Label>
-              <select className={selectCls} value={presetId} onChange={e => applyPreset(e.target.value)}>
+              <select
+                aria-label={MT.setupProvider}
+                className={selectCls}
+                value={presetId}
+                onChange={e => applyPreset(e.target.value)}
+              >
                 {presets.map(p => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -247,11 +300,16 @@ export function MailSetupDialog({
             {isGmail ? gmailGuide : hint && hintBox(hint)}
             <div className="space-y-1">
               <Label>{MT.setupName}</Label>
-              <Input value={f.display_name} onChange={e => setF({ ...f, display_name: e.target.value })} />
+              <Input
+                aria-label={MT.setupName}
+                value={f.display_name}
+                onChange={e => setF({ ...f, display_name: e.target.value })}
+              />
             </div>
             <div className="space-y-1">
               <Label>{isGmail ? G.passwordLabel : MT.setupPassword}</Label>
               <Input
+                aria-label={isGmail ? G.passwordLabel : MT.setupPassword}
                 type="password"
                 autoComplete="new-password"
                 autoFocus
@@ -261,7 +319,9 @@ export function MailSetupDialog({
                 onChange={e => setF({ ...f, password: isGmail ? e.target.value.replace(/\s+/g, '') : e.target.value })}
                 onKeyDown={e => e.key === 'Enter' && connectImap()}
               />
-              {isGmail && pwLen > 0 && pwLen !== 16 && <p className="text-xs text-amber-700 dark:text-amber-300">{G.lengthWarn(pwLen)}</p>}
+              {isGmail && pwLen > 0 && pwLen !== 16 && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">{G.lengthWarn(pwLen)}</p>
+              )}
             </div>
             <button type="button" className="text-sm text-primary underline" onClick={() => setAdvanced(v => !v)}>
               {MT.setupAdvanced}
@@ -270,17 +330,30 @@ export function MailSetupDialog({
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="space-y-1">
                   <Label>{MT.setupUsername}</Label>
-                  <Input value={f.username} onChange={e => setF({ ...f, username: e.target.value })} />
+                  <Input
+                    aria-label={MT.setupUsername}
+                    value={f.username}
+                    onChange={e => setF({ ...f, username: e.target.value })}
+                  />
                 </div>
                 {(['imap', 'smtp'] as const).map(k => (
                   <div key={k} className="grid grid-cols-[1fr_80px_auto] items-end gap-2">
                     <div className="space-y-1">
                       <Label>{k === 'imap' ? MT.setupImapHost : MT.setupSmtpHost}</Label>
-                      <Input value={f[`${k}_host`]} onChange={e => setF({ ...f, [`${k}_host`]: e.target.value })} />
+                      <Input
+                        aria-label={k === 'imap' ? MT.setupImapHost : MT.setupSmtpHost}
+                        value={f[`${k}_host`]}
+                        onChange={e => setF({ ...f, [`${k}_host`]: e.target.value })}
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label>{MT.setupPort}</Label>
-                      <Input inputMode="numeric" value={f[`${k}_port`]} onChange={e => setF({ ...f, [`${k}_port`]: e.target.value.replace(/\D/g, '') })} />
+                      <Input
+                        aria-label={MT.setupPort}
+                        inputMode="numeric"
+                        value={f[`${k}_port`]}
+                        onChange={e => setF({ ...f, [`${k}_port`]: e.target.value.replace(/\D/g, '') })}
+                      />
                     </div>
                     <label className="flex h-9 items-center gap-2 text-sm">
                       <Switch checked={f[`${k}_secure`]} onCheckedChange={v => setF({ ...f, [`${k}_secure`]: v })} />

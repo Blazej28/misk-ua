@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -5,10 +6,12 @@ import { getRealSessionUser, getSession } from '@/lib/session'
 import { isBreachedPassword, isWeakPassword } from '@/lib/auth/weak-password'
 import { AUTH_T } from '@/lib/auth/auth-texts'
 import { revokeOtherSessions, setRenewedSessionCookie } from '@/lib/auth/revoke-sessions'
+import { keyRateLimited } from '@/lib/security/ip-rate-limit'
 
 export const dynamic = 'force-dynamic'
 
-// Proste ograniczenie prób zgadywania obecnego hasła (na instancję)
+// Ograniczenie prób zgadywania obecnego hasła: licznik w bazie wspólny dla wszystkich instancji
+// oraz dodatkowo w pamięci instancji (działa też, gdy baza licznika nie odpowiada)
 const attempts = new Map<string, { count: number; until: number }>()
 const MAX_ATTEMPTS = 8
 const WINDOW_MS = 10 * 60 * 1000
@@ -21,13 +24,13 @@ const WINDOW_MS = 10 * 60 * 1000
 export async function POST(request: NextRequest) {
   // W „Widoku jako” superadmin zmienia swoje hasło, nie hasło oglądanej osoby
   const sessionUser = await getRealSessionUser()
-  if (!sessionUser) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
+  if (!sessionUser) return apiError(401, 'login')
 
   let body: { currentPassword?: unknown; newPassword?: unknown }
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ error: 'Nieprawidłowe żądanie' }, { status: 400 })
+    return apiError(400, 'invalid_request')
   }
   const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : ''
   const newPassword = typeof body.newPassword === 'string' ? body.newPassword : ''
@@ -54,7 +57,10 @@ export async function POST(request: NextRequest) {
 
   const key = sessionUser.id
   const a = attempts.get(key)
-  if (a && a.until > Date.now() && a.count >= MAX_ATTEMPTS) {
+  if (
+    (a && a.until > Date.now() && a.count >= MAX_ATTEMPTS) ||
+    (await keyRateLimited('change-password', key, MAX_ATTEMPTS, WINDOW_MS))
+  ) {
     return NextResponse.json({ error: 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.' }, { status: 429 })
   }
 
@@ -68,7 +74,7 @@ export async function POST(request: NextRequest) {
     console.error('[auth/change-password] users query failed:', error.message)
     return NextResponse.json({ error: 'Błąd serwera. Spróbuj za chwilę.' }, { status: 500 })
   }
-  if (!user) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
 
   const ok = !!user.password_hash && (await bcrypt.compare(currentPassword, user.password_hash))
   if (!ok) {

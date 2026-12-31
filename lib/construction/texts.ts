@@ -1,16 +1,18 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
+
 /**
- * Пакет для девелоперів і будівництва – усі тексти (журнал робіт, прив'язка витрат до позицій бюджету,
- * попередження, рентабельність, cashflow, звіт для банку, WhatsApp і MiSKa).
- * Єдиний файл пакета, різний у PL, SK і UA – решта коду (lib/construction/*, components/construction/*) спільна.
- * Вирази для WhatsApp: текст після normalizeText (малі літери, й → и, ї → і), тому \w не використовуємо (кирилиця) – лише \p{L} з прапорцем u.
+ * Pakiet dla deweloperów i budowlanki – wszystkie teksty (dziennik budowy, przypinanie kosztów do pozycji budżetu,
+ * ostrzeżenia, opłacalność, cashflow, zestawienie dla banku, WhatsApp i MiSKa).
+ * Jedyny plik pakietu różny w PL, SK i UA – reszta kodu (lib/construction/*, components/construction/*) jest wspólna.
  */
 export const CONSTR_LOCALE = 'uk-UA'
 export const CONSTR_CURRENCY = 'грн'
-/** Часовий пояс країни (дата запису «сьогодні») */
-export const CONSTR_TZ = 'Europe/Kyiv'
+/** Strefa czasu kraju (data wpisu „dziś”) */
+export const CONSTR_TZ = APP_TIME_ZONE
 export const fmtMoney = (n: number) =>
   `${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString(CONSTR_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${CONSTR_CURRENCY}`
-export const fmtDate = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—')
+export const fmtDate = (iso: string | null | undefined) =>
+  iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—'
 
 export const DIARY_T = {
   title: 'Журнал робіт',
@@ -39,7 +41,13 @@ export const DIARY_T = {
   filterAll: 'Усі',
   filterPhotos: 'Лише з фото',
   showMore: 'Показати старіші',
-  kinds: { progress: 'Хід робіт', problem: 'Проблема', delivery: 'Поставка', inspection: 'Приймання / контроль', note: 'Нотатка' } as Record<string, string>,
+  kinds: {
+    progress: 'Хід робіт',
+    problem: 'Проблема',
+    delivery: 'Поставка',
+    inspection: 'Приймання / контроль',
+    note: 'Нотатка',
+  } as Record<string, string>,
   sources: { panel: 'панель', whatsapp: 'WhatsApp', app: 'чат MiSKA' } as Record<string, string>,
   workersJournal: 'Записи працівників з WhatsApp (Працівники на будовах)',
 }
@@ -64,7 +72,8 @@ export const ALERT_T = {
   late: (names: string) => `Етапи із запізненням: ${names}.`,
   project_late: (date: string) => `Строк завершення проєкту минув ${date}, а не всі етапи завершено.`,
   loss: (diff: string) => `Прогноз витрат вищий за плановий продаж – проєкт може дати збиток близько ${diff}.`,
-  cash_gap: (amount: string) => `До кінця проєкту з надходжень проєкту забракне близько ${amount} – це треба профінансувати з інших коштів (кредит, внесок партнерів).`,
+  cash_gap: (amount: string) =>
+    `До кінця проєкту з надходжень проєкту забракне близько ${amount} – це треба профінансувати з інших коштів (кредит, внесок партнерів).`,
   financing_now: (amount: string) => `На сьогодні проєкт витратив на ${amount} більше, ніж надійшло від клієнта.`,
   notifTitle: (project: string) => `Проєкт «${project}»: попередження бюджету`,
   notifMore: 'Деталі в картці проєкту → Бюджет проєкту.',
@@ -72,7 +81,8 @@ export const ALERT_T = {
 
 export const PROFIT_T = {
   title: 'Рентабельність інвестиції',
-  intro: 'Дохід від продажу проти витрат: прибуток, маржа й повернення вкладених коштів. Змініть припущення повзунками, щоб перевірити варіанти.',
+  intro:
+    'Дохід від продажу проти витрат: прибуток, маржа й повернення вкладених коштів. Змініть припущення повзунками, щоб перевірити варіанти.',
   colPlan: 'План',
   colForecast: 'Прогноз',
   colWhatIf: 'Ваш варіант',
@@ -142,30 +152,85 @@ export const REPORT_T = {
   statuses: { active: 'триває', finished: 'завершено', settled: 'розраховано' } as Record<string, string>,
   csvName: (name: string) => `zvit-${name}.csv`,
 }
-
 const L = '\\p{L}*'
+
 const re = (src: string) => new RegExp(src.replace(/\{L\}/g, L), 'u')
 
-/** Відповіді WhatsApp / чату MiSKa. Вирази працюють на тексті після normalizeText (малі літери, й → и, ї → і). */
+/** Odpowiedzi WhatsApp / czatu MiSKi. Wzorce działają na tekście po normalizeText (małe litery, bez polskich znaków). */
 export const CONSTR_WA = {
-  /** Підпис фото (або початок тексту), що спрямовує запис до журналу робіт */
-  diaryWords: re("(^|[\\s,.;:!(])(журнал{L}|щоденник{L}|до журналу|з будови|з об'єкта|з обєкта|хід робіт|фото з будови|dziennik{L})(?=$|[\\s,.;:!)])"),
+  /** Podpis zdjęcia (albo początek tekstu), który kieruje wpis do dziennika budowy */
+  diaryWords: re(
+    "(^|[\\s,.;:!(])(журнал{L}|щоденник{L}|до журналу|з будови|з об'єкта|з обєкта|хід робіт|фото з будови|dziennik{L})(?=$|[\\s,.;:!)])",
+  ),
+  /** Rodzaj wpisu z treści */
   problemWords: re('(^|\\s)(проблем{L}|дефект{L}|аварі{L}|тріщин{L}|протік{L}|брак{L})(?=$|[\\s,.;:!])'),
   deliveryWords: re('(^|\\s)(постав{L}|привезл{L}|привіз{L}|розвантаж{L})(?=$|[\\s,.;:!])'),
   inspectionWords: re('(^|\\s)(прийма{L}|прийня{L}|технагляд{L}|нагляд{L}|контрол{L}|перевір{L})(?=$|[\\s,.;:!])'),
-  /** Питання про бюджет: «скільки залишилось на …», «бюджет проєкту …» */
-  budgetQuestion: re('(^|\\s)(скільки (мені |нам )?(залишилось|залишилося|лишилось|лишилося|залишається)|бюджет{L}|перевищен{L}|прогноз{L} витрат{L})(?=$|[\\s,.;:!?])'),
-  stopWords: ['скільки', 'залишилось', 'залишилося', 'лишилось', 'лишилося', 'залишається', 'ще', 'мені', 'нам', 'на', 'в', 'у', 'до', 'з', 'бюджет', 'бюджеті', 'бюджету', 'проєкт', 'проєкті', 'проєкту', 'позиція', 'позицію', 'позиції', 'журнал', 'журналу', 'будови', 'будова', 'будові', 'перевищено', 'прогноз', 'витрат', 'витрати', 'якии', 'як', 'чи', 'і', 'а'],
+  /** Pytanie o budżet: „ile zostało na …”, „budżet projektu …” */
+  budgetQuestion: re(
+    '(^|\\s)(скільки (мені |нам )?(залишилось|залишилося|лишилось|лишилося|залишається)|бюджет{L}|перевищен{L}|прогноз{L} витрат{L})(?=$|[\\s,.;:!?])',
+  ),
+  /** Słowa pomijane przy szukaniu nazwy pozycji */
+  stopWords: [
+    'скільки',
+    'залишилось',
+    'залишилося',
+    'лишилось',
+    'лишилося',
+    'залишається',
+    'ще',
+    'мені',
+    'нам',
+    'на',
+    'в',
+    'у',
+    'до',
+    'з',
+    'бюджет',
+    'бюджеті',
+    'бюджету',
+    'проєкт',
+    'проєкті',
+    'проєкту',
+    'позиція',
+    'позицію',
+    'позиції',
+    'журнал',
+    'журналу',
+    'будови',
+    'будова',
+    'будові',
+    'перевищено',
+    'прогноз',
+    'витрат',
+    'витрати',
+    'якии',
+    'як',
+    'чи',
+    'і',
+    'а',
+  ],
   diarySaved: (project: string, n: number) => `📒 Збережено в журналі робіт «${project}»${n ? ` (${n} фото)` : ''}.`,
   diarySaving: (project: string, n: number) => `📒 Зберігаю ${n} фото в журналі робіт «${project}»…`,
-  diaryNoProject: (names: string) => `До якого проєкту додати запис? Напишіть назву в підписі, напр. «журнал ${names}».`,
+  diaryNoProject: (names: string) =>
+    `До якого проєкту додати запис? Напишіть назву в підписі, напр. «журнал ${names}».`,
   diaryNoProjects: 'У цій фірмі ще немає проєктів. Створіть проєкт у Рахунки → Проєкти.',
   diaryForbidden: 'У вас немає доступу до модуля Проєкти в цій фірмі.',
   diaryError: 'Не вдалося зберегти запис у журналі. Спробуйте ще раз за хвилину.',
   diaryEmpty: 'Допишіть, що записати в журнал (опис або фото).',
-  budgetNoProjects: 'Жоден проєкт у цій фірмі ще не має бюджету. Бюджет налаштуєте в картці проєкту → «Бюджет проєкту».',
+  budgetNoProjects:
+    'Жоден проєкт у цій фірмі ще не має бюджету. Бюджет налаштуєте в картці проєкту → «Бюджет проєкту».',
   budgetWhichProject: (names: string) => `Якого проєкту стосується питання? Напр. ${names}.`,
-  budgetLine: (project: string, line: string, plan: string, actual: string, left: string, pct: string, forecast: string, over: boolean) =>
+  budgetLine: (
+    project: string,
+    line: string,
+    plan: string,
+    actual: string,
+    left: string,
+    pct: string,
+    forecast: string,
+    over: boolean,
+  ) =>
     `📊 ${project} → ${line}: план ${plan}, витрачено ${actual}${pct}, ${over ? `ПЕРЕВИЩЕНО на ${left}` : `залишилось ${left}`}. Прогноз на кінець: ${forecast}.`,
   budgetProject: (project: string, plan: string, actual: string, left: string, forecast: string) =>
     `📊 ${project}: бюджет ${plan}, витрачено ${actual}, залишилось ${left}. Прогноз витрат на кінець: ${forecast}.`,
@@ -174,5 +239,7 @@ export const CONSTR_WA = {
   link: (path: string) => `Деталі: ${path}`,
 }
 
-/** «Скільки залишилось» рахується питанням про бюджет лише з одним із цих слів (щоб не перехоплювати питання про податки). */
-export const BUDGET_CONTEXT = re('(^|\\s)(бюджет{L}|проєкт{L}|позиці{L}|будов{L}|етап{L}|кошторис{L}|інвестиці{L})(?=$|[\\s,.;:!?])')
+/** Pytanie „ile zostało” liczy się jako pytanie o budżet tylko z jednym z tych słów (żeby nie łapać pytań o podatki). */
+export const BUDGET_CONTEXT = re(
+  '(^|\\s)(бюджет{L}|проєкт{L}|позиці{L}|будов{L}|етап{L}|кошторис{L}|інвестиці{L})(?=$|[\\s,.;:!?])',
+)

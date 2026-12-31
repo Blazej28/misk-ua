@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -5,16 +6,13 @@ import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { analyzeContract } from '@/lib/invoicing/contract-ai'
 import { CONTRACTS_BUCKET, toContract } from '@/lib/invoicing/contracts'
 import type { Project } from '@/lib/invoicing/projects'
+import { safeFileName } from '@/lib/utils'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 const MAX_BYTES = 20 * 1024 * 1024
-
-function safeName(name: string) {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
-  return base.slice(-120) || 'umowa.pdf'
-}
 
 async function loadProject(id: string) {
   const supabase = createServiceRoleClient()
@@ -26,11 +24,15 @@ async function loadProject(id: string) {
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const p = await loadProject(id)
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  if (!p) return apiError(404, 'project_not_found')
   const g = await guardCompany(p.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('project_contracts').select('*').eq('project_id', id).order('created_at', { ascending: false })
+  const { data, error } = await supabase
+    .from('project_contracts')
+    .select('*')
+    .eq('project_id', id)
+    .order('created_at', { ascending: false })
   if (error) return dbError(error.message)
   // Inne umowy przypięte do projektu w Moje dokumenty → Umowy (bez tabeli przed migracją 138: pusta lista)
   const linked = await supabase
@@ -53,17 +55,18 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const p = await loadProject(id)
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
-  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects')
+  if (!p) return apiError(404, 'project_not_found')
+  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const supabase = createServiceRoleClient()
   const prefix = `contracts/${p.company_id}/${p.id}/`
   const size = Number(body.size ?? 0)
-  if (size > MAX_BYTES) return NextResponse.json({ error: 'Plik może mieć najwyżej 20 MB' }, { status: 400 })
+  if (size > MAX_BYTES) return apiError(400, 'file_max_20mb')
 
   if (body.action === 'prepare') {
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'umowa.pdf'))
+    const path =
+      prefix + crypto.randomUUID().slice(0, 8) + '/' + safeFileName(String(body.file_name ?? 'umowa.pdf'), 'umowa.pdf')
     const { data, error } = await supabase.storage.from(CONTRACTS_BUCKET).createSignedUploadUrl(path)
     if (error || !data) return dbError(error?.message ?? 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })
@@ -88,13 +91,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   if (body.action === 'confirm') {
     const path = String(body.path ?? '')
-    if (!path.startsWith(prefix) || path.includes('..')) return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
+    if (!path.startsWith(prefix) || path.includes('..')) return apiError(400, 'file_path_invalid')
     const mime = typeof body.mime_type === 'string' ? body.mime_type.slice(0, 100) : 'application/pdf'
     const { data: file, error: dlErr } = await supabase.storage.from(CONTRACTS_BUCKET).download(path)
     if (dlErr || !file) return dbError(dlErr?.message ?? 'Nie znaleziono wysłanego pliku')
     const bytes = new Uint8Array(await file.arrayBuffer())
     const { data: company } = await supabase.from('companies').select('name, nip').eq('id', p.company_id).maybeSingle()
-    const reading = await analyzeContract({ file: { bytes, mime }, company: { name: company?.name ?? '', nip: company?.nip ?? null }, companyId: p.company_id })
+    const reading = await analyzeContract({
+      file: { bytes, mime },
+      company: { name: company?.name ?? '', nip: company?.nip ?? null },
+      companyId: p.company_id,
+    })
     const { data, error } = await supabase
       .from('project_contracts')
       .insert({
@@ -116,5 +123,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ contract: toContract(data) })
   }
 
-  return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+  return apiError(400, 'unknown_action')
 }

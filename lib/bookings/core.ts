@@ -94,7 +94,9 @@ export function cleanHours(v: unknown, fallback: Hours = DEFAULT_SETTINGS.hours)
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
   const from = isTime(o.from) ? o.from : fallback.from
   const to = isTime(o.to) && o.to > from ? o.to : fallback.to > from ? fallback.to : '23:59'
-  const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : fallback.days
+  const days = Array.isArray(o.days)
+    ? [...new Set(o.days.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+    : fallback.days
   return { from, to, days }
 }
 
@@ -107,10 +109,17 @@ export function cleanSettings(v: Record<string, unknown>, base: BookingSettings 
     horizon_days: int(v.horizon_days ?? base.horizon_days, 1, 180, base.horizon_days),
     offer_count: int(v.offer_count ?? base.offer_count, 1, 5, base.offer_count),
     offer_valid_hours: int(v.offer_valid_hours ?? base.offer_valid_hours, 1, 336, base.offer_valid_hours),
-    reminder_hours: [...new Set(rem.map(Number).filter(h => Number.isInteger(h) && h >= 1 && h <= 168))].sort((a, b) => b - a).slice(0, 3),
+    reminder_hours: [...new Set(rem.map(Number).filter(h => Number.isInteger(h) && h >= 1 && h <= 168))]
+      .sort((a, b) => b - a)
+      .slice(0, 3),
     cancel_until_hours: int(v.cancel_until_hours ?? base.cancel_until_hours, 0, 168, base.cancel_until_hours),
     ai_replies: typeof v.ai_replies === 'boolean' ? v.ai_replies : base.ai_replies,
-    tire_resource_id: v.tire_resource_id === null || v.tire_resource_id === '' ? null : isUuid(v.tire_resource_id) ? v.tire_resource_id : base.tire_resource_id,
+    tire_resource_id:
+      v.tire_resource_id === null || v.tire_resource_id === ''
+        ? null
+        : isUuid(v.tire_resource_id)
+          ? v.tire_resource_id
+          : base.tire_resource_id,
   }
 }
 
@@ -152,7 +161,9 @@ export function eligibleResources(service: Pick<Service, 'resource_ids'>, resour
 
 /** Czy zasób (albo cała firma, gdy resourceId = null) jest wolny w przedziale. Wizyty bez zasobu blokują wszystkich. */
 export function isFree(resourceId: string | null, start: number, end: number, busy: Busy[]): boolean {
-  return !busy.some(b => (resourceId === null || b.resource_id === null || b.resource_id === resourceId) && overlapsBusy(start, end, b))
+  return !busy.some(
+    b => (resourceId === null || b.resource_id === null || b.resource_id === resourceId) && overlapsBusy(start, end, b),
+  )
 }
 
 export interface SlotQuery {
@@ -175,7 +186,9 @@ export function daySlots(q: SlotQuery): Slot[] {
   const eligible = eligibleResources(q.service, q.resources).filter(r => !q.resourceId || r.id === q.resourceId)
   const noResources = q.resources.filter(r => r.active).length === 0
   if (!noResources && !eligible.length) return []
-  const candidates: { id: string | null; hours: Hours }[] = noResources ? [{ id: null, hours: q.settings.hours }] : eligible.map(r => ({ id: r.id, hours: r.hours ?? q.settings.hours }))
+  const candidates: { id: string | null; hours: Hours }[] = noResources
+    ? [{ id: null, hours: q.settings.hours }]
+    : eligible.map(r => ({ id: r.id, hours: r.hours ?? q.settings.hours }))
   const dow = weekday(q.date)
   const dur = q.service.duration_min
   const block = dur + (q.service.buffer_min || 0)
@@ -188,7 +201,13 @@ export function daySlots(q: SlotQuery): Slot[] {
     if (!iso) continue
     const s = Date.parse(iso)
     if (s < now + q.settings.lead_min * 60000) continue
-    const free = candidates.find(c => c.hours.days.includes(dow) && m >= toMin(c.hours.from) && m + dur <= toMin(c.hours.to) && isFree(c.id, s, s + block * 60000, q.busy))
+    const free = candidates.find(
+      c =>
+        c.hours.days.includes(dow) &&
+        m >= toMin(c.hours.from) &&
+        m + dur <= toMin(c.hours.to) &&
+        isFree(c.id, s, s + block * 60000, q.busy),
+    )
     if (free) out.push({ start: iso, resource_id: free.id })
   }
   return out
@@ -238,7 +257,13 @@ export function proposeSlots(
     for (const s of day) {
       if (out.length >= q.count) break
       if (out.some(o => o.start === s.start)) continue
-      if (out.some(o => localDay(o.start) === localDay(s.start) && Math.abs(Date.parse(o.start) - Date.parse(s.start)) < 60 * 60000)) continue
+      if (
+        out.some(
+          o =>
+            localDay(o.start) === localDay(s.start) && Math.abs(Date.parse(o.start) - Date.parse(s.start)) < 60 * 60000,
+        )
+      )
+        continue
       out.push(s)
     }
   }
@@ -253,7 +278,11 @@ export function withinHours(start: string, durationMin: number, hours: Hours): b
 }
 
 /** Przypomnienia do wysłania teraz: [godziny przed], gdy wizyta zaczyna się za ≤ h godzin, a była umówiona wcześniej niż h godzin przed. */
-export function dueReminders(a: { starts_at: string; created_at: string }, hours: number[], now = new Date()): number[] {
+export function dueReminders(
+  a: { starts_at: string; created_at: string },
+  hours: number[],
+  now = new Date(),
+): number[] {
   const s = Date.parse(a.starts_at)
   const n = now.getTime()
   if (s <= n) return []

@@ -49,7 +49,9 @@ const BY_CODE = new Map(OSS_COUNTRIES.map(c => [c.code, c]))
 
 /** Kod kraju UE (Grecja: GR w adresie, EL w VAT). */
 export function ossCountryCode(code: string | null | undefined): string | null {
-  const c = String(code ?? '').trim().toUpperCase()
+  const c = String(code ?? '')
+    .trim()
+    .toUpperCase()
   const n = c === 'GR' ? 'EL' : c
   return BY_CODE.has(n) ? n : null
 }
@@ -114,7 +116,16 @@ export interface ViuDoSummary {
   totalVat: number
   /** Waluty, dla których brakuje kursu EBC (kwoty pominięte) */
   missingRates: string[]
-  invoices: { id: string; number: string | null; country: string; currency: string; net: number; vat: number; netEur: number; vatEur: number }[]
+  invoices: {
+    id: string
+    number: string | null
+    country: string
+    currency: string
+    net: number
+    vat: number
+    netEur: number
+    vatEur: number
+  }[]
 }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -179,7 +190,13 @@ export function buildViuDo(quarter: string, rows: OssInvoiceRow[], eurRates: Rec
       invVat += vat
       if (isCorr && origQuarter < quarter) {
         const key = `${origQuarter}|${country}`
-        const c = corr.get(key) ?? { period: origQuarter, country, countryName: ossCountry(country)!.name, vat: 0, invoices: [] }
+        const c = corr.get(key) ?? {
+          period: origQuarter,
+          country,
+          countryName: ossCountry(country)!.name,
+          vat: 0,
+          invoices: [],
+        }
         c.vat += toEur(vat, cur)
         if (inv.number && !c.invoices.includes(inv.number)) c.invoices.push(inv.number)
         corr.set(key, c)
@@ -204,15 +221,38 @@ export function buildViuDo(quarter: string, rows: OssInvoiceRow[], eurRates: Rec
       }
       lines.set(key, l)
     }
-    invoices.push({ id: inv.id, number: inv.number, country, currency: cur, net: r2(invNet), vat: r2(invVat), netEur: r2(toEur(invNet, cur)), vatEur: r2(toEur(invVat, cur)) })
+    invoices.push({
+      id: inv.id,
+      number: inv.number,
+      country,
+      currency: cur,
+      net: r2(invNet),
+      vat: r2(invVat),
+      netEur: r2(toEur(invNet, cur)),
+      vatEur: r2(toEur(invVat, cur)),
+    })
   }
 
   const sorted = [...lines.values()]
     .map(l => ({ ...l, net: r2(l.net), vat: r2(l.vat) }))
-    .sort((a, b) => a.supply.localeCompare(b.supply) * -1 || a.countryName.localeCompare(b.countryName, 'pl') || b.rate - a.rate)
-  const corrections = [...corr.values()].map(c => ({ ...c, vat: r2(c.vat) })).sort((a, b) => a.period.localeCompare(b.period) || a.country.localeCompare(b.country))
+    .sort(
+      (a, b) =>
+        a.supply.localeCompare(b.supply) * -1 || a.countryName.localeCompare(b.countryName, 'pl') || b.rate - a.rate,
+    )
+  const corrections = [...corr.values()]
+    .map(c => ({ ...c, vat: r2(c.vat) }))
+    .sort((a, b) => a.period.localeCompare(b.period) || a.country.localeCompare(b.country))
   const totalVat = r2(sorted.reduce((s, l) => s + l.vat, 0) + corrections.reduce((s, c) => s + c.vat, 0))
-  return { quarter, from: b.from, to: b.to, lines: sorted, corrections, totalVat, missingRates: [...missing].sort(), invoices }
+  return {
+    quarter,
+    from: b.from,
+    to: b.to,
+    lines: sorted,
+    corrections,
+    totalVat,
+    missingRates: [...missing].sort(),
+    invoices,
+  }
 }
 
 /** Data, na którą bierzemy kurs EBC: ostatni dzień kwartału (gdy brak publikacji — następny dzień publikacji). */

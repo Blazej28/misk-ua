@@ -1,15 +1,31 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Download, ExternalLink, FileSignature, Loader2, PenLine, Plus, Reply, Settings2, ShieldAlert, Stamp, Upload, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Download,
+  ExternalLink,
+  FileSignature,
+  Loader2,
+  PenLine,
+  Plus,
+  Reply,
+  Settings2,
+  ShieldAlert,
+  Stamp,
+  Upload,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { StampEditor, type StampMember } from '@/components/stamps/stamp-editor'
 import { ST } from '@/lib/stamps/texts'
+import { openSigner } from '@/lib/gov/open-signer'
 
-export type StampSource = { kind: 'document' | 'hr_document'; id: string; name: string } | { kind: 'upload'; file: File }
+export type StampSource =
+  { kind: 'document' | 'hr_document'; id: string; name: string } | { kind: 'upload'; file: File }
 
 export interface StampInfo {
   id: string
@@ -124,10 +140,12 @@ export function StampPdfDialog({
         const data =
           source.kind === 'upload'
             ? new Uint8Array(await source.file.arrayBuffer())
-            : await fetch(`/api/stamps/source?kind=${source.kind}&id=${encodeURIComponent(source.id)}`).then(async r => {
-                if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error || ST.pdfError)
-                return new Uint8Array(await r.arrayBuffer())
-              })
+            : await fetch(`/api/stamps/source?kind=${source.kind}&id=${encodeURIComponent(source.id)}`).then(
+                async r => {
+                  if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error || ST.pdfError)
+                  return new Uint8Array(await r.arrayBuffer())
+                },
+              )
         const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
         pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER
         const pdf = await pdfjs.getDocument({ data, isEvalSupported: false }).promise
@@ -140,7 +158,10 @@ export function StampPdfDialog({
         }
         if (!off) setPages(info)
       } catch (e) {
-        if (!off) setError((e as Error).message && (e as Error).message !== 'Failed to fetch' ? (e as Error).message : ST.pdfError)
+        if (!off)
+          setError(
+            (e as Error).message && (e as Error).message !== 'Failed to fetch' ? (e as Error).message : ST.pdfError,
+          )
       } finally {
         if (!off) setLoading(false)
       }
@@ -164,7 +185,9 @@ export function StampPdfDialog({
         if (!canvas || !box) continue
         const page = (await pdf.getPage(i + 1)) as {
           getViewport: (o: { scale: number }) => { width: number; height: number }
-          render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown; canvas: HTMLCanvasElement }) => { promise: Promise<void> }
+          render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown; canvas: HTMLCanvasElement }) => {
+            promise: Promise<void>
+          }
         }
         const cssW = box.clientWidth
         const scale = (cssW / pages[i].w) * Math.min(2, window.devicePixelRatio || 1)
@@ -223,50 +246,60 @@ export function StampPdfDialog({
     const shift = items.filter(i => i.page === page).length * 0.03
     const x = Math.min(1 - w, 0.55 + shift)
     const y = Math.min(1 - h, cy - h / 2 + shift)
-    setItems(list => [...list, { key: Math.random().toString(36).slice(2), stampId: s.id, page, x: Math.max(0, x), y: Math.max(0, y), w, h }])
+    setItems(list => [
+      ...list,
+      { key: Math.random().toString(36).slice(2), stampId: s.id, page, x: Math.max(0, x), y: Math.max(0, y), w, h },
+    ])
   }
 
-  const drag = useCallback((e: React.PointerEvent, key: string, mode: 'move' | 'resize') => {
-    e.preventDefault()
-    e.stopPropagation()
-    const item = items.find(i => i.key === key)
-    const box = item ? pageRefs.current[item.page] : null
-    if (!item || !box) return
-    const rect = box.getBoundingClientRect()
-    const start = { px: e.clientX, py: e.clientY, ...item }
-    const pg = pages[item.page]
-    const ratio = (item.h * pg.h) / (item.w * pg.w)
-    const target = e.currentTarget as HTMLElement
-    target.setPointerCapture(e.pointerId)
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - start.px) / rect.width
-      const dy = (ev.clientY - start.py) / rect.height
-      setItems(list =>
-        list.map(i => {
-          if (i.key !== key) return i
-          if (mode === 'move') {
-            return { ...i, x: Math.min(1 - i.w, Math.max(0, start.x + dx)), y: Math.min(1 - i.h, Math.max(0, start.y + dy)) }
-          }
-          let w = Math.max(0.03, start.w + dx)
-          w = Math.min(w, 1 - start.x)
-          let h = (w * pg.w * ratio) / pg.h
-          if (start.y + h > 1) {
-            h = 1 - start.y
-            w = (h * pg.h) / ratio / pg.w
-          }
-          return { ...i, w, h }
-        }),
-      )
-    }
-    const up = () => {
-      target.removeEventListener('pointermove', move)
-      target.removeEventListener('pointerup', up)
-      target.removeEventListener('pointercancel', up)
-    }
-    target.addEventListener('pointermove', move)
-    target.addEventListener('pointerup', up)
-    target.addEventListener('pointercancel', up)
-  }, [items, pages])
+  const drag = useCallback(
+    (e: React.PointerEvent, key: string, mode: 'move' | 'resize') => {
+      e.preventDefault()
+      e.stopPropagation()
+      const item = items.find(i => i.key === key)
+      const box = item ? pageRefs.current[item.page] : null
+      if (!item || !box) return
+      const rect = box.getBoundingClientRect()
+      const start = { px: e.clientX, py: e.clientY, ...item }
+      const pg = pages[item.page]
+      const ratio = (item.h * pg.h) / (item.w * pg.w)
+      const target = e.currentTarget as HTMLElement
+      target.setPointerCapture(e.pointerId)
+      const move = (ev: PointerEvent) => {
+        const dx = (ev.clientX - start.px) / rect.width
+        const dy = (ev.clientY - start.py) / rect.height
+        setItems(list =>
+          list.map(i => {
+            if (i.key !== key) return i
+            if (mode === 'move') {
+              return {
+                ...i,
+                x: Math.min(1 - i.w, Math.max(0, start.x + dx)),
+                y: Math.min(1 - i.h, Math.max(0, start.y + dy)),
+              }
+            }
+            let w = Math.max(0.03, start.w + dx)
+            w = Math.min(w, 1 - start.x)
+            let h = (w * pg.w * ratio) / pg.h
+            if (start.y + h > 1) {
+              h = 1 - start.y
+              w = (h * pg.h) / ratio / pg.w
+            }
+            return { ...i, w, h }
+          }),
+        )
+      }
+      const up = () => {
+        target.removeEventListener('pointermove', move)
+        target.removeEventListener('pointerup', up)
+        target.removeEventListener('pointercancel', up)
+      }
+      target.addEventListener('pointermove', move)
+      target.addEventListener('pointerup', up)
+      target.addEventListener('pointercancel', up)
+    },
+    [items, pages],
+  )
 
   /** Zapisuje PDF z pieczątkami na serwerze (nowa wersja, oryginał zostaje). */
   const save = async (): Promise<StampResult> => {
@@ -309,7 +342,7 @@ export function StampPdfDialog({
     }
   }
 
-  // Podpis elektroniczny: 1) pobierz PDF (z pieczątkami, jeśli wstawione), 2) usługa państwowa, 3) wgraj podpisany plik
+  // Podpis elektroniczny: 1) pobierz PDF (z pieczątkami, jeśli wstawione) i otwórz usługę państwową, 2) podpisz, 3) wgraj podpisany plik
   const esignDownload = async () => {
     if (source.kind !== 'document') return
     setEsignBusy('download')
@@ -333,6 +366,7 @@ export function StampPdfDialog({
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 5000)
+      openSigner(ST.eSign.serviceUrl)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -393,7 +427,12 @@ export function StampPdfDialog({
                     </Button>
                   </div>
                   {allCount > 0 && (
-                    <a href="/settings/pieczatki" target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                    <a
+                      href="/settings/pieczatki"
+                      target="_blank"
+                      rel="noopener"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    >
                       <Settings2 className="h-3 w-3" /> {ST.manageLink}
                     </a>
                   )}
@@ -417,13 +456,19 @@ export function StampPdfDialog({
                     </span>
                     <span className="min-w-0 text-xs">
                       <span className="block truncate font-medium">{s.label}</span>
-                      <span className="block truncate text-muted-foreground">{s.person_function || ST.kinds[s.kind]}</span>
+                      <span className="block truncate text-muted-foreground">
+                        {s.person_function || ST.kinds[s.kind]}
+                      </span>
                       <span className="text-primary">+ {ST.insert}</span>
                     </span>
                   </button>
                 ))}
                 {canManage && (
-                  <button type="button" onClick={() => setEditor('upload')} className="flex min-w-40 items-center gap-1.5 rounded-md border border-dashed p-2 text-xs text-primary hover:bg-muted">
+                  <button
+                    type="button"
+                    onClick={() => setEditor('upload')}
+                    className="flex min-w-40 items-center gap-1.5 rounded-md border border-dashed p-2 text-xs text-primary hover:bg-muted"
+                  >
                     <Plus className="h-3.5 w-3.5" /> {ST.addHere}
                   </button>
                 )}
@@ -476,12 +521,22 @@ export function StampPdfDialog({
                           <div
                             key={it.key}
                             className="group absolute cursor-move outline outline-1 outline-dashed outline-primary/70 hover:outline-2"
-                            style={{ left: `${it.x * 100}%`, top: `${it.y * 100}%`, width: `${it.w * 100}%`, height: `${it.h * 100}%` }}
+                            style={{
+                              left: `${it.x * 100}%`,
+                              top: `${it.y * 100}%`,
+                              width: `${it.w * 100}%`,
+                              height: `${it.h * 100}%`,
+                            }}
                             onPointerDown={e => drag(e, it.key, 'move')}
                             title={byId.get(it.stampId)?.label}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={imgUrls[it.stampId]} alt="" draggable={false} className="pointer-events-none h-full w-full" />
+                            <img
+                              src={imgUrls[it.stampId]}
+                              alt=""
+                              draggable={false}
+                              className="pointer-events-none h-full w-full"
+                            />
                             <button
                               type="button"
                               aria-label={ST.removeItem}
@@ -511,7 +566,12 @@ export function StampPdfDialog({
             {ST.cancel}
           </Button>
           {onReply && (
-            <Button variant="outline" onClick={() => apply('reply')} disabled={saving || !items.length} title={ST.applyReplyHint}>
+            <Button
+              variant="outline"
+              onClick={() => apply('reply')}
+              disabled={saving || !items.length}
+              title={ST.applyReplyHint}
+            >
               <Reply className="mr-2 h-4 w-4" />
               {ST.applyReply}
             </Button>
@@ -550,9 +610,15 @@ export function StampPdfDialog({
             <ol className="space-y-3 text-sm">
               <li className="rounded-lg border p-3">
                 <div className="mb-1 font-semibold">1. {ST.eSign.stepDownload}</div>
-                {items.length > 0 && !esignTarget && <p className="mb-2 text-xs text-muted-foreground">{ST.eSign.stepDownloadHint}</p>}
+                {items.length > 0 && !esignTarget && (
+                  <p className="mb-2 text-xs text-muted-foreground">{ST.eSign.stepDownloadHint}</p>
+                )}
                 <Button size="sm" variant="outline" onClick={esignDownload} disabled={!!esignBusy}>
-                  {esignBusy === 'download' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+                  {esignBusy === 'download' ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-1.5 h-4 w-4" />
+                  )}
                   {ST.eSign.stepDownload}
                 </Button>
               </li>
@@ -580,7 +646,11 @@ export function StampPdfDialog({
                   }}
                 />
                 <Button size="sm" onClick={() => esignInput.current?.click()} disabled={!!esignBusy}>
-                  {esignBusy === 'upload' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
+                  {esignBusy === 'upload' ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="mr-1.5 h-4 w-4" />
+                  )}
                   {esignBusy === 'upload' ? ST.eSign.uploading : ST.eSign.stepUpload}
                 </Button>
               </li>

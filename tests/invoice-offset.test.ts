@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isOffsetPayment, offsetSum, parseOffset, purchaseAfterOffset, purchaseRemaining, settledByOffset } from '@/lib/invoicing/offset'
+import {
+  isOffsetPayment,
+  offsetSum,
+  parseOffset,
+  purchaseAfterOffset,
+  purchaseRemaining,
+  settledByOffset,
+} from '@/lib/invoicing/offset'
 import { correctionPaymentNote } from '@/lib/invoicing/sales-corrections-core'
 
 describe('kompensata / potrącenie', () => {
@@ -17,7 +24,11 @@ describe('kompensata / potrącenie', () => {
   })
 
   it('sprawdza kwotę, datę i dokument', () => {
-    expect(parseOffset({ amount: '1 230,50', date: '2026-12-09', doc: ' NK/1 ' }, 2000)).toEqual({ amount: 1230.5, date: '2026-12-09', doc: 'NK/1' })
+    expect(parseOffset({ amount: '1 230,50', date: '2026-12-09', doc: ' NK/1 ' }, 2000)).toEqual({
+      amount: 1230.5,
+      date: '2026-12-09',
+      doc: 'NK/1',
+    })
     expect(parseOffset({ amount: '0', date: '2026-12-09' }, 10)).toBe('amount')
     expect(parseOffset({ amount: '11', date: '2026-12-09' }, 10)).toBe('too_much')
     expect(parseOffset({ amount: '5', date: '' }, 10)).toBe('date')

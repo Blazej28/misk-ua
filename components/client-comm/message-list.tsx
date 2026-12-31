@@ -31,7 +31,13 @@ export interface CommMessage {
 }
 
 const statusVariant = (s: MsgStatus): 'default' | 'secondary' | 'destructive' | 'outline' =>
-  s === 'failed' ? 'destructive' : s === 'read' || s === 'delivered' ? 'default' : s === 'pending_approval' || s === 'manual_ready' ? 'secondary' : 'outline'
+  s === 'failed'
+    ? 'destructive'
+    : s === 'read' || s === 'delivered'
+      ? 'default'
+      : s === 'pending_approval' || s === 'manual_ready'
+        ? 'secondary'
+        : 'outline'
 
 /** Lista wiadomości (historia klienta albo listy firmy) z akcjami: zatwierdź/odrzuć, otwórz w telefonie, „Wysłałem”. */
 export function MessageList({
@@ -59,12 +65,28 @@ export function MessageList({
   )
 }
 
-function Item({ cid, m, canSend, onChanged, extra }: { cid: string; m: CommMessage; canSend: boolean; onChanged: () => void; extra?: React.ReactNode }) {
+function Item({
+  cid,
+  m,
+  canSend,
+  onChanged,
+  extra,
+}: {
+  cid: string
+  m: CommMessage
+  canSend: boolean
+  onChanged: () => void
+  extra?: React.ReactNode
+}) {
   const [text, setText] = useState(m.body)
   const [busy, setBusy] = useState(false)
   const act = async (action: string, body: Record<string, unknown> = {}) => {
     setBusy(true)
-    const res = await fetch(`/api/client-comm/messages/${m.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: cid, action, ...body }) })
+    const res = await fetch(`/api/client-comm/messages/${m.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: cid, action, ...body }),
+    })
     const j = await res.json().catch(() => ({}))
     setBusy(false)
     if (!res.ok || j.status === 'failed') return toast.error(j.error ?? CC_T.error)
@@ -73,7 +95,10 @@ function Item({ cid, m, canSend, onChanged, extra }: { cid: string; m: CommMessa
     onChanged()
   }
   const inbound = m.direction === 'in'
-  const link = m.status === 'manual_ready' && m.to_address ? manualLink(m.channel, m.to_address, withLinks(m), m.subject ?? undefined) : null
+  const link =
+    m.status === 'manual_ready' && m.to_address
+      ? manualLink(m.channel, m.to_address, withLinks(m), m.subject ?? undefined)
+      : null
   return (
     <li className={`rounded-md border p-3 text-sm ${inbound ? 'bg-muted/40' : ''} ${inbound ? 'mr-8' : 'ml-8'}`}>
       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -83,7 +108,11 @@ function Item({ cid, m, canSend, onChanged, extra }: { cid: string; m: CommMessa
         <Badge variant={statusVariant(m.status)} className="font-normal">
           {CC_T.msgStatus[m.status] ?? m.status}
         </Badge>
-        {m.event && <Badge variant="outline" className="font-normal">{CC_T.events[m.event as keyof typeof CC_T.events] ?? CC_T.timeline.event}</Badge>}
+        {m.event && (
+          <Badge variant="outline" className="font-normal">
+            {CC_T.events[m.event as keyof typeof CC_T.events] ?? CC_T.timeline.event}
+          </Badge>
+        )}
         {m.ref_type && (
           <Badge variant="outline" className="font-normal">
             {CC_T.refTypes[m.ref_type]}
@@ -101,7 +130,13 @@ function Item({ cid, m, canSend, onChanged, extra }: { cid: string; m: CommMessa
       {!!m.attachments?.length && (
         <div className="mt-1 flex flex-wrap gap-2">
           {m.attachments.map(a => (
-            <a key={a.token} href={`/k/${a.token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline">
+            <a
+              key={a.token}
+              href={`/k/${a.token}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs underline"
+            >
               <Paperclip className="h-3 w-3" /> {a.name}
             </a>
           ))}

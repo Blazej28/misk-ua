@@ -26,7 +26,10 @@ async function call(url: string, init?: RequestInit) {
 }
 
 function copy(text: string) {
-  navigator.clipboard?.writeText(text).then(() => toast.success(T.copyLink), () => {})
+  navigator.clipboard?.writeText(text).then(
+    () => toast.success(T.copyLink),
+    () => {},
+  )
 }
 
 /**
@@ -67,7 +70,10 @@ export function AccountantShare({ companyId }: { companyId: string }) {
   const share = async () => {
     setBusy(true)
     try {
-      const res = await call('/api/team/accountant-share', { method: 'POST', body: JSON.stringify({ companyId, email }) })
+      const res = await call('/api/team/accountant-share', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, email }),
+      })
       toast.success(T.sharedOk)
       if (res.link) setLastLink({ email, link: res.link })
       setEmail('')
@@ -121,7 +127,7 @@ export function AccountantShare({ companyId }: { companyId: string }) {
             <div>{T.sharedLinkInfo(lastLink.email)}</div>
             <div className="flex gap-2">
               <Input readOnly value={lastLink.link} className="h-8 text-xs" onFocus={e => e.currentTarget.select()} />
-              <Button size="sm" variant="outline" onClick={() => copy(lastLink.link)}>
+              <Button aria-label="Kopiuj" size="sm" variant="outline" onClick={() => copy(lastLink.link)}>
                 <Copy className="h-4 w-4" />
               </Button>
             </div>
@@ -144,13 +150,21 @@ export function AccountantShare({ companyId }: { companyId: string }) {
                           <Check className="h-3 w-3" /> {T.statusConfirmed}
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="gap-1 border-amber-400 text-[11px] text-amber-800 dark:text-amber-300">
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-amber-400 text-[11px] text-amber-800 dark:text-amber-300"
+                        >
                           <Clock className="h-3 w-3" /> {T.statusPending}
                         </Badge>
                       )}
                     </div>
                   </div>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => revoke({ memberId: m.id })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => revoke({ memberId: m.id })}
+                  >
                     <Trash2 className="h-4 w-4 mr-1" /> {T.revoke}
                   </Button>
                 </div>
@@ -167,7 +181,12 @@ export function AccountantShare({ companyId }: { companyId: string }) {
                         <Copy className="h-4 w-4 mr-1" /> {T.copyLink}
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" className="text-destructive" onClick={() => revoke({ invitationId: i.id })}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => revoke({ invitationId: i.id })}
+                    >
                       <Trash2 className="h-4 w-4 mr-1" /> {T.revoke}
                     </Button>
                   </div>

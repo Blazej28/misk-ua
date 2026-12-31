@@ -76,15 +76,20 @@ export default function DataKeysPage() {
           <KeyRound className="h-6 w-6" /> Klucze szyfrowania danych
         </h1>
         <p className="text-sm text-zinc-400">
-          Tokeny banku, KSeF, poczty i integracji oraz numery PESEL są w bazie zaszyfrowane. Gdy w Vercelu jest ustawiony osobny klucz MISK_DATA_KEY, nowe zapisy idą nim,
-          a stare nadal się odczytują. „Przeszyfruj” szyfruje jeszcze jawne numery PESEL i zapisuje stare wartości nowym kluczem – dopiero potem można zmienić SESSION_SECRET albo klucz Supabase.
+          Tokeny banku, KSeF, poczty i integracji oraz numery PESEL są w bazie zaszyfrowane. Gdy w Vercelu jest
+          ustawiony osobny klucz MISK_DATA_KEY, nowe zapisy idą nim, a stare nadal się odczytują. „Przeszyfruj” szyfruje
+          jeszcze jawne numery PESEL i zapisuje stare wartości nowym kluczem – dopiero potem można zmienić
+          SESSION_SECRET albo klucz Supabase.
         </p>
       </div>
 
       <Card className="border-zinc-800 bg-zinc-900">
         <CardContent className="space-y-3 p-4 text-sm">
           <p>
-            Osobny klucz MISK_DATA_KEY: <b className={configured ? 'text-emerald-400' : 'text-amber-400'}>{configured ? 'ustawiony' : 'brak (szyfrowanie sekretem sesji)'}</b>
+            Osobny klucz MISK_DATA_KEY:{' '}
+            <b className={configured ? 'text-emerald-400' : 'text-amber-400'}>
+              {configured ? 'ustawiony' : 'brak (szyfrowanie sekretem sesji)'}
+            </b>
           </p>
           <p>
             Do przeszyfrowania: <b>{todo}</b> · Nie da się odczytać: <b className={bad ? 'text-red-400' : ''}>{bad}</b>
@@ -94,7 +99,8 @@ export default function DataKeysPage() {
               <RefreshCw className="mr-1 h-4 w-4" /> Sprawdź
             </Button>
             <Button size="sm" onClick={run} disabled={busy || todo === 0}>
-              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <KeyRound className="mr-1 h-4 w-4" />} Przeszyfruj
+              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <KeyRound className="mr-1 h-4 w-4" />}{' '}
+              Przeszyfruj
             </Button>
           </div>
           {msg && <p className="text-zinc-300">{msg}</p>}
@@ -126,7 +132,7 @@ export default function DataKeysPage() {
                   <tr key={`${c.table}.${c.column}`} className="border-t border-zinc-800">
                     <td className="p-2 font-mono text-xs">
                       {c.table}.{c.column}
-                      {c.missing && <span className="ml-2 text-zinc-500">(brak tabeli)</span>}
+                      {c.missing && <span className="ml-2 text-zinc-400">(brak tabeli)</span>}
                     </td>
                     <td className="p-2 text-right">{c.total}</td>
                     <td className="p-2 text-right">{c.current}</td>

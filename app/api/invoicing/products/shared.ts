@@ -1,7 +1,7 @@
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isVatRateCode } from '@/lib/invoicing/vat'
 import { num } from '@/lib/invoicing/calc'
-import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /** Walidacja pól produktu z body żądania. `full` = wymagaj nazwy (tworzenie). */
 export function productFromBody(
@@ -53,13 +53,15 @@ export function productFromBody(
   // Zestaw materiałów (zakładka „Zużycie materiałów”) i propozycja robocizny od AI
   if ('kit_id' in body) {
     const k = body.kit_id
-    if (k !== null && k !== '' && (typeof k !== 'string' || !/^[0-9a-f-]{36}$/i.test(k))) return { error: 'Nieznany zestaw materiałów' }
+    if (k !== null && k !== '' && (typeof k !== 'string' || !/^[0-9a-f-]{36}$/i.test(k)))
+      return { error: 'Nieznany zestaw materiałów' }
     row.kit_id = k || null
   }
   // Dział cennika (093): ręczny wybór zdejmuje znacznik „dobrane przez AI”; pusty = AI dobierze sam
   if ('department_id' in body) {
     const d = body.department_id
-    if (d !== null && d !== '' && (typeof d !== 'string' || !/^[0-9a-f-]{36}$/i.test(d))) return { error: 'Nieznany dział' }
+    if (d !== null && d !== '' && (typeof d !== 'string' || !/^[0-9a-f-]{36}$/i.test(d)))
+      return { error: 'Nieznany dział' }
     row.department_id = d || null
     row.department_ai = false
   }
@@ -82,12 +84,23 @@ export async function withoutNewColumns<T extends { error: { message: string } |
     const { department_id: _di, department_ai: _da, ...without093 } = row
     return withoutNewColumns(without093, run)
   }
-  if (r.error && /(category|description|cost_|kit_id)/.test(r.error.message) && /column|schema cache/i.test(r.error.message)) {
+  if (
+    r.error &&
+    /(category|description|cost_|kit_id)/.test(r.error.message) &&
+    /column|schema cache/i.test(r.error.message)
+  ) {
     const { kit_id: _k, cost_labor_proposal: _p, cost_labor_note: _n, ...without077 } = row
     // Najpierw bez kolumn z 077 (zestawy, propozycje robocizny); gdy dalej błąd, bez kolumn z 061/076
     const r2 = await run(without077)
     if (!r2.error || !/column|schema cache/i.test(r2.error.message)) return r2
-    const { category: _c, description: _d, cost_base_material: _b, cost_aux_material: _a, cost_labor: _l, ...rest } = without077
+    const {
+      category: _c,
+      description: _d,
+      cost_base_material: _b,
+      cost_aux_material: _a,
+      cost_labor: _l,
+      ...rest
+    } = without077
     return run(rest)
   }
   return r
@@ -100,6 +113,11 @@ export async function departmentBelongs(
   departmentId: unknown,
 ): Promise<boolean> {
   if (!departmentId) return true
-  const { data } = await supabase.from('product_departments').select('id').eq('id', departmentId).eq('company_id', companyId).maybeSingle()
+  const { data } = await supabase
+    .from('product_departments')
+    .select('id')
+    .eq('id', departmentId)
+    .eq('company_id', companyId)
+    .maybeSingle()
   return !!data
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { notifyListChanged, PURCHASES_CHANGED } from '@/lib/live-list'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -24,7 +25,7 @@ interface Row {
 }
 
 const money = (v: number | string | null | undefined, c?: string | null) =>
-  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
+  `${Number(v ?? 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
 
 /**
  * Zakupy: faktury z KSeF, w których firma jest „podmiotem innym” albo „podmiotem upoważnionym”.
@@ -36,7 +37,9 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/ksef/other-subjects?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/ksef/other-subjects?companyId=${encodeURIComponent(companyId)}`, {
+        cache: 'no-store',
+      })
       if (!res.ok) return setRows([])
       setRows(((await res.json()) as { invoices: Row[] }).invoices ?? [])
     } catch {
@@ -57,10 +60,13 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
       })
       const j = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) throw new Error(j.error ?? 'Nie udało się zapisać')
-      toast.success(action === 'purchase' ? `${r.invoice_number} przeniesiona do zakupów` : `${r.invoice_number} ukryta`)
+      toast.success(
+        action === 'purchase' ? `${r.invoice_number} przeniesiona do zakupów` : `${r.invoice_number} ukryta`,
+      )
       await load()
       // Lista zakupów niżej ma się odświeżyć z przeniesioną fakturą
-      if (action === 'purchase') notifyListChanged(PURCHASES_CHANGED, { ids: [r.id], month: r.issue_date?.slice(0, 7) ?? null })
+      if (action === 'purchase')
+        notifyListChanged(PURCHASES_CHANGED, { ids: [r.id], month: r.issue_date?.slice(0, 7) ?? null })
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -75,8 +81,9 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
         <Users className="h-4 w-4" /> Podmiot inny i upoważniony <Badge variant="secondary">{rows.length}</Badge>
       </h3>
       <p className="mb-3 text-sm text-muted-foreground">
-        Faktury z KSeF, na których firma nie jest nabywcą, tylko np. odbiorcą, płatnikiem albo podmiotem upoważnionym. Nie liczą się same jako koszt ani VAT do
-        odliczenia. Sprawdź fakturę i wybierz „Przenieś do zakupów” albo „Ukryj”.
+        Faktury z KSeF, na których firma nie jest nabywcą, tylko np. odbiorcą, płatnikiem albo podmiotem upoważnionym.
+        Nie liczą się same jako koszt ani VAT do odliczenia. Sprawdź fakturę i wybierz „Przenieś do zakupów” albo
+        „Ukryj”.
       </p>
       <ul className="divide-y rounded-md border bg-background">
         {rows.map(r => (
@@ -89,7 +96,11 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
                 </Badge>
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {[r.invoice_number, r.buyer_name ? `nabywca: ${r.buyer_name}` : null, r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString('pl-PL') : null]
+                {[
+                  r.invoice_number,
+                  r.buyer_name ? `nabywca: ${r.buyer_name}` : null,
+                  r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString(APP_LOCALE) : null,
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
@@ -101,8 +112,17 @@ export function OtherSubjectInvoicesCard({ companyId }: { companyId: string }) {
               <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => decide(r, 'hide')}>
                 <EyeOff className="mr-1 h-4 w-4" /> Ukryj
               </Button>
-              <Button size="sm" disabled={busy === r.id} onClick={() => decide(r, 'purchase')} title="Faktura trafi do zakupów: koszt i VAT jak zwykła faktura zakupowa">
-                {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <ShoppingCart className="mr-1 h-4 w-4" />}
+              <Button
+                size="sm"
+                disabled={busy === r.id}
+                onClick={() => decide(r, 'purchase')}
+                title="Faktura trafi do zakupów: koszt i VAT jak zwykła faktura zakupowa"
+              >
+                {busy === r.id ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <ShoppingCart className="mr-1 h-4 w-4" />
+                )}
                 Przenieś do zakupów
               </Button>
             </div>

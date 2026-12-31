@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { overall, paymentFinding, paymentHistory, reportText, type PayRow } from '@/lib/si-msk/contractor-check-core'
 
-const row = (p: Partial<PayRow>): PayRow => ({ gross: 100, paid: 0, currency: 'X', status: 'issued', payment: 'unpaid', due: '2026-11-01', paidAt: null, ...p })
+const row = (p: Partial<PayRow>): PayRow => ({
+  gross: 100,
+  paid: 0,
+  currency: 'X',
+  status: 'issued',
+  payment: 'unpaid',
+  due: '2026-11-01',
+  paidAt: null,
+  ...p,
+})
 
 describe('MiSKa: sprawdzenie kontrahenta (część wspólna)', () => {
   it('liczy zaległości i spóźnienia', () => {

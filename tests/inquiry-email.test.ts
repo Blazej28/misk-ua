@@ -14,7 +14,10 @@ describe('cały e-mail jako zapytanie ofertowe', async () => {
   })
 
   it('czyta treść i załączniki z Outlooka (.msg), pomija nieobsługiwane', async () => {
-    const e = await expandEmailFile({ bytes: fixture('zapytanie-outlook.msg'), mime: MSG_MIME, name: 'FW_ Budowa.msg' }, inquiryMime)
+    const e = await expandEmailFile(
+      { bytes: fixture('zapytanie-outlook.msg'), mime: MSG_MIME, name: 'FW_ Budowa.msg' },
+      inquiryMime,
+    )
     expect(e.text).toContain('Temat: FW: Budowa Centrum - zapytanie')
     expect(e.text).toContain('proszę o wycenę posadzki z gresu')
     expect(e.attachments.map(a => a.name)).toEqual(['Przedmiar gresy.xlsx'])
@@ -23,7 +26,10 @@ describe('cały e-mail jako zapytanie ofertowe', async () => {
   })
 
   it('rozpakowuje .eml z przekazanym e-mailem w środku, bez logo ze stopki', async () => {
-    const e = await expandEmailFile({ bytes: fixture('zapytanie-fw.eml'), mime: 'message/rfc822', name: 'fw.eml' }, inquiryMime)
+    const e = await expandEmailFile(
+      { bytes: fixture('zapytanie-fw.eml'), mime: 'message/rfc822', name: 'fw.eml' },
+      inquiryMime,
+    )
     expect(e.text).toContain('Przesyłam dalej.')
     expect(e.text).toContain('Proszę o wycenę malowania 120 m2.')
     expect(e.text).toContain('Anna Kowalska')

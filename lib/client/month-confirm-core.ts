@@ -1,11 +1,12 @@
-/** Підтвердження комплекту документів за місяць – чисті функції (без бази), спільні для панелі та WhatsApp. */
+/** Potwierdzenie kompletu dokumentów za miesiąc – czyste funkcje (bez bazy), wspólne dla panelu i WhatsAppa. */
 
+import { APP_LOCALE } from '@/lib/country'
 import { currentMonth, shiftMonth } from '@/lib/months'
 
-/** Статуси позицій списку документів місяця, які не блокують підтвердження комплекту. */
+/** Statusy pozycji listy dokumentów miesiąca, które nie blokują potwierdzenia kompletu. */
 export const CHECKLIST_DONE_STATUSES: ReadonlySet<string> = new Set(['added', 'approved', 'not_applicable'])
 
-// Українські назви місяців у всіх відмінках (січень/січня/січні…)
+// Polskie nazwy miesięcy we wszystkich odmianach (styczeń/stycznia/styczniu, luty/lutego…)
 const MONTH_WORDS = [
   /^січ(ень|ня|ні|нем)$/,
   /^лют(ий|ого|ому|им)$/,
@@ -22,9 +23,9 @@ const MONTH_WORDS = [
 ]
 
 /**
- * Місяць, про який ідеться в повідомленні («листопад готовий», «за минулий місяць»), у форматі YYYY-MM.
- * Без зазначення – поточний місяць (як за замовчуванням у Панелі клієнта). Назва місяця, пізнішого за
- * поточний, означає минулий рік (у січні «грудень» – це грудень попереднього року).
+ * Miesiąc, o który chodzi w wiadomości („listopad gotowy”, „za poprzedni miesiąc”), w formacie YYYY-MM.
+ * Bez wskazania – bieżący miesiąc (jak domyślnie w Panelu klienta). Nazwa miesiąca późniejszego niż
+ * bieżący oznacza ubiegły rok (w styczniu „grudzień” to grudzień poprzedniego roku).
  */
 export function monthFromText(text: string, now: Date = new Date()): string {
   const current = currentMonth(now)

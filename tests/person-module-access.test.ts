@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Fałszywa baza: company_users jako tablica, filtry .eq/.is jak w PostgREST
-const db: { company_users: { user_id: string; company_id: string; role: string; permissions: string[] | null; deleted: boolean }[] } = {
+const db: {
+  company_users: { user_id: string; company_id: string; role: string; permissions: string[] | null; deleted: boolean }[]
+} = {
   company_users: [],
 }
 let sessionUser: { id: string; role: string; email: string; name: string } | null = null
@@ -41,17 +43,53 @@ import {
 
 beforeEach(() => {
   db.company_users = [
-    { user_id: 'owner', company_id: 'A', role: 'company_owner', permissions: ['module:warehouse:none'], deleted: false },
+    {
+      user_id: 'owner',
+      company_id: 'A',
+      role: 'company_owner',
+      permissions: ['module:warehouse:none'],
+      deleted: false,
+    },
     // Agnieszka: Administrator bez Narzędzi
-    { user_id: 'agn', company_id: 'A', role: 'company_admin', permissions: ['invoices', 'documents', 'module:warehouse:none'], deleted: false },
+    {
+      user_id: 'agn',
+      company_id: 'A',
+      role: 'company_admin',
+      permissions: ['invoices', 'documents', 'module:warehouse:none'],
+      deleted: false,
+    },
     // Magazynier: Tylko podgląd + pełny dostęp do Narzędzi, podgląd Projektów
-    { user_id: 'mag', company_id: 'A', role: 'viewer', permissions: ['module:warehouse:full', 'module:projects:view'], deleted: false },
+    {
+      user_id: 'mag',
+      company_id: 'A',
+      role: 'viewer',
+      permissions: ['module:warehouse:full', 'module:projects:view'],
+      deleted: false,
+    },
     // Kadry: pełny dostęp do Pojazdów (spoza obszaru roli)
     { user_id: 'kadry', company_id: 'A', role: 'hr', permissions: ['hr', 'module:vehicles:full'], deleted: false },
     // Fakturzystka: Oferty wyłączone → Przetargi (moduł podrzędny) też
-    { user_id: 'fak', company_id: 'A', role: 'invoicer', permissions: ['invoices', 'ksef', 'module:offers:none'], deleted: false },
-    { user_id: 'acc', company_id: 'A', role: 'accountant', permissions: ['invoices', 'module:offers:full'], deleted: false },
-    { user_id: 'prac', company_id: 'A', role: 'employee', permissions: ['documents', 'module:warehouse:full'], deleted: false },
+    {
+      user_id: 'fak',
+      company_id: 'A',
+      role: 'invoicer',
+      permissions: ['invoices', 'ksef', 'module:offers:none'],
+      deleted: false,
+    },
+    {
+      user_id: 'acc',
+      company_id: 'A',
+      role: 'accountant',
+      permissions: ['invoices', 'module:offers:full'],
+      deleted: false,
+    },
+    {
+      user_id: 'prac',
+      company_id: 'A',
+      role: 'employee',
+      permissions: ['documents', 'module:warehouse:full'],
+      deleted: false,
+    },
   ]
   sessionUser = null
 })
@@ -97,7 +135,9 @@ describe('Moduły dla każdej osoby osobno (Dostępy firmy → Moduły)', () => 
   it('Księgowa nadal nie widzi narzędzi właściciela, nawet z wpisem „pełny”', async () => {
     as('acc')
     expect((await requireCompanyAccess('A', { view: 'invoices', module: 'offers' })).error?.status).toBe(403)
-    expect(effectiveModuleLevel('accountant', ['invoices'], moduleLevels('accountant', ['module:offers:full']), 'offers')).toBe('none')
+    expect(
+      effectiveModuleLevel('accountant', ['invoices'], moduleLevels('accountant', ['module:offers:full']), 'offers'),
+    ).toBe('none')
   })
   it('Pracownik (tylko własne): wpisy modułów niczego nie otwierają', async () => {
     as('prac')
@@ -109,10 +149,15 @@ describe('Moduły dla każdej osoby osobno (Dostępy firmy → Moduły)', () => 
 describe('Zapis i odczyt poziomów modułów', () => {
   it('wpisy modułów nie psują uprawnień roli', () => {
     expect(effectivePermissions('company_admin', ['invoices', 'module:warehouse:none'])).toEqual(['invoices'])
-    expect(moduleLevels('company_admin', ['invoices', 'module:warehouse:none', 'module:xxx:full', 'module:si_msk:full'])).toEqual({ warehouse: 'none' })
+    expect(
+      moduleLevels('company_admin', ['invoices', 'module:warehouse:none', 'module:xxx:full', 'module:si_msk:full']),
+    ).toEqual({ warehouse: 'none' })
   })
   it('accessToSave czyści nieznane wpisy i zostawia poziomy', () => {
-    expect(accessToSave('viewer', ['team', 'zzz', 'module:warehouse:view', 'module:warehouse:bad'])).toEqual(['team', 'module:warehouse:view'])
+    expect(accessToSave('viewer', ['team', 'zzz', 'module:warehouse:view', 'module:warehouse:bad'])).toEqual([
+      'team',
+      'module:warehouse:view',
+    ])
     expect(moduleTokens({ warehouse: 'full', offers: 'none' })).toEqual(['module:warehouse:full', 'module:offers:none'])
   })
   it('„Wg roli”: z uprawnień wynika pełny / podgląd / brak', () => {

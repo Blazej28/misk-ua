@@ -13,6 +13,8 @@
  * o emisji CO2 ≥ 50 g/km) nie jest kosztem podatkowym.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type DepreciationMethod = 'linear' | 'degressive' | 'one_time' | 'none'
 
 export const METHOD_LABELS: Record<DepreciationMethod, string> = {
@@ -39,6 +41,11 @@ export interface AssetInput {
   /** limit wartości dla samochodu osobowego; odpis proporcjonalnie ponad limit nie jest kosztem */
   cost_limit?: number | null
   improvements?: { change_date: string; amount: number }[]
+  /** plan bilansowy (UoR), gdy różni się od podatkowego; null = taki sam jak podatkowy */
+  book_method?: DepreciationMethod | null
+  book_rate?: number | null
+  book_degressive_factor?: number | null
+  book_opening_depreciation?: number | null
 }
 
 export interface DepreciationEntry {
@@ -50,8 +57,6 @@ export interface DepreciationEntry {
   accumulated: number
   net: number
 }
-
-const r2 = (n: number) => Math.round(n * 100) / 100
 
 function addMonth(ym: string, n = 1): string {
   const [y, m] = ym.split('-').map(Number)
@@ -66,16 +71,19 @@ export function depreciationPlan(a: AssetInput, until?: string): DepreciationEnt
   const commission = a.commissioning_date.slice(0, 7)
   const end = until ?? addMonth(commission, 12 * 100)
   const liq = a.liquidation_date ? a.liquidation_date.slice(0, 7) : null
-  const improvements = (a.improvements ?? []).map(i => ({ month: addMonth(i.change_date.slice(0, 7)), amount: Number(i.amount) || 0 }))
+  const improvements = (a.improvements ?? []).map(i => ({
+    month: addMonth(i.change_date.slice(0, 7)),
+    amount: Number(i.amount) || 0,
+  }))
   let value = a.initial_value
   let accumulated = Number(a.opening_depreciation) || 0
   const limitShare = (v: number) => (a.cost_limit && a.cost_limit > 0 && v > a.cost_limit ? a.cost_limit / v : 1)
 
   if (a.method === 'one_time') {
-    const amount = r2(value - accumulated)
+    const amount = round2(value - accumulated)
     if (amount > 0) {
-      const taxCost = r2(amount * limitShare(value))
-      out.push({ month: commission, amount, taxCost, value, accumulated: r2(value), net: 0 })
+      const taxCost = round2(amount * limitShare(value))
+      out.push({ month: commission, amount, taxCost, value, accumulated: round2(value), net: 0 })
     }
     return out
   }
@@ -87,7 +95,7 @@ export function depreciationPlan(a: AssetInput, until?: string): DepreciationEnt
   let degressiveActive = a.method === 'degressive'
   let safety = 0
   while (month <= end && safety++ < 1200) {
-    for (const i of improvements) if (i.month === month) value = r2(value + i.amount)
+    for (const i of improvements) if (i.month === month) value = round2(value + i.amount)
     if (month.endsWith('-01')) {
       yearBaseNet = value - accumulated
     }
@@ -98,10 +106,17 @@ export function depreciationPlan(a: AssetInput, until?: string): DepreciationEnt
       if (deg > linear) amount = deg
       else degressiveActive = false
     }
-    amount = r2(Math.min(amount, value - accumulated))
+    amount = round2(Math.min(amount, value - accumulated))
     if (amount <= 0) break
-    accumulated = r2(accumulated + amount)
-    out.push({ month, amount, taxCost: r2(amount * limitShare(value)), value, accumulated, net: r2(value - accumulated) })
+    accumulated = round2(accumulated + amount)
+    out.push({
+      month,
+      amount,
+      taxCost: round2(amount * limitShare(value)),
+      value,
+      accumulated,
+      net: round2(value - accumulated),
+    })
     if (liq && month >= liq) break
     month = addMonth(month)
   }
@@ -134,3 +149,63 @@ export const KST_PRESETS: { group: string; label: string; rate: number }[] = [
   { group: 'WNiP', label: 'Koszty prac rozwojowych', rate: 20 },
   { group: 'WNiP', label: 'Pozostałe WNiP (wartość firmy, know-how)', rate: 20 },
 ]
+
+/** Czy składnik ma osobny plan amortyzacji bilansowej (inny niż podatkowy). */
+export const hasBookPlan = (a: AssetInput) => !!a.book_method
+
+/** Dane składnika do planu bilansowego: metoda i stawka bilansowa, bez limitu dla samochodów (to tylko podatek). */
+export function bookInput(a: AssetInput): AssetInput {
+  if (!a.book_method) return { ...a, cost_limit: null }
+  return {
+    ...a,
+    method: a.book_method,
+    rate: Number(a.book_rate) || 0,
+    degressive_factor: a.book_degressive_factor ?? null,
+    opening_depreciation: a.book_opening_depreciation ?? a.opening_depreciation ?? 0,
+    cost_limit: null,
+  }
+}
+
+export interface DualDepreciationEntry {
+  month: string
+  /** odpis bilansowy (Wn 400, Ma 071/072) */
+  book: number
+  /** odpis wg planu podatkowego */
+  tax: number
+  /** część odpisu podatkowego będąca kosztem podatkowym (po limicie dla samochodu) */
+  taxCost: number
+  /** NKUP w księgach: odpis bilansowy ponad koszt podatkowy (konto 400-NKUP) */
+  nkup: number
+  /** koszt podatkowy spoza ksiąg: koszt podatkowy ponad odpis bilansowy (korekta CIT) */
+  extraTaxCost: number
+  bookAccumulated: number
+  taxAccumulated: number
+}
+
+/** Plan bilansowy i podatkowy miesiąc po miesiącu do `until` (YYYY-MM). */
+export function dualPlan(a: AssetInput, until?: string): DualDepreciationEntry[] {
+  const tax = depreciationPlan(a, until)
+  const book = depreciationPlan(bookInput(a), until)
+  const months = [...new Set([...tax.map(e => e.month), ...book.map(e => e.month)])].sort()
+  const tm = new Map(tax.map(e => [e.month, e]))
+  const bm = new Map(book.map(e => [e.month, e]))
+  let bAcc = Number(bookInput(a).opening_depreciation) || 0
+  let tAcc = Number(a.opening_depreciation) || 0
+  return months.map(month => {
+    const b = bm.get(month)?.amount ?? 0
+    const t = tm.get(month)?.amount ?? 0
+    const tc = tm.get(month)?.taxCost ?? 0
+    bAcc = round2(bm.get(month)?.accumulated ?? bAcc)
+    tAcc = round2(tm.get(month)?.accumulated ?? tAcc)
+    return {
+      month,
+      book: b,
+      tax: t,
+      taxCost: tc,
+      nkup: round2(Math.max(0, b - tc)),
+      extraTaxCost: round2(Math.max(0, tc - b)),
+      bookAccumulated: bAcc,
+      taxAccumulated: tAcc,
+    }
+  })
+}

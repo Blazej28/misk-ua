@@ -11,12 +11,23 @@ describe('mentionsAttachment', () => {
   })
   it('zwykłe pytanie – bez czekania', () => {
     expect(mentionsAttachment('ile mam do zapłaty VAT za listopad?')).toBe(false)
-    expect(mentionsAttachment('A w fachowcach?')).toBe(false)
+    expect(mentionsAttachment('A w kupcach?')).toBe(false)
   })
 })
 
 describe('formatPhotoDraft – nazwa nabywcy z rejestru', () => {
-  const base = { number: '521/2026', buyerName: 'PIOTRKOWSKIE STOWARZYSZENIE', buyerNip: '7712345678', gross: 100, currency: 'PLN', issueDate: '2026-12-01', paymentMethod: null, paid: false, warnings: [], link: 'https://x' }
+  const base = {
+    number: '521/2026',
+    buyerName: 'PIOTRKOWSKIE STOWARZYSZENIE',
+    buyerNip: '7712345678',
+    gross: 100,
+    currency: 'PLN',
+    issueDate: '2026-12-01',
+    paymentMethod: null,
+    paid: false,
+    warnings: [],
+    link: 'https://x',
+  }
   it('dopisek, gdy nazwa wzięta z rejestru', () => {
     expect(formatPhotoDraft({ ...base, buyerFromRegistry: true })).toContain('(nazwa z rejestru po NIP)')
   })

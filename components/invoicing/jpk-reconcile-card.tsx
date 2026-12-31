@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
@@ -8,17 +9,17 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { KPIR_CATEGORIES } from '@/lib/ksef/inbox-types'
 import type { PurchaseReconciliation } from '@/lib/jpk/reconcile'
 import type { VatRegister } from '@/lib/jpk/vat-register'
 
-const pln = (v: number) => (v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pln = (v: number) => (v ?? 0).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const COST_CATEGORIES = KPIR_CATEGORIES.filter(c => c.type === 'cost')
 
 /**
- * Реєстр ПДВ → „Чи все потрапило в реєстр”: ile faktur sprzedaży i zakupów jest w rejestrze, a które zakupy
- * z tego miesiąca w nim nie są (niezaksięgowane). „Провести позначені” księguje je jako koszt naraz.
+ * Rejestry VAT i JPK → „Porównanie z JPK”: ile faktur sprzedaży i zakupów jest w JPK, a które zakupy
+ * z tego miesiąca w nim nie są (niezaksięgowane). „Zaksięguj zaznaczone” księguje je jako koszt naraz.
  */
 export function JpkReconcileCard({
   companyId,
@@ -50,7 +51,7 @@ export function JpkReconcileCard({
     if (!pickedRows.length) return
     setBusy(true)
     try {
-      const r = await api<{ booked: number }>('/api/ksef/inbox/book-bulk', {
+      const r = await api<{ booked: number; cars?: number; skipped?: number }>('/api/ksef/inbox/book-bulk', {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId, ids: pickedRows.map(x => x.id), kpir_category: category }),
       })
@@ -67,7 +68,11 @@ export function JpkReconcileCard({
     <Card className={rows.length ? 'border-amber-400/60' : 'border-emerald-500/40'}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          {rows.length ? <AlertTriangle className="h-5 w-5 text-amber-600" /> : <CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+          {rows.length ? (
+            <AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-400" />
+          ) : (
+            <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+          )}
           Чи все потрапило в реєстр: {monthLabel}
         </CardTitle>
         <CardDescription>До реєстру потрапляють лише покупки, проведені як витрати.</CardDescription>
@@ -76,13 +81,18 @@ export function JpkReconcileCard({
         <div className="grid gap-2 text-sm sm:grid-cols-3">
           <div className="rounded-lg border p-3">
             <div className="text-muted-foreground">Продажі в реєстрі</div>
-            <div className="text-lg font-semibold">{salesApp}{salesCash ? ` + ${salesCash} (каса)` : ''}</div>
+            <div className="text-lg font-semibold">
+              {salesApp}
+              {salesCash ? ` + ${salesCash} (каса)` : ''}
+            </div>
           </div>
           <div className="rounded-lg border p-3">
             <div className="text-muted-foreground">Покупки в реєстрі</div>
             <div className="text-lg font-semibold">{register.purchases.length}</div>
           </div>
-          <div className={`rounded-lg border p-3 ${rows.length ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/30' : ''}`}>
+          <div
+            className={`rounded-lg border p-3 ${rows.length ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/30' : ''}`}
+          >
             <div className="text-muted-foreground">Покупки місяця поза реєстром</div>
             <div className="text-lg font-semibold">
               {rows.length} {rows.length ? `· ПДВ ${pln(reconcile?.unbookedVat ?? 0)} ₴` : ''}
@@ -91,12 +101,15 @@ export function JpkReconcileCard({
         </div>
 
         {rows.length === 0 ? (
-          <p className="text-sm text-emerald-700 dark:text-emerald-400">Усі рахунки постачальників за цей місяць проведено, вони є в реєстрі.</p>
+          <p className="text-sm text-emerald-700 dark:text-emerald-400">
+            Усі рахунки постачальників за цей місяць проведено, вони є в реєстрі.
+          </p>
         ) : (
           <>
             <p className="text-sm">
-              Ці рахунки постачальників належать до періоду {monthLabel}, але не проведені, тому <b>їх немає в реєстрі ПДВ</b>.
-              Позначте ті, що є витратами компанії, виберіть категорію і натисніть «Провести позначені».
+              Ці рахунки постачальників належать до періоду {monthLabel}, але не проведені, тому{' '}
+              <b>їх немає в реєстрі ПДВ</b>. Позначте ті, що є витратами компанії, виберіть категорію і натисніть
+              «Провести позначені».
             </p>
             <div className="overflow-x-auto rounded-md border">
               <Table>
@@ -141,13 +154,25 @@ export function JpkReconcileCard({
                         {r.seller_nip && <div className="text-xs text-muted-foreground">Код {r.seller_nip}</div>}
                       </TableCell>
                       <TableCell>{r.invoice_number || '—'}</TableCell>
-                      <TableCell className="whitespace-nowrap">{r.issue_date?.split('-').reverse().join('.')}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {r.issue_date?.split('-').reverse().join('.')}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{pln(r.net)}</TableCell>
                       <TableCell className="text-right tabular-nums">{pln(r.vat)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">
-                        {r.photo_pending && <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">чернетка з фото</Badge>}
-                        {r.to_describe && <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">потрібен опис</Badge>}
-                        <Link href={`/ksef/${r.id}`} className="text-xs font-medium text-primary hover:underline">Відкрити</Link>
+                        {r.photo_pending && (
+                          <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">
+                            чернетка з фото
+                          </Badge>
+                        )}
+                        {r.to_describe && (
+                          <Badge variant="outline" className="mr-1 border-amber-400 text-amber-700">
+                            потрібен опис
+                          </Badge>
+                        )}
+                        <Link href={`/ksef/${r.id}`} className="text-xs font-medium text-primary hover:underline">
+                          Відкрити
+                        </Link>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -162,7 +187,9 @@ export function JpkReconcileCard({
                 onChange={e => setCategory(e.target.value)}
               >
                 {COST_CATEGORIES.map(c => (
-                  <option key={c.key} value={c.key}>{c.label}</option>
+                  <option key={c.key} value={c.key}>
+                    {c.label}
+                  </option>
                 ))}
               </select>
               <Button onClick={book} disabled={busy || !pickedRows.length}>

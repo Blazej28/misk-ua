@@ -7,11 +7,16 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'x-misk-method': state.method }),
   cookies: async () => ({ get: () => undefined, getAll: () => [] }),
 }))
-vi.mock('@/lib/session', () => ({ getSession: async () => null, getSessionUser: async () => ({ id: 'u1', role: 'client', name: 'T', email: 't@example.com' }) }))
+vi.mock('@/lib/session', () => ({
+  getSession: async () => null,
+  getSessionUser: async () => ({ id: 'u1', role: 'client', name: 'T', email: 't@example.com' }),
+}))
 vi.mock('@/lib/supabase/server', () => {
-  const rows = () => [{ company_id: 'c1', role: state.role, permissions: state.permissions, companies: { deleted_at: null } }]
+  const rows = () => [
+    { company_id: 'c1', role: state.role, permissions: state.permissions, companies: { deleted_at: null } },
+  ]
   const q: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'is', 'in', 'order', 'limit']) q[m] = () => q
+  for (const m of ['select', 'eq', 'is', 'in', 'order', 'limit', 'range', 'gt']) q[m] = () => q
   q.maybeSingle = async () => ({ data: { company_id: 'c1', disabled_modules: [] }, error: null })
   q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(ok)
   return { createServiceRoleClient: () => ({ from: () => q }) }
@@ -46,8 +51,10 @@ describe('rola „Tylko podgląd”', () => {
     expect(await companyIdsForUser({ id: 'u1', role: 'client' } as never)).toEqual(['c1'])
   })
 
-  it('proxy zawsze nadpisuje nagłówek metody', () => {
-    const res = proxy(new NextRequest('http://localhost/api/auth/login', { method: 'POST', headers: { [METHOD_HEADER]: 'GET' } }))
+  it('proxy zawsze nadpisuje nagłówek metody', async () => {
+    const res = await proxy(
+      new NextRequest('http://localhost/api/auth/login', { method: 'POST', headers: { [METHOD_HEADER]: 'GET' } }),
+    )
     expect(res.headers.get(`x-middleware-request-${METHOD_HEADER}`)).toBe('POST')
   })
 })

@@ -18,14 +18,18 @@ function verifySignedInfo(xml: string, certPem: string) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   const si = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'SignedInfo')[0]
   const sv = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'SignatureValue')[0].textContent!
-  const method = doc.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'SignatureMethod')[0].getAttribute('Algorithm')!
+  const method = doc
+    .getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'SignatureMethod')[0]
+    .getAttribute('Algorithm')!
   const canon = new ExclusiveCanonicalization().process(si as any, {}) as string
   const v = createVerify('SHA256')
   v.update(canon)
   const key = new X509Certificate(certPem).publicKey
   return {
     method,
-    ok: method.includes('ecdsa') ? v.verify({ key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sv, 'base64')) : v.verify(key, Buffer.from(sv, 'base64')),
+    ok: method.includes('ecdsa')
+      ? v.verify({ key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sv, 'base64'))
+      : v.verify(key, Buffer.from(sv, 'base64')),
   }
 }
 
@@ -43,7 +47,12 @@ describe('KSeF: plik logowania (AuthTokenRequest) i podpis XAdES', () => {
   })
 
   it('podpisuje kluczem EC z hasłem (jak nasz certyfikat KSeF)', () => {
-    const signed = signAuthTokenRequest(buildAuthTokenRequest(CHALLENGE, NIP), fx('ec.crt'), fx('ec-enc.key'), 'tajne123')
+    const signed = signAuthTokenRequest(
+      buildAuthTokenRequest(CHALLENGE, NIP),
+      fx('ec.crt'),
+      fx('ec-enc.key'),
+      'tajne123',
+    )
     const r = verifySignedInfo(signed, fx('ec.crt'))
     expect(r.method).toContain('ecdsa-sha256')
     expect(r.ok).toBe(true)
@@ -58,7 +67,9 @@ describe('KSeF: plik logowania (AuthTokenRequest) i podpis XAdES', () => {
   })
 
   it('złe hasło do klucza = błąd', () => {
-    expect(() => signAuthTokenRequest(buildAuthTokenRequest(CHALLENGE, NIP), fx('ec.crt'), fx('ec-enc.key'), 'zle')).toThrow()
+    expect(() =>
+      signAuthTokenRequest(buildAuthTokenRequest(CHALLENGE, NIP), fx('ec.crt'), fx('ec-enc.key'), 'zle'),
+    ).toThrow()
   })
 
   it('nie czyta plików, które nie są logowaniem do KSeF', () => {
@@ -70,7 +81,15 @@ describe('KSeF: plik logowania (AuthTokenRequest) i podpis XAdES', () => {
 describe('KSeF: stan logowania i walidacja podpisanego pliku', () => {
   it('stan jest zaszyfrowany, odporny na zmiany i wygasa', async () => {
     const { sealState, openState } = await import('@/lib/ksef/client-connect')
-    const st = { v: 1 as const, step: 'challenge' as const, companyId: 'c1', nip: NIP, challenge: CHALLENGE, timestampMs: 1, exp: Date.now() + 60_000 }
+    const st = {
+      v: 1 as const,
+      step: 'challenge' as const,
+      companyId: 'c1',
+      nip: NIP,
+      challenge: CHALLENGE,
+      timestampMs: 1,
+      exp: Date.now() + 60_000,
+    }
     const sealed = sealState(st)
     expect(sealed).not.toContain(NIP)
     expect(openState(sealed)).toEqual(st)
@@ -82,14 +101,26 @@ describe('KSeF: stan logowania i walidacja podpisanego pliku', () => {
 
   it('odrzuca plik innej firmy, z innym NIP-em, wyzwaniem albo bez podpisu – zanim cokolwiek pójdzie do KSeF', async () => {
     const { sealState, submitSignedXml } = await import('@/lib/ksef/client-connect')
-    const state = sealState({ v: 1, step: 'challenge', companyId: 'c1', nip: NIP, challenge: CHALLENGE, timestampMs: 1, exp: Date.now() + 60_000 })
+    const state = sealState({
+      v: 1,
+      step: 'challenge',
+      companyId: 'c1',
+      nip: NIP,
+      challenge: CHALLENGE,
+      timestampMs: 1,
+      exp: Date.now() + 60_000,
+    })
     const sign = (ch: string, nip: string) =>
       Buffer.from(signAuthTokenRequest(buildAuthTokenRequest(ch, nip), fx('rsa.crt'), fx('rsa.key')))
 
     await expect(submitSignedXml(state, 'c2', sign(CHALLENGE, NIP))).rejects.toThrow(/innej firmy/)
     await expect(submitSignedXml(state, 'c1', sign(CHALLENGE, '9999999999'))).rejects.toThrow(/innego NIP/)
-    await expect(submitSignedXml(state, 'c1', sign('20251201-CR-000000000-0000000000-11', NIP))).rejects.toThrow(/wcześniejszej próby/)
-    await expect(submitSignedXml(state, 'c1', Buffer.from(buildAuthTokenRequest(CHALLENGE, NIP)))).rejects.toThrow(/nie ma podpisu/)
+    await expect(submitSignedXml(state, 'c1', sign('20251201-CR-000000000-0000000000-11', NIP))).rejects.toThrow(
+      /wcześniejszej próby/,
+    )
+    await expect(submitSignedXml(state, 'c1', Buffer.from(buildAuthTokenRequest(CHALLENGE, NIP)))).rejects.toThrow(
+      /nie ma podpisu/,
+    )
     await expect(submitSignedXml('zly-stan', 'c1', sign(CHALLENGE, NIP))).rejects.toThrow(/wygasł/)
   })
 
@@ -97,7 +128,10 @@ describe('KSeF: stan logowania i walidacja podpisanego pliku', () => {
     const { encryptKsefToken } = await import('@/lib/ksef/client-connect')
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
     const enc = encryptKsefToken('ABC-token', 1752236636015, publicKey)
-    const dec = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(enc, 'base64'))
+    const dec = privateDecrypt(
+      { key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+      Buffer.from(enc, 'base64'),
+    )
     expect(dec.toString()).toBe('ABC-token|1752236636015')
   })
 
@@ -114,7 +148,13 @@ it('fixture: klucz EC wymaga hasła', () => {
 })
 
 describe('KSeF: własne tokeny firm zamiast certyfikatu platformy (PESEL)', () => {
-  const ENV = ['KSEF_PLATFORM_CERT_ENABLED', 'KSEF_ENTITY_CERT_PEM', 'KSEF_ENTITY_CERT_KEY', 'KSEF_CERT_PEM', 'KSEF_CERT_KEY']
+  const ENV = [
+    'KSEF_PLATFORM_CERT_ENABLED',
+    'KSEF_ENTITY_CERT_PEM',
+    'KSEF_ENTITY_CERT_KEY',
+    'KSEF_CERT_PEM',
+    'KSEF_CERT_KEY',
+  ]
   const saved: Record<string, string | undefined> = {}
   beforeAll(() => ENV.forEach(k => (saved[k] = process.env[k])))
   const restore = () => ENV.forEach(k => (saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k])))
@@ -136,8 +176,18 @@ describe('KSeF: własne tokeny firm zamiast certyfikatu platformy (PESEL)', () =
   it('bez żadnego połączenia firmy logowanie mówi, co kliknąć', async () => {
     ENV.forEach(k => delete process.env[k])
     const { createKsefClient, NO_CONNECTION_MESSAGE } = await import('@/lib/ksef/ksef-client')
-    const c = createKsefClient({ companyId: 'x', nip: NIP, environment: 'production', authMethod: 'certificate', canReceiveInvoices: true, canSendInvoices: true })
-    await expect(c.authenticateWith(NIP, [])).rejects.toMatchObject({ message: NO_CONNECTION_MESSAGE, noConnection: true })
+    const c = createKsefClient({
+      companyId: 'x',
+      nip: NIP,
+      environment: 'production',
+      authMethod: 'certificate',
+      canReceiveInvoices: true,
+      canSendInvoices: true,
+    })
+    await expect(c.authenticateWith(NIP, [])).rejects.toMatchObject({
+      message: NO_CONNECTION_MESSAGE,
+      noConnection: true,
+    })
     restore()
   })
 
@@ -147,12 +197,15 @@ describe('KSeF: własne tokeny firm zamiast certyfikatu platformy (PESEL)', () =
     expect(isOldMiskGrant({ description: 'Twoja Super Księgowa – biuro: przeglądanie faktur' })).toBe(true)
     expect(isOldMiskGrant({ description: 'Księgowa Kowalska' })).toBe(false)
     expect(isOldMiskGrant({ description: null })).toBe(false)
-    expect(tokenDescription(new Date('2026-12-03T10:00:00Z'))).toBe('MiSK – pobieranie i wystawianie faktur (2026-12-03)')
+    expect(tokenDescription(new Date('2026-12-03T10:00:00Z'))).toBe(
+      'MiSK – pobieranie i wystawianie faktur (2026-12-03)',
+    )
   })
 
   it('uprawnienia z tokenu dostępu: Owner = przeglądanie i wystawianie', async () => {
     const { jwtPermissions } = await import('@/lib/ksef/client-connect')
-    const jwt = (per: unknown) => `x.${Buffer.from(JSON.stringify({ per: JSON.stringify(per) })).toString('base64url')}.y`
+    const jwt = (per: unknown) =>
+      `x.${Buffer.from(JSON.stringify({ per: JSON.stringify(per) })).toString('base64url')}.y`
     expect(jwtPermissions(jwt(['Owner']))).toEqual(expect.arrayContaining(['InvoiceRead', 'InvoiceWrite']))
     expect(jwtPermissions(jwt(['InvoiceRead']))).toEqual(['InvoiceRead'])
     expect(jwtPermissions('zly')).toEqual([])

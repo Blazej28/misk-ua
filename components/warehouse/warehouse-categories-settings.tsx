@@ -8,8 +8,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 
 export interface WarehouseCategoriesData {
   categories: string[]
@@ -35,7 +42,10 @@ export function useWarehouseCategories(companyId: string | null | undefined) {
   }, [load])
   const post = useCallback(
     async (body: Record<string, unknown>) => {
-      const r = await api<WarehouseCategoriesData>('/api/invoicing/warehouse/categories', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) })
+      const r = await api<WarehouseCategoriesData>('/api/invoicing/warehouse/categories', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, ...body }),
+      })
       setData(d => ({ ...r, can_manage: d?.can_manage }))
       return r
     },
@@ -76,11 +86,21 @@ export function AddWarehouseCategoryDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Nowa kategoria magazynu</DialogTitle>
-          <DialogDescription>Pojawi się na liście kategorii. Pozycje przeniesiesz do niej przyciskiem z ołówkiem albo zaznaczając kilka naraz.</DialogDescription>
+          <DialogDescription>
+            Pojawi się na liście kategorii. Pozycje przeniesiesz do niej przyciskiem z ołówkiem albo zaznaczając kilka
+            naraz.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
           <Label>Nazwa</Label>
-          <Input autoFocus value={name} placeholder="np. Laptopy" onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
+          <Input
+            aria-label="Nazwa"
+            autoFocus
+            value={name}
+            placeholder="np. Laptopy"
+            onChange={e => setName(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && save()}
+          />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -137,7 +157,9 @@ export function WarehouseCategoriesSettings({ companyId }: { companyId: string }
     <Card>
       <CardContent className="space-y-3 p-4">
         {!data.custom && (
-          <p className="text-sm text-muted-foreground">To domyślne kategorie dla branży firmy. Po pierwszej zmianie lista staje się własną listą firmy.</p>
+          <p className="text-sm text-muted-foreground">
+            To domyślne kategorie dla branży firmy. Po pierwszej zmianie lista staje się własną listą firmy.
+          </p>
         )}
         <div className="divide-y rounded-md border">
           {list.map((c, i) => (
@@ -150,25 +172,60 @@ export function WarehouseCategoriesSettings({ companyId }: { companyId: string }
                     value={editName}
                     onChange={e => setEditName(e.target.value)}
                     onKeyDown={async e => {
-                      if (e.key === 'Enter' && (await run({ action: 'rename', from: c, to: editName }, 'Zmieniono nazwę'))) setEditing(null)
+                      if (
+                        e.key === 'Enter' &&
+                        (await run({ action: 'rename', from: c, to: editName }, 'Zmieniono nazwę'))
+                      )
+                        setEditing(null)
                       if (e.key === 'Escape') setEditing(null)
                     }}
                   />
-                  <Button size="icon" variant="ghost" className="h-8 w-8" disabled={busy} title="Zapisz" onClick={async () => (await run({ action: 'rename', from: c, to: editName }, 'Zmieniono nazwę')) && setEditing(null)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    disabled={busy}
+                    title="Zapisz"
+                    onClick={async () =>
+                      (await run({ action: 'rename', from: c, to: editName }, 'Zmieniono nazwę')) && setEditing(null)
+                    }
+                  >
                     <Check className="h-4 w-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" title="Anuluj" onClick={() => setEditing(null)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    title="Anuluj"
+                    onClick={() => setEditing(null)}
+                  >
                     <X className="h-4 w-4" />
                   </Button>
                 </>
               ) : (
                 <>
                   <span className="min-w-0 flex-1 break-words">{c}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{data.counts[c] ?? 0} poz.</span>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" disabled={busy || i === 0} title="Wyżej" onClick={() => move(i, -1)}>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {data.counts[c] ?? 0} poz.
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    disabled={busy || i === 0}
+                    title="Wyżej"
+                    onClick={() => move(i, -1)}
+                  >
                     <ArrowUp className="h-4 w-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" disabled={busy || i === list.length - 1} title="Niżej" onClick={() => move(i, 1)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    disabled={busy || i === list.length - 1}
+                    title="Niżej"
+                    onClick={() => move(i, 1)}
+                  >
                     <ArrowDown className="h-4 w-4" />
                   </Button>
                   <Button
@@ -205,9 +262,17 @@ export function WarehouseCategoriesSettings({ companyId }: { companyId: string }
             placeholder="Nowa kategoria, np. Laptopy"
             value={newName}
             onChange={e => setNewName(e.target.value)}
-            onKeyDown={async e => e.key === 'Enter' && newName.trim() && (await run({ action: 'add', name: newName }, 'Dodano kategorię')) && setNewName('')}
+            onKeyDown={async e =>
+              e.key === 'Enter' &&
+              newName.trim() &&
+              (await run({ action: 'add', name: newName }, 'Dodano kategorię')) &&
+              setNewName('')
+            }
           />
-          <Button disabled={busy || !newName.trim()} onClick={async () => (await run({ action: 'add', name: newName }, 'Dodano kategorię')) && setNewName('')}>
+          <Button
+            disabled={busy || !newName.trim()}
+            onClick={async () => (await run({ action: 'add', name: newName }, 'Dodano kategorię')) && setNewName('')}
+          >
             <Plus className="mr-1.5 h-4 w-4" /> Dodaj
           </Button>
         </div>
@@ -218,14 +283,17 @@ export function WarehouseCategoriesSettings({ companyId }: { companyId: string }
           <DialogHeader>
             <DialogTitle>Usuń kategorię „{removing}”</DialogTitle>
             <DialogDescription>
-              Pozycje magazynu nie są usuwane. {removing && (data.counts[removing] ?? 0) > 0 ? `${data.counts[removing]} poz. przejdzie do wybranej kategorii.` : 'Kategoria jest pusta.'}
+              Pozycje magazynu nie są usuwane.{' '}
+              {removing && (data.counts[removing] ?? 0) > 0
+                ? `${data.counts[removing]} poz. przejdzie do wybranej kategorii.`
+                : 'Kategoria jest pusta.'}
             </DialogDescription>
           </DialogHeader>
           {removing && (data.counts[removing] ?? 0) > 0 && (
             <div className="space-y-1.5">
               <Label>Przenieś pozycje do</Label>
               <Select value={moveTo || 'none'} onValueChange={v => setMoveTo(v === 'none' ? '' : v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Przenieś pozycje do">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -248,7 +316,12 @@ export function WarehouseCategoriesSettings({ companyId }: { companyId: string }
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={async () => (await run({ action: 'delete', name: removing, move_to: moveTo || null }, 'Usunięto kategorię (przeniesiono {n} poz.)')) && setRemoving(null)}
+              onClick={async () =>
+                (await run(
+                  { action: 'delete', name: removing, move_to: moveTo || null },
+                  'Usunięto kategorię (przeniesiono {n} poz.)',
+                )) && setRemoving(null)
+              }
             >
               Usuń kategorię
             </Button>

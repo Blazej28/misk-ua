@@ -1,22 +1,34 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { isDate, normTime } from './core'
 import { TZ } from './store'
 import { GT } from './texts'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt terminu z maila przez AI: zwykły mail („Dodaj do kalendarza” w Poczcie) i mail systemu rezerwacji (np. Booksy).
  * Model tylko podpowiada – spotkanie z Poczty zapisuje człowiek, a wizytę z maila rezerwacji zapisujemy tylko przy pełnych danych.
  * Plik identyczny w PL, SK i UA.
  */
-const MODELS = [process.env.CALENDAR_AI_MODEL, 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5'].filter(Boolean) as string[]
+const MODELS = [process.env.CALENDAR_AI_MODEL, AI_MODELS.fast, AI_MODELS.smart].filter(Boolean) as string[]
 
-const todayLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const todayLocal = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  )
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '') || null
 
 async function askJson(prompt: string): Promise<Record<string, unknown> | null> {
   for (const model of MODELS) {
     try {
-      const { text } = await generateText({ model, abortSignal: AbortSignal.timeout(25_000), maxOutputTokens: 500, prompt })
+      const { text } = await generateTextTracked(
+        { source: 'calendar_extract' },
+        {
+          model,
+          abortSignal: AbortSignal.timeout(25_000),
+          maxOutputTokens: 500,
+          prompt,
+        },
+      )
       const m = text.match(/\{[\s\S]*\}/)
       if (m) return JSON.parse(m[0]) as Record<string, unknown>
     } catch (e) {
@@ -37,8 +49,13 @@ export interface EventSuggestion {
 }
 
 /** Termin spotkania z treści maila (albo zaznaczonego tekstu). Brak terminu = date null. */
-export async function suggestEventFromText(o: { subject?: string | null; from?: string | null; text: string }): Promise<EventSuggestion | null> {
-  const j = await askJson(`Dziś jest ${todayLocal()} (strefa ${TZ}). Z poniższego maila wyciągnij JEDNO spotkanie / wydarzenie do kalendarza odbiorcy.
+export async function suggestEventFromText(o: {
+  subject?: string | null
+  from?: string | null
+  text: string
+}): Promise<EventSuggestion | null> {
+  const j =
+    await askJson(`Dziś jest ${todayLocal()} (strefa ${TZ}). Z poniższego maila wyciągnij JEDNO spotkanie / wydarzenie do kalendarza odbiorcy.
 Temat: ${(o.subject ?? '').slice(0, 300)}
 Od: ${(o.from ?? '').slice(0, 200)}
 Treść:
@@ -80,7 +97,8 @@ export interface BookingMail {
 
 /** Mail z systemu rezerwacji (Booksy i podobne): co się stało z wizytą i kiedy. */
 export async function readBookingMail(o: { subject: string; from: string; text: string }): Promise<BookingMail | null> {
-  const j = await askJson(`Dziś jest ${todayLocal()} (strefa ${TZ}). To mail z systemu rezerwacji wizyt (np. Booksy) do salonu / usługodawcy
+  const j =
+    await askJson(`Dziś jest ${todayLocal()} (strefa ${TZ}). To mail z systemu rezerwacji wizyt (np. Booksy) do salonu / usługodawcy
 (mógł zostać przekazany dalej – wtedy liczy się treść oryginału).
 Temat: ${o.subject.slice(0, 300)}
 Od: ${o.from.slice(0, 200)}

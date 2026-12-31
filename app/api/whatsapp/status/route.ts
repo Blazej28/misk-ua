@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Status integracji WhatsApp dla strony Integracje.
- * Numer MiSKI jest wspólny dla wszystkich firm, więc „Połączono" znaczy:
+ * Numer MiSKi jest wspólny dla wszystkich firm, więc „Połączono" znaczy:
  * konfiguracja Meta jest ustawiona i Meta potwierdza, że numer działa (sprawdzane na żywo, cache 5 min).
  * Dodatkowo zwracamy datę ostatniej wiadomości WhatsApp tej firmy.
  */

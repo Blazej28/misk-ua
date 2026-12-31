@@ -8,7 +8,17 @@ import { formatAddress, inlineCidImages, parseRawMail } from './parse'
 import { PAGE_SIZE, type MailListPage, type MailSession } from './provider'
 import { MT } from './texts'
 import { searchVariants } from './search-variants'
-import { MailError, type FolderRole, type MailAddress, type MailFolder, type MailListItem, type MailMessage, type OutgoingMail } from './types'
+import { imapSearchUids, type ImapSearchClient } from './imap-search'
+import {
+  MailError,
+  type FolderRole,
+  type MailAddress,
+  type MailFolder,
+  type MailListItem,
+  type MailMessage,
+  type OutgoingMail,
+} from './types'
+import { isRecoveryMode, RECOVERY_BLOCKED_MESSAGE } from '@/lib/kopie/tryb-odtworzenia'
 
 export interface ImapConfig {
   email: string
@@ -46,12 +56,34 @@ function imapClient(c: ImapConfig) {
 /** Błąd biblioteki IMAP/SMTP → czytelny komunikat. */
 export function friendlyMailError(e: unknown, host: string): MailError {
   if (e instanceof MailError) return e
-  const err = e as { authenticationFailed?: boolean; code?: string; responseCode?: number; message?: string; response?: string }
+  const err = e as {
+    authenticationFailed?: boolean
+    code?: string
+    responseCode?: number
+    message?: string
+    response?: string
+  }
   const msg = `${err.message ?? ''} ${err.response ?? ''}`
-  if (err.authenticationFailed || err.code === 'EAUTH' || /AUTHENTICATIONFAILED|Invalid credentials|authentication failed|LOGIN failed|535/i.test(msg)) {
+  if (
+    err.authenticationFailed ||
+    err.code === 'EAUTH' ||
+    /AUTHENTICATIONFAILED|Invalid credentials|authentication failed|LOGIN failed|535/i.test(msg)
+  ) {
     return new MailError(MT.errAuth, 400, 'auth')
   }
-  if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'ESOCKET', 'ETIMEOUT', 'CONNECT_TIMEOUT', 'GREETING_TIMEOUT'].includes(err.code ?? '')) {
+  if (
+    [
+      'ENOTFOUND',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'ECONNRESET',
+      'EHOSTUNREACH',
+      'ESOCKET',
+      'ETIMEOUT',
+      'CONNECT_TIMEOUT',
+      'GREETING_TIMEOUT',
+    ].includes(err.code ?? '')
+  ) {
     return new MailError(MT.errConnect(host), 502, 'connect')
   }
   return new MailError(err.message || MT.errGeneric, 502)
@@ -132,11 +164,22 @@ function buildRaw(options: ConstructorParameters<typeof MailComposer>[0], keepBc
  * logowanie (TLS + LOGIN, zwykle 1–3 s) robi się raz, a nie przy każdej liście, wiadomości i załączniku.
  * Klucz = serwer + login + skrót hasła (zmiana hasła = nowe połączenie). Bez treści maili – tylko otwarte gniazdo.
  */
-type PoolEntry = { key: string; client: ImapFlow; users: number; lastUsed: number; timer: ReturnType<typeof setTimeout> | null; listCache: ListResponse[] | null }
+type PoolEntry = {
+  key: string
+  client: ImapFlow
+  users: number
+  lastUsed: number
+  timer: ReturnType<typeof setTimeout> | null
+  listCache: ListResponse[] | null
+}
 const POOL = new Map<string, Promise<PoolEntry>>()
 const IDLE_MS = 45_000
 
-const poolKey = (c: ImapConfig) => crypto.createHash('sha256').update([c.imap.host, c.imap.port, c.imap.secure, c.username, c.password].join('\u0000')).digest('hex')
+const poolKey = (c: ImapConfig) =>
+  crypto
+    .createHash('sha256')
+    .update([c.imap.host, c.imap.port, c.imap.secure, c.username, c.password].join('\u0000'))
+    .digest('hex')
 
 function dropEntry(e: PoolEntry) {
   if (e.timer) clearTimeout(e.timer)
@@ -154,7 +197,13 @@ async function acquireImap(c: ImapConfig): Promise<{ entry: PoolEntry; reused: b
       e.timer = null
       // po dłuższej przerwie instancja mogła być uśpiona, a serwer zamknął połączenie – szybki NOOP
       if (Date.now() - e.lastUsed > 15_000 && e.users === 0) {
-        const ok = await Promise.race([e.client.noop().then(() => true, () => false), new Promise<boolean>(r => setTimeout(() => r(false), 4000))])
+        const ok = await Promise.race([
+          e.client.noop().then(
+            () => true,
+            () => false,
+          ),
+          new Promise<boolean>(r => setTimeout(() => r(false), 4000)),
+        ])
         if (!ok) dropEntry(e)
         else {
           e.users += 1
@@ -230,7 +279,8 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
   const client = entry.client
   let broken = false
   const listAll = async () => (entry.listCache ??= await client.list())
-  const folderByRole = async (role: FolderRole) => (await listAll()).find(f => ROLE_BY_USE[f.specialUse ?? ''] === role)?.path ?? null
+  const folderByRole = async (role: FolderRole) =>
+    (await listAll()).find(f => ROLE_BY_USE[f.specialUse ?? ''] === role)?.path ?? null
 
   async function withFolder<T>(folder: string, fn: () => Promise<T>): Promise<T> {
     const lock = await client.getMailboxLock(folder || 'INBOX').catch((e: { mailboxMissing?: boolean }) => {
@@ -262,7 +312,7 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
         .map(f => ({
           id: f.path,
           name: f.path.toUpperCase() === 'INBOX' ? MT.folderRole.inbox : f.name,
-          role: f.path.toUpperCase() === 'INBOX' ? 'inbox' : ROLE_BY_USE[f.specialUse ?? ''] ?? null,
+          role: f.path.toUpperCase() === 'INBOX' ? 'inbox' : (ROLE_BY_USE[f.specialUse ?? ''] ?? null),
           unread: f.status?.unseen ?? null,
           total: f.status?.messages ?? null,
         }))
@@ -276,17 +326,16 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
         const exists = box && typeof box === 'object' ? box.exists : 0
         const query = { flags: true, envelope: true, bodyStructure: true, internalDate: true, uid: true } as const
         if (q && q.trim()) {
-          // warianty z ogonkami i bez („pro” → też „pró”); treść tylko dla oryginału (szukanie w treści jest wolne)
-          const found = new Set<number>()
-          for (const [i, s] of searchVariants(q).entries()) {
-            const or = i === 0 ? [{ subject: s }, { from: s }, { to: s }, { body: s }] : [{ subject: s }, { from: s }, { to: s }]
-            for (const uid of (await client.search({ or }, { uid: true })) || []) found.add(uid)
-          }
-          const uids = [...found].sort((a, b) => b - a)
+          // warianty z ogonkami i bez („pro” → też „pró”); gdy serwer odmawia albo nic nie znajduje – prostsze zapytania
+          const uids = await imapSearchUids(client as unknown as ImapSearchClient, q, searchVariants(q), exists)
           const slice = uids.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
           if (!slice.length) return { items: [], total: uids.length, hasMore: false }
           const rows = await client.fetchAll(slice.join(','), query, { uid: true })
-          return { items: rows.sort((a, b) => b.uid - a.uid).map(toListItem), total: uids.length, hasMore: uids.length > (page + 1) * PAGE_SIZE }
+          return {
+            items: rows.sort((a, b) => b.uid - a.uid).map(toListItem),
+            total: uids.length,
+            hasMore: uids.length > (page + 1) * PAGE_SIZE,
+          }
         }
         if (!exists) return { items: [], total: 0, hasMore: false }
         const to = exists - page * PAGE_SIZE
@@ -301,17 +350,25 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
       const uid = uidOf(id)
       return withFolder(folder, async () => {
         // Najpierw sama budowa wiadomości (BODYSTRUCTURE) – pobieramy treść, bez załączników (te dopiero na kliknięcie)
-        const m = await client.fetchOne(uid, { envelope: true, bodyStructure: true, flags: true, uid: true, headers: ['references', 'in-reply-to'] }, { uid: true })
+        const m = await client.fetchOne(
+          uid,
+          { envelope: true, bodyStructure: true, flags: true, uid: true, headers: ['references', 'in-reply-to'] },
+          { uid: true },
+        )
         if (!m) throw new MailError(MT.errMessage, 404)
         const flags = m.flags ?? new Set<string>()
         if (!m.bodyStructure || !m.envelope) {
           const full = await client.fetchOne(uid, { source: true }, { uid: true })
           if (!full || !full.source) throw new MailError(MT.errMessage, 404)
-          if (!peek && !flags.has('\\Seen')) await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true }).catch(() => null)
+          if (!peek && !flags.has('\\Seen'))
+            await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true }).catch(() => null)
           return fromParsed(id, await parseRawMail(full.source), flags)
         }
         const plan = planParts(m.bodyStructure as StructNode)
-        const part = async (p: string, max: number) => (await readStream((await client.download(uid, p, { uid: true, maxBytes: max })).content, max + 1024)).toString('utf8')
+        const part = async (p: string, max: number) =>
+          (
+            await readStream((await client.download(uid, p, { uid: true, maxBytes: max })).content, max + 1024)
+          ).toString('utf8')
         const html = plan.html ? await part(plan.html, 5 * 1024 * 1024) : null
         const text = plan.text && !html ? await part(plan.text, 2 * 1024 * 1024) : null
         const { inline, files } = splitInline(html, plan.cidImages)
@@ -325,7 +382,8 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
           budget -= buf.length
           images.push({ contentId: img.contentId ?? null, contentType: img.contentType, content: new Uint8Array(buf) })
         }
-        if (!peek && !flags.has('\\Seen')) await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true }).catch(() => null)
+        if (!peek && !flags.has('\\Seen'))
+          await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true }).catch(() => null)
         const env = m.envelope
         const date = env.date ?? m.internalDate
         return {
@@ -409,7 +467,8 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
           references = [...p.references, p.messageId].slice(-20)
         }
         if (mail.source.mode === 'forward') {
-          for (const a of p.attachments.filter(x => !x.inline)) extra.push({ filename: a.filename, contentType: a.contentType, content: Buffer.from(a.content) })
+          for (const a of p.attachments.filter(x => !x.inline))
+            extra.push({ filename: a.filename, contentType: a.contentType, content: Buffer.from(a.content) })
         }
       }
       const mailOptions = {
@@ -422,12 +481,17 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
         text: mail.text,
         inReplyTo,
         references: references.length ? references : undefined,
-        attachments: [...mail.attachments, ...extra].map(a => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
+        attachments: [...mail.attachments, ...extra].map(a => ({
+          filename: a.filename,
+          contentType: a.contentType,
+          content: a.content,
+        })),
       }
       // Do adresatów bez nagłówka UDW (koperta SMTP ma wszystkich); kopia w „Wysłanych” z UDW, jak w Outlooku
       const rawForSmtp = await buildRaw(mailOptions, false)
       const raw = await buildRaw(mailOptions, true)
       const envelope = { from: fromAddr.address, to: [...mail.to, ...mail.cc, ...mail.bcc].map(a => a.address) }
+      if (isRecoveryMode()) throw new MailError(RECOVERY_BLOCKED_MESSAGE, 503)
       await assertPublicMailHost(c.smtp.host, c.smtp.port)
       const t = smtpTransport(c)
       try {
@@ -441,7 +505,9 @@ export async function openImapSession(c: ImapConfig): Promise<MailSession> {
       const sent = await folderByRole('sent').catch(() => null)
       if (sent && !/gmail\.com$/i.test(c.imap.host)) await client.append(sent, raw, ['\\Seen']).catch(() => null)
       if (mail.source && mail.source.mode !== 'forward') {
-        await withFolder(mail.source.folder, () => client.messageFlagsAdd(uidOf(mail.source!.id), ['\\Answered'], { uid: true })).catch(() => null)
+        await withFolder(mail.source.folder, () =>
+          client.messageFlagsAdd(uidOf(mail.source!.id), ['\\Answered'], { uid: true }),
+        ).catch(() => null)
       }
     },
 

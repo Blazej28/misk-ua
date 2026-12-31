@@ -46,7 +46,11 @@ export function flashRows(ids: string[], opts: { scroll?: boolean } = {}) {
         el.animate(
           [
             { backgroundColor: 'rgba(16, 185, 129, 0.32)', boxShadow: 'inset 0 0 0 2px rgba(16, 185, 129, 0.9)' },
-            { backgroundColor: 'rgba(16, 185, 129, 0.22)', boxShadow: 'inset 0 0 0 2px rgba(16, 185, 129, 0.7)', offset: 0.6 },
+            {
+              backgroundColor: 'rgba(16, 185, 129, 0.22)',
+              boxShadow: 'inset 0 0 0 2px rgba(16, 185, 129, 0.7)',
+              offset: 0.6,
+            },
             { backgroundColor: 'transparent', boxShadow: 'inset 0 0 0 2px transparent' },
           ],
           { duration: 4500, easing: 'ease-out' },
@@ -60,7 +64,8 @@ export function flashRows(ids: string[], opts: { scroll?: boolean } = {}) {
 /** Czy użytkownik właśnie coś robi na stronie (pisze, ma otwarte menu albo okno)? */
 const userBusy = () => {
   const a = document.activeElement as HTMLElement | null
-  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable))
+    return true
   return !!document.querySelector('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')
 }
 

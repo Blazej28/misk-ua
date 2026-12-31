@@ -5,7 +5,8 @@ vi.mock('@vercel/blob', () => ({ put: vi.fn() }))
 vi.mock('ai', () => ({ generateText: vi.fn() }))
 
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
-import { documentAction, documentTypeFor, mediaErrorLine, otherFileType } from '@/lib/whatsapp/actions/document'
+import { documentAction, mediaErrorLine, otherFileType } from '@/lib/whatsapp/actions/document'
+import { documentTypeFor } from '@/lib/documents/ingest'
 import { fileSha256 } from '@/lib/documents/file-hash'
 import { getFileExtension } from '@/lib/whatsapp/incoming'
 import { MAX_MEDIA_BYTES } from '@/lib/whatsapp/meta'
@@ -26,8 +27,15 @@ const ctx = (text: string, extra: Partial<WaContext> = {}): WaContext => ({
 
 describe('BUG-005: przyjmowanie załączników', () => {
   it('„wystaw fakturę” przy zdjęciu to sprzedaż, nie koszt', () => {
-    expect(documentTypeFor({ kind: 'invoice', companyRole: 'unclear' }, normalizeText('Wystaw faktury na podstawie załączników'))).toBe('sales_invoice')
-    expect(documentTypeFor({ kind: 'other', companyRole: 'unclear' }, normalizeText('Виставте рахунок за фото'))).toBe('sales_invoice')
+    expect(
+      documentTypeFor(
+        { kind: 'invoice', companyRole: 'unclear' },
+        normalizeText('Wystaw faktury na podstawie załączników'),
+      ),
+    ).toBe('sales_invoice')
+    expect(documentTypeFor({ kind: 'other', companyRole: 'unclear' }, normalizeText('Виставте рахунок за фото'))).toBe(
+      'sales_invoice',
+    )
     // AI widzi, że firma jest nabywcą – zostaje koszt
     expect(documentTypeFor({ kind: 'invoice', companyRole: 'buyer' }, normalizeText('wystaw'))).toBe('cost_invoice')
   })
@@ -40,9 +48,19 @@ describe('BUG-005: przyjmowanie załączników', () => {
   })
 
   it('Excel, Word, CSV z WhatsAppa są zapisywane jako „inne”', () => {
-    expect(otherFileType({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileName: 'x', originalName: 'a.xlsx' })).toBeTruthy()
-    expect(otherFileType({ contentType: 'application/octet-stream', fileName: 'x', originalName: 'Wyciag.CSV' })).toBe('text/csv')
-    expect(otherFileType({ contentType: 'application/octet-stream', fileName: 'x', originalName: 'film.mov' })).toBeNull()
+    expect(
+      otherFileType({
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        fileName: 'x',
+        originalName: 'a.xlsx',
+      }),
+    ).toBeTruthy()
+    expect(otherFileType({ contentType: 'application/octet-stream', fileName: 'x', originalName: 'Wyciag.CSV' })).toBe(
+      'text/csv',
+    )
+    expect(
+      otherFileType({ contentType: 'application/octet-stream', fileName: 'x', originalName: 'film.mov' }),
+    ).toBeNull()
   })
 
   it('rozszerzenie zapisanego pliku z typu (także z parametrami)', () => {
@@ -56,7 +74,20 @@ describe('BUG-005: przyjmowanie załączników', () => {
   })
 
   it('plik, który nie dotarł, daje jasny komunikat zamiast „nieobsługiwany rodzaj”', async () => {
-    const r = await documentAction.handle(ctx('', { media: [{ bytes: null, contentType: 'application/pdf', fileName: 'f', storedUrl: '', originalName: 'Duzy.pdf', error: 'too_large' }] }))
+    const r = await documentAction.handle(
+      ctx('', {
+        media: [
+          {
+            bytes: null,
+            contentType: 'application/pdf',
+            fileName: 'f',
+            storedUrl: '',
+            originalName: 'Duzy.pdf',
+            error: 'too_large',
+          },
+        ],
+      }),
+    )
     expect(r?.reply).toContain('Duzy.pdf')
     expect(r?.reply).toContain('завеликий')
     expect(mediaErrorLine({ error: 'download', originalName: null })).toContain('Надішліть його ще раз')

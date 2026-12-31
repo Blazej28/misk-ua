@@ -26,7 +26,12 @@ export function MailAttachmentBar({
       {selected ? (
         <>
           <span className="text-[13px] font-medium">{NA.selected(selected)}</span>
-          <Button size="sm" className="h-8 rounded-lg bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 text-white hover:opacity-90" disabled={busy} onClick={onSelected}>
+          <Button
+            size="sm"
+            className="h-8 rounded-lg bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 text-white hover:opacity-90"
+            disabled={busy}
+            onClick={onSelected}
+          >
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             {NA.button}
           </Button>
@@ -36,7 +41,13 @@ export function MailAttachmentBar({
           </Button>
         </>
       ) : (
-        <Button size="sm" variant="outline" className="h-8 rounded-lg border-fuchsia-200 px-3 text-fuchsia-700 hover:bg-fuchsia-50 dark:border-fuchsia-900 dark:text-fuchsia-300" disabled={busy} onClick={onAll}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 rounded-lg border-fuchsia-200 px-3 text-fuchsia-700 hover:bg-fuchsia-50 dark:border-fuchsia-900 dark:text-fuchsia-300"
+          disabled={busy}
+          onClick={onAll}
+        >
           <Sparkles className="mr-1.5 h-3.5 w-3.5" />
           {NA.allAttachments(count)}
         </Button>
@@ -46,7 +57,15 @@ export function MailAttachmentBar({
 }
 
 /** Kółko zaznaczenia przy załączniku (widoczne po najechaniu albo gdy coś jest zaznaczone). */
-export function MailAttachmentSelect({ checked, anySelected, onToggle }: { checked: boolean; anySelected: boolean; onToggle: () => void }) {
+export function MailAttachmentSelect({
+  checked,
+  anySelected,
+  onToggle,
+}: {
+  checked: boolean
+  anySelected: boolean
+  onToggle: () => void
+}) {
   return (
     <button
       type="button"
@@ -56,7 +75,9 @@ export function MailAttachmentSelect({ checked, anySelected, onToggle }: { check
       title={NA.selectAttachment}
       onClick={onToggle}
       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
-        checked ? 'border-primary bg-primary text-primary-foreground' : `border-muted-foreground/40 bg-background ${anySelected ? 'opacity-100' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`
+        checked
+          ? 'border-primary bg-primary text-primary-foreground'
+          : `border-muted-foreground/40 bg-background ${anySelected ? 'opacity-100' : 'opacity-40 group-hover:opacity-100 focus-visible:opacity-100'}`
       }`}
     >
       {checked && <Check className="h-3 w-3" />}

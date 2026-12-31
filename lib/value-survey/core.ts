@@ -18,7 +18,12 @@ export const SURVEY_TEXT_MAX = 2000
 export type SurveyMode = 'demo' | 'test'
 
 /** Czy w tym koncie mierzymy czas: tylko sesja demo albo tryb testowy aplikacji, nigdy superadmin ani „Widok jako”. */
-export function surveyMode(opts: { demoSession: boolean; testMode: boolean; superAdmin: boolean; preview: boolean }): SurveyMode | null {
+export function surveyMode(opts: {
+  demoSession: boolean
+  testMode: boolean
+  superAdmin: boolean
+  preview: boolean
+}): SurveyMode | null {
   if (opts.superAdmin || opts.preview) return null
   if (opts.demoSession) return 'demo'
   if (opts.testMode) return 'test'
@@ -169,7 +174,13 @@ export interface PriceStats {
 
 export function priceStats(xs: (number | null | undefined)[]): PriceStats {
   const v = xs.map(x => (x === null || x === undefined ? NaN : Number(x))).filter(x => Number.isFinite(x))
-  return { answers: v.length, mean: mean(v), median: median(v), min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null }
+  return {
+    answers: v.length,
+    mean: mean(v),
+    median: median(v),
+    min: v.length ? Math.min(...v) : null,
+    max: v.length ? Math.max(...v) : null,
+  }
 }
 
 export interface SurveyRow {
@@ -196,7 +207,10 @@ const num = (v: number | string | null | undefined) => (v === null || v === unde
 export function buildSurveyStats(rows: SurveyRow[], currency: string) {
   const done = rows.filter(r => r.completed_at && (r.currency ?? currency) === currency)
   const scores = done.map(r => r.overall_score).filter((x): x is number => typeof x === 'number')
-  const distribution = Array.from({ length: 10 }, (_, i) => ({ score: i + 1, count: scores.filter(s => s === i + 1).length }))
+  const distribution = Array.from({ length: 10 }, (_, i) => ({
+    score: i + 1,
+    count: scores.filter(s => s === i + 1).length,
+  }))
 
   const modules = SURVEY_TEXTS.modules
     .map(m => {
@@ -244,7 +258,9 @@ export function buildSurveyStats(rows: SurveyRow[], currency: string) {
 }
 
 /** Propozycje (pytania 6 i 7) do grupowania przez AI. */
-export function proposalsOf(rows: SurveyRow[]): { id: string; user: string; kind: 'missing' | 'dream'; text: string }[] {
+export function proposalsOf(
+  rows: SurveyRow[],
+): { id: string; user: string; kind: 'missing' | 'dream'; text: string }[] {
   const out: { id: string; user: string; kind: 'missing' | 'dream'; text: string }[] = []
   for (const r of rows) {
     if (!r.completed_at) continue
@@ -266,22 +282,49 @@ export interface ProposalGroup {
  * Odpowiedź AI → grupy: tylko istniejące id, każde id w jednej grupie, ranking wg liczby osób.
  * Propozycje, których AI nie przypisało, trafiają do grupy „Pozostałe”.
  */
-export function normalizeGroups(raw: unknown, proposals: { id: string; user: string; text: string }[], otherLabel: string): ProposalGroup[] {
+export function normalizeGroups(
+  raw: unknown,
+  proposals: { id: string; user: string; text: string }[],
+  otherLabel: string,
+): ProposalGroup[] {
   const byId = new Map(proposals.map(p => [p.id, p]))
   const used = new Set<string>()
-  const list = Array.isArray(raw) ? raw : Array.isArray((raw as { groups?: unknown })?.groups) ? (raw as { groups: unknown[] }).groups : []
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { groups?: unknown })?.groups)
+      ? (raw as { groups: unknown[] }).groups
+      : []
   const groups: ProposalGroup[] = []
   for (const g of list as Record<string, unknown>[]) {
-    const ids = (Array.isArray(g?.ids) ? g.ids : []).filter((x): x is string => typeof x === 'string' && byId.has(x) && !used.has(x))
+    const ids = (Array.isArray(g?.ids) ? g.ids : []).filter(
+      (x): x is string => typeof x === 'string' && byId.has(x) && !used.has(x),
+    )
     if (!ids.length) continue
     ids.forEach(i => used.add(i))
     const label = (typeof g.label === 'string' ? g.label : '').trim().slice(0, 120) || otherLabel
     const summary = (typeof g.summary === 'string' ? g.summary : '').trim().slice(0, 400)
-    groups.push({ label, summary, ids, users: new Set(ids.map(i => byId.get(i)!.user)).size, examples: ids.slice(0, 3).map(i => byId.get(i)!.text.slice(0, 200)) })
+    groups.push({
+      label,
+      summary,
+      ids,
+      users: new Set(ids.map(i => byId.get(i)!.user)).size,
+      examples: ids.slice(0, 3).map(i => byId.get(i)!.text.slice(0, 200)),
+    })
   }
   const rest = proposals.filter(p => !used.has(p.id))
   if (rest.length) {
-    groups.push({ label: otherLabel, summary: '', ids: rest.map(p => p.id), users: new Set(rest.map(p => p.user)).size, examples: rest.slice(0, 3).map(p => p.text.slice(0, 200)) })
+    groups.push({
+      label: otherLabel,
+      summary: '',
+      ids: rest.map(p => p.id),
+      users: new Set(rest.map(p => p.user)).size,
+      examples: rest.slice(0, 3).map(p => p.text.slice(0, 200)),
+    })
   }
-  return groups.sort((a, b) => (a.label === otherLabel ? 1 : 0) - (b.label === otherLabel ? 1 : 0) || b.users - a.users || b.ids.length - a.ids.length)
+  return groups.sort(
+    (a, b) =>
+      (a.label === otherLabel ? 1 : 0) - (b.label === otherLabel ? 1 : 0) ||
+      b.users - a.users ||
+      b.ids.length - a.ids.length,
+  )
 }

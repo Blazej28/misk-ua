@@ -42,7 +42,7 @@ export function normalizeTabLabel(raw: string | null | undefined): string {
 export function normalizeActionLabel(raw: string | null | undefined): string {
   const t = normalizeTabLabel(raw).slice(0, 60)
   if (t.length < 2 || t.length > 40) return ''
-  if (/@|\d{3,}|\d+[.,:/-]\d+|zł|PLN|EUR/i.test(t)) return ''
+  if (/@|\d{3,}|\d+[.,:/-]\d+|zł|грн|₴|UAH|PLN|EUR/i.test(t)) return ''
   if (!/\p{L}/u.test(t)) return ''
   return t
 }

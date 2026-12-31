@@ -1,5 +1,13 @@
+import { readChecked, readLogged } from '@/lib/supabase/checked'
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { KSEF_NUMBER_PATTERN, runXmlBackfill, XML_MAX_ATTEMPTS, XML_SUBJECTS, type CompanyProgress } from '@/lib/ksef/xml-backfill'
+import {
+  KSEF_NUMBER_PATTERN,
+  runXmlBackfill,
+  XML_MAX_ATTEMPTS,
+  XML_SUBJECTS,
+  type CompanyProgress,
+} from '@/lib/ksef/xml-backfill'
 import { ExportRateLimit, newExportState, restartExportState, runCompanyExport } from '@/lib/ksef/xml-export'
 import { startCronJob } from '@/lib/cron/self-call'
 import { runPaidOnSpotBackfill } from '@/lib/invoicing/paid-on-spot'
@@ -43,29 +51,38 @@ export async function closeStaleRuns() {
   const supabase = createServiceRoleClient()
   await supabase
     .from('ksef_xml_runs')
-    .update({ status: 'error', finished_at: new Date().toISOString(), current_company_id: null, message: 'Przerwane: serwer przestał zgłaszać postęp' })
+    .update({
+      status: 'error',
+      finished_at: new Date().toISOString(),
+      current_company_id: null,
+      message: 'Przerwane: serwer przestał zgłaszać postęp',
+    })
     .in('status', ['running', 'stopping'])
     .lt('updated_at', new Date(Date.now() - STALE_MS).toISOString())
 }
 
 export async function activeRun(): Promise<XmlRun | null> {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
-    .from('ksef_xml_runs')
-    .select('*')
-    .in('status', ['running', 'stopping'])
-    .order('started_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  const { data } = await readChecked(
+    supabase
+      .from('ksef_xml_runs')
+      .select('*')
+      .in('status', ['running', 'stopping'])
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  )
   return data && isLive(data as XmlRun) ? (data as XmlRun) : null
 }
 
 export async function remainingCount(): Promise<number> {
   const supabase = createServiceRoleClient()
-  const { data: integrations } = await supabase
-    .from('ksef_integrations')
-    .select('company_id')
-    .in('connection_status', ['connected', 'permissions_granted'])
+  const { data: integrations } = await readChecked(
+    supabase
+      .from('ksef_integrations')
+      .select('company_id')
+      .in('connection_status', ['connected', 'permissions_granted']),
+  )
   const ids = (integrations ?? []).map(i => i.company_id as string)
   if (!ids.length) return 0
   const { count } = await supabase
@@ -95,7 +112,11 @@ export async function requestStop(): Promise<boolean> {
   const run = await activeRun()
   if (!run) return false
   const supabase = createServiceRoleClient()
-  await supabase.from('ksef_xml_runs').update({ status: 'stopping', message: 'Zatrzymywanie…' }).eq('id', run.id).eq('status', 'running')
+  await supabase
+    .from('ksef_xml_runs')
+    .update({ status: 'stopping', message: 'Zatrzymywanie…' })
+    .eq('id', run.id)
+    .eq('status', 'running')
   return true
 }
 
@@ -117,7 +138,9 @@ function merge(base: Record<string, CompanyProgress>, hop: Record<string, Compan
 
 /** Po przebiegu: faktury zapłacone gotówką/kartą, kategorie AI, magazyn i ceny materiałów z nowych faktur. */
 async function afterRun() {
-  await runPaidOnSpotBackfill(Date.now() + 20_000).catch(e => console.error('[ksef-xml] paid-on-spot:', (e as Error).message))
+  await runPaidOnSpotBackfill(Date.now() + 20_000).catch(e =>
+    console.error('[ksef-xml] paid-on-spot:', (e as Error).message),
+  )
   const secret = process.env.CRON_SECRET
   if (!secret) return
   // Kategorie AI (firmy z kategoriami branżowymi) oraz magazyn i ceny materiałów (firmy, które ich używają)
@@ -135,7 +158,9 @@ export async function startXmlFetch(trigger: string): Promise<boolean> {
   if (active) return true
   const secret = process.env.CRON_SECRET
   if (!secret) return false
-  const r = await startCronJob(`/api/cron/ksef-xml?trigger=${encodeURIComponent(trigger)}`, secret).catch(() => 'failed' as const)
+  const r = await startCronJob(`/api/cron/ksef-xml?trigger=${encodeURIComponent(trigger)}`, secret).catch(
+    () => 'failed' as const,
+  )
   return r !== 'failed'
 }
 
@@ -171,15 +196,24 @@ export async function companyXmlStatus(companyId: string): Promise<CompanyXmlSta
   const total = all.count ?? 0
   const m = missing.count ?? 0
   const f = failed.count ?? 0
-  return { total, withXml: total - m - f, missing: m, failed: f, running: !!run, note: run?.companies?.[companyId]?.note ?? null }
+  return {
+    total,
+    withXml: total - m - f,
+    missing: m,
+    failed: f,
+    running: !!run,
+    note: run?.companies?.[companyId]?.note ?? null,
+  }
 }
 
 async function companiesMissing(): Promise<Map<string, number>> {
   const supabase = createServiceRoleClient()
-  const { data: integrations } = await supabase
-    .from('ksef_integrations')
-    .select('company_id')
-    .in('connection_status', ['connected', 'permissions_granted'])
+  const { data: integrations } = await readChecked(
+    supabase
+      .from('ksef_integrations')
+      .select('company_id')
+      .in('connection_status', ['connected', 'permissions_granted']),
+  )
   const out = new Map<string, number>()
   for (const i of integrations ?? []) {
     const id = String(i.company_id)
@@ -197,7 +231,7 @@ async function companiesMissing(): Promise<Map<string, number>> {
 }
 
 const fmtHour = (iso: string) =>
-  new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Warsaw' })
+  new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: APP_TIME_ZONE })
 
 /**
  * Jedna partia przebiegu `runId` (do ~4,5 min); potem uruchamia następną albo kończy przebieg.
@@ -207,32 +241,54 @@ const fmtHour = (iso: string) =>
 export async function runHop(runId: string, hop: number): Promise<{ next: boolean; status: RunStatus }> {
   const supabase = createServiceRoleClient()
   const deadline = Date.now() + HOP_MS
-  const { data } = await supabase.from('ksef_xml_runs').select('*').eq('id', runId).maybeSingle()
+  const { data } = await readChecked(supabase.from('ksef_xml_runs').select('*').eq('id', runId).maybeSingle())
   const run = data as XmlRun | null
-  if (!run || (run.status !== 'running' && run.status !== 'stopping')) return { next: false, status: run?.status ?? 'error' }
+  if (!run || (run.status !== 'running' && run.status !== 'stopping'))
+    return { next: false, status: run?.status ?? 'error' }
 
-  const snap = { downloaded: run.downloaded, failed: run.failed, companies: { ...(run.companies ?? {}) } as Record<string, CompanyProgress> }
+  const snap = {
+    downloaded: run.downloaded,
+    failed: run.failed,
+    companies: { ...(run.companies ?? {}) } as Record<string, CompanyProgress>,
+  }
   const finish = async (status: RunStatus, message: string) => {
     await supabase
       .from('ksef_xml_runs')
-      .update({ ...snap, status, message, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), current_company_id: null })
+      .update({
+        ...snap,
+        status,
+        message,
+        finished_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        current_company_id: null,
+      })
       .eq('id', runId)
     return { next: false, status }
   }
   /** Zapis postępu; false = ktoś kliknął „Zatrzymaj”. */
   const save = async (current: string | null, message?: string) => {
-    const { data: upd } = await supabase
-      .from('ksef_xml_runs')
-      .update({ ...snap, current_company_id: current, updated_at: new Date().toISOString(), ...(message ? { message } : {}) })
-      .eq('id', runId)
-      .select('status')
-      .maybeSingle()
+    const { data: upd } = await readLogged(
+      supabase
+        .from('ksef_xml_runs')
+        .update({
+          ...snap,
+          current_company_id: current,
+          updated_at: new Date().toISOString(),
+          ...(message ? { message } : {}),
+        })
+        .eq('id', runId)
+        .select('status')
+        .maybeSingle(),
+    )
     return upd?.status !== 'stopping'
   }
   if (run.status === 'stopping') return finish('stopped', 'Zatrzymane ręcznie')
 
   try {
-    await supabase.from('ksef_xml_runs').update({ hop, updated_at: new Date().toISOString(), message: `Partia ${hop + 1}` }).eq('id', runId)
+    await supabase
+      .from('ksef_xml_runs')
+      .update({ hop, updated_at: new Date().toISOString(), message: `Partia ${hop + 1}` })
+      .eq('id', runId)
     const missing = await companiesMissing()
     if (!missing.size) {
       await finish('done', 'Wszystko pobrane')

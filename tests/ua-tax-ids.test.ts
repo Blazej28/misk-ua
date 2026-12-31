@@ -36,8 +36,14 @@ describe('коди компаній UA', () => {
 describe('рахунок українському покупцю', () => {
   const input = (over: Partial<InvoiceInput>): InvoiceInput =>
     ({
-      company_id: 'c', kind: 'VAT', issue_date: '2026-12-23', sale_date: '2026-12-23', buyer_name: 'ТОВ «Покупець»',
-      buyer_id_type: 'NIP', buyer_nip: EDRPOU, currency: 'UAH',
+      company_id: 'c',
+      kind: 'VAT',
+      issue_date: '2026-12-23',
+      sale_date: '2026-12-23',
+      buyer_name: 'ТОВ «Покупець»',
+      buyer_id_type: 'NIP',
+      buyer_nip: EDRPOU,
+      currency: 'UAH',
       items: [{ name: 'Послуга', unit: 'шт', quantity: 1, unit_price: 100, vat_rate: '20' }],
       ...over,
     }) as unknown as InvoiceInput

@@ -5,6 +5,8 @@
  * bez obiektywnego uzasadnienia, wymaga wspólnej oceny wynagrodzeń.
  */
 
+import { round2 } from '@/lib/utils'
+
 export const VALUATION_CRITERIA = [
   { key: 'skills', label: 'Umiejętności', hint: 'wykształcenie, kwalifikacje, doświadczenie' },
   { key: 'effort', label: 'Wysiłek', hint: 'fizyczny i umysłowy' },
@@ -13,11 +15,16 @@ export const VALUATION_CRITERIA = [
 ] as const
 
 export type CriterionKey = (typeof VALUATION_CRITERIA)[number]['key']
-export type Valuation = Record<CriterionKey, number> & { position: string; pay_from?: number | null; pay_to?: number | null }
+export type Valuation = Record<CriterionKey, number> & {
+  position: string
+  pay_from?: number | null
+  pay_to?: number | null
+}
 
 export const GAP_THRESHOLD = 5
 
-export const score = (v: Partial<Record<CriterionKey, number>>) => VALUATION_CRITERIA.reduce((s, c) => s + clamp(v[c.key]), 0)
+export const score = (v: Partial<Record<CriterionKey, number>>) =>
+  VALUATION_CRITERIA.reduce((s, c) => s + clamp(v[c.key]), 0)
 export const clamp = (n: unknown) => Math.min(5, Math.max(1, Math.round(Number(n) || 1)))
 
 /** Kategoria wartości pracy: suma punktów w przedziałach co 3 (4–6, 7–9, …), stanowiska w jednej kategorii to praca o tej samej wartości. */
@@ -37,26 +44,34 @@ const median = (a: number[]) => {
   const m = Math.floor(s.length / 2)
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
-const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** Luka płacowa w %: (średnia mężczyzn − średnia kobiet) / średnia mężczyzn. null, gdy brak jednej z grup. */
 export function gap(rows: PayRowInput[]) {
   const w = rows.filter(r => r.female === true).map(r => r.pay)
   const m = rows.filter(r => r.female === false).map(r => r.pay)
-  const base = { women: w.length, men: m.length, avgWomen: r2(avg(w)), avgMen: r2(avg(m)) }
+  const base = { women: w.length, men: m.length, avgWomen: round2(avg(w)), avgMen: round2(avg(m)) }
   if (!w.length || !m.length) return { ...base, mean: null as number | null, median: null as number | null }
-  return { ...base, mean: r2(((avg(m) - avg(w)) / avg(m)) * 100), median: r2(((median(m) - median(w)) / median(m)) * 100) }
+  return {
+    ...base,
+    mean: round2(((avg(m) - avg(w)) / avg(m)) * 100),
+    median: round2(((median(m) - median(w)) / median(m)) * 100),
+  }
 }
 
 export function payGapReport(rows: PayRowInput[], valuations: Valuation[]) {
   const valued = new Map(valuations.map(v => [v.position.trim().toLowerCase(), v]))
   const valid = rows.filter(r => r.pay > 0)
-  const positions = [...new Set(valid.map(r => r.position?.trim() || 'bez stanowiska'))].sort((a, b) => a.localeCompare(b, 'pl'))
+  const positions = [...new Set(valid.map(r => r.position?.trim() || 'bez stanowiska'))].sort((a, b) =>
+    a.localeCompare(b, 'pl'),
+  )
   const byPosition = positions.map(p => {
     const list = valid.filter(r => (r.position?.trim() || 'bez stanowiska') === p)
     const v = valued.get(p.toLowerCase())
     const pays = list.map(r => r.pay)
-    const outside = v && (v.pay_from || v.pay_to) ? pays.filter(x => (v.pay_from && x < Number(v.pay_from)) || (v.pay_to && x > Number(v.pay_to))).length : 0
+    const outside =
+      v && (v.pay_from || v.pay_to)
+        ? pays.filter(x => (v.pay_from && x < Number(v.pay_from)) || (v.pay_to && x > Number(v.pay_to))).length
+        : 0
     return { position: p, points: v ? score(v) : null, ...gap(list), outsideRange: outside }
   })
   const groups = new Map<number, PayRowInput[]>()
@@ -70,7 +85,12 @@ export function payGapReport(rows: PayRowInput[], valuations: Valuation[]) {
     .sort((a, b) => a[0] - b[0])
     .map(([g, list]) => {
       const res = gap(list)
-      return { group: g, positions: [...new Set(list.map(r => r.position ?? ''))], ...res, alert: res.mean !== null && Math.abs(res.mean) >= GAP_THRESHOLD }
+      return {
+        group: g,
+        positions: [...new Set(list.map(r => r.position ?? ''))],
+        ...res,
+        alert: res.mean !== null && Math.abs(res.mean) >= GAP_THRESHOLD,
+      }
     })
   return {
     overall: gap(valid),
@@ -83,4 +103,4 @@ export function payGapReport(rows: PayRowInput[], valuations: Valuation[]) {
 
 /** Pensja na pełny etat: zasadnicza × 40 / godziny tygodniowo (brak godzin = pełny etat). */
 export const fullTimePay = (salary: number, hoursPerWeek: number | null | undefined) =>
-  hoursPerWeek && hoursPerWeek > 0 && hoursPerWeek < 40 ? r2((salary * 40) / hoursPerWeek) : r2(salary)
+  hoursPerWeek && hoursPerWeek > 0 && hoursPerWeek < 40 ? round2((salary * 40) / hoursPerWeek) : round2(salary)

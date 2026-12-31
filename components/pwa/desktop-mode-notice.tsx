@@ -9,6 +9,10 @@ const HIDE_KEY = 'desktop-mode-notice-hidden'
  * i rysuje stronę na szerokości ok. 980 px: panel wygląda na ucięty z lewej i prawej, a dolne menu znika.
  * Strona nie może tego wyłączyć sama, więc pokazujemy krótką podpowiedź, jak to wyłączyć.
  * Liczy się jak szeroki jest widok względem ekranu telefonu, a nie nazwa przeglądarki.
+ *
+ * „Rozumiem” chowa podpowiedź na stałe na tym urządzeniu (localStorage). Wcześniej był to sessionStorage,
+ * który ginie przy logowaniu w nowej karcie, z linku w mailu albo w zainstalowanej aplikacji,
+ * więc podpowiedź wracała po każdym logowaniu.
  */
 export function isForcedDesktopViewport(): boolean {
   if (typeof window === 'undefined') return false
@@ -23,7 +27,7 @@ export function DesktopModeNotice() {
 
   useEffect(() => {
     try {
-      if (sessionStorage.getItem(HIDE_KEY) === '1') return
+      if (localStorage.getItem(HIDE_KEY) === '1') return
     } catch {
       /* tryb prywatny */
     }
@@ -43,7 +47,7 @@ export function DesktopModeNotice() {
   const hide = () => {
     setScale(null)
     try {
-      sessionStorage.setItem(HIDE_KEY, '1')
+      localStorage.setItem(HIDE_KEY, '1')
     } catch {
       /* tryb prywatny */
     }

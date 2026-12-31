@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { detectPlatform, isIosSafari, useInstallPrompt, type Platform } from '@/lib/pwa-install'
 
-/** Karta „Застосунок MiSKA” w Integracjach (teksty po ukraińsku). */
+/** Karta „Aplikacja na telefon i komputer” w Integracjach. */
 export function InstallAppCard() {
   const { canPrompt, installed, install } = useInstallPrompt()
   const [platform, setPlatform] = useState<Platform>('desktop')
@@ -57,7 +57,8 @@ export function InstallAppCard() {
 
         {!installed && (
           <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-            Маєте застосунок, встановлений зі старої адреси, і бачите в ньому адресний рядок? Видаліть його та встановіть знову тут, з адреси <b>ua.misk.work</b>.
+            Маєте застосунок, встановлений зі старої адреси, і бачите в ньому адресний рядок? Видаліть його та
+            встановіть знову тут, з адреси <b>ua.misk.work</b>.
           </p>
         )}
 
@@ -97,14 +98,20 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
   if (platform === 'ios') {
     return (
       <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
-        {!iosSafari && <li>Відкрийте цю сторінку в браузері <b>Safari</b>.</li>}
+        {!iosSafari && (
+          <li>
+            Відкрийте цю сторінку в браузері <b>Safari</b>.
+          </li>
+        )}
         <li>
           Торкніться <Share className="inline h-4 w-4 align-text-bottom" /> <b>Поділитися</b> на нижній панелі.
         </li>
         <li>
           Виберіть <SquarePlus className="inline h-4 w-4 align-text-bottom" /> <b>На початковий екран</b>.
         </li>
-        <li>Торкніться <b>Додати</b>. Значок MiSK з’явиться на екрані.</li>
+        <li>
+          Торкніться <b>Додати</b>. Значок MiSK з’явиться на екрані.
+        </li>
       </ol>
     )
   }
@@ -117,7 +124,9 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
         <li>
           Виберіть <b>Установити додаток</b> або <b>Додати на головний екран</b>.
         </li>
-        <li>Підтвердьте <b>Установити</b>.</li>
+        <li>
+          Підтвердьте <b>Установити</b>.
+        </li>
         <li className="text-muted-foreground">
           Найкраще працює в Chrome. Якщо сторінка виглядає як на комп’ютері, вимкніть у меню «Версія для ПК».
         </li>
@@ -127,10 +136,13 @@ function InstallSteps({ platform, iosSafari }: { platform: Platform; iosSafari: 
   return (
     <ol className="list-decimal space-y-1.5 rounded-md bg-muted/60 p-3 pl-7 text-sm">
       <li>
-        У Chrome або Edge натисніть значок встановлення <Download className="inline h-4 w-4 align-text-bottom" /> в кінці адресного рядка,
-        або відкрийте меню й виберіть <b>Установити MiSK</b> (в Edge: <b>Програми → Установити цей сайт як програму</b>).
+        У Chrome або Edge натисніть значок встановлення <Download className="inline h-4 w-4 align-text-bottom" /> в
+        кінці адресного рядка, або відкрийте меню й виберіть <b>Установити MiSK</b> (в Edge:{' '}
+        <b>Програми → Установити цей сайт як програму</b>).
       </li>
-      <li>Підтвердьте <b>Установити</b>.</li>
+      <li>
+        Підтвердьте <b>Установити</b>.
+      </li>
       <li className="text-muted-foreground">Firefox і Safari на комп’ютері: додайте сторінку в закладки або в Dock.</li>
     </ol>
   )

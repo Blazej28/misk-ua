@@ -13,6 +13,11 @@ export async function localizeScreens(screens: MiskaScreen[], rawLang: unknown):
   return screens.map(s => {
     const title = dict[s.title]
     if (!title || title === s.title) return s
-    return { ...s, title: title.slice(0, 80), alt: s.title, ...(s.group ? { group: (dict[s.group] ?? s.group).slice(0, 60) } : {}) }
+    return {
+      ...s,
+      title: title.slice(0, 80),
+      alt: s.title,
+      ...(s.group ? { group: (dict[s.group] ?? s.group).slice(0, 60) } : {}),
+    }
   })
 }

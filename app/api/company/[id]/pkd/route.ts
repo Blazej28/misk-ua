@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
@@ -5,7 +6,7 @@ import { isAccountantFor } from '@/lib/tax/access'
 import { refreshCompanyPkd, type PkdCode } from '@/lib/registry/pkd'
 import { ensureIndustryCategories } from '@/lib/invoicing/categories'
 import { lastPkdCheck, runPkdCheck } from '@/lib/pkd-check'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 90
@@ -22,8 +23,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .eq('id', id)
     .maybeSingle()
   if (error) {
-    if (/pkd_codes|column/i.test(error.message)) return NextResponse.json({ ready: false, codes: [], lastCheck: null })
-    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+    if (/pkd_codes|column/i.test(safeErrorText(error.message)))
+      return NextResponse.json({ ready: false, codes: [], lastCheck: null })
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   }
   return NextResponse.json(
     {
@@ -45,7 +47,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireCompanyAccess(id)
+  const g = await requireCompanyAccess(id, { write: true })
   if (g.error) return g.error
   const body = await request.json().catch(() => ({}))
   const accountant = isAccountantFor(g.access)
@@ -56,7 +58,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const r = await refreshCompanyPkd(id)
     if (r.saved) await ensureIndustryCategories(id).catch(() => undefined)
     if (!r.saved) return NextResponse.json({ error: r.error ?? 'Nie udało się pobrać PKD' }, { status: 502 })
-    return NextResponse.json({ success: true, codes: r.codes, source: r.source, pkdMain: r.codes.find(c => c.main)?.code ?? null })
+    return NextResponse.json({
+      success: true,
+      codes: r.codes,
+      source: r.source,
+      pkdMain: r.codes.find(c => c.main)?.code ?? null,
+    })
   }
   if (body.action === 'check') {
     if (!accountant && !g.access.permissions.includes('finance')) {
@@ -65,5 +72,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const r = await runPkdCheck(id, { trigger: 'manual', userId: g.access.user.id })
     return NextResponse.json(r, { status: r.error && !r.items.length && !r.summary ? 502 : 200 })
   }
-  return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+  return apiError(400, 'unknown_action')
 }

@@ -1,6 +1,9 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { AT } from '@/lib/si-msk/assistant-actions-texts'
+import { cardText } from '@/lib/si-msk/pending-writes-core'
+import { prepareAndRun, withTarget, type TargetedWrite } from '@/lib/si-msk/pending-target'
 import { APP_URL, escapeData } from '@/lib/si-msk/scope'
 import { A1_REMINDER_COLS, isA1Country, postingAlerts, sanitizePosting, type PostingRow } from '@/lib/hr/posting/core'
 import { clearTiers } from '@/lib/hr/documents/tiers'
@@ -20,6 +23,7 @@ import {
   declarationRequired,
   hostRule,
 } from '@/lib/hr/posting/posting-texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * MiSKa: delegowanie za granicę (Kadry → Delegowanie za granicę (A1)). Plik identyczny w PL, SK i UA
@@ -85,6 +89,96 @@ const line = (p: Row, today: string) => {
   )
 }
 
+interface A1Args {
+  osoba: string
+  kraj?: string | null
+  status_a1?: 'applied' | 'issued' | 'refused' | 'not_needed' | null
+  numer_a1?: string | null
+  a1_od?: string | null
+  a1_do?: string | null
+  wniosek_a1_dnia?: string | null
+  zgloszenie_zlozone?: boolean | null
+  numer_zgloszenia?: string | null
+  zgloszenie_dnia?: string | null
+}
+
+function a1Patch(a: A1Args, today: string): Record<string, string | null> {
+  const patch: Record<string, string | null> = {}
+  if (a.numer_a1) patch.a1_number = a.numer_a1.trim()
+  if (a.a1_od) patch.a1_valid_from = a.a1_od
+  if (a.a1_do) patch.a1_valid_until = a.a1_do
+  if (a.wniosek_a1_dnia) patch.a1_applied_at = a.wniosek_a1_dnia
+  const status = a.status_a1 ?? (a.numer_a1 || a.a1_do ? 'issued' : a.wniosek_a1_dnia ? 'applied' : null)
+  if (status) patch.a1_status = status
+  if (a.status_a1 === 'applied' && !a.wniosek_a1_dnia) patch.a1_applied_at = today
+  if (a.zgloszenie_zlozone || a.numer_zgloszenia || a.zgloszenie_dnia) {
+    patch.declaration_status = 'submitted'
+    if (a.numer_zgloszenia) patch.declaration_ref = a.numer_zgloszenia.trim()
+    patch.declaration_submitted_at = a.zgloszenie_dnia ?? today
+  }
+  return patch
+}
+
+const A1_STATUS_FIELDS: Record<string, (v: string) => string> = {
+  a1_status: v => A1_LABELS[v as keyof typeof A1_LABELS] ?? v,
+  declaration_status: v => DECL_LABELS[v as keyof typeof DECL_LABELS] ?? v,
+}
+const patchText = (patch: Record<string, string | null>) =>
+  Object.entries(patch)
+    .map(([k, v]) => {
+      const raw = String(v ?? '')
+      const shown = A1_STATUS_FIELDS[k]?.(raw) ?? (/^\d{4}-\d{2}-\d{2}$/.test(raw) ? fmt(raw) : cardText(raw, 60))
+      return `${TOOL.changed[k] ?? k}: ${shown}`
+    })
+    .join(', ')
+
+/** Dane A1 / zgłoszenia przy jednym, ustalonym przed pytaniem delegowaniu (audyt 360, SEC-11). */
+function a1Writer(o: { supabase: SupabaseClient; companyId: string }): TargetedWrite<A1Args> {
+  return {
+    prepare: async a => {
+      const today = todayInPoland()
+      const list = (await findPostings(o.supabase, o.companyId, a.osoba, a.kraj)).filter(
+        p => p.end_date >= today || !!a.kraj,
+      )
+      if (!list.length) return { result: { ok: false, blad: TOOL.notFound } }
+      if (list.length > 1)
+        return {
+          result: { ok: false, blad: TOOL.manyPostings, delegowania: list.slice(0, 5).map(p => line(p, today)) },
+        }
+      const p = list[0]
+      const patch = a1Patch(a, today)
+      if (!Object.keys(patch).length) return { result: { ok: false, blad: TOOL.nothing } }
+      return {
+        question: AT.pw.a1For(
+          `${cardText(p.person_name)} → ${countryName(p.host_country)} (${fmt(p.start_date)} – ${fmt(p.end_date)})`,
+          patchText(patch),
+        ),
+        // zapisujemy dokładnie to, co jest w pytaniu (także datę „dziś”, gdy TAK przyjdzie po północy)
+        target: { id: p.id, patch },
+      }
+    },
+    runTarget: async (_a, target) => {
+      const p = (await findPostings(o.supabase, o.companyId)).find(x => x.id === target.id)
+      if (!p) return { ok: false, blad: TOOL.notFound }
+      const patch = (target.patch ?? {}) as Record<string, string | null>
+      const reset =
+        patch.a1_valid_until && patch.a1_valid_until !== p.a1_valid_until ? clearTiers(A1_REMINDER_COLS) : {}
+      const { error } = await o.supabase
+        .from('hr_postings')
+        .update({ ...patch, ...reset, updated_at: new Date().toISOString() })
+        .eq('id', p.id)
+        .eq('company_id', o.companyId)
+      if (error) return { ok: false, blad: error.message }
+      return {
+        ok: true,
+        zapisano: TOOL.updated(Object.keys(patch).map(k => TOOL.changed[k] ?? k)),
+        delegowanie: `${p.person_name} → ${countryName(p.host_country)}`,
+        link: `${APP_URL}${TOOL.link(p.id)}`,
+      }
+    },
+  }
+}
+
 export function assistantPostingTools(o: { supabase: SupabaseClient; companyId: string; userId: string; hr: boolean }) {
   const own = {
     moje_delegowanie: tool({
@@ -99,6 +193,7 @@ export function assistantPostingTools(o: { supabase: SupabaseClient; companyId: 
     }),
   }
   if (!o.hr) return own
+  const a1Write = a1Writer(o)
   return {
     ...own,
     delegowania: tool({
@@ -147,12 +242,13 @@ export function assistantPostingTools(o: { supabase: SupabaseClient; companyId: 
         if (!code || !isA1Country(code)) return { ok: false, blad: TOOL.badCountry }
         if (code === HOME.country) return { ok: false, blad: TOOL.homeCountry }
         if (a.do < a.od) return { ok: false, blad: TOOL.badDates }
-        const { data: ws } = await o.supabase
-          .from('attendance_workers')
-          .select('id, first_name, last_name, position')
-          .eq('company_id', o.companyId)
-          .is('archived_at', null)
-          .limit(3000)
+        const { data: ws } = await allRows(
+          o.supabase
+            .from('attendance_workers')
+            .select('id, first_name, last_name, position')
+            .eq('company_id', o.companyId)
+            .is('archived_at', null),
+        )
         const people = (ws ?? []).map(w => ({
           id: w.id as string,
           name: `${w.first_name} ${w.last_name}`,
@@ -218,58 +314,24 @@ export function assistantPostingTools(o: { supabase: SupabaseClient; companyId: 
         }
       },
     }),
-    zapisz_a1: tool({
-      description: TOOL_DESC.zapisz_a1,
-      inputSchema: z.object({
-        osoba: z.string().min(2).max(120).describe('Imię i nazwisko pracownika'),
-        kraj: z.string().max(40).optional().nullable().describe('Kraj, gdy osoba ma kilka delegowań'),
-        status_a1: z.enum(['applied', 'issued', 'refused', 'not_needed']).optional().nullable(),
-        numer_a1: z.string().max(60).optional().nullable(),
-        a1_od: day.optional().nullable(),
-        a1_do: day.optional().nullable(),
-        wniosek_a1_dnia: day.optional().nullable(),
-        zgloszenie_zlozone: z.boolean().optional().nullable(),
-        numer_zgloszenia: z.string().max(60).optional().nullable(),
-        zgloszenie_dnia: day.optional().nullable(),
+    zapisz_a1: withTarget(
+      tool({
+        description: TOOL_DESC.zapisz_a1,
+        inputSchema: z.object({
+          osoba: z.string().min(2).max(120).describe('Imię i nazwisko pracownika'),
+          kraj: z.string().max(40).optional().nullable().describe('Kraj, gdy osoba ma kilka delegowań'),
+          status_a1: z.enum(['applied', 'issued', 'refused', 'not_needed']).optional().nullable(),
+          numer_a1: z.string().max(60).optional().nullable(),
+          a1_od: day.optional().nullable(),
+          a1_do: day.optional().nullable(),
+          wniosek_a1_dnia: day.optional().nullable(),
+          zgloszenie_zlozone: z.boolean().optional().nullable(),
+          numer_zgloszenia: z.string().max(60).optional().nullable(),
+          zgloszenie_dnia: day.optional().nullable(),
+        }),
+        execute: async (a): Promise<unknown> => prepareAndRun(a1Write, a),
       }),
-      execute: async a => {
-        const today = todayInPoland()
-        const list = (await findPostings(o.supabase, o.companyId, a.osoba, a.kraj)).filter(
-          p => p.end_date >= today || !!a.kraj,
-        )
-        if (!list.length) return { ok: false, blad: TOOL.notFound }
-        if (list.length > 1)
-          return { ok: false, blad: TOOL.manyPostings, delegowania: list.slice(0, 5).map(p => line(p, today)) }
-        const p = list[0]
-        const patch: Record<string, string | null> = {}
-        if (a.numer_a1) patch.a1_number = a.numer_a1.trim()
-        if (a.a1_od) patch.a1_valid_from = a.a1_od
-        if (a.a1_do) patch.a1_valid_until = a.a1_do
-        if (a.wniosek_a1_dnia) patch.a1_applied_at = a.wniosek_a1_dnia
-        const status = a.status_a1 ?? (a.numer_a1 || a.a1_do ? 'issued' : a.wniosek_a1_dnia ? 'applied' : null)
-        if (status) patch.a1_status = status
-        if (a.status_a1 === 'applied' && !a.wniosek_a1_dnia) patch.a1_applied_at = today
-        if (a.zgloszenie_zlozone || a.numer_zgloszenia || a.zgloszenie_dnia) {
-          patch.declaration_status = 'submitted'
-          if (a.numer_zgloszenia) patch.declaration_ref = a.numer_zgloszenia.trim()
-          patch.declaration_submitted_at = a.zgloszenie_dnia ?? today
-        }
-        if (!Object.keys(patch).length) return { ok: false, blad: TOOL.nothing }
-        const reset =
-          patch.a1_valid_until && patch.a1_valid_until !== p.a1_valid_until ? clearTiers(A1_REMINDER_COLS) : {}
-        const { error } = await o.supabase
-          .from('hr_postings')
-          .update({ ...patch, ...reset, updated_at: new Date().toISOString() })
-          .eq('id', p.id)
-          .eq('company_id', o.companyId)
-        if (error) return { ok: false, blad: error.message }
-        return {
-          ok: true,
-          zapisano: TOOL.updated(Object.keys(patch).map(k => TOOL.changed[k] ?? k)),
-          delegowanie: `${p.person_name} → ${countryName(p.host_country)}`,
-          link: `${APP_URL}${TOOL.link(p.id)}`,
-        }
-      },
-    }),
+      a1Write,
+    ),
   }
 }

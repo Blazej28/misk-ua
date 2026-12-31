@@ -6,7 +6,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CONTRACT_CATEGORIES } from '@/lib/contracts/categories'
 import { AUTO_FOLDERS, customFolderKey, folderLabel, type CustomFolder } from '@/lib/contracts/folders'
@@ -145,7 +152,7 @@ export function DocumentFolderDialog({
                 setContractId('')
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Teczka">
                 <SelectValue placeholder="Wybierz teczkę" />
               </SelectTrigger>
               <SelectContent>
@@ -162,7 +169,7 @@ export function DocumentFolderDialog({
             <div className="space-y-1">
               <Label>Do której umowy (opcjonalnie)</Label>
               <Select value={contractId || 'none'} onValueChange={v => setContractId(v === 'none' ? '' : v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Do której umowy (opcjonalnie)">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -174,13 +181,21 @@ export function DocumentFolderDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Dokument pokaże się w oknie tej umowy w Moje dokumenty → Umowy.</p>
+              <p className="text-xs text-muted-foreground">
+                Dokument pokaże się w oknie tej umowy w Moje dokumenty → Umowy.
+              </p>
             </div>
           )}
           <div className="space-y-1">
             <Label>Nowa teczka</Label>
             <div className="flex gap-2">
-              <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="np. Sprawy sądowe" onKeyDown={e => e.key === 'Enter' && addFolder()} />
+              <Input
+                aria-label="Nowa teczka"
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                placeholder="np. Sprawy sądowe"
+                onKeyDown={e => e.key === 'Enter' && addFolder()}
+              />
               <Button type="button" variant="outline" onClick={addFolder} disabled={busy || !newName.trim()}>
                 <FolderPlus className="mr-1 h-4 w-4" /> Utwórz
               </Button>
@@ -246,21 +261,34 @@ export function ManageFoldersDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Własne teczki</DialogTitle>
-          <DialogDescription>Teczki firmy obok stałych (umowy, polisy, faktury). Widać je też w Moje dokumenty → Umowy.</DialogDescription>
+          <DialogDescription>
+            Teczki firmy obok stałych (umowy, polisy, faktury). Widać je też w Moje dokumenty → Umowy.
+          </DialogDescription>
         </DialogHeader>
         <ul className="space-y-1">
           {folders.length === 0 && <li className="text-sm text-muted-foreground">Nie ma jeszcze własnych teczek.</li>}
           {folders.map(f => (
             <li key={f.id} className="flex items-center justify-between gap-2 text-sm">
               {f.name}
-              <Button size="icon" variant="ghost" onClick={() => remove(f)} disabled={busy} aria-label={`Usuń teczkę ${f.name}`}>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => remove(f)}
+                disabled={busy}
+                aria-label={`Usuń teczkę ${f.name}`}
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </li>
           ))}
         </ul>
         <div className="flex gap-2">
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="Nazwa nowej teczki" onKeyDown={e => e.key === 'Enter' && add()} />
+          <Input
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder="Nazwa nowej teczki"
+            onKeyDown={e => e.key === 'Enter' && add()}
+          />
           <Button onClick={add} disabled={busy || !name.trim()}>
             <FolderPlus className="mr-1 h-4 w-4" /> Dodaj
           </Button>

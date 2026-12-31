@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * GET /api/team/access-history?companyId=… → historia nadawania i odbierania dostępu do firmy
- * (zaproszenia, przyjęcia, zmiany roli i uprawnień, odebrania). Widzi ją Właściciel i Administrator
+ * (zaproszenia, przyjęcia, zmiany roli i uprawnień, odebrania; zaproszenie i przyjęcie łączy w jeden wpis karta). Widzi ją Właściciel i Administrator
  * (bez głównej księgowej, jak historię logowań). Ostatnie 300 wpisów.
  */
 export async function GET(request: NextRequest) {
   const { access, error } = await getTeamAccess(request.nextUrl.searchParams.get('companyId'))
   if (error) return error
-  if (!access.canManage || (access as { chiefOnly?: boolean }).chiefOnly) return forbidden('Історію доступів бачить власник або адміністратор компанії')
+  if (!access.canManage || (access as { chiefOnly?: boolean }).chiefOnly)
+    return forbidden('Історію доступів бачить власник або адміністратор компанії')
 
   const { data, error: dbError } = await createServiceRoleClient()
     .from('company_access_events')
@@ -20,7 +22,8 @@ export async function GET(request: NextRequest) {
     .limit(300)
   if (dbError) {
     // Tabela jeszcze nie istnieje (migracja nieuruchomiona) – pusta historia zamiast błędu
-    if (/company_access_events/.test(dbError.message)) return NextResponse.json({ success: true, entries: [] })
+    if (/company_access_events/.test(safeErrorText(dbError.message)))
+      return NextResponse.json({ success: true, entries: [] })
     return NextResponse.json({ success: false, error: 'Не вдалося завантажити історію доступів' }, { status: 500 })
   }
   // Stan zaproszeń (oczekuje / wygasło / anulowane) – historia łączy zaproszenie i przyjęcie w jeden wpis
@@ -39,7 +42,8 @@ export async function GET(request: NextRequest) {
       .select('id, status, expires_at')
       .eq('company_id', access.company.id)
       .in('id', invIds)
-    for (const i of (invs ?? []) as { id: string; status: string | null; expires_at: string | null }[]) invState.set(i.id, i)
+    for (const i of (invs ?? []) as { id: string; status: string | null; expires_at: string | null }[])
+      invState.set(i.id, i)
   }
   const entries = (data ?? []).map(e => {
     const d = (e.details ?? {}) as Record<string, unknown>
@@ -59,6 +63,9 @@ export async function GET(request: NextRequest) {
       invitationId: typeof d.invitation_id === 'string' ? d.invitation_id : null,
       inviteStatus: typeof d.invitation_id === 'string' ? (invState.get(d.invitation_id)?.status ?? null) : null,
       inviteExpiresAt: typeof d.invitation_id === 'string' ? (invState.get(d.invitation_id)?.expires_at ?? null) : null,
+      scope: typeof d.scope === 'string' ? d.scope : null,
+      count: typeof d.count === 'number' ? d.count : null,
+      mailboxes: Array.isArray(d.mailboxes) ? (d.mailboxes as { email: string; from: string; to: string }[]) : null,
     }
   })
   return NextResponse.json({ success: true, entries }, { headers: { 'Cache-Control': 'private, no-store' } })

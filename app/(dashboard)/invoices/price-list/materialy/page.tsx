@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Check, ExternalLink, FileText, Link2, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
@@ -13,8 +14,15 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { PriceListTabs, ProposalBadge } from '@/components/invoicing/price-list-tabs'
 import { useCostingSettings } from '@/components/invoicing/costing-panel'
@@ -33,12 +41,27 @@ import {
 import type { PurchaseCoverage, PurchaseSummary } from '@/lib/invoicing/purchase-prices-store'
 import { cn } from '@/lib/utils'
 
-const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 4 })
+const money = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qty = (v: number) => v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 4 })
 const red = 'text-red-600 dark:text-red-400'
-const proposalLabel = (s: MaterialSource) => (s === 'producent' ? 'wg producenta, do weryfikacji' : s === 'faktura' ? 'cena z faktury, sprawdź' : 'propozycja AI, sprawdź')
+const proposalLabel = (s: MaterialSource) =>
+  s === 'producent'
+    ? 'wg producenta, do weryfikacji'
+    : s === 'faktura'
+      ? 'cena z faktury, sprawdź'
+      : 'propozycja AI, sprawdź'
 
-const EMPTY_MATERIAL = { name: '', brand: '', package_qty: '25', unit: 'kg', price_net: '', category: '', note: '', proposal: false, source: 'user' as MaterialSource }
+const EMPTY_MATERIAL = {
+  name: '',
+  brand: '',
+  package_qty: '25',
+  unit: 'kg',
+  price_net: '',
+  category: '',
+  note: '',
+  proposal: false,
+  source: 'user' as MaterialSource,
+}
 type MaterialForm = typeof EMPTY_MATERIAL
 interface KitRow {
   material_id: string
@@ -88,8 +111,12 @@ export default function MaterialsPage() {
     if (!companyId) return
     try {
       const [r, p] = await Promise.all([
-        api<{ materials: CostingMaterial[]; kits: CostingKit[]; setup?: string }>(`/api/invoicing/costing/materials?company_id=${companyId}`),
-        api<{ products: CatalogProduct[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`).catch(() => ({ products: [] as CatalogProduct[] })),
+        api<{ materials: CostingMaterial[]; kits: CostingKit[]; setup?: string }>(
+          `/api/invoicing/costing/materials?company_id=${companyId}`,
+        ),
+        api<{ products: CatalogProduct[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`).catch(() => ({
+          products: [] as CatalogProduct[],
+        })),
       ])
       setMaterials(r.materials)
       setKits(r.kits)
@@ -97,7 +124,9 @@ export default function MaterialsPage() {
       setProducts(p.products)
       const f = await api<{ coverage?: PurchaseCoverage; purchases?: Record<string, PurchaseSummary>; setup?: string }>(
         `/api/invoicing/costing/materials/from-invoices?company_id=${companyId}`,
-      ).catch(() => ({}) as { coverage?: PurchaseCoverage; purchases?: Record<string, PurchaseSummary>; setup?: string })
+      ).catch(
+        () => ({}) as { coverage?: PurchaseCoverage; purchases?: Record<string, PurchaseSummary>; setup?: string },
+      )
       setCoverage(f.coverage ?? null)
       setPurchases(f.purchases ?? {})
       setPurchaseSetup(f.setup ?? null)
@@ -120,16 +149,20 @@ export default function MaterialsPage() {
       let pending = 0
       try {
         for (let i = 0; i < 40; i++) {
-          const r = await api<{ created: number; pending: number; remaining: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
-            method: 'POST',
-            body: JSON.stringify({ company_id: companyId }),
-          })
+          const r = await api<{ created: number; pending: number; remaining: number; coverage: PurchaseCoverage }>(
+            '/api/invoicing/costing/materials/from-invoices',
+            {
+              method: 'POST',
+              body: JSON.stringify({ company_id: companyId }),
+            },
+          )
           created += r.created
           pending += r.pending
           setCoverage(r.coverage)
           if (r.remaining <= 0) break
         }
-        if (created || pending) toast.success(`Ceny z faktur: ${created} nowych materiałów, ${pending} nowych cen do decyzji`)
+        if (created || pending)
+          toast.success(`Ceny z faktur: ${created} nowych materiałów, ${pending} nowych cen do decyzji`)
         else if (!silent) toast.success('Brak nowych cen na fakturach zakupowych')
         await load()
       } catch (e) {
@@ -161,8 +194,14 @@ export default function MaterialsPage() {
       (!onlyProposals || kitProposals(k) > 0) &&
       matchesSearch([k.name, k.category, k.note, ...k.items.map(i => matMap.get(i.material_id)?.name ?? '')], q),
   )
-  const shownMaterials = (materials ?? []).filter(m => (!onlyProposals || m.proposal || m.pending_price != null) && matchesSearch([m.name, m.brand, m.category, m.note], q))
-  const proposalsCount = (materials ?? []).filter(m => m.proposal).length + kits.reduce((s, k) => s + k.items.filter(i => i.proposal).length, 0)
+  const shownMaterials = (materials ?? []).filter(
+    m =>
+      (!onlyProposals || m.proposal || m.pending_price != null) &&
+      matchesSearch([m.name, m.brand, m.category, m.note], q),
+  )
+  const proposalsCount =
+    (materials ?? []).filter(m => m.proposal).length +
+    kits.reduce((s, k) => s + k.items.filter(i => i.proposal).length, 0)
 
   const group = <T extends { category: string | null }>(xs: T[]) => {
     const map = new Map<string, T[]>()
@@ -173,7 +212,7 @@ export default function MaterialsPage() {
     return [...map.entries()]
   }
 
-  // --- materiał ---
+  // materiał
   const newMaterial = () => {
     setMatId(null)
     setMatForm(EMPTY_MATERIAL)
@@ -198,7 +237,10 @@ export default function MaterialsPage() {
     setSaving(true)
     try {
       const body = JSON.stringify({ ...matForm, company_id: companyId, type: 'material' })
-      const r = await api<{ repriced?: number }>(matId ? `/api/invoicing/costing/materials/${matId}` : '/api/invoicing/costing/materials', { method: matId ? 'PATCH' : 'POST', body })
+      const r = await api<{ repriced?: number }>(
+        matId ? `/api/invoicing/costing/materials/${matId}` : '/api/invoicing/costing/materials',
+        { method: matId ? 'PATCH' : 'POST', body },
+      )
       toast.success(r.repriced ? `Zapisano. Przeliczone pozycje cennika: ${r.repriced}` : 'Zapisano materiał')
       setMatOpen(false)
       await load()
@@ -209,7 +251,7 @@ export default function MaterialsPage() {
     }
   }
 
-  // --- zestaw ---
+  // zestaw
   const newKit = () => {
     setKitId(null)
     setKitForm({ ...EMPTY_KIT, items: [] })
@@ -239,7 +281,10 @@ export default function MaterialsPage() {
     setSaving(true)
     try {
       const body = JSON.stringify({ ...kitForm, company_id: companyId, type: 'kit' })
-      const r = await api<{ repriced?: number }>(kitId ? `/api/invoicing/costing/materials/${kitId}` : '/api/invoicing/costing/materials', { method: kitId ? 'PATCH' : 'POST', body })
+      const r = await api<{ repriced?: number }>(
+        kitId ? `/api/invoicing/costing/materials/${kitId}` : '/api/invoicing/costing/materials',
+        { method: kitId ? 'PATCH' : 'POST', body },
+      )
       toast.success(r.repriced ? `Zapisano. Przeliczone pozycje cennika: ${r.repriced}` : 'Zapisano zestaw')
       setKitOpen(false)
       await load()
@@ -252,12 +297,23 @@ export default function MaterialsPage() {
   /** „Aktualizuj” / „Pomiń” nową cenę z faktury (jednego materiału albo wszystkich). */
   const resolvePending = async (action: 'accept' | 'skip', ids: string[] | 'all') => {
     try {
-      const r = await api<{ count: number; coverage: PurchaseCoverage }>('/api/invoicing/costing/materials/from-invoices', {
-        method: 'POST',
-        body: JSON.stringify({ company_id: companyId, action, ...(ids === 'all' ? { all: true } : { material_ids: ids }) }),
-      })
+      const r = await api<{ count: number; coverage: PurchaseCoverage }>(
+        '/api/invoicing/costing/materials/from-invoices',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            company_id: companyId,
+            action,
+            ...(ids === 'all' ? { all: true } : { material_ids: ids }),
+          }),
+        },
+      )
       setCoverage(r.coverage)
-      toast.success(action === 'accept' ? `Zaktualizowano ceny: ${r.count}. Zestawy i cennik przeliczone dla nowych ofert.` : 'Pominięto nową cenę')
+      toast.success(
+        action === 'accept'
+          ? `Zaktualizowano ceny: ${r.count}. Zestawy i cennik przeliczone dla nowych ofert.`
+          : 'Pominięto nową cenę',
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -284,7 +340,10 @@ export default function MaterialsPage() {
 
   const approve = async (id: string, type: 'material' | 'kit') => {
     try {
-      const r = await api<{ repriced?: number }>(`/api/invoicing/costing/materials/${id}`, { method: 'PATCH', body: JSON.stringify({ type, approve: true }) })
+      const r = await api<{ repriced?: number }>(`/api/invoicing/costing/materials/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ type, approve: true }),
+      })
       toast.success(r.repriced ? `Zatwierdzone. Przeliczone pozycje cennika: ${r.repriced}` : 'Zatwierdzone')
       await load()
     } catch (e) {
@@ -293,15 +352,25 @@ export default function MaterialsPage() {
   }
   const toPriceList = async (kitIds: string[]) => {
     try {
-      const r = await api<{ created: number }>('/api/invoicing/costing/materials', { method: 'POST', body: JSON.stringify({ company_id: companyId, type: 'to_pricelist', kit_ids: kitIds }) })
-      toast.success(r.created ? `Dodane do cennika usług: ${r.created}. Robocizna na czerwono do sprawdzenia.` : 'Te zestawy są już w cenniku')
+      const r = await api<{ created: number }>('/api/invoicing/costing/materials', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId, type: 'to_pricelist', kit_ids: kitIds }),
+      })
+      toast.success(
+        r.created
+          ? `Dodane do cennika usług: ${r.created}. Robocizna na czerwono do sprawdzenia.`
+          : 'Te zestawy są już w cenniku',
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
   const remove = async (id: string, type: 'material' | 'kit', name: string) => {
-    const msg = type === 'material' ? `Usunąć materiał „${name}”? Zniknie też ze wszystkich zestawów.` : `Usunąć zestaw „${name}”? Pozycje cennika z tym zestawem zachowają obecne koszty.`
+    const msg =
+      type === 'material'
+        ? `Usunąć materiał „${name}”? Zniknie też ze wszystkich zestawów.`
+        : `Usunąć zestaw „${name}”? Pozycje cennika z tym zestawem zachowają obecne koszty.`
     if (!window.confirm(msg)) return
     try {
       await api(`/api/invoicing/costing/materials/${id}?type=${type}`, { method: 'DELETE' })
@@ -311,9 +380,16 @@ export default function MaterialsPage() {
     }
   }
 
-  const formKit = { items: kitForm.items.map(i => ({ ...i, consumption: Number(i.consumption.replace(',', '.')) || 0, reserve_pct: Number(i.reserve_pct.replace(',', '.')) || 0 })) }
+  const formKit = {
+    items: kitForm.items.map(i => ({
+      ...i,
+      consumption: Number(i.consumption.replace(',', '.')) || 0,
+      reserve_pct: Number(i.reserve_pct.replace(',', '.')) || 0,
+    })),
+  }
   const formCost = kitCost(formKit as Pick<CostingKit, 'items'>, matMap)
-  const setRow = (i: number, patch: Partial<KitRow>) => setKitForm(f => ({ ...f, items: f.items.map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
+  const setRow = (i: number, patch: Partial<KitRow>) =>
+    setKitForm(f => ({ ...f, items: f.items.map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
 
   if (!companyId) return <p className="p-6 text-muted-foreground">Wybierz firmę.</p>
   if (costing.loaded && !costing.settings)
@@ -326,7 +402,9 @@ export default function MaterialsPage() {
       </div>
     )
 
-  const matOptions = [...(materials ?? [])].sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'pl') || a.name.localeCompare(b.name, 'pl'))
+  const matOptions = [...(materials ?? [])].sort(
+    (a, b) => (a.category ?? '').localeCompare(b.category ?? '', 'pl') || a.name.localeCompare(b.name, 'pl'),
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
@@ -346,7 +424,11 @@ export default function MaterialsPage() {
         }
       />
 
-      {setup && <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{setup}</div>}
+      {setup && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          {setup}
+        </div>
+      )}
 
       {purchaseSetup && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
@@ -358,8 +440,9 @@ export default function MaterialsPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3 text-sm">
           <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 text-muted-foreground">
-            <span className="font-medium text-foreground">Ceny z faktur zakupu:</span> przejrzano {coverage.scanned} z {coverage.withXml} faktur z pobraną treścią
-            (faktur zakupowych w KSeF: {coverage.invoices}). Znaleziono {coverage.lines} pozycji z materiałami, {coverage.materials} materiałów ma cenę z faktury.
+            <span className="font-medium text-foreground">Ceny z faktur zakupu:</span> przejrzano {coverage.scanned} z{' '}
+            {coverage.withXml} faktur z pobraną treścią (faktur zakupowych w KSeF: {coverage.invoices}). Znaleziono{' '}
+            {coverage.lines} pozycji z materiałami, {coverage.materials} materiałów ma cenę z faktury.
             {coverage.withXml < coverage.invoices && ' Kolejne faktury dojdą same, gdy KSeF pobierze ich treść.'}
           </span>
           <Button size="sm" variant="outline" disabled={scanning} onClick={() => scanInvoices(false)}>
@@ -375,7 +458,8 @@ export default function MaterialsPage() {
             <span className={cn('font-medium', red)}>Nowe ceny z faktur: {coverage.pending}</span>
             <span className="text-muted-foreground">
               {' '}
-              — przy materiałach poniżej. „Aktualizuj” zmienia cenę w materiałach, zestawach i cenniku dla nowych ofert. Wysłane oferty i faktury zostają bez zmian.
+              — przy materiałach poniżej. „Aktualizuj” zmienia cenę w materiałach, zestawach i cenniku dla nowych ofert.
+              Wysłane oferty i faktury zostają bez zmian.
             </span>
           </span>
           <Button size="sm" variant="outline" onClick={() => resolvePending('accept', 'all')}>
@@ -389,8 +473,9 @@ export default function MaterialsPage() {
           <span className={cn('font-medium', red)}>Do sprawdzenia: {proposalsCount}</span>
           <span className="text-muted-foreground">
             {' '}
-            — na czerwono są ceny i zużycia zaproponowane przez AI, ceny z faktur zakupu oraz normy z kart producenta (Rigips). Popraw je albo kliknij „Zatwierdź”. Wartości z Kalkulatora Agnieszki są
-            oznaczone jako „Kalkulator”.
+            — na czerwono są ceny i zużycia zaproponowane przez AI, ceny z faktur zakupu oraz normy z kart producenta
+            (Rigips). Popraw je albo kliknij „Zatwierdź”. Wartości z Kalkulatora Agnieszki są oznaczone jako
+            „Kalkulator”.
           </span>
         </div>
       )}
@@ -398,7 +483,12 @@ export default function MaterialsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Szukaj, np. „klej”, „fuga”, „CW 75”…" value={q} onChange={e => setQ(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Szukaj, np. „klej”, „fuga”, „CW 75”…"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+          />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <Checkbox checked={onlyProposals} onCheckedChange={v => setOnlyProposals(!!v)} /> Tylko do sprawdzenia
@@ -419,8 +509,13 @@ export default function MaterialsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{cat}</h3>
                   {list.some(k => !usedBy.get(k.id)?.length) && (
-                    <Button size="sm" variant="outline" onClick={() => toPriceList(list.filter(k => !usedBy.get(k.id)?.length).map(k => k.id))}>
-                      <Plus className="mr-1.5 h-4 w-4" /> Dodaj do cennika usług ({list.filter(k => !usedBy.get(k.id)?.length).length})
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toPriceList(list.filter(k => !usedBy.get(k.id)?.length).map(k => k.id))}
+                    >
+                      <Plus className="mr-1.5 h-4 w-4" /> Dodaj do cennika usług (
+                      {list.filter(k => !usedBy.get(k.id)?.length).length})
                     </Button>
                   )}
                 </div>
@@ -437,21 +532,37 @@ export default function MaterialsPage() {
                               <div className="font-semibold leading-snug">{k.name}</div>
                               {k.note && <div className="mt-0.5 text-xs text-muted-foreground">{k.note}</div>}
                               {k.source_url && (
-                                <a href={k.source_url} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                <a
+                                  href={k.source_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                                >
                                   Karta systemu <ExternalLink className="h-3 w-3" />
                                 </a>
                               )}
                             </div>
                             <div className="flex shrink-0">
                               {props > 0 && (
-                                <Button size="sm" variant="ghost" className={red} title="Zatwierdź wszystkie składniki (zużycia i ceny materiałów)" onClick={() => approve(k.id, 'kit')}>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className={red}
+                                  title="Zatwierdź wszystkie składniki (zużycia i ceny materiałów)"
+                                  onClick={() => approve(k.id, 'kit')}
+                                >
                                   <Check className="h-4 w-4" />
                                 </Button>
                               )}
                               <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => editKit(k)}>
                                 <Pencil className="h-4 w-4" />
                               </Button>
-                              <Button size="sm" variant="ghost" aria-label="Usuń" onClick={() => remove(k.id, 'kit', k.name)}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label="Usuń"
+                                onClick={() => remove(k.id, 'kit', k.name)}
+                              >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </div>
@@ -467,17 +578,31 @@ export default function MaterialsPage() {
                               const m = matMap.get(it.material_id)
                               const flag = it.proposal || m?.proposal
                               return (
-                                <div key={it.id ?? i} className="grid grid-cols-[minmax(0,1fr)_5.5rem_3rem_4.5rem] items-baseline gap-2 px-2 py-1">
+                                <div
+                                  key={it.id ?? i}
+                                  className="grid grid-cols-[minmax(0,1fr)_5.5rem_3rem_4.5rem] items-baseline gap-2 px-2 py-1"
+                                >
                                   <span className="min-w-0 break-words">
                                     {m?.name ?? '(usunięty materiał)'}
-                                    {it.role === 'base' && <span className="ml-1 text-[10px] text-muted-foreground">(mat. podst.)</span>}
-                                    {it.source === 'kalkulator' && <span className="ml-1 text-[10px] text-muted-foreground">· Kalkulator</span>}
+                                    {it.role === 'base' && (
+                                      <span className="ml-1 text-[10px] text-muted-foreground">(mat. podst.)</span>
+                                    )}
+                                    {it.source === 'kalkulator' && (
+                                      <span className="ml-1 text-[10px] text-muted-foreground">· Kalkulator</span>
+                                    )}
                                   </span>
-                                  <span className={cn('text-right tabular-nums', it.proposal && red)} title={it.proposal ? proposalLabel(it.source) : undefined}>
+                                  <span
+                                    className={cn('text-right tabular-nums', it.proposal && red)}
+                                    title={it.proposal ? proposalLabel(it.source) : undefined}
+                                  >
                                     {qty(it.consumption)} {m?.unit}
                                   </span>
-                                  <span className="text-right tabular-nums text-muted-foreground">{qty(it.reserve_pct)}%</span>
-                                  <span className={cn('text-right tabular-nums', flag && red)}>{money(kitItemCost(it, m))}</span>
+                                  <span className="text-right tabular-nums text-muted-foreground">
+                                    {qty(it.reserve_pct)}%
+                                  </span>
+                                  <span className={cn('text-right tabular-nums', flag && red)}>
+                                    {money(kitItemCost(it, m))}
+                                  </span>
                                 </div>
                               )
                             })}
@@ -489,7 +614,8 @@ export default function MaterialsPage() {
                               </span>
                               {c.base > 0 && (
                                 <span>
-                                  Mat. podstawowy: <strong className="tabular-nums">{money(c.base)} грн</strong>/{k.unit}
+                                  Mat. podstawowy: <strong className="tabular-nums">{money(c.base)} грн</strong>/
+                                  {k.unit}
                                 </span>
                               )}
                               {props > 0 && <ProposalBadge label={`${props} do sprawdzenia`} />}
@@ -497,7 +623,11 @@ export default function MaterialsPage() {
                             {used.length ? (
                               <span className="text-xs text-muted-foreground">w cenniku: {used.length} poz.</span>
                             ) : (
-                              <button type="button" className="text-xs text-primary hover:underline" onClick={() => toPriceList([k.id])}>
+                              <button
+                                type="button"
+                                className="text-xs text-primary hover:underline"
+                                onClick={() => toPriceList([k.id])}
+                              >
                                 + dodaj do cennika usług
                               </button>
                             )}
@@ -530,63 +660,97 @@ export default function MaterialsPage() {
                       <span />
                     </div>
                     {list.map(m => (
-                      <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7.5rem]">
+                      <div
+                        key={m.id}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem_7.5rem]"
+                      >
                         <div className="min-w-0">
                           <div className="break-words font-medium leading-snug">{m.name}</div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             {m.brand && m.brand !== '—' && <span>{m.brand}</span>}
                             <span>· {SOURCE_LABEL[m.source]}</span>
-                            {purchases[m.id] ? (
-                              <PurchaseLink p={purchases[m.id]} />
-                            ) : (
-                              m.note && <span>· {m.note}</span>
-                            )}
+                            {purchases[m.id] ? <PurchaseLink p={purchases[m.id]} /> : m.note && <span>· {m.note}</span>}
                             {m.proposal && <ProposalBadge label={proposalLabel(m.source)} />}
                           </div>
                           {m.pending_price != null && (
                             <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-2 py-1 text-xs dark:border-red-900 dark:bg-red-950/20">
                               <span className={cn('font-medium', red)}>
-                                Nowa cena z faktury: {money(Number(m.pending_price))} грн (było {money(m.price_net)} грн)
+                                Nowa cena z faktury: {money(Number(m.pending_price))} грн (było {money(m.price_net)}{' '}
+                                грн)
                               </span>
                               {m.pending_invoice_id ? (
-                                <Link href={`/ksef/${m.pending_invoice_id}`} className="text-muted-foreground underline underline-offset-2" title={m.pending_note ?? ''}>
+                                <Link
+                                  href={`/ksef/${m.pending_invoice_id}`}
+                                  className="text-muted-foreground underline underline-offset-2"
+                                  title={m.pending_note ?? ''}
+                                >
                                   faktura
                                 </Link>
                               ) : null}
-                              <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => resolvePending('accept', [m.id])}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-6 px-2 text-xs"
+                                onClick={() => resolvePending('accept', [m.id])}
+                              >
                                 Aktualizuj
                               </Button>
-                              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => resolvePending('skip', [m.id])}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 px-2 text-xs"
+                                onClick={() => resolvePending('skip', [m.id])}
+                              >
                                 Pomiń
                               </Button>
                             </div>
                           )}
                           <div className="mt-1 text-xs tabular-nums text-muted-foreground md:hidden">
-                            {qty(m.package_qty)} {m.unit} · <span className={cn(m.proposal && red)}>{money(m.price_net)} грн</span> · {money(materialUnitPrice(m))} грн/{m.unit}
+                            {qty(m.package_qty)} {m.unit} ·{' '}
+                            <span className={cn(m.proposal && red)}>{money(m.price_net)} грн</span> ·{' '}
+                            {money(materialUnitPrice(m))} грн/{m.unit}
                           </div>
                         </div>
                         <span className="hidden text-right tabular-nums text-muted-foreground md:block">
                           {qty(m.package_qty)} {m.unit}
                         </span>
-                        <span className={cn('hidden text-right font-medium tabular-nums md:block', m.proposal && red)}>{money(m.price_net)} грн</span>
+                        <span className={cn('hidden text-right font-medium tabular-nums md:block', m.proposal && red)}>
+                          {money(m.price_net)} грн
+                        </span>
                         <span className="hidden text-right tabular-nums text-muted-foreground md:block">
                           {money(materialUnitPrice(m))}/{m.unit}
                         </span>
                         <div className="flex justify-end">
                           {m.proposal && (
-                            <Button size="sm" variant="ghost" className={red} title="Zatwierdź cenę" onClick={() => approve(m.id, 'material')}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className={red}
+                              title="Zatwierdź cenę"
+                              onClick={() => approve(m.id, 'material')}
+                            >
                               <Check className="h-4 w-4" />
                             </Button>
                           )}
                           {m.source === 'faktura' && (
-                            <Button size="sm" variant="ghost" title="Połącz z innym materiałem (np. ogólnym „Grunt pod płytki”)" onClick={() => setMergeFrom(m)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Połącz z innym materiałem (np. ogólnym „Grunt pod płytki”)"
+                              onClick={() => setMergeFrom(m)}
+                            >
                               <Link2 className="h-4 w-4" />
                             </Button>
                           )}
                           <Button size="sm" variant="ghost" aria-label="Edytuj" onClick={() => editMaterial(m)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" aria-label="Usuń" onClick={() => remove(m.id, 'material', m.name)}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Usuń"
+                            onClick={() => remove(m.id, 'material', m.name)}
+                          >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
@@ -626,8 +790,8 @@ export default function MaterialsPage() {
           <DialogHeader>
             <DialogTitle>Połącz z materiałem</DialogTitle>
             <DialogDescription>
-              „{mergeFrom?.name}” zniknie z listy, a jego zakupy z faktur będą od teraz ustalać cenę wybranego materiału (przeliczoną na jego opakowanie). Można łączyć tylko
-              materiały w tej samej jednostce ({mergeFrom?.unit}).
+              „{mergeFrom?.name}” zniknie z listy, a jego zakupy z faktur będą od teraz ustalać cenę wybranego materiału
+              (przeliczoną na jego opakowanie). Można łączyć tylko materiały w tej samej jednostce ({mergeFrom?.unit}).
             </DialogDescription>
           </DialogHeader>
           <Select value={mergeTo} onValueChange={setMergeTo}>
@@ -660,38 +824,79 @@ export default function MaterialsPage() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{matId ? 'Edytuj materiał' : 'Nowy materiał'}</DialogTitle>
-            <DialogDescription>Cena netto za całe opakowanie; koszt w zestawach liczy się z ceny za jednostkę.</DialogDescription>
+            <DialogDescription>
+              Cena netto za całe opakowanie; koszt w zestawach liczy się z ceny za jednostkę.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 space-y-1.5">
               <Label>Nazwa</Label>
-              <Input autoFocus value={matForm.name} placeholder="np. Klej elastyczny C2TE" onChange={e => setMatForm({ ...matForm, name: e.target.value })} />
+              <Input
+                aria-label="Nazwa"
+                autoFocus
+                value={matForm.name}
+                placeholder="np. Klej elastyczny C2TE"
+                onChange={e => setMatForm({ ...matForm, name: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Marka / produkt</Label>
-              <Input value={matForm.brand} placeholder="np. Mapei Keraflex" onChange={e => setMatForm({ ...matForm, brand: e.target.value })} />
+              <Input
+                aria-label="Marka / produkt"
+                value={matForm.brand}
+                placeholder="np. Mapei Keraflex"
+                onChange={e => setMatForm({ ...matForm, brand: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Kategoria</Label>
-              <Input list="material-categories" value={matForm.category} placeholder="np. Kleje" onChange={e => setMatForm({ ...matForm, category: e.target.value })} />
+              <Input
+                aria-label="Kategoria"
+                list="material-categories"
+                value={matForm.category}
+                placeholder="np. Kleje"
+                onChange={e => setMatForm({ ...matForm, category: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Ilość w opakowaniu</Label>
               <div className="flex gap-2">
-                <Input inputMode="decimal" value={matForm.package_qty} onChange={e => setMatForm({ ...matForm, package_qty: e.target.value })} />
-                <Input className="w-20" list="material-units" value={matForm.unit} onChange={e => setMatForm({ ...matForm, unit: e.target.value })} />
+                <Input
+                  aria-label="Ilość w opakowaniu"
+                  inputMode="decimal"
+                  value={matForm.package_qty}
+                  onChange={e => setMatForm({ ...matForm, package_qty: e.target.value })}
+                />
+                <Input
+                  className="w-20"
+                  list="material-units"
+                  value={matForm.unit}
+                  onChange={e => setMatForm({ ...matForm, unit: e.target.value })}
+                />
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Cena netto opakowania (грн)</Label>
-              <Input inputMode="decimal" value={matForm.price_net} placeholder="0,00" onChange={e => setMatForm({ ...matForm, price_net: e.target.value })} />
+              <Input
+                aria-label="Cena netto opakowania (грн)"
+                inputMode="decimal"
+                value={matForm.price_net}
+                placeholder="0,00"
+                onChange={e => setMatForm({ ...matForm, price_net: e.target.value })}
+              />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label>Uwagi</Label>
-              <Input value={matForm.note} placeholder="np. zużycie wg producenta 1,3 kg/m² na 1 mm" onChange={e => setMatForm({ ...matForm, note: e.target.value })} />
+              <Input
+                aria-label="Uwagi"
+                value={matForm.note}
+                placeholder="np. zużycie wg producenta 1,3 kg/m² na 1 mm"
+                onChange={e => setMatForm({ ...matForm, note: e.target.value })}
+              />
             </div>
             <label className="col-span-2 flex items-center gap-2 text-sm">
-              <Checkbox checked={matForm.proposal} onCheckedChange={v => setMatForm({ ...matForm, proposal: !!v })} /> Cena do sprawdzenia (pokazuj na czerwono)
+              <Checkbox checked={matForm.proposal} onCheckedChange={v => setMatForm({ ...matForm, proposal: !!v })} />{' '}
+              Cena do sprawdzenia (pokazuj na czerwono)
             </label>
           </div>
           <DialogFooter>
@@ -709,33 +914,68 @@ export default function MaterialsPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{kitId ? 'Edytuj zestaw' : 'Nowy zestaw'}</DialogTitle>
-            <DialogDescription>Zużycie podajesz w jednostce materiału (kg, l, szt.…) na jednostkę pracy. Zapas doliczy się do kosztu.</DialogDescription>
+            <DialogDescription>
+              Zużycie podajesz w jednostce materiału (kg, l, szt.…) na jednostkę pracy. Zapas doliczy się do kosztu.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_12rem]">
             <div className="space-y-1.5">
               <Label>Nazwa</Label>
-              <Input autoFocus value={kitForm.name} placeholder="np. Płytki 60x60" onChange={e => setKitForm({ ...kitForm, name: e.target.value })} />
+              <Input
+                aria-label="Nazwa"
+                autoFocus
+                value={kitForm.name}
+                placeholder="np. Płytki 60x60"
+                onChange={e => setKitForm({ ...kitForm, name: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>J.m. pracy</Label>
-              <Input list="kit-units" value={kitForm.unit} onChange={e => setKitForm({ ...kitForm, unit: e.target.value })} />
+              <Input
+                aria-label="J.m. pracy"
+                list="kit-units"
+                value={kitForm.unit}
+                onChange={e => setKitForm({ ...kitForm, unit: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Kategoria</Label>
-              <Input list="kit-categories" value={kitForm.category} onChange={e => setKitForm({ ...kitForm, category: e.target.value })} />
+              <Input
+                aria-label="Kategoria"
+                list="kit-categories"
+                value={kitForm.category}
+                onChange={e => setKitForm({ ...kitForm, category: e.target.value })}
+              />
             </div>
           </div>
           <div className="space-y-1.5">
             <Label>Opis</Label>
-            <Textarea rows={2} value={kitForm.note} onChange={e => setKitForm({ ...kitForm, note: e.target.value })} />
+            <Textarea
+              aria-label="Opis"
+              rows={2}
+              value={kitForm.note}
+              onChange={e => setKitForm({ ...kitForm, note: e.target.value })}
+            />
           </div>
           <div className="space-y-2">
             <Label>Składniki</Label>
             {kitForm.items.map((row, i) => {
               const m = matMap.get(row.material_id)
-              const c = kitItemCost({ consumption: Number(row.consumption.replace(',', '.')) || 0, reserve_pct: Number(row.reserve_pct.replace(',', '.')) || 0 }, m)
+              const c = kitItemCost(
+                {
+                  consumption: Number(row.consumption.replace(',', '.')) || 0,
+                  reserve_pct: Number(row.reserve_pct.replace(',', '.')) || 0,
+                },
+                m,
+              )
               return (
-                <div key={i} className={cn('grid gap-2 rounded-md border p-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_4.5rem_7.5rem_4.5rem_2rem]', row.proposal && 'border-red-300 dark:border-red-800')}>
+                <div
+                  key={i}
+                  className={cn(
+                    'grid gap-2 rounded-md border p-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_4.5rem_7.5rem_4.5rem_2rem]',
+                    row.proposal && 'border-red-300 dark:border-red-800',
+                  )}
+                >
                   <Select value={row.material_id} onValueChange={v => setRow(i, { material_id: v })}>
                     <SelectTrigger className="h-8 text-xs">
                       <SelectValue placeholder="Wybierz materiał" />
@@ -759,7 +999,13 @@ export default function MaterialsPage() {
                     <span className="text-[10px] text-muted-foreground">{m?.unit}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Input inputMode="decimal" className="h-8 text-xs" value={row.reserve_pct} title="Zapas %" onChange={e => setRow(i, { reserve_pct: e.target.value })} />
+                    <Input
+                      inputMode="decimal"
+                      className="h-8 text-xs"
+                      value={row.reserve_pct}
+                      title="Zapas %"
+                      onChange={e => setRow(i, { reserve_pct: e.target.value })}
+                    />
                     <span className="text-[10px] text-muted-foreground">%</span>
                   </div>
                   <Select value={row.role} onValueChange={v => setRow(i, { role: v as 'aux' | 'base' })}>
@@ -776,14 +1022,24 @@ export default function MaterialsPage() {
                     </SelectContent>
                   </Select>
                   <span className="self-center text-right text-xs tabular-nums">{money(c)} грн</span>
-                  <Button size="sm" variant="ghost" className="h-8 px-1" aria-label="Usuń składnik" onClick={() => setKitForm(f => ({ ...f, items: f.items.filter((_, j) => j !== i) }))}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-1"
+                    aria-label="Usuń składnik"
+                    onClick={() => setKitForm(f => ({ ...f, items: f.items.filter((_, j) => j !== i) }))}
+                  >
                     <X className="h-4 w-4" />
                   </Button>
                   {row.proposal && (
                     <div className="flex items-center gap-2 sm:col-span-6">
                       <ProposalBadge label={proposalLabel(row.source)} />
                       {row.note && <span className="text-[11px] text-muted-foreground">{row.note}</span>}
-                      <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => setRow(i, { proposal: false })}>
+                      <button
+                        type="button"
+                        className="text-[11px] text-primary hover:underline"
+                        onClick={() => setRow(i, { proposal: false })}
+                      >
                         zatwierdź
                       </button>
                     </div>
@@ -794,7 +1050,23 @@ export default function MaterialsPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setKitForm(f => ({ ...f, items: [...f.items, { material_id: '', consumption: '', reserve_pct: '10', role: 'aux', proposal: false, source: 'user', note: null }] }))}
+              onClick={() =>
+                setKitForm(f => ({
+                  ...f,
+                  items: [
+                    ...f.items,
+                    {
+                      material_id: '',
+                      consumption: '',
+                      reserve_pct: '10',
+                      role: 'aux',
+                      proposal: false,
+                      source: 'user',
+                      note: null,
+                    },
+                  ],
+                }))
+              }
             >
               <Plus className="mr-1 h-4 w-4" /> Dodaj składnik
             </Button>
@@ -823,13 +1095,16 @@ export default function MaterialsPage() {
   )
 }
 
-
 /** Odnośnik do faktury zakupu, z której pochodzi cena materiału. */
 function PurchaseLink({ p }: { p: PurchaseSummary }) {
   return (
     <span>
       ·{' '}
-      <Link href={`/ksef/${p.invoice_id}`} className="underline underline-offset-2 hover:text-foreground" title={p.line_name}>
+      <Link
+        href={`/ksef/${p.invoice_id}`}
+        className="underline underline-offset-2 hover:text-foreground"
+        title={p.line_name}
+      >
         faktura {p.invoice_number ?? ''}
       </Link>
       {p.seller_name ? `, ${p.seller_name}` : ''}

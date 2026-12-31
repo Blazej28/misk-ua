@@ -1,9 +1,9 @@
 /**
- * Głos w czacie MiSKI: tekst odpowiedzi do odczytania na głos (bez gwiazdek i adresów)
+ * Głos w czacie MiSKi: tekst odpowiedzi do odczytania na głos (bez gwiazdek i adresów)
  * oraz podział na krótkie kawałki (przeglądarki ucinają długie wypowiedzi).
  */
 
-/** Odpowiedź MiSKI → zwykły tekst do syntezy mowy: **pogrubienie** bez gwiazdek, [tekst](link) → tekst, gołe adresy → „link”. */
+/** Odpowiedź MiSKi → zwykły tekst do syntezy mowy: **pogrubienie** bez gwiazdek, [tekst](link) → tekst, gołe adresy → „link”. */
 export function speakableText(md: string): string {
   return md
     .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')

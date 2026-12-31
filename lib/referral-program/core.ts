@@ -1,3 +1,4 @@
+import { round2 } from '@/lib/utils'
 /**
  * Program polecający – czyste obliczenia (bez bazy), wspólne dla serwera i testów.
  *
@@ -16,7 +17,7 @@ export interface ReferralSettings {
   l2Pct: number
   /** Poziom 3 (polecający polecającego polecającego); 0 = brak trzeciego poziomu. */
   l3Pct: number
-  /** Rabat dla nowej, poleconej firmy (% od jej faktur za MiSK); 0 = bez rabatu (decyzja 8.12.2026: bez rabatu). */
+  /** Rabat dla nowej, poleconej firmy (% od jej faktur za MiSK); 0 = bez rabatu. */
   discountPct: number
   /** Od której daty wystawienia liczymy faktury (YYYY-MM-DD). */
   startDate: string
@@ -33,7 +34,7 @@ export const DEFAULT_SETTINGS: ReferralSettings = {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+export { round2 }
 
 function pct(v: unknown, fallback: number): number {
   const n = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v)
@@ -103,7 +104,11 @@ export function commissionAmount(base: number, percent: number): number {
  * Odliczenia na fakturze MiSK: najpierw rabat poleconej firmy (% od kwoty pozycji),
  * potem prowizje z salda polecającego – razem najwyżej do zera.
  */
-export function invoiceDeductions(subtotal: number, discountPct: number, balance: number): { discount: number; credit: number } {
+export function invoiceDeductions(
+  subtotal: number,
+  discountPct: number,
+  balance: number,
+): { discount: number; credit: number } {
   const s = Math.max(0, round2(subtotal))
   const discount = Math.min(s, commissionAmount(s, Math.max(0, discountPct)))
   const credit = Math.min(round2(s - discount), Math.max(0, round2(balance)))
@@ -145,15 +150,24 @@ export function randomCode(rand: () => number = Math.random): string {
 export const CODE_RE = /^[A-Z0-9]{6,12}$/
 
 export function normalizeCode(v: unknown): string | null {
-  const c = String(v ?? '').trim().toUpperCase()
+  const c = String(v ?? '')
+    .trim()
+    .toUpperCase()
   return CODE_RE.test(c) ? c : null
 }
 
 /** Status prowizji wg stanu faktury: tylko opłacona i nieanulowana faktura daje prowizję. */
-export function commissionStatusFor(inv: { status: string | null; payment_status: string | null }): 'accrued' | 'reversed' | null {
+export function commissionStatusFor(
+  inv: {
+    status: string | null
+    payment_status: string | null
+  },
+  /** Faktura wystawiona na 0 zł, bo program polecający odjął całą kwotę: nie ma czego płacić, prowizja w górę łańcucha się należy. */
+  nothingToPay = false,
+): 'accrued' | 'reversed' | null {
   if (inv.status === 'cancelled') return 'reversed'
   if (inv.status === 'draft') return null
-  return inv.payment_status === 'paid' ? 'accrued' : 'reversed'
+  return inv.payment_status === 'paid' || nothingToPay ? 'accrued' : 'reversed'
 }
 
 /** Kto może polecać jako firma: każda osoba w firmie poza księgową (każda ma własny link firmy). */
@@ -179,7 +193,7 @@ export function anonymizeLevelTwo(rows: { kind: string; amount: number }[]): Lev
 /**
  * Stawka partnerska linku (np. agencja, która sama opłaca kampanie): przez `months` miesięcy od przyjścia
  * każdej firmy z tego linku poziom 1 liczy się po `pct` zamiast zwykłej stawki; potem zwykłe stawki.
- * Dotyczy tylko firm poleconych bezpośrednio z linku (decyzja 11.12.2026) i tylko tych, które przyszły od `since`.
+ * Dotyczy tylko firm poleconych bezpośrednio z linku i tylko tych, które przyszły od `since`.
  * Poziomy 2 i 3 zawsze po zwykłych stawkach.
  */
 export interface PartnerTerms {
@@ -189,11 +203,18 @@ export interface PartnerTerms {
   since: string | null
 }
 
-export function partnerTerms(row: { partner_pct?: number | null; partner_months?: number | null; partner_since?: string | null } | null | undefined): PartnerTerms | null {
+export function partnerTerms(
+  row:
+    { partner_pct?: number | null; partner_months?: number | null; partner_since?: string | null } | null | undefined,
+): PartnerTerms | null {
   const pct = Number(row?.partner_pct)
   const months = Number(row?.partner_months)
   if (!row || row.partner_pct === null || row.partner_pct === undefined || !(pct > 0) || !(months > 0)) return null
-  return { pct: round2(pct), months: Math.round(months), since: row.partner_since ? String(row.partner_since).slice(0, 10) : null }
+  return {
+    pct: round2(pct),
+    months: Math.round(months),
+    since: row.partner_since ? String(row.partner_since).slice(0, 10) : null,
+  }
 }
 
 /** Data RRRR-MM-DD przesunięta o pełne miesiące (31.01 + 1 → 28/29.02). */
@@ -214,18 +235,100 @@ export function partnerUntil(p: PartnerTerms | null, referralDate: string): stri
 }
 
 /** Stawka partnerska dla faktury z dnia invoiceDate; null = liczymy zwykłą stawką. */
-export function partnerPctFor(p: PartnerTerms | null, level: 1 | 2 | 3, referralDate: string, invoiceDate: string): number | null {
+export function partnerPctFor(
+  p: PartnerTerms | null,
+  level: 1 | 2 | 3,
+  referralDate: string,
+  invoiceDate: string,
+): number | null {
   if (level !== 1) return null
   const until = partnerUntil(p, referralDate)
   return until && invoiceDate.slice(0, 10) < until ? p!.pct : null
 }
 
 /** Walidacja stawki partnerskiej z panelu superadmina: pusty procent = wyłączona. */
-export function cleanPartner(pctRaw: unknown, monthsRaw: unknown): { pct: number; months: number } | null | { error: string } {
-  if (pctRaw === null || pctRaw === undefined || pctRaw === '' || Number(String(pctRaw).replace(',', '.')) === 0) return null
+export function cleanPartner(
+  pctRaw: unknown,
+  monthsRaw: unknown,
+): { pct: number; months: number } | null | { error: string } {
+  if (pctRaw === null || pctRaw === undefined || pctRaw === '' || Number(String(pctRaw).replace(',', '.')) === 0)
+    return null
   const pct = Number(String(pctRaw).replace(',', '.'))
   if (!Number.isFinite(pct) || pct < 0 || pct > 50) return { error: 'Stawka partnerska musi być liczbą od 0 do 50' }
   const months = Number(monthsRaw)
   if (!Number.isInteger(months) || months < 1 || months > 120) return { error: 'Podaj liczbę miesięcy od 1 do 120' }
   return { pct: round2(pct), months }
+}
+
+/** Ile kto ma „pod sobą”: polecenia z linku na poziomie 1, 2 i 3 (tylko aktywne). */
+export interface Downline {
+  /** Poziom 1: polecone bezpośrednio (firmy i biura). */
+  l1: number
+  /** Z tego firmy (z przypiętą firmą) i osoby (różne konta, które zarejestrowały się z linku). */
+  l1Companies: number
+  l1People: number
+  /** Poziom 2 i 3: polecone przez poleconych. */
+  l2: number
+  l3: number
+  total: number
+}
+
+export interface DownlineRef {
+  referrer_code_id: string | null
+  level2_code_id: string | null
+  level3_code_id: string | null
+  referred_company_id: string | null
+  referred_user_id: string | null
+  status: string
+}
+
+const emptyDownline = (): Downline => ({ l1: 0, l1Companies: 0, l1People: 0, l2: 0, l3: 0, total: 0 })
+
+/** Liczy dla każdego linku polecenia na poziomach 1–3 (zablokowane polecenia się nie liczą). */
+export function downlineCounts(refs: DownlineRef[]): Map<string, Downline> {
+  const out = new Map<string, Downline>()
+  const people = new Map<string, Set<string>>()
+  const get = (id: string) => {
+    let d = out.get(id)
+    if (!d) out.set(id, (d = emptyDownline()))
+    return d
+  }
+  for (const r of refs) {
+    if (r.status !== 'active') continue
+    if (r.referrer_code_id) {
+      const id = String(r.referrer_code_id)
+      const d = get(id)
+      d.l1++
+      if (r.referred_company_id) d.l1Companies++
+      if (r.referred_user_id) {
+        const set = people.get(id) ?? new Set<string>()
+        set.add(String(r.referred_user_id))
+        people.set(id, set)
+      }
+    }
+    if (r.level2_code_id) get(String(r.level2_code_id)).l2++
+    if (r.level3_code_id) get(String(r.level3_code_id)).l3++
+  }
+  for (const [id, d] of out) {
+    d.l1People = people.get(id)?.size ?? 0
+    d.total = d.l1 + d.l2 + d.l3
+  }
+  return out
+}
+
+/** Naliczone prowizje linku z podziałem na poziomy (wiersze referral_commissions; cofnięte się nie liczą). */
+export function commissionsByLevel(
+  rows: { beneficiary_code_id: string | null; level: number; amount: number | string; status: string }[],
+): Map<string, { l1: number; l2: number; l3: number }> {
+  const out = new Map<string, { l1: number; l2: number; l3: number }>()
+  for (const r of rows) {
+    if (r.status !== 'accrued' || !r.beneficiary_code_id) continue
+    const id = String(r.beneficiary_code_id)
+    const e = out.get(id) ?? { l1: 0, l2: 0, l3: 0 }
+    const lv = Number(r.level)
+    const key = lv === 1 ? 'l1' : lv === 2 ? 'l2' : 'l3'
+    e[key] = round2(e[key] + Number(r.amount))
+    out.set(id, e)
+  }
+  return out
 }

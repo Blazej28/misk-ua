@@ -1,7 +1,9 @@
+import { apiError } from '@/lib/http/api-errors'
+import { canAccessCompany } from '@/lib/auth/company-access'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { z } from 'zod'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { getRequestUser } from '@/lib/session'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { EditLine, setPhotoPayment, updatePhotoInvoice } from '@/lib/documents/photo-purchase'
 
@@ -21,17 +23,27 @@ const Body = z.object({
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getRequestUser()
-  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
   const { id } = await params
-  const { data: inv } = await createServiceRoleClient().from('ksef_imported_invoices').select('id, company_id').eq('id', id).maybeSingle()
-  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  if (!(await hasCompanyAccess(user.id, inv.company_id, user.role, 'documents'))) return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
+  const { data: inv } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('id, company_id')
+    .eq('id', id)
+    .maybeSingle()
+  if (!inv) return apiError(404, 'invoice_not_found')
+  if (!(await canAccessCompany(user, inv.company_id, { permission: 'documents', write: true })))
+    return apiError(403, 'forbidden')
   const parsed = Body.safeParse(await request.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: 'Sprawdź pozycje: nazwa, ilość i kwota są wymagane' }, { status: 400 })
+  if (!parsed.success)
+    return NextResponse.json({ error: 'Sprawdź pozycje: nazwa, ilość i kwota są wymagane' }, { status: 400 })
   after(() => checkCompanyIfClosed(inv.company_id))
   const r = await updatePhotoInvoice(id, parsed.data)
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
-  const { data: fresh } = await createServiceRoleClient().from('ksef_imported_invoices').select('*').eq('id', id).maybeSingle()
+  const { data: fresh } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
   return NextResponse.json({ invoice: fresh })
 }
 
@@ -41,17 +53,27 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getRequestUser()
-  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
   const { id } = await params
-  const { data: inv } = await createServiceRoleClient().from('ksef_imported_invoices').select('id, company_id').eq('id', id).maybeSingle()
-  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  if (!(await hasCompanyAccess(user.id, inv.company_id, user.role, 'documents'))) return NextResponse.json({ error: 'Brak dostępu' }, { status: 403 })
+  const { data: inv } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('id, company_id')
+    .eq('id', id)
+    .maybeSingle()
+  if (!inv) return apiError(404, 'invoice_not_found')
+  if (!(await canAccessCompany(user, inv.company_id, { permission: 'documents', write: true })))
+    return apiError(403, 'forbidden')
   const body = (await request.json().catch(() => ({}))) as { payment_method?: string }
   const m = body.payment_method
-  if (m !== 'cash' && m !== 'card' && m !== 'mobile' && m !== 'transfer') return NextResponse.json({ error: 'Wybierz sposób zapłaty' }, { status: 400 })
+  if (m !== 'cash' && m !== 'card' && m !== 'mobile' && m !== 'transfer')
+    return NextResponse.json({ error: 'Wybierz sposób zapłaty' }, { status: 400 })
   after(() => checkCompanyIfClosed(inv.company_id))
   const r = await setPhotoPayment(id, m)
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
-  const { data: fresh } = await createServiceRoleClient().from('ksef_imported_invoices').select('*').eq('id', id).maybeSingle()
+  const { data: fresh } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
   return NextResponse.json({ invoice: fresh, refund: r.refund })
 }

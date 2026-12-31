@@ -1,8 +1,9 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import type { ProposalGroup } from '@/lib/value-survey/core'
 import { needsPrompt, normalizeNeedGroups, type NeedItem } from './needs'
+import { AI_MODELS } from '@/lib/ai/models'
 
-const MODELS = [process.env.ONBOARDING_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.ONBOARDING_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -12,7 +13,15 @@ export async function groupNeeds(items: NeedItem[]): Promise<{ groups: ProposalG
   const { prompt, byN } = needsPrompt(items)
   for (const model of MODELS) {
     try {
-      const { text } = await generateText({ model, abortSignal: AbortSignal.timeout(100_000), maxOutputTokens: 6_000, prompt })
+      const { text } = await generateTextTracked(
+        { source: 'onboarding_needs' },
+        {
+          model,
+          abortSignal: AbortSignal.timeout(100_000),
+          maxOutputTokens: 6_000,
+          prompt,
+        },
+      )
       const m = text.match(/\[[\s\S]*\]/)
       if (!m) continue
       const raw = (JSON.parse(m[0]) as { ids?: unknown }[]).map(g => ({

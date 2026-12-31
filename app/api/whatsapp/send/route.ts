@@ -1,9 +1,10 @@
+import { apiError } from '@/lib/http/api-errors'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { metaConfigured, metaFromNumber, metaSendMedia, metaSendText } from '@/lib/whatsapp/meta'
+import { metaConfigured, metaFromNumber } from '@/lib/whatsapp/meta'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireUser, companyIdsForUser } from '@/lib/auth/company-access'
-import { sendOrQueueWhatsApp, sessionOpen } from '@/lib/whatsapp/send'
-
+import { requireUser, accountantCompanyIds, companyIdsForUser } from '@/lib/auth/company-access'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { deliverWhatsApp, sendOrQueueWhatsApp, sessionOpen } from '@/lib/whatsapp/send'
 
 // Send WhatsApp message
 export async function POST(request: NextRequest) {
@@ -13,10 +14,29 @@ export async function POST(request: NextRequest) {
     // Wysłać wiadomość można tylko do numeru z rozmowy firmy, do której użytkownik ma dostęp
     const __u = await requireUser()
     if (__u.error) return __u.error
-    const __b = await request.clone().json().catch(() => ({}))
+    const __b = await request
+      .clone()
+      .json()
+      .catch(() => ({}))
     const __to = String(__b?.to ?? '')
     const __wa = __to.startsWith('whatsapp:') ? __to : `whatsapp:${__to}`
-    const __ids = await companyIdsForUser(__u.user)
+    // Z numeru MiSKi (podpis „od Twojej księgowej”) pisze tylko księgowa firmy, do numerów z rozmów jej klientów;
+    // Kadry, Fakturzysta czy Administrator nie (F-3/G-3, przegląd 15.12). Superadmin bez ograniczeń.
+    const __ids = __u.user.role === 'super_admin' ? null : await accountantCompanyIds(__u.user.id)
+    // Załącznik tylko z plików aplikacji (prywatny Blob / ten serwer), nie z dowolnego adresu
+    const __media = typeof __b?.mediaUrl === 'string' ? __b.mediaUrl : ''
+    if (__media) {
+      let ok = false
+      try {
+        const m = new URL(__media)
+        ok =
+          m.protocol === 'https:' &&
+          (m.host === request.nextUrl.host || /\.blob\.vercel-storage\.com$/i.test(m.hostname))
+      } catch {
+        ok = false
+      }
+      if (!ok) return NextResponse.json({ error: 'Nieprawidłowy adres załącznika' }, { status: 400 })
+    }
     __userId = __u.user.id
     __allowed = __ids
     if (__ids !== null) {
@@ -35,19 +55,16 @@ export async function POST(request: NextRequest) {
   }
   try {
     const { to, message, mediaUrl, template } = await request.json()
-    
+
     if (!to || !message) {
-      return NextResponse.json(
-        { error: 'Missing required fields: to, message' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Missing required fields: to, message' }, { status: 400 })
     }
-    
+
     if (!metaConfigured()) {
       return NextResponse.json({ error: 'WhatsApp (Meta) nie jest skonfigurowany' }, { status: 500 })
     }
     const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
-    // Poza oknem 24 h: szablon „w MiSKA czeka na Ciebie wiadomość”, a treść wyjdzie, gdy osoba odpisze
+    // Poza oknem 24 h: szablon „w MiSKa czeka na Ciebie wiadomość”, a treść wyjdzie, gdy osoba odpisze
     if (!mediaUrl && !(await sessionOpen(toWa))) {
       const last = await lastConversation(toWa, __allowed)
       const q = await sendOrQueueWhatsApp({
@@ -71,18 +88,33 @@ export async function POST(request: NextRequest) {
           : `Treść czeka w kolejce, ale powiadomienie nie wyszło (${q.error}). Dojdzie, gdy osoba sama napisze.`,
       })
     }
-    const r = mediaUrl
-      ? await metaSendMedia(toWa, mediaUrl, { caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) })
-      : await metaSendText(toWa, message)
-    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 })
-    await saveOutgoing({ to: toWa, from: metaFromNumber(), body: message, sid: r.id, status: 'sent', mediaUrl, userId: __userId, allowed: __allowed })
+    const r = await deliverWhatsApp(
+      toWa,
+      mediaUrl ? { mediaUrl, caption: message, image: /\.(jpe?g|png|webp)(\?|$)/i.test(mediaUrl) } : { text: message },
+    )
+    if (!r.ok) {
+      console.error('[whatsapp/send] Meta:', r.error)
+      return NextResponse.json(
+        { error: 'WhatsApp nie przyjął wiadomości. Spróbuj ponownie za chwilę.' },
+        { status: 502 },
+      )
+    }
+    await saveOutgoing({
+      to: toWa,
+      from: metaFromNumber(),
+      body: message,
+      sid: r.id,
+      status: 'sent',
+      mediaUrl,
+      userId: __userId,
+      allowed: __allowed,
+    })
     return NextResponse.json({ success: true, messageSid: r.id, status: 'sent' })
-    
   } catch (error) {
     console.error('WhatsApp send error:', error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to send message' },
-      { status: 500 }
+      { error: safeErrorText(error instanceof Error ? error.message : 'Failed to send message') },
+      { status: safeErrorStatus(error instanceof Error ? error.message : 'Failed to send message') },
     )
   }
 }
@@ -149,10 +181,14 @@ export async function GET(request: NextRequest) {
   const messageSid = new URL(request.url).searchParams.get('messageSid')
   if (!messageSid) return NextResponse.json({ error: 'Missing messageSid parameter' }, { status: 400 })
   const ids = await companyIdsForUser(u.user)
-  let q = createServiceRoleClient().from('whatsapp_messages').select('message_sid, status').eq('message_sid', messageSid).limit(1)
+  let q = createServiceRoleClient()
+    .from('whatsapp_messages')
+    .select('message_sid, status')
+    .eq('message_sid', messageSid)
+    .limit(1)
   if (ids !== null) q = q.in('company_id', ids)
   const { data } = await q
   const m = data?.[0]
-  if (!m) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  if (!m) return apiError(404, 'not_found')
   return NextResponse.json({ sid: m.message_sid, status: m.status, errorCode: null, errorMessage: null })
 }

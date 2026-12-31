@@ -4,6 +4,7 @@ import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
 import { detectTemplate, isInspectionCommand, parsePeriod, periodLabel } from './core'
 import { buildView, createInspection } from './store'
 import { COMMAND_WORDS, IS, IT, PERIOD_WORDS, TEMPLATES } from './texts'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * Polecenie w czacie MiSKI: „mam kontrolę ZUS, przygotuj dokumenty od 01.2025 do 06.2025”.
@@ -22,7 +23,7 @@ export async function inspectionCommand(input: {
   if (!access.isSuperAdmin && !access.permissions.includes('documents')) return { intent, reply: IS.miskaNoRight }
   const tpl = detectTemplate(text, TEMPLATES)
   if (!tpl) return { intent, reply: IS.miskaWhichKind(TEMPLATES.map(t => `${t.label} (${t.authority})`)) }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const period = parsePeriod(text, today, PERIOD_WORDS)
   if (!period) return { intent, reply: IS.miskaNoPeriod(tpl.label) }
   const db = createServiceRoleClient()
@@ -35,7 +36,11 @@ export async function inspectionCommand(input: {
     createdBy: access.user.id,
   })
   if (!r.row)
-    return { intent, reply: r.error && /authority_inspections|42P01/.test(r.error) ? IS.missingTable : IS.noticeFailed }
+    return {
+      intent,
+      reply:
+        r.error && /authority_inspections|42P01|aktualizację bazy/.test(r.error) ? IS.missingTable : IS.noticeFailed,
+    }
   const href = `/client/kontrole/${r.row.id}`
   const actions: MiskaAssistantAction[] = [{ type: 'navigate', href, title: IT.title }]
   const label = periodLabel(period.from, period.to)

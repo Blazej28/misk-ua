@@ -1,11 +1,94 @@
+import { outOfTime } from '@/lib/cron/partial'
+import { distinctValues, fetchAll, PAGE_SIZE, rowsIn } from '@/lib/supabase/fetch-all'
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { linesFromFa } from '@/lib/invoicing/line-allocations-core'
 import { z } from 'zod'
-import { extractWzNumbers, matchInvoiceLines, sameSupplier, wholeInvoiceProject, wzKey, type WzLine } from './wz-core'
+import {
+  compareWzInvoice,
+  extractWzNumbers,
+  matchInvoiceLines,
+  sameSupplier,
+  splitAllocation,
+  suggestWzForInvoice,
+  wholeInvoiceProject,
+  wzAccrualByProject,
+  wzKey,
+  type WzCheck,
+  type WzLine,
+} from './wz-core'
 import { WZ_AI_PROMPT, WZ_T } from './wz-texts'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { AI_MODELS } from '@/lib/ai/models'
+
+/**
+ * Porównuje fakturę z powiązanymi WZ (pozycje, ilości, wartości, dostawca) i zapisuje wynik (wz_check).
+ * Faktura z WZ dostaje status „do zatwierdzenia” (proposed); reset = true cofa wcześniejsze zatwierdzenie,
+ * bo zmieniły się WZ albo powiązania. Faktura bez WZ traci porównanie i status.
+ */
+export async function checkInvoiceWz(invoiceId: string, opts: { reset?: boolean } = {}): Promise<WzCheck | null> {
+  const supabase = createServiceRoleClient()
+  const { data: invoice } = await supabase
+    .from('ksef_imported_invoices')
+    .select('id, seller_nip, seller_name, net_amount, gross_amount, xml_content, wz_status')
+    .eq('id', invoiceId)
+    .maybeSingle()
+  if (!invoice) return null
+  const { data: notes } = await supabase
+    .from('received_delivery_notes')
+    .select(
+      'number, supplier_nip, supplier_name, lines:received_delivery_note_lines(name, quantity, unit_price, net_amount)',
+    )
+    .eq('invoice_id', invoiceId)
+  const now = new Date().toISOString()
+  if (!notes?.length) {
+    await supabase
+      .from('ksef_imported_invoices')
+      .update({ wz_check: null, wz_status: null, wz_approved_at: null, wz_approved_by: null })
+      .eq('id', invoiceId)
+    return null
+  }
+  const lines = await invoiceLinesForCompare(supabase, {
+    ...invoice,
+    net_amount: Number(invoice.net_amount) || 0,
+    gross_amount: Number(invoice.gross_amount) || 0,
+  } as never)
+  const check = compareWzInvoice(
+    {
+      seller_nip: invoice.seller_nip as string | null,
+      seller_name: invoice.seller_name as string | null,
+      net_amount: Number(invoice.net_amount) || 0,
+      lines,
+    },
+    notes.map(n => ({
+      number: n.number as string,
+      supplier_nip: n.supplier_nip as string | null,
+      supplier_name: n.supplier_name as string | null,
+      lines: (
+        (n.lines ?? []) as {
+          name: string
+          quantity: number | null
+          unit_price: number | null
+          net_amount: number | null
+        }[]
+      ).map(l => ({
+        name: l.name,
+        quantity: l.quantity == null ? null : Number(l.quantity),
+        unit_price: l.unit_price == null ? null : Number(l.unit_price),
+        net_amount: l.net_amount == null ? null : Number(l.net_amount),
+      })),
+    })),
+    now,
+  )
+  const update: Record<string, unknown> = { wz_check: check }
+  if (opts.reset || !invoice.wz_status)
+    Object.assign(update, { wz_status: 'proposed', wz_approved_at: null, wz_approved_by: null })
+  await supabase.from('ksef_imported_invoices').update(update).eq('id', invoiceId)
+  return check
+}
 
 /**
  * WZ od dostawców – część serwerowa:
@@ -17,7 +100,7 @@ import { WZ_AI_PROMPT, WZ_T } from './wz-texts'
 
 type Supa = ReturnType<typeof createServiceRoleClient>
 
-const MODELS = [process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.DOCUMENT_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 export const WZ_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
@@ -34,6 +117,8 @@ const WzAi = z.object({
         name: z.string().nullish().catch(null),
         quantity: z.union([z.number(), z.string()]).nullish().catch(null),
         unit: z.string().nullish().catch(null),
+        unit_price: z.union([z.number(), z.string()]).nullish().catch(null),
+        net_amount: z.union([z.number(), z.string()]).nullish().catch(null),
       }),
     )
     .catch([]),
@@ -45,7 +130,13 @@ export interface WzReading {
   supplier_name: string | null
   supplier_nip: string | null
   project_id: string | null
-  lines: { name: string; quantity: number | null; unit: string | null }[]
+  lines: {
+    name: string
+    quantity: number | null
+    unit: string | null
+    unit_price: number | null
+    net_amount: number | null
+  }[]
 }
 
 const isoDate = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
@@ -64,9 +155,13 @@ export async function readWzFile(opts: {
 }): Promise<WzReading | { error: string }> {
   const { bytes, mime } = opts
   if (!WZ_FILE_TYPES.includes(mime)) return { error: WZ_T.errFileType }
-  const prompt = WZ_AI_PROMPT(opts.company, opts.projects.map(p => p.name))
+  const prompt = WZ_AI_PROMPT(
+    opts.company,
+    opts.projects.map(p => p.name),
+  )
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -75,7 +170,9 @@ export async function readWzFile(opts: {
           {
             role: 'user',
             content: [
-              mime === 'application/pdf' ? { type: 'file', data: bytes, mediaType: 'application/pdf' } : { type: 'image', image: bytes, mediaType: mime },
+              mime === 'application/pdf'
+                ? { type: 'file', data: bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: bytes, mediaType: mime },
               { type: 'text', text: prompt },
             ],
           },
@@ -87,7 +184,9 @@ export async function readWzFile(opts: {
       const r = WzAi.safeParse(JSON.parse(m[0]))
       if (!r.success) continue
       const ai = r.data
-      const proj = ai.project ? opts.projects.find(p => p.name.toLowerCase() === String(ai.project).toLowerCase()) : null
+      const proj = ai.project
+        ? opts.projects.find(p => p.name.toLowerCase() === String(ai.project).toLowerCase())
+        : null
       return {
         number: ai.number?.trim().slice(0, 80) || null,
         issue_date: isoDate(ai.issue_date),
@@ -95,7 +194,13 @@ export async function readWzFile(opts: {
         supplier_nip: ai.supplier_tax_id?.replace(/[^\dA-Za-z]/g, '').slice(0, 20) || null,
         project_id: proj?.id ?? null,
         lines: ai.items
-          .map(i => ({ name: (i.name ?? '').trim().slice(0, 500), quantity: qty(i.quantity), unit: i.unit?.trim().slice(0, 20) || null }))
+          .map(i => ({
+            name: (i.name ?? '').trim().slice(0, 500),
+            quantity: qty(i.quantity),
+            unit: i.unit?.trim().slice(0, 20) || null,
+            unit_price: qty(i.unit_price),
+            net_amount: qty(i.net_amount),
+          }))
           .filter(i => i.name),
       }
     } catch (e) {
@@ -140,7 +245,13 @@ export async function scanInvoices(supabase: Supa, companyId: string, limit = 20
   }
   const now = new Date().toISOString()
   for (const inv of data ?? []) {
-    const keys = [...new Set(invoiceWzNumbers(inv).map(n => wzKey(n)).filter(Boolean))]
+    const keys = [
+      ...new Set(
+        invoiceWzNumbers(inv)
+          .map(n => wzKey(n))
+          .filter(Boolean),
+      ),
+    ]
     await supabase
       .from('ksef_imported_invoices')
       .update({ wz_numbers: keys.length ? keys : null, wz_scanned_at: now })
@@ -182,9 +293,17 @@ export async function linkAndApply(companyId: string, opts: { noteIds?: string[]
   const touched = new Set<string>()
   const now = new Date().toISOString()
   for (const n of notes) {
-    const inv = (invoices ?? []).find(i => (i.wz_numbers as string[] | null)?.includes(n.number_key as string) && sameSupplier(i.seller_nip as string | null, n.supplier_nip as string | null))
+    const inv = (invoices ?? []).find(
+      i =>
+        (i.wz_numbers as string[] | null)?.includes(n.number_key as string) &&
+        sameSupplier(i.seller_nip as string | null, n.supplier_nip as string | null),
+    )
     if (!inv) continue
-    const { error: e } = await supabase.from('received_delivery_notes').update({ invoice_id: inv.id, matched_at: now, updated_at: now }).eq('id', n.id).is('invoice_id', null)
+    const { error: e } = await supabase
+      .from('received_delivery_notes')
+      .update({ invoice_id: inv.id, matched_at: now, updated_at: now })
+      .eq('id', n.id)
+      .is('invoice_id', null)
     if (!e) {
       linked++
       touched.add(inv.id as string)
@@ -193,9 +312,12 @@ export async function linkAndApply(companyId: string, opts: { noteIds?: string[]
   let applied = 0
   for (const id of touched) {
     const inv = (invoices ?? []).find(i => i.id === id)
-    if (!inv || inv.wz_applied_at || inv.project_id || inv.cost_split) continue
-    const r = await applyWzToInvoice(id, { force: false })
-    if ('ok' in r && r.ok) applied++
+    if (inv && !inv.wz_applied_at && !inv.project_id && !inv.cost_split) {
+      const r = await applyWzToInvoice(id, { force: false })
+      if ('ok' in r && r.ok) applied++
+    }
+    // Porównanie z WZ i propozycja rozliczenia do zatwierdzenia przez księgową
+    await checkInvoiceWz(id, { reset: true }).catch(e => console.error('[wz-check]', (e as Error).message))
   }
   return { linked, applied }
 }
@@ -210,7 +332,9 @@ export async function linkAndApplyQuietly(companyId: string) {
   }
 }
 
-export type ApplyResult = { ok: true; mode: 'whole' | 'split'; project_id: string | null; assigned: number; total: number } | { ok: false; error: string }
+export type ApplyResult =
+  | { ok: true; mode: 'whole' | 'split'; project_id: string | null; assigned: number; total: number }
+  | { ok: false; error: string }
 
 /**
  * Projekty z pozycji powiązanych WZ → faktura zakupowa.
@@ -221,7 +345,9 @@ export async function applyWzToInvoice(invoiceId: string, opts: { force: boolean
   const supabase = createServiceRoleClient()
   const { data: invoice } = await supabase
     .from('ksef_imported_invoices')
-    .select('id, company_id, subject_type, xml_content, project_id, category_id, scope_id, cost_split, net_amount, gross_amount')
+    .select(
+      'id, company_id, subject_type, xml_content, project_id, category_id, scope_id, cost_split, net_amount, gross_amount',
+    )
     .eq('id', invoiceId)
     .maybeSingle()
   if (!invoice || invoice.subject_type !== 'Subject2') return { ok: false, error: WZ_T.errNoInvoice }
@@ -229,7 +355,12 @@ export async function applyWzToInvoice(invoiceId: string, opts: { force: boolean
   const { data: notes } = await supabase.from('received_delivery_notes').select('id').eq('invoice_id', invoiceId)
   const noteIds = (notes ?? []).map(n => n.id as string)
   if (!noteIds.length) return { ok: false, error: WZ_T.errNoLinkedWz }
-  const { data: wzLines } = await supabase.from('received_delivery_note_lines').select('line_no, name, quantity, unit, project_id').in('note_id', noteIds)
+  const { data: wzLines } = await rowsIn(noteIds, part =>
+    supabase
+      .from('received_delivery_note_lines')
+      .select('line_no, name, quantity, unit, project_id, unit_price, net_amount')
+      .in('note_id', part),
+  )
   const lines = (wzLines ?? []) as WzLine[]
   if (!lines.some(l => l.project_id)) return { ok: false, error: WZ_T.errWzNotDescribed }
 
@@ -253,20 +384,25 @@ export async function applyWzToInvoice(invoiceId: string, opts: { force: boolean
       .from('ksef_imported_invoices')
       .update({ project_id: whole, cost_split: false, wz_applied_at: now, updated_at: now })
       .eq('id', invoiceId)
-    if (error) return { ok: false, error: error.message }
+    if (error) return { ok: false, error: safeErrorText(error.message) }
     return { ok: true, mode: 'whole', project_id: whole, assigned: invLines.length, total: invLines.length }
   }
 
-  const byLine = new Map(matches.map(m => [m.line_no, m.project_id]))
-  const rows = invLines.map(l => ({
-    ...l,
-    company_id: invoice.company_id,
-    invoice_id: invoiceId,
-    project_id: byLine.get(l.line_no) ?? null,
-    category_id: invoice.category_id ?? null,
-    scope_id: invoice.scope_id ?? null,
-    updated_at: now,
-  }))
+  const byLine = new Map(matches.map(m => [m.line_no, m]))
+  // Pozycja z towarem rozpisanym na WZ na kilka projektów dzieli się na części (numery od 20001)
+  let extraNo = Math.max(20_000, ...invLines.map(l => l.line_no))
+  const rows = invLines.flatMap(l => {
+    const m = byLine.get(l.line_no)
+    const parts = m?.parts?.length ? m.parts : [{ project_id: m?.project_id ?? null, share: 1 }]
+    return splitAllocation(l, parts, () => ++extraNo).map(r => ({
+      ...r,
+      company_id: invoice.company_id,
+      invoice_id: invoiceId,
+      category_id: invoice.category_id ?? null,
+      scope_id: invoice.scope_id ?? null,
+      updated_at: now,
+    }))
+  })
   const del = await supabase.from('invoice_line_allocations').delete().eq('invoice_id', invoiceId)
   if (del.error) return { ok: false, error: del.error.message }
   const ins = await supabase.from('invoice_line_allocations').insert(rows)
@@ -275,6 +411,250 @@ export async function applyWzToInvoice(invoiceId: string, opts: { force: boolean
     .from('ksef_imported_invoices')
     .update({ cost_split: true, project_id: null, wz_applied_at: now, updated_at: now })
     .eq('id', invoiceId)
-  if (error) return { ok: false, error: error.message }
-  return { ok: true, mode: 'split', project_id: null, assigned: rows.filter(r => r.project_id).length, total: rows.length }
+  if (error) return { ok: false, error: safeErrorText(error.message) }
+  return {
+    ok: true,
+    mode: 'split',
+    project_id: null,
+    assigned: rows.filter(r => r.project_id).length,
+    total: rows.length,
+  }
+}
+
+/** Pozycje faktury do porównania: zapisane (podział) albo z XML; bez XML – jedna pozycja „Cała faktura”. */
+async function invoiceLinesForCompare(
+  supabase: Supa,
+  invoice: { id: string; xml_content: string | null; net_amount: number; gross_amount: number },
+) {
+  const { data: saved } = await supabase
+    .from('invoice_line_allocations')
+    .select('line_no, name, quantity, net_amount')
+    .eq('invoice_id', invoice.id)
+    .order('line_no')
+  if (saved?.length) {
+    // Części jednej pozycji (podział na projekty) łączymy z powrotem po nazwie, żeby porównać całą ilość
+    const merged = new Map<string, { line_no: number; name: string; quantity: number | null; net_amount: number }>()
+    for (const r of saved) {
+      const key = String(r.name)
+      const q = r.quantity == null ? null : Number(String(r.quantity).replace(',', '.'))
+      const cur = merged.get(key)
+      if (cur) {
+        cur.quantity = cur.quantity != null && q != null && Number.isFinite(q) ? cur.quantity + q : cur.quantity
+        cur.net_amount = Math.round((cur.net_amount + Number(r.net_amount)) * 100) / 100
+      } else
+        merged.set(key, {
+          line_no: r.line_no as number,
+          name: key,
+          quantity: q != null && Number.isFinite(q) ? q : null,
+          net_amount: Number(r.net_amount) || 0,
+        })
+    }
+    return [...merged.values()]
+  }
+  try {
+    if (invoice.xml_content) return linesFromFa(parseFaXml(invoice.xml_content).lines, invoice)
+  } catch {
+    /* XML w innym formacie */
+  }
+  return linesFromFa([], invoice)
+}
+
+/** Zatwierdzenie rozliczenia WZ ↔ faktura przez księgową: WZ stają się „rozliczone”. */
+export async function approveInvoiceWz(invoiceId: string, userId: string) {
+  const supabase = createServiceRoleClient()
+  const { count } = await supabase
+    .from('received_delivery_notes')
+    .select('id', { count: 'exact', head: true })
+    .eq('invoice_id', invoiceId)
+  if (!count) return { ok: false as const, error: WZ_T.errNoLinkedWz }
+  const now = new Date().toISOString()
+  const { error } = await supabase
+    .from('ksef_imported_invoices')
+    .update({ wz_status: 'approved', wz_approved_at: now, wz_approved_by: userId })
+    .eq('id', invoiceId)
+  if (error) return { ok: false as const, error: safeErrorText(error.message) }
+  return { ok: true as const }
+}
+
+/**
+ * Propozycje WZ dla faktury, gdy faktura nie podaje numerów WZ (albo podaje numery, których nie ma w aplikacji):
+ * niepowiązane WZ firmy od tego samego dostawcy z podobnymi towarami i datą przed fakturą.
+ */
+export async function suggestionsForInvoice(invoice: {
+  id: string
+  company_id: string
+  seller_nip: string | null
+  seller_name: string | null
+  issue_date: string | null
+  net_amount: number
+  gross_amount: number
+  xml_content: string | null
+}) {
+  const supabase = createServiceRoleClient()
+  const { data: notes } = await supabase
+    .from('received_delivery_notes')
+    .select(
+      'id, number, issue_date, supplier_nip, supplier_name, lines:received_delivery_note_lines(name, quantity, unit_price, net_amount)',
+    )
+    .eq('company_id', invoice.company_id)
+    .is('invoice_id', null)
+    .order('issue_date', { ascending: false })
+    .limit(300)
+  if (!notes?.length) return []
+  const lines = await invoiceLinesForCompare(supabase, invoice)
+  return suggestWzForInvoice(
+    {
+      seller_nip: invoice.seller_nip,
+      seller_name: invoice.seller_name,
+      issue_date: invoice.issue_date,
+      net_amount: Number(invoice.net_amount) || 0,
+      lines,
+    },
+    notes.map(n => ({
+      id: n.id as string,
+      number: n.number as string,
+      issue_date: n.issue_date as string | null,
+      supplier_nip: n.supplier_nip as string | null,
+      supplier_name: n.supplier_name as string | null,
+      lines: (
+        (n.lines ?? []) as {
+          name: string
+          quantity: number | null
+          unit_price: number | null
+          net_amount: number | null
+        }[]
+      ).map(l => ({
+        name: l.name,
+        quantity: l.quantity == null ? null : Number(l.quantity),
+        unit_price: l.unit_price == null ? null : Number(l.unit_price),
+        net_amount: l.net_amount == null ? null : Number(l.net_amount),
+      })),
+    })),
+  ).slice(0, 8)
+}
+
+/** Po ilu dniach WZ bez faktury trafia do przypomnienia i co ile dni je powtarzamy. */
+export const WZ_REMIND_AFTER_DAYS = 14
+export const WZ_REMIND_EVERY_DAYS = 7
+export const WZ_REMIND_LINK = '/invoices/wz-od-dostawcow?status=open'
+
+/**
+ * Codzienny cron: WZ od dostawców bez faktury starsze niż 14 dni → jedno powiadomienie w dzwonku na firmę
+ * (najwyżej raz na 7 dni dla tej samej WZ). Przed sprawdzeniem wiąże nowe faktury ze wszystkimi otwartymi WZ.
+ */
+export async function runWzReminders(deadline?: number) {
+  const supabase = createServiceRoleClient()
+  // Najpierw wiązanie WZ z fakturami, które przyszły od wczoraj (też z XML pobranym później niż faktura)
+  const open = await distinctValues(after => {
+    const q = supabase
+      .from('received_delivery_notes')
+      .select('company_id')
+      .is('invoice_id', null)
+      .is('matched_at', null)
+      .order('company_id')
+      .limit(PAGE_SIZE)
+    return after ? q.gt('company_id', after) : q
+  }, 'company_id')
+  for (const [i, companyId] of open.entries()) {
+    if (outOfTime(deadline, 'wiązanie WZ z fakturami (firmy)', open.length - i)) break
+    await linkAndApplyQuietly(companyId)
+  }
+  const cutoff = new Date(Date.now() - WZ_REMIND_AFTER_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const again = new Date(Date.now() - WZ_REMIND_EVERY_DAYS * 86_400_000).toISOString()
+  const data = await fetchAll((from, to) =>
+    supabase
+      .from('received_delivery_notes')
+      .select('id, company_id, number, issue_date, created_at, supplier_name, reminded_at')
+      .is('invoice_id', null)
+      .or(`issue_date.lte.${cutoff},and(issue_date.is.null,created_at.lte.${cutoff})`)
+      .order('issue_date', { ascending: true })
+      .order('id')
+      .range(from, to),
+  )
+  const due = data.filter(n => !n.reminded_at || String(n.reminded_at) <= again)
+  const byCompany = new Map<string, typeof due>()
+  for (const n of due) byCompany.set(n.company_id as string, [...(byCompany.get(n.company_id as string) ?? []), n])
+  const out = { notes: due.length, companies: byCompany.size, sent: 0 }
+  for (const [i, [companyId, list0]] of [...byCompany].entries()) {
+    if (outOfTime(deadline, 'przypomnienia o WZ (firmy)', byCompany.size - i)) break
+    const { data: still } = await supabase
+      .from('received_delivery_notes')
+      .select('id')
+      .in(
+        'id',
+        list0.map(n => n.id as string),
+      )
+      .is('invoice_id', null)
+    const ids = new Set((still ?? []).map(n => n.id as string))
+    const list = list0.filter(n => ids.has(n.id as string))
+    if (!list.length) continue
+    const msg = WZ_T.remindMessage(
+      list.length,
+      list
+        .slice(0, 5)
+        .map(
+          n =>
+            `${n.number || WZ_T.noNumber}${n.supplier_name ? ` (${n.supplier_name})` : ''}${n.issue_date ? `, ${n.issue_date}` : ''}`,
+        ),
+    )
+    const { error: insErr } = await supabase.from('client_notifications').insert({
+      company_id: companyId,
+      title: msg.title,
+      body: msg.body,
+      type: 'wz_without_invoice',
+      status: 'unread',
+      metadata: { link: WZ_REMIND_LINK, note_ids: list.map(n => n.id) },
+    })
+    if (insErr) {
+      console.error('[wz-remind]', insErr.message)
+      continue
+    }
+    // Starsze nieprzeczytane przypomnienia o WZ zamykamy – w dzwonku zostaje aktualne
+    await supabase
+      .from('client_notifications')
+      .update({ status: 'resolved' })
+      .eq('company_id', companyId)
+      .eq('type', 'wz_without_invoice')
+      .eq('status', 'unread')
+      .lt('created_at', new Date(Date.now() - 60_000).toISOString())
+    await supabase
+      .from('received_delivery_notes')
+      .update({ reminded_at: new Date().toISOString() })
+      .in(
+        'id',
+        list.map(n => n.id as string),
+      )
+    out.sent++
+  }
+  return out
+}
+
+/** Koszt materiału z WZ czekających na fakturę, po projektach (bez WZ już powiązanych z fakturą). */
+export async function projectWzAccruals(projectIds: string[]) {
+  if (!projectIds.length) return new Map<string, { net: number; lines: number; unpriced: number }>()
+  const supabase = createServiceRoleClient()
+  const { data } = await rowsIn(projectIds, part =>
+    supabase
+      .from('received_delivery_note_lines')
+      .select('project_id, quantity, unit_price, net_amount, note:received_delivery_notes!inner(invoice_id)')
+      .in('project_id', part)
+      .is('note.invoice_id', null),
+  )
+  return wzAccrualByProject(
+    (
+      (data ?? []) as unknown as {
+        project_id: string
+        quantity: number | null
+        unit_price: number | null
+        net_amount: number | null
+        note: { invoice_id: string | null }
+      }[]
+    ).map(r => ({
+      project_id: r.project_id,
+      quantity: r.quantity == null ? null : Number(r.quantity),
+      unit_price: r.unit_price == null ? null : Number(r.unit_price),
+      net_amount: r.net_amount == null ? null : Number(r.net_amount),
+      invoice_id: r.note?.invoice_id ?? null,
+    })),
+  )
 }

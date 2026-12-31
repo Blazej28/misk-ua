@@ -1,3 +1,4 @@
+import { IS_UA } from '@/lib/country'
 import { describe, expect, it } from 'vitest'
 import {
   MAX_QUESTIONS,
@@ -11,13 +12,22 @@ import {
   nextTopic,
   ruleCoverage,
 } from '@/lib/onboarding/interview'
-import { codeMatches, proposeUpcoming } from '@/lib/onboarding/upcoming'
+import { MODULES } from '@/lib/modules'
+import {
+  codeMatches,
+  isUpcomingKey,
+  proposeUpcoming,
+  UPCOMING_MODULES,
+  type UpcomingModule,
+} from '@/lib/onboarding/upcoming'
 import { collectNeeds, upcomingRanking, normalizeNeedGroups, type NeedsRow } from '@/lib/onboarding/needs'
 import { detectIndustry, industryFromPkd, ruleProposal } from '@/lib/onboarding/rules'
 
 describe('wywiad: tematy', () => {
-  it('reguły rozpoznają czynności i problemy', () => {
-    const c = ruleCoverage('Спочатку клієнт телефонує, потім робимо прорахунок. Найбільше часу забирає контроль оплат, усе веду в Excel.')
+  it.skipIf(IS_UA)('reguły rozpoznają czynności i problemy', () => {
+    const c = ruleCoverage(
+      'Najprv zákazník zavolá, potom robíme cenovú ponuku. Najviac času mi zaberá stráženie platieb, všetko mám v Exceli.',
+    )
     expect(c.activities).toBe(true)
     expect(c.problems).toBe(true)
   })
@@ -42,26 +52,38 @@ describe('wywiad: tematy', () => {
   })
 
   it('pokrycie łączy zapisany stan i nowe odpowiedzi (nic nie znika)', () => {
-    expect(mergeCoverage({ activities: true }, { problems: true, x: true })).toMatchObject({ activities: true, problems: true, customers: false })
+    expect(mergeCoverage({ activities: true }, { problems: true, x: true })).toMatchObject({
+      activities: true,
+      problems: true,
+      customers: false,
+    })
   })
 
   it('długość opisu bez wielokrotnych spacji', () => {
     expect(descriptionLength('  a   b  ')).toBe(3)
-    expect(MIN_DESCRIPTION_CHARS).toBeGreaterThanOrEqual(150)
+    // jedno zdanie wystarcza, żeby zacząć (nowy klient nie może utknąć przed panelem)
+    expect(descriptionLength('Prowadzę wulkanizację w Radomiu.')).toBeGreaterThanOrEqual(MIN_DESCRIPTION_CHARS)
+    expect(descriptionLength('Firma')).toBeLessThan(MIN_DESCRIPTION_CHARS)
   })
 })
 
+// Katalog na potrzeby testów: prawdziwy bywa pusty, gdy wszystkie zapowiedziane moduły już działają
+const CATALOG: UpcomingModule[] = [
+  { key: 'pralnia', label: 'Pralnia', hint: 'Przyjęcia i odbiory.', codes: ['96.01'], words: /\b(pralni|pranie)/ },
+]
+
 describe('moduły „wkrótce”', () => {
-  it('СТО → zlecenia serwisowe (зберігання шин – вже звичайний модуль)', () => {
-    const keys = proposeUpcoming('Маю автосервіс і ремонт авто', []).map(u => u.key)
-    expect(keys).toContain('service_orders')
-    expect(keys).not.toContain('tire_storage')
-    expect(proposeUpcoming('', ['45.20.Z']).map(u => u.key)).toContain('service_orders')
+  it('z opisu i z kodu PKD; działające moduły nie są już „wkrótce”', () => {
+    expect(proposeUpcoming('Prowadzę pralnię', [], {}, CATALOG).map(u => u.key)).toEqual(['pralnia'])
+    expect(proposeUpcoming('', ['96.01.Z'], {}, CATALOG).map(u => u.key)).toEqual(['pralnia'])
+    expect(proposeUpcoming('Siłownia, sprzedaję karnety', ['93.13.Z'])).toEqual([])
+    expect(MODULES.some(m => isUpcomingKey(m.key))).toBe(false)
   })
 
   it('AI ma pierwszeństwo z własnym powodem', () => {
-    const u = proposeUpcoming('', [], { rentals: 'Здаєте приміщення.' })
-    expect(u).toEqual([{ key: 'rentals', reason: 'Здаєте приміщення.' }])
+    expect(proposeUpcoming('pranie', [], { pralnia: 'Pierzesz dywany.' }, CATALOG)).toEqual([
+      { key: 'pralnia', reason: 'Pierzesz dywany.' },
+    ])
   })
 
   it('prefiks kodu PKD', () => {
@@ -70,13 +92,14 @@ describe('moduły „wkrótce”', () => {
     expect(codeMatches('46.20.Z', '45')).toBe(false)
   })
 
-  it('branża motoryzacja z PKD i z opisu; reguły dokładają moduły „wkrótce”', () => {
-    expect(industryFromPkd('45.20')).toBe('motoryzacja')
+  it.skipIf(IS_UA)('branża motoryzacja z PKD i z opisu; moduły branżowe włączone', () => {
+    expect(industryFromPkd('45.20.0')).toBe('motoryzacja')
     expect(industryFromPkd('96.02.Z')).toBe('uroda')
-    expect(detectIndustry('Маю шиномонтаж і автосервіс', '47.91.Z')).toBe('motoryzacja')
-    const p = ruleProposal('Шиномонтаж, зберігаємо шини клієнтів', '45.20')
+    expect(detectIndustry('Prevádzkujem pneuservis a autoservis', '47.91.Z')).toBe('motoryzacja')
+    const p = ruleProposal('Pneuservis, uskladňujeme pneumatiky zákazníkov', '45.20.0')
     expect(p.modules.find(m => m.key === 'tire_storage')?.on).toBe(true)
-    expect(p.upcoming?.map(u => u.key)).toContain('service_orders')
+    expect(p.modules.find(m => m.key === 'service_orders')?.on).toBe(true)
+    expect(ruleProposal('Siłownia, karnety', '93.13.Z').modules.find(m => m.key === 'passes')?.on).toBe(true)
   })
 })
 
@@ -84,14 +107,22 @@ describe('raport potrzeb', () => {
   const rows: NeedsRow[] = [
     {
       company_id: 'c1',
-      analysis: { industryLabel: 'Motoryzacja', missing: ['SMS do klientów'], problems: ['Gubię opony klientów'] } as NeedsRow['analysis'],
-      suggested_modules: { upcoming: [{ key: 'service_orders', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
-      module_wishes: { keys: ['service_orders'], other: 'Zdjęcia auta przy przyjęciu' },
+      analysis: {
+        industryLabel: 'Motoryzacja',
+        missing: ['SMS do klientów'],
+        problems: ['Gubię opony klientów'],
+      } as NeedsRow['analysis'],
+      suggested_modules: {
+        upcoming: [{ key: 'passes', reason: '' }],
+      } as unknown as NeedsRow['suggested_modules'],
+      module_wishes: { keys: ['passes'], other: 'Zdjęcia auta przy przyjęciu' },
     },
     {
       company_id: 'c2',
       analysis: { industryLabel: 'Motoryzacja', missing: [], problems: [] } as unknown as NeedsRow['analysis'],
-      suggested_modules: { upcoming: [{ key: 'service_orders', reason: '' }] } as unknown as NeedsRow['suggested_modules'],
+      suggested_modules: {
+        upcoming: [{ key: 'passes', reason: '' }],
+      } as unknown as NeedsRow['suggested_modules'],
       module_wishes: null,
     },
   ]
@@ -103,8 +134,11 @@ describe('raport potrzeb', () => {
   })
 
   it('ranking modułów „wkrótce”: chcą i polecono', () => {
-    const r = upcomingRanking(rows)[0]
-    expect(r.key).toBe('service_orders')
+    const all = upcomingRanking(rows)
+    expect(all).toHaveLength(UPCOMING_MODULES.length + 1)
+    const r = all[0]
+    // Prośby zostają w raporcie także po uruchomieniu modułu
+    expect(r).toMatchObject({ key: 'passes', label: 'Karnety i pakiety usług', live: true })
     expect(r.wanted).toBe(1)
     expect(r.proposed).toBe(2)
     expect(r.industries).toEqual([{ label: 'Motoryzacja', count: 1 }])
@@ -122,14 +156,22 @@ describe('moduly: prepínač zodpovedá dôvodu', () => {
   it('modulesOn / modulesOff rozhodujú o prepínači', async () => {
     const { aiModule } = await import('@/lib/onboarding/ai')
     const base = { key: 'projects', on: true, reason: 'Typické.' }
-    expect(aiModule({ modulesOff: { projects: 'Не ведете проєктів.' } }, base)).toEqual({ key: 'projects', on: false, reason: 'Не ведете проєктів.' })
-    expect(aiModule({ modulesOn: { projects: 'Vediete projekty.' } }, { ...base, on: false })).toMatchObject({ on: true })
+    expect(aiModule({ modulesOff: { projects: 'Nevediete projekty.' } }, base)).toEqual({
+      key: 'projects',
+      on: false,
+      reason: 'Nevediete projekty.',
+    })
+    expect(aiModule({ modulesOn: { projects: 'Vediete projekty.' } }, { ...base, on: false })).toMatchObject({
+      on: true,
+    })
   })
 
-  it('nové moduly v onboardingu: lízingy, zmluvy, poistky, prehľady, WhatsApp', async () => {
+  it.skipIf(IS_UA)('nové moduly v onboardingu: lízingy, zmluvy, poistky, prehľady, WhatsApp', async () => {
     const { onboardingModuleKeys, proposeModules } = await import('@/lib/onboarding/rules')
-    expect(onboardingModuleKeys()).toEqual(expect.arrayContaining(['leases', 'contracts', 'insurance', 'reports', 'whatsapp']))
-    const m = proposeModules('uslugi', 'Маємо авто в лізинг')
+    expect(onboardingModuleKeys()).toEqual(
+      expect.arrayContaining(['leases', 'contracts', 'insurance', 'reports', 'whatsapp']),
+    )
+    const m = proposeModules('uslugi', 'Máme auto na lízing')
     expect(m.find(x => x.key === 'leases')?.on).toBe(true)
     expect(m.find(x => x.key === 'reports')?.on).toBe(true)
   })

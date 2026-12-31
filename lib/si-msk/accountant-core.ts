@@ -1,11 +1,11 @@
 /**
- * MiSKA na WhatsAppie: temat wiadomości, przekazanie pytania księgowej z propozycją odpowiedzi,
+ * MiSKa na WhatsAppie: temat wiadomości, przekazanie pytania księgowej z propozycją odpowiedzi,
  * przypomnienie „jestem AI i się uczę” oraz późna ocena („to była zła odpowiedź”).
  * Czyste funkcje – bez bazy, do testów.
  */
 import { UNKNOWN_MARKER } from '@/lib/si-msk/scope'
 
-/** Temat wiadomości klienta rozpoznany przez MiSKĘ. */
+/** Temat wiadomości klienta rozpoznany przez MiSKę. */
 export type MiskaTopic = 'ksiegowa' | 'program' | 'inne' | 'nieodpowiednie'
 export const MISKA_TOPICS: readonly MiskaTopic[] = ['ksiegowa', 'program', 'inne', 'nieodpowiednie']
 
@@ -26,13 +26,13 @@ export function isHiddenTopic(topic: string | null | undefined): boolean {
 /** Ocena wcześniejszej odpowiedzi wyczytana z wiadomości klienta. */
 export type LateVerdict = 'dobra' | 'zla'
 
-/** Dopisek do instrukcji MiSKI na WhatsAppie: znaczniki tematu, propozycji i oceny (ukrywane przed klientem). */
+/** Dopisek do instrukcji MiSKi na WhatsAppie: znaczniki tematu, propozycji i oceny (ukrywane przed klientem). */
 export const WHATSAPP_MARKERS_NOTE = `
 
 Znaczniki techniczne (klient ich nie zobaczy, usuwamy je przed wysłaniem):
 - Na samym końcu KAŻDEJ odpowiedzi dopisz jeden znacznik tematu wiadomości klienta:
   [[TEMAT:ksiegowa]] – sprawy dla księgowej: podatki, ZUS, rozliczenia, dokumenty, płatności i dane tej firmy, pytania o przepisy;
-  [[TEMAT:program]] – obsługa aplikacji MiSKA (gdzie co jest, jak coś zrobić, błąd w aplikacji);
+  [[TEMAT:program]] – obsługa aplikacji MiSKa (gdzie co jest, jak coś zrobić, błąd w aplikacji);
   [[TEMAT:inne]] – pogaduszki, żarty, test, wiadomości bez sensu albo bez związku z firmą i księgowością;
   [[TEMAT:nieodpowiednie]] – treści wulgarne, obraźliwe albo nieprzyzwoite (na takie odpowiedz krótko i uprzejmie, że pomagasz tylko w sprawach firmy).
 - Gdy temat to ksiegowa i dopisujesz ${UNKNOWN_MARKER}, dopisz po nim [[PROPOZYCJA]] i swoją najlepszą propozycję odpowiedzi dla księgowej – tak, jak odpowiedziałabyś, gdybyś musiała (księgowa ją sprawdzi, poprawi i wyśle klientowi).
@@ -46,7 +46,12 @@ const PROPOSAL_RE = /\[\[\s*PROPOZYCJA\s*\]\]/i
  * Wyciąga z odpowiedzi modelu znaczniki tematu, oceny i propozycji dla księgowej.
  * Zwraca tekst bez tych znaczników (znacznik „nie wiem” zostaje – obsługuje go reviewAnswer).
  */
-export function parseMiskaMarkers(raw: string): { text: string; topic: MiskaTopic | null; verdict: LateVerdict | null; proposal: string | null } {
+export function parseMiskaMarkers(raw: string): {
+  text: string
+  topic: MiskaTopic | null
+  verdict: LateVerdict | null
+  proposal: string | null
+} {
   let topic: MiskaTopic | null = null
   let verdict: LateVerdict | null = null
   let text = String(raw ?? '')
@@ -71,14 +76,18 @@ export function parseMiskaMarkers(raw: string): { text: string; topic: MiskaTopi
   return { text: text.trim(), topic, verdict, proposal }
 }
 
-/** Dokąd idzie pytanie, na które MiSKA nie znała odpowiedzi. */
+/** Dokąd idzie pytanie, na które MiSKa nie znała odpowiedzi. */
 export type EscalationTarget = 'accountant' | 'admin' | 'none'
 
 /**
  * Pytanie do księgowej → księgowa firmy (gdy firma ją ma), obsługa programu albo nieznany temat → administracja,
  * pogaduszki i treści nieprzyzwoite → nikt (nie zawracamy nikomu głowy).
  */
-export function escalationTarget(escalate: boolean, topic: MiskaTopic | null, hasAccountant: boolean): EscalationTarget {
+export function escalationTarget(
+  escalate: boolean,
+  topic: MiskaTopic | null,
+  hasAccountant: boolean,
+): EscalationTarget {
   if (!escalate) return 'none'
   if (topic === 'inne' || topic === 'nieodpowiednie') return 'none'
   if (topic === 'ksiegowa' && hasAccountant) return 'accountant'
@@ -88,7 +97,7 @@ export function escalationTarget(escalate: boolean, topic: MiskaTopic | null, ha
 export const FORWARDED_TO_ACCOUNTANT_TEXT =
   'Przekazałam Twoją wiadomość księgowej. Odpowie najszybciej, jak to możliwe – odpowiedź przyjdzie tutaj na WhatsAppie.'
 
-/** Przypomnienie, że MiSKA to AI i wciąż się uczy – co najwyżej raz na tyle dni na numer. */
+/** Przypomnienie, że MiSKa to AI i wciąż się uczy – co najwyżej raz na tyle dni na numer. */
 export const AI_NOTICE_EVERY_DAYS = 7
 export const AI_NOTICE_TEXT =
   'Przypominam, że jestem asystentką AI i wciąż się uczę. Jeśli coś w mojej odpowiedzi się nie zgadza, proszę o wyrozumiałość i krótką informację – poprawimy to.'
@@ -106,15 +115,19 @@ export function accountantReplyText(question: string, reply: string): string {
   return `Odpowiedź księgowej na Twoje pytanie:\n„${q.length > 300 ? `${q.slice(0, 300)}…` : q}”\n\n${reply.trim()}`
 }
 
-/** Ocena propozycji MiSKI po odpowiedzi księgowej: wysłana bez zmian, poprawiona albo oznaczona jako błędna. */
-export function proposalVerdict(proposal: string | null | undefined, reply: string, markedWrong: boolean): 'accepted' | 'edited' | 'rejected' | null {
+/** Ocena propozycji MiSKi po odpowiedzi księgowej: wysłana bez zmian, poprawiona albo oznaczona jako błędna. */
+export function proposalVerdict(
+  proposal: string | null | undefined,
+  reply: string,
+  markedWrong: boolean,
+): 'accepted' | 'edited' | 'rejected' | null {
   if (!proposal?.trim()) return null
   if (markedWrong) return 'rejected'
   const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
   return norm(proposal) === norm(reply) ? 'accepted' : 'edited'
 }
 
-/** Statystyki nauki MiSKI do panelu superadmina. */
+/** Statystyki nauki MiSKi do panelu superadmina. */
 export interface LearningRow {
   flagged: boolean
   flag_reason: string | null
@@ -131,10 +144,14 @@ export interface LearningRow {
 
 export function learningStats(rows: LearningRow[]) {
   const unknown = (r: LearningRow) => r.flag_reason === 'unknown' || r.flag_reason === 'no_data'
-  const byTopic = Object.fromEntries(MISKA_TOPICS.map(t => [t, rows.filter(r => r.topic === t).length])) as Record<MiskaTopic, number>
+  const byTopic = Object.fromEntries(MISKA_TOPICS.map(t => [t, rows.filter(r => r.topic === t).length])) as Record<
+    MiskaTopic,
+    number
+  >
   return {
     answered: rows.filter(r => !r.flagged).length,
-    unanswered: rows.filter(r => unknown(r) && !r.admin_replied_at && !r.accountant_replied_at && !r.reviewed_at).length,
+    unanswered: rows.filter(r => unknown(r) && !r.admin_replied_at && !r.accountant_replied_at && !r.reviewed_at)
+      .length,
     forwarded_admin: rows.filter(r => r.escalated_at && !r.forwarded_at).length,
     forwarded_accountant: rows.filter(r => r.forwarded_at).length,
     accountant_replied: rows.filter(r => r.accountant_replied_at).length,

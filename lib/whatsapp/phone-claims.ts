@@ -3,13 +3,13 @@ import { normalizePhone, phoneVariants } from '@/lib/phone'
 import { PHONE_T } from '@/lib/auth/auth-texts'
 
 /**
- * Prośby o numer WhatsApp, który jest już na innym koncie (13.12.2026).
+ * Prośby o numer WhatsApp, który jest już na innym koncie.
  *
  * Jeden numer = jedno konto. Gdy inne konto chce dodać zajęty numer:
  * - nowa osoba słyszy „numer jest już używany, poczekaj na zweryfikowanie”,
- * - właściciel numeru dostaje pytanie w aplikacji (okno po zalogowaniu) i na WhatsAppie („ЦЕ Я” / „ЦЕ НЕ Я”),
+ * - właściciel numeru dostaje pytanie w aplikacji (okno po zalogowaniu) i na WhatsAppie („TO JA” / „TO NIE JA”),
  * - do decyzji numer zostaje przy obecnym koncie; po „to ja” przechodzi na nowe konto, po „to nie ja” prośba wygasa.
- * Konta demo nigdy nie zabierają numeru (app/api/demo/start, trigger w bazie: scripts/266-…sql).
+ * Konta demo nigdy nie zabierają numeru (app/api/demo/start, trigger w bazie: scripts/298-…sql).
  *
  * Kod jest wspólny dla wersji krajowych: teksty są w PHONE_T (lib/auth/auth-texts.ts).
  */
@@ -48,7 +48,11 @@ export function maskedWho(u: { name?: string | null; email?: string | null } | n
 }
 
 /** Właściciel numeru: prawdziwe konto (nie demo, nie superadmin), inne niż proszące. */
-export async function phoneOwner(phone: string, exceptUserId: string, db: Db = createServiceRoleClient()): Promise<UserRow | null> {
+export async function phoneOwner(
+  phone: string,
+  exceptUserId: string,
+  db: Db = createServiceRoleClient(),
+): Promise<UserRow | null> {
   const { data } = await db
     .from('users')
     .select('id, name, email, phone, role, is_demo, last_login_at')
@@ -61,7 +65,11 @@ export async function phoneOwner(phone: string, exceptUserId: string, db: Db = c
 }
 
 /** Konta demo nie trzymają numeru, który bierze prawdziwe konto. */
-export async function releaseDemoHolders(phone: string, exceptUserId: string, db: Db = createServiceRoleClient()): Promise<void> {
+export async function releaseDemoHolders(
+  phone: string,
+  exceptUserId: string,
+  db: Db = createServiceRoleClient(),
+): Promise<void> {
   const { error } = await db
     .from('users')
     .update({ phone: null, updated_at: new Date().toISOString() })
@@ -100,7 +108,11 @@ export async function createPhoneClaim(
   if (open?.[0]) return { claimId: String(open[0].id), ownerWho }
 
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-  const { count } = await db.from(TABLE).select('id', { count: 'exact', head: true }).eq('phone', phone).gte('created_at', dayAgo)
+  const { count } = await db
+    .from(TABLE)
+    .select('id', { count: 'exact', head: true })
+    .eq('phone', phone)
+    .gte('created_at', dayAgo)
   if ((count ?? 0) >= MAX_CLAIMS_PER_PHONE_DAY) return { claimId: null, ownerWho }
 
   const { data: row, error } = await db
@@ -145,13 +157,23 @@ export async function pendingClaimsForOwner(ownerUserId: string): Promise<PhoneC
     .limit(5)
   const rows = (data ?? []) as { id: string; phone: string; claimant_user_id: string; created_at: string }[]
   if (!rows.length) return []
-  const { data: users } = await db.from('users').select('id, name, email').in('id', [...new Set(rows.map(r => r.claimant_user_id))])
+  const { data: users } = await db
+    .from('users')
+    .select('id, name, email')
+    .in('id', [...new Set(rows.map(r => r.claimant_user_id))])
   const byId = new Map(((users ?? []) as UserRow[]).map(u => [u.id, u]))
-  return rows.map(r => ({ id: r.id, phone: r.phone, claimantName: maskedWho(byId.get(r.claimant_user_id)), createdAt: r.created_at }))
+  return rows.map(r => ({
+    id: r.id,
+    phone: r.phone,
+    claimantName: maskedWho(byId.get(r.claimant_user_id)),
+    createdAt: r.created_at,
+  }))
 }
 
 /** Ostatnia prośba konta proszącego (do pokazania „czeka na zgodę” / „odrzucona”). */
-export async function latestClaimOfClaimant(claimantUserId: string): Promise<{ phone: string; status: 'pending' | 'rejected' } | null> {
+export async function latestClaimOfClaimant(
+  claimantUserId: string,
+): Promise<{ phone: string; status: 'pending' | 'rejected' } | null> {
   const since = new Date(Date.now() - CLAIM_TTL_MS).toISOString()
   const { data } = await createServiceRoleClient()
     .from(TABLE)
@@ -182,14 +204,24 @@ export async function decidePhoneClaim(
     .select('id, phone, owner_user_id, claimant_user_id, status, created_at')
     .eq('id', claimId)
     .maybeSingle()
-  const c = data as { id: string; phone: string; owner_user_id: string; claimant_user_id: string; status: string; created_at: string } | null
-  if (!c || c.status !== 'pending' || Date.parse(c.created_at) < Date.now() - CLAIM_TTL_MS) return { ok: false, error: PHONE_T.claimGone }
+  const c = data as {
+    id: string
+    phone: string
+    owner_user_id: string
+    claimant_user_id: string
+    status: string
+    created_at: string
+  } | null
+  if (!c || c.status !== 'pending' || Date.parse(c.created_at) < Date.now() - CLAIM_TTL_MS)
+    return { ok: false, error: PHONE_T.claimGone }
   if ('ownerUserId' in actor && actor.ownerUserId !== c.owner_user_id) return { ok: false, error: PHONE_T.claimGone }
-  if ('byPhone' in actor && normalizePhone(actor.byPhone) !== normalizePhone(c.phone)) return { ok: false, error: PHONE_T.claimGone }
+  if ('byPhone' in actor && normalizePhone(actor.byPhone) !== normalizePhone(c.phone))
+    return { ok: false, error: PHONE_T.claimGone }
 
   // Właściciel w międzyczasie zmienił numer – prośba nieaktualna
   const { data: owner } = await db.from('users').select('phone').eq('id', c.owner_user_id).maybeSingle()
-  const ownerStillHolds = normalizePhone((owner as { phone?: string | null } | null)?.phone ?? '') === normalizePhone(c.phone)
+  const ownerStillHolds =
+    normalizePhone((owner as { phone?: string | null } | null)?.phone ?? '') === normalizePhone(c.phone)
 
   const { data: claimant } = await db.from('users').select('id, name, email').eq('id', c.claimant_user_id).maybeSingle()
   const claimantWho = maskedWho(claimant as UserRow | null)
@@ -202,7 +234,12 @@ export async function decidePhoneClaim(
   if (!claimant) return { ok: false, error: PHONE_T.claimGone }
 
   // Zajęcie prośby (druga decyzja w tej samej chwili nic już nie zmieni)
-  const { data: taken } = await db.from(TABLE).update({ status: 'approved', decided_at: now }).eq('id', c.id).eq('status', 'pending').select('id')
+  const { data: taken } = await db
+    .from(TABLE)
+    .update({ status: 'approved', decided_at: now })
+    .eq('id', c.id)
+    .eq('status', 'pending')
+    .select('id')
   if (!taken?.length) return { ok: false, error: PHONE_T.claimGone }
 
   if (ownerStillHolds) {
@@ -225,10 +262,7 @@ export async function decidePhoneClaim(
   return { ok: true, claimantWho }
 }
 
-/**
- * „ЦЕ Я” / „ЦЕ НЕ Я” (UA; też łacinką „TSE YA” / „TSE NE YA”, „CE JA”, po rosyjsku „ЭТО Я” / „ЭТО НЕ Я”,
- * z kropką, małymi literami).
- */
+/** „TO JA” / „TO NIE JA” (też bez spacji, z kropką, małymi literami). */
 export function parseClaimAnswer(text: string): ClaimDecision | null {
   const t = String(text ?? '')
     .trim()
@@ -245,7 +279,7 @@ export function parseClaimAnswer(text: string): ClaimDecision | null {
 }
 
 /**
- * Odpowiedź właściciela na WhatsAppie: „ЦЕ Я” / „ЦЕ НЕ Я” z numeru, o który ktoś prosi.
+ * Odpowiedź właściciela na WhatsAppie: „TO JA” / „TO NIE JA” z numeru, o który ktoś prosi.
  * Zwraca odpowiedź do wysłania albo null (to nie decyzja – wiadomość idzie dalej zwykłą drogą).
  */
 export async function claimAnswerFromWhatsApp(fromPhone: string, text: string): Promise<string | null> {
@@ -260,9 +294,17 @@ export async function claimAnswerFromWhatsApp(fromPhone: string, text: string): 
     .eq('status', 'pending')
     .gte('created_at', since)
     .order('created_at', { ascending: false })
-    .limit(1)
-  const id = data?.[0]?.id as string | undefined
-  if (!id) return null
+    .limit(5)
+  const ids = (data ?? []).map(r => r.id as string)
+  if (!ids.length) return null
+  // „TO JA” musi dotyczyć jednej prośby: przy kilku naraz ktoś mógł podłożyć swoją (przegląd 15.12, F-8).
+  // „TO NIE JA” odrzuca wszystkie czekające prośby o ten numer.
+  if (ids.length > 1) {
+    if (decision === 'approve') return PHONE_T.claimManyReply
+    for (const other of ids) await decidePhoneClaim(other, 'reject', { byPhone: phone })
+    return PHONE_T.claimRejectedReply
+  }
+  const id = ids[0]
   const r = await decidePhoneClaim(id, decision, { byPhone: phone })
   if (!r.ok) return r.error
   return decision === 'approve' ? PHONE_T.claimApprovedReply(r.claimantWho) : PHONE_T.claimRejectedReply

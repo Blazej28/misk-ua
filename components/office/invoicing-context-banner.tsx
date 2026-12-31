@@ -15,7 +15,9 @@ export function InvoicingContextBanner() {
   if (viewMode !== 'accountant' || !activeCompany) return null
   const isOffice = !!office.office && office.office.id === activeCompany.id
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm ${isOffice ? 'border-sky-500/40 bg-sky-500/5' : 'border-amber-500/40 bg-amber-500/5'}`}>
+    <div
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-sm ${isOffice ? 'border-sky-500/40 bg-sky-500/5' : 'border-amber-500/40 bg-amber-500/5'}`}
+    >
       <Building2 className="h-4 w-4 shrink-0" />
       {isOffice ? (
         <span>
@@ -23,7 +25,8 @@ export function InvoicingContextBanner() {
         </span>
       ) : (
         <span>
-          Рахунки компанії клієнта <b>{activeCompany.name}</b> – ви виставляєте їх від її імені, з її нумерацією та даними.
+          Рахунки компанії клієнта <b>{activeCompany.name}</b> – ви виставляєте їх від її імені, з її нумерацією та
+          даними.
         </span>
       )}
       <Link href="/biuro/faktury" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">

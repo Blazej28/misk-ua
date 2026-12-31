@@ -1,13 +1,23 @@
 import crypto from 'crypto'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { buildInvoice, saveItems, type InvoiceInput } from './invoice-service'
 import { whitelistAddress } from './protocol-draft'
 import { splitAddress, todayPl } from './protocol-core'
-import { PhotoAi, photoPrompt, photoWarnings, toPhotoInvoice, type PhotoDraftLine, type PhotoInvoice } from './invoice-photo-core'
+import {
+  PhotoAi,
+  photoPrompt,
+  photoWarnings,
+  toPhotoInvoice,
+  type PhotoDraftLine,
+  type PhotoInvoice,
+} from './invoice-photo-core'
 import { withCompany } from '@/lib/company-link'
 import { lookupCompanyByNip } from '@/lib/registry/company-lookup'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Faktura sprzedaży ze zdjęcia (wystawiona poza aplikacją: ręcznie albo w innym programie, bez KSeF):
@@ -15,7 +25,7 @@ import { lookupCompanyByNip } from '@/lib/registry/company-lookup'
  * Zapis (wystawienie) i wysyłka do KSeF dopiero po potwierdzeniu użytkownika (WhatsApp: TAK / TAK BEZ KSEF, aplikacja: Wystaw).
  */
 
-const MODELS = [process.env.PROTOCOL_AI_MODEL, 'anthropic/claude-sonnet-5.5', process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.PROTOCOL_AI_MODEL, AI_MODELS.smart, process.env.DOCUMENT_AI_MODEL, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 const ATTACHMENTS_BUCKET = 'invoice-attachments'
@@ -26,12 +36,14 @@ export async function readSalesInvoicePhoto(opts: {
   file: { bytes: Uint8Array; mime: string }
   company: { name: string; nip: string | null }
   companyId: string
+  userId?: string | null
 }): Promise<PhotoInvoice | { error: string }> {
   const { bytes, mime } = opts.file
   if (!PHOTO_FILE_TYPES.includes(mime)) return { error: 'Fakturę wyślij jako PDF albo zdjęcie (JPG, PNG)' }
   if (bytes.length > 20 * 1024 * 1024) return { error: 'Plik jest za duży (limit 20 MB)' }
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -40,13 +52,21 @@ export async function readSalesInvoicePhoto(opts: {
           {
             role: 'user',
             content: [
-              mime === 'application/pdf' ? { type: 'file', data: bytes, mediaType: 'application/pdf' } : { type: 'image', image: bytes, mediaType: mime },
+              mime === 'application/pdf'
+                ? { type: 'file', data: bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: bytes, mediaType: mime },
               { type: 'text', text: photoPrompt(opts.company) },
             ],
           },
         ],
       })
-      await recordAiTokens({ companyId: opts.companyId, source: 'invoices', model: String(model), usage })
+      await recordAiTokens({
+        companyId: opts.companyId,
+        userId: opts.userId,
+        source: 'invoices',
+        model: String(model),
+        usage,
+      })
       const m = text.match(/\{[\s\S]*\}/)
       if (!m) continue
       const r = PhotoAi.safeParse(JSON.parse(m[0]))
@@ -81,7 +101,11 @@ export async function createPhotoSalesDraft(opts: {
     if (wl.address) addr = { address: wl.address, postal_code: wl.postal_code, city: wl.city }
   }
   const [{ data: accounts }, { data: company }] = await Promise.all([
-    supabase.from('company_bank_accounts').select('id, kind, is_default').eq('company_id', companyId).order('is_default', { ascending: false }),
+    supabase
+      .from('company_bank_accounts')
+      .select('id, kind, is_default')
+      .eq('company_id', companyId)
+      .order('is_default', { ascending: false }),
     supabase.from('companies').select('city').eq('id', companyId).maybeSingle(),
   ])
   const account = (accounts ?? []).find(a => a.kind !== 'vat')
@@ -96,7 +120,7 @@ export async function createPhotoSalesDraft(opts: {
     place_of_issue: company?.city ?? null,
     payment_method: payment,
     payment_status: p.paid ? 'paid' : 'unpaid',
-    bank_account_id: payment === 'transfer' ? account?.id ?? null : null,
+    bank_account_id: payment === 'transfer' ? (account?.id ?? null) : null,
     currency: p.currency,
     calc_from: p.calcFrom,
     buyer_id_type: p.buyerNip ? 'NIP' : 'NONE',
@@ -108,7 +132,16 @@ export async function createPhotoSalesDraft(opts: {
     buyer_country: 'UA',
     // Bez „Uwag”: trafiłyby do stopki w KSeF i na PDF. Pochodzenie ze zdjęcia jest w source_protocol.kind = 'photo'.
     notes: null,
-    items: p.items.map(i => ({ name: i.name, unit: i.unit, quantity: i.quantity, unit_price: i.unit_price, vat_rate: i.vat_rate })),
+    items: p.items.map(i => ({
+      name: i.name,
+      unit: i.unit,
+      quantity: i.quantity,
+      unit_price: i.unit_price,
+      vat_rate: i.vat_rate,
+    })),
+    // Podstawa zwolnienia z dołu faktury (stawka „zw”); bez niej szkic nie dałby się zatwierdzić
+    exemption_type: p.exemptionBasis && /dyrektyw/i.test(p.exemptionBasis) ? 'dyrektywa' : 'ustawa',
+    exemption_basis: p.exemptionBasis ?? null,
   }
   const built = buildInvoice(input, false)
   if ('errors' in built) return { error: built.errors[0] }
@@ -129,7 +162,7 @@ export async function createPhotoSalesDraft(opts: {
     })
     .select('id')
     .single()
-  if (error || !row) return { error: error?.message ?? 'Nie udało się zapisać szkicu' }
+  if (error || !row) return { error: safeErrorText(error?.message) || 'Nie udało się zapisać szkicu' }
   const itemsErr = await saveItems(row.id, built.items)
   if (itemsErr) {
     await supabase.from('sales_invoices').delete().eq('id', row.id)
@@ -139,7 +172,9 @@ export async function createPhotoSalesDraft(opts: {
   try {
     const ext = opts.file.mime === 'application/pdf' ? 'pdf' : opts.file.mime.split('/')[1] || 'jpg'
     const path = `${companyId}/app/${row.id}/${crypto.randomUUID().slice(0, 8)}-faktura.${ext}`
-    const up = await supabase.storage.from(ATTACHMENTS_BUCKET).upload(path, Buffer.from(opts.file.bytes), { contentType: opts.file.mime })
+    const up = await supabase.storage
+      .from(ATTACHMENTS_BUCKET)
+      .upload(path, Buffer.from(opts.file.bytes), { contentType: opts.file.mime })
     if (!up.error) {
       await supabase.from('sales_invoice_attachments').insert({
         company_id: companyId,
@@ -156,7 +191,10 @@ export async function createPhotoSalesDraft(opts: {
     console.error('[invoice-photo] załącznik:', (e as Error).message)
   }
   if (opts.documentId) {
-    await supabase.from('documents').update({ sales_invoice_id: row.id, document_type: 'sales_invoice' }).eq('id', opts.documentId)
+    await supabase
+      .from('documents')
+      .update({ sales_invoice_id: row.id, document_type: 'sales_invoice' })
+      .eq('id', opts.documentId)
   }
 
   return {
@@ -178,12 +216,19 @@ export async function createPhotoSalesDraft(opts: {
 }
 
 /** Dane nabywcy z rejestrów po NIP-ie (najwyżej 8 s); null, gdy rejestr nie odpowiedział albo nie zna NIP-u. */
-async function registryBuyer(nip: string): Promise<{ name: string; address: string | null; postal_code: string | null; city: string | null } | null> {
+async function registryBuyer(
+  nip: string,
+): Promise<{ name: string; address: string | null; postal_code: string | null; city: string | null } | null> {
   try {
     const r = await Promise.race([lookupCompanyByNip(nip), new Promise<null>(res => setTimeout(() => res(null), 8000))])
     if (!r || !r.ok || !r.data.name?.trim()) return null
     const d = r.data
-    return { name: d.name.trim(), address: d.street?.trim() || null, postal_code: d.postalCode?.trim() || null, city: d.city?.trim() || null }
+    return {
+      name: d.name.trim(),
+      address: d.street?.trim() || null,
+      postal_code: d.postalCode?.trim() || null,
+      city: d.city?.trim() || null,
+    }
   } catch {
     return null
   }

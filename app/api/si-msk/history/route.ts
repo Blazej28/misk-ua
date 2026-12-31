@@ -7,7 +7,7 @@ import { cleanHistory, HISTORY_TTL_MS } from '@/lib/si-msk/chat-history-core'
 export const dynamic = 'force-dynamic'
 
 /**
- * Historia rozmowy z MiSKĄ w aplikacji (24 h, osobno dla osoby i firmy; migracja 131).
+ * Historia rozmowy z MiSKą w aplikacji (24 h, osobno dla osoby i firmy; migracja 131).
  * GET – wiadomości z ostatnich 24 h, PUT { companyId, messages } – zapis, DELETE – „Nowa rozmowa”.
  * Brak tabeli nie psuje czatu: GET zwraca pustą listę, zapis jest pomijany.
  * W podglądzie „jako użytkownik” superadmin tylko czyta (nie zmienia historii tej osoby).
@@ -47,7 +47,10 @@ export async function PUT(request: NextRequest) {
   const { error } = messages.length
     ? await supabase
         .from('miska_chat_history')
-        .upsert({ user_id: g.access.user.id, company_id: companyId!, messages, updated_at: new Date().toISOString() }, { onConflict: 'user_id,company_id' })
+        .upsert(
+          { user_id: g.access.user.id, company_id: companyId!, messages, updated_at: new Date().toISOString() },
+          { onConflict: 'user_id,company_id' },
+        )
     : await supabase.from('miska_chat_history').delete().eq('user_id', g.access.user.id).eq('company_id', companyId!)
   if (error) {
     console.error('[si-msk] historia zapis:', error.code)
@@ -67,7 +70,11 @@ export async function DELETE(request: NextRequest) {
   const g = await guard(companyId)
   if (g.error) return g.error
   if (g.access.previewBy) return NextResponse.json({ success: true }, noStore)
-  const { error } = await createServiceRoleClient().from('miska_chat_history').delete().eq('user_id', g.access.user.id).eq('company_id', companyId!)
+  const { error } = await createServiceRoleClient()
+    .from('miska_chat_history')
+    .delete()
+    .eq('user_id', g.access.user.id)
+    .eq('company_id', companyId!)
   if (error) console.error('[si-msk] historia usunięcie:', error.code)
   return NextResponse.json({ success: true }, noStore)
 }

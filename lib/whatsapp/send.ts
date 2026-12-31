@@ -2,8 +2,15 @@ import { anyDemoPhone, DEMO_BLOCKED_MESSAGE, isDemoCompany, isDemoRequest } from
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import type { WhatsAppCategory } from '@/lib/billing/usage'
 import { normalizePhone, phoneVariants } from '@/lib/phone'
-import { metaConfigured, metaFromNumber, metaSendTemplate, metaSendText } from './meta'
-import { greetingName, renderTemplateBody, WA_TEMPLATE_LANGUAGE, WA_TEMPLATES, type WaTemplateDef, type WaTemplateKey } from './templates'
+import { metaConfigured, metaFromNumber, metaSendMedia, metaSendTemplate, metaSendText } from './meta'
+import {
+  greetingName,
+  renderTemplateBody,
+  WA_TEMPLATE_LANGUAGE,
+  WA_TEMPLATES,
+  type WaTemplateDef,
+  type WaTemplateKey,
+} from './templates'
 
 /** Numer nadawcy (whatsapp:+…). */
 export function whatsappFrom(): string | null {
@@ -13,6 +20,33 @@ export function whatsappFrom(): string | null {
 /** Czy da się wysłać WhatsApp (Meta Cloud API skonfigurowane). */
 export function whatsappConfigured(): boolean {
   return metaConfigured()
+}
+
+/**
+ * Jedyne miejsce wysyłki tekstu i plików przez Meta API poza szablonami (przegląd architektury F-20).
+ * Blokada demo (sesja demo, firma demo, numer konta demo) dla każdej wysyłki z wyjątkiem odpowiedzi na wiadomość,
+ * która właśnie przyszła (`replyToIncoming` – webhook: osoba sama napisała na ten numer).
+ * Nie zapisuje historii – robi to wywołujący (saveOutgoingWhatsApp albo własny zapis z rozmową).
+ */
+export async function deliverWhatsApp(
+  to: string,
+  content: { text: string } | { mediaUrl: string; caption?: string; fileName?: string; image?: boolean },
+  opts: { companyId?: string | null; replyToIncoming?: boolean } = {},
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const toWa = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
+  if (
+    !opts.replyToIncoming &&
+    ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([toWa])))
+  ) {
+    return { ok: false, error: DEMO_BLOCKED_MESSAGE }
+  }
+  return 'text' in content
+    ? metaSendText(toWa, content.text.slice(0, 4096))
+    : metaSendMedia(toWa, content.mediaUrl, {
+        caption: content.caption,
+        fileName: content.fileName,
+        image: content.image,
+      })
 }
 
 /** Zapis wiadomości wychodzącej w historii i liczniku zużycia firmy. */
@@ -26,13 +60,13 @@ export async function saveOutgoingWhatsApp(m: {
   companyId?: string | null
   companyName?: string | null
   userName?: string | null
-  /** Klucz akcji systemu (przekazanie pliku, zapis dokumentu…), która wysłała tę wiadomość – MiSKA AI widzi ją w historii jako wykonaną */
+  /** Klucz akcji systemu (przekazanie pliku, zapis dokumentu…), która wysłała tę wiadomość – MiSKa AI widzi ją w historii jako wykonaną */
   action?: string | null
   /** Płatny szablon Meta (powiadomienie / marketing) – liczony w cenniku osobno od wiadomości w rozmowie */
   category?: WhatsAppCategory | null
   /** Nazwa szablonu Meta, jeśli wiadomość poszła jako szablon */
   template?: string | null
-  /** Temat rozmowy (MiSKA): program / inne / nieodpowiednie są ukryte przed księgową w Centrum AI */
+  /** Temat rozmowy (MiSKa): program / inne / nieodpowiednie są ukryte przed księgową w Centrum AI */
   topic?: string | null
 }) {
   const payload = {
@@ -75,17 +109,24 @@ export async function sendWhatsAppText(opts: {
   action?: string | null
   topic?: string | null
 }): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
-  if ((await isDemoRequest()) || (await isDemoCompany(opts.companyId)) || (await anyDemoPhone([opts.to]))) {
-    return { ok: false, error: DEMO_BLOCKED_MESSAGE }
-  }
   const to = opts.to.startsWith('whatsapp:') ? opts.to : `whatsapp:${opts.to}`
   const body = opts.body.slice(0, 4096)
-  const r = await metaSendText(to, body)
+  const r = await deliverWhatsApp(to, { text: body }, { companyId: opts.companyId })
   if (!r.ok) {
     console.error('[whatsapp/send] błąd Meta:', r.error)
     return r
   }
-  await saveOutgoingWhatsApp({ sid: r.id, from: metaFromNumber(), to, body, companyId: opts.companyId, companyName: opts.companyName, userName: opts.userName, action: opts.action, topic: opts.topic })
+  await saveOutgoingWhatsApp({
+    sid: r.id,
+    from: metaFromNumber(),
+    to,
+    body,
+    companyId: opts.companyId,
+    companyName: opts.companyName,
+    userName: opts.userName,
+    action: opts.action,
+    topic: opts.topic,
+  })
   return { ok: true, sid: r.id }
 }
 
@@ -119,7 +160,7 @@ function phoneKeys(phone: string): string[] {
 
 /**
  * Wysyła tekst, a gdy osoba nie pisała w ciągu 24 h: treść trafia do kolejki, a do osoby idzie zatwierdzony
- * szablon („w MiSKA czeka na Ciebie wiadomość…”). Gdy odpisze albo kliknie przycisk, okno 24 h się otwiera
+ * szablon („w MiSKa czeka na Ciebie wiadomość…”). Gdy odpisze albo kliknie przycisk, okno 24 h się otwiera
  * i flushQueuedWhatsApp wysyła czekające wiadomości.
  */
 export async function sendOrQueueWhatsApp(opts: {
@@ -157,7 +198,12 @@ export async function sendOrQueueWhatsApp(opts: {
     user_name: opts.userName ?? null,
     company_id: opts.companyId ?? null,
     company_name: opts.companyName ?? null,
-    raw_payload: { queued: true, template_key: opts.template ?? 'waiting', ...(opts.senderLabel ? { sender_label: opts.senderLabel } : {}), ...(opts.action ? { source: 'action', action: opts.action } : {}) },
+    raw_payload: {
+      queued: true,
+      template_key: opts.template ?? 'waiting',
+      ...(opts.senderLabel ? { sender_label: opts.senderLabel } : {}),
+      ...(opts.action ? { source: 'action', action: opts.action } : {}),
+    },
     processed: true,
   })
   if (qErr) return { ok: false, error: `Nie udało się zapisać wiadomości w kolejce: ${qErr.message}`, queued: false }
@@ -182,14 +228,20 @@ export async function sendOrQueueWhatsApp(opts: {
 /** Wysyła szablon „masz wiadomość” / „mamy odpowiedź” i zapisuje go w historii. */
 async function sendQueueTemplate(
   to: string,
-  opts: { template?: WaTemplateKey; userName?: string | null; senderLabel?: string; companyId?: string | null; companyName?: string | null },
+  opts: {
+    template?: WaTemplateKey
+    userName?: string | null
+    senderLabel?: string
+    companyId?: string | null
+    companyName?: string | null
+  },
 ): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   const def: WaTemplateDef = WA_TEMPLATES[opts.template ?? 'waiting']
   const name = greetingName(opts.userName)
-  const params = def.example.length === 1 ? [name] : [name, opts.senderLabel ?? 'MiSKI']
+  const params = def.example.length === 1 ? [name] : [name, opts.senderLabel ?? 'MiSKi']
   const r = await metaSendTemplate(to, def.name, WA_TEMPLATE_LANGUAGE, params)
   if (!r.ok) {
-    console.error('[whatsapp/send] szablon:', r.error)
+    console.error(`[whatsapp/send] szablon ${def.name}:`, r.error)
     return { ok: false, error: r.error }
   }
   await saveOutgoingWhatsApp({
@@ -226,7 +278,12 @@ export async function retryQueuedTemplates(): Promise<{ phones: number; sent: nu
   const since = new Date(Date.now() - 23 * 3600_000).toISOString()
   let sent = 0
   const errors: string[] = []
+  // Szablony, których nie ma w Meta: pozostałe wychodzą dalej
+  const missing = new Set<WaTemplateKey>()
   for (const [to, row] of byPhone) {
+    const raw = (row.raw_payload ?? {}) as { template_key?: string; sender_label?: string }
+    const key = (raw.template_key && raw.template_key in WA_TEMPLATES ? raw.template_key : 'waiting') as WaTemplateKey
+    if (missing.has(key)) continue
     const { data: recent } = await supabase
       .from('whatsapp_messages')
       .select('id')
@@ -236,17 +293,27 @@ export async function retryQueuedTemplates(): Promise<{ phones: number; sent: nu
       .gte('created_at', since)
       .limit(1)
     if (recent && recent.length) continue
-    const raw = (row.raw_payload ?? {}) as { template_key?: string; sender_label?: string }
-    const key = (raw.template_key && raw.template_key in WA_TEMPLATES ? raw.template_key : 'waiting') as WaTemplateKey
-    const r = await sendQueueTemplate(to, { template: key, userName: row.user_name, senderLabel: raw.sender_label, companyId: row.company_id, companyName: row.company_name })
+    const r = await sendQueueTemplate(to, {
+      template: key,
+      userName: row.user_name,
+      senderLabel: raw.sender_label,
+      companyId: row.company_id,
+      companyName: row.company_name,
+    })
     if (r.ok) sent++
-    else errors.push(r.error)
+    else {
+      errors.push(r.error)
+      // Szablonu nie ma w Meta: kolejne numery z tym szablonem dostaną ten sam błąd (zgłoszenie: /nimda/whatsapp-koszty)
+      if (/132001/.test(r.error)) missing.add(key)
+    }
   }
   return { phones: byPhone.size, sent, errors }
 }
 
 /** Wysyła wiadomości czekające w kolejce (po odpowiedzi osoby okno 24 h jest otwarte). Zwraca liczbę wysłanych. */
-export async function flushQueuedWhatsApp(phone: string): Promise<{ sent: number; companyId: string | null; companyName: string | null }> {
+export async function flushQueuedWhatsApp(
+  phone: string,
+): Promise<{ sent: number; companyId: string | null; companyName: string | null }> {
   const supabase = createServiceRoleClient()
   const { data: rows } = await supabase
     .from('whatsapp_messages')
@@ -258,14 +325,29 @@ export async function flushQueuedWhatsApp(phone: string): Promise<{ sent: number
     .limit(20)
   let sent = 0
   for (const row of rows ?? []) {
+    // Zajmujemy wiadomość przed wysłaniem (queued → sending): dwie równoległe wiadomości od tej osoby
+    // nie wyślą tej samej wiadomości z kolejki dwa razy (M1 z przeglądu)
+    const { data: claimed } = await supabase
+      .from('whatsapp_messages')
+      .update({ status: 'sending', updated_at: new Date().toISOString() })
+      .eq('id', row.id)
+      .eq('status', 'queued')
+      .select('id')
+    if (!claimed?.length) continue
     const r = await metaSendText(waNumber(phone), row.body ?? '')
     if (!r.ok) {
       console.error('[whatsapp/send] kolejka:', r.error)
+      await supabase.from('whatsapp_messages').update({ status: 'queued' }).eq('id', row.id).eq('status', 'sending')
       break
     }
     await supabase
       .from('whatsapp_messages')
-      .update({ status: 'sent', message_sid: r.id, raw_payload: { ...((row.raw_payload as object) ?? {}), queued: false, from_queue: true }, updated_at: new Date().toISOString() })
+      .update({
+        status: 'sent',
+        message_sid: r.id,
+        raw_payload: { ...((row.raw_payload as object) ?? {}), queued: false, from_queue: true },
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', row.id)
     sent++
   }

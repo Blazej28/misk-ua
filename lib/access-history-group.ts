@@ -21,6 +21,11 @@ export interface AccessEntry {
   /** Stan zaproszenia w company_invitations (pending/accepted/revoked/…) – tylko przy 'invited'. */
   inviteStatus?: string | null
   inviteExpiresAt?: string | null
+  /** „Eksport danych”: co pobrano i ile pozycji. */
+  scope?: string | null
+  count?: number | null
+  /** Zmiany dostępu do skrzynek e-mail (Poczta). */
+  mailboxes?: { email: string; from: string; to: string }[] | null
 }
 
 export type InviteState = 'accepted' | 'pending' | 'expired' | 'revoked'
@@ -91,7 +96,8 @@ export function groupAccessHistory(entries: AccessEntry[], now: Date = new Date(
     if (st === 'revoked') g.state = 'revoked'
     else if (st === 'expired') g.state = 'expired'
     else if (st === 'accepted') g.state = 'accepted'
-    else if (g.invite.inviteExpiresAt && new Date(g.invite.inviteExpiresAt).getTime() < now.getTime()) g.state = 'expired'
+    else if (g.invite.inviteExpiresAt && new Date(g.invite.inviteExpiresAt).getTime() < now.getTime())
+      g.state = 'expired'
     else g.state = 'pending'
   }
 

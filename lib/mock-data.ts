@@ -16,7 +16,7 @@ import type {
   StockMovement,
 } from './types'
 
-// ==================== USERS ====================
+// Users
 export const mockUsers: User[] = [
   // Administrator systemu (dane fikcyjne)
   {
@@ -52,7 +52,7 @@ export const mockUsers: User[] = [
   },
   {
     id: 'user-2',
-    email: 'jan.nowak@fachowcy.pl',
+    email: 'jan.nowak@kupcy.pl',
     name: 'Jan Nowak',
     role: 'client',
     phone: '+48601200300',
@@ -62,7 +62,7 @@ export const mockUsers: User[] = [
   },
   {
     id: 'user-3',
-    email: 'pawel.wisniewski@fachowcy.pl',
+    email: 'pawel.wisniewski@kupcy.pl',
     name: 'Paweł Wiśniewski',
     role: 'client',
     phone: '+48602300400',
@@ -72,7 +72,7 @@ export const mockUsers: User[] = [
   },
   {
     id: 'user-4',
-    email: 'maria.zielinska@goldfish.pl',
+    email: 'maria.zielinska@zefir.pl',
     name: 'Maria Zielińska',
     role: 'client',
     phone: '+48603400500',
@@ -112,11 +112,11 @@ export const mockUsers: User[] = [
   },
 ]
 
-// ==================== COMPANIES ====================
+// Companies
 export const mockCompanies = (<unknown>[
   {
     id: 'company-1',
-    name: 'Fachowcy',
+    name: 'Kupcy',
     nip: '1234567890',
     address: 'ul. Budowlana 15',
     city: 'Warszawa',
@@ -126,7 +126,7 @@ export const mockCompanies = (<unknown>[
   },
   {
     id: 'company-2',
-    name: 'The Goldfish',
+    name: 'Zefir',
     nip: '9876543210',
     address: 'ul. Morska 42',
     city: 'Gdańsk',
@@ -176,48 +176,108 @@ export const mockCompanies = (<unknown>[
   },
 ]) as Company[] // dane demo w starszym kształcie niż typy
 
-// ==================== COMPANY USERS ====================
+// Company users
 export const mockCompanyUsers = (<unknown>[
   // Anna Kowalska - księgowa dla wszystkich firm
   { id: 'cu-1', user_id: 'user-1', company_id: 'company-1', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-2', user_id: 'user-1', company_id: 'company-2', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-3', user_id: 'user-1', company_id: 'company-3', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
   { id: 'cu-4', user_id: 'user-1', company_id: 'company-4', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  
-  // Jan Nowak - właściciel Fachowcy
+
+  // Jan Nowak - właściciel Kupcy
   { id: 'cu-5', user_id: 'user-2', company_id: 'company-1', role: 'company_owner', created_at: '2024-02-01T00:00:00Z' },
-  
-  // Paweł Wiśniewski - fakturzysta w Fachowcy
+
+  // Paweł Wiśniewski - fakturzysta w Kupcy
   { id: 'cu-6', user_id: 'user-3', company_id: 'company-1', role: 'invoicer', created_at: '2024-03-01T00:00:00Z' },
-  
-  // Maria Zielińska - właściciel The Goldfish i admin w TASK
+
+  // Maria Zielińska - właściciel Zefir i admin w TASK
   { id: 'cu-7', user_id: 'user-4', company_id: 'company-2', role: 'company_owner', created_at: '2024-04-01T00:00:00Z' },
   { id: 'cu-8', user_id: 'user-4', company_id: 'company-3', role: 'company_admin', created_at: '2024-04-01T00:00:00Z' },
-  
+
   // Tomasz Kaczmarek - właściciel TASK i podgląd w RAMA
   { id: 'cu-9', user_id: 'user-5', company_id: 'company-3', role: 'company_owner', created_at: '2024-05-01T00:00:00Z' },
   { id: 'cu-10', user_id: 'user-5', company_id: 'company-4', role: 'viewer', created_at: '2024-05-01T00:00:00Z' },
-  
+
   // Ewa Dąbrowska - właściciel RAMA
-  { id: 'cu-11', user_id: 'user-6', company_id: 'company-4', role: 'company_owner', created_at: '2024-06-01T00:00:00Z' },
-  
-  // Piotr Zieliński - admin w 3 firmach (Fachowcy, The Goldfish, TASK)
-  { id: 'cu-12', user_id: 'user-7', company_id: 'company-1', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
-  { id: 'cu-13', user_id: 'user-7', company_id: 'company-2', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
-  { id: 'cu-14', user_id: 'user-7', company_id: 'company-3', role: 'company_admin', created_at: '2024-07-01T00:00:00Z' },
-  
+  {
+    id: 'cu-11',
+    user_id: 'user-6',
+    company_id: 'company-4',
+    role: 'company_owner',
+    created_at: '2024-06-01T00:00:00Z',
+  },
+
+  // Piotr Zieliński - admin w 3 firmach (Kupcy, Zefir, TASK)
+  {
+    id: 'cu-12',
+    user_id: 'user-7',
+    company_id: 'company-1',
+    role: 'company_admin',
+    created_at: '2024-07-01T00:00:00Z',
+  },
+  {
+    id: 'cu-13',
+    user_id: 'user-7',
+    company_id: 'company-2',
+    role: 'company_admin',
+    created_at: '2024-07-01T00:00:00Z',
+  },
+  {
+    id: 'cu-14',
+    user_id: 'user-7',
+    company_id: 'company-3',
+    role: 'company_admin',
+    created_at: '2024-07-01T00:00:00Z',
+  },
+
   // Anna Werpachowska (główna księgowa accountant-anna-1):
   // - jako księgowa: dostęp do firm klientów (company-1 do company-4)
   // - jako właściciel: własne firmy (company-5, company-6)
-  { id: 'cu-19', user_id: 'accountant-anna-1', company_id: 'company-1', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-20', user_id: 'accountant-anna-1', company_id: 'company-2', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-21', user_id: 'accountant-anna-1', company_id: 'company-3', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-22', user_id: 'accountant-anna-1', company_id: 'company-4', role: 'accountant', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-25', user_id: 'accountant-anna-1', company_id: 'company-5', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
-  { id: 'cu-26', user_id: 'accountant-anna-1', company_id: 'company-6', role: 'company_owner', created_at: '2024-01-01T00:00:00Z' },
+  {
+    id: 'cu-19',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-1',
+    role: 'accountant',
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'cu-20',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-2',
+    role: 'accountant',
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'cu-21',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-3',
+    role: 'accountant',
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'cu-22',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-4',
+    role: 'accountant',
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'cu-25',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-5',
+    role: 'company_owner',
+    created_at: '2024-01-01T00:00:00Z',
+  },
+  {
+    id: 'cu-26',
+    user_id: 'accountant-anna-1',
+    company_id: 'company-6',
+    role: 'company_owner',
+    created_at: '2024-01-01T00:00:00Z',
+  },
 ]) as CompanyUser[] // dane demo w starszym kształcie niż typy
 
-// ==================== CONTRACTORS ====================
+// Contractors
 export const mockContractors: Contractor[] = [
   {
     id: 'contractor-1',
@@ -254,7 +314,7 @@ export const mockContractors: Contractor[] = [
   },
 ]
 
-// ==================== INVOICES ====================
+// Invoices
 export const mockInvoices: Invoice[] = [
   {
     id: 'inv-1',
@@ -354,7 +414,7 @@ export const mockInvoices: Invoice[] = [
   },
 ]
 
-// ==================== DOCUMENTS ====================
+// Documents
 export const mockDocuments: Document[] = [
   {
     id: 'doc-1',
@@ -430,8 +490,8 @@ export const mockDocuments: Document[] = [
     company_id: 'company-2',
     document_type: 'cost_invoice',
     status: 'ai_recognized',
-    file_url: '/documents/faktura-goldfish-1.pdf',
-    file_name: 'faktura-goldfish-1.pdf',
+    file_url: '/documents/faktura-zefir-1.pdf',
+    file_name: 'faktura-zefir-1.pdf',
     month: '2026-05',
     ai_invoice_number: 'FV/456/2026',
     ai_issue_date: '2026-05-04',
@@ -448,7 +508,7 @@ export const mockDocuments: Document[] = [
   },
 ]
 
-// ==================== MONTHLY ACCOUNTING PERIODS ====================
+// Monthly accounting periods
 export const mockMonthlyPeriods = (<unknown>[
   {
     id: 'period-1',
@@ -556,7 +616,7 @@ export const mockMonthlyPeriods = (<unknown>[
   },
 ]) as MonthlyAccountingPeriod[] // dane demo w starszym kształcie niż typy
 
-// ==================== APPROVALS ====================
+// Approvals
 export const mockApprovals: Approval[] = [
   {
     id: 'approval-1',
@@ -629,7 +689,7 @@ export const mockApprovals: Approval[] = [
   },
 ]
 
-// ==================== WHATSAPP MESSAGES ====================
+// Whatsapp messages
 export const mockWhatsAppMessages = (<unknown>[
   {
     id: 'msg-1',
@@ -705,7 +765,7 @@ export const mockWhatsAppMessages = (<unknown>[
   },
 ]) as WhatsAppMessage[] // dane demo w starszym kształcie niż typy
 
-// ==================== NOTIFICATIONS ====================
+// Notifications
 export const mockNotifications: Notification[] = [
   {
     id: 'notif-1',
@@ -742,7 +802,7 @@ export const mockNotifications: Notification[] = [
   },
 ]
 
-// ==================== ACTIVITY LOG ====================
+// Activity log
 export const mockActivityLogs: ActivityLog[] = [
   {
     id: 'log-1',
@@ -786,7 +846,7 @@ export const mockActivityLogs: ActivityLog[] = [
   },
 ]
 
-// ==================== MISSING DOCUMENTS ====================
+// Missing documents
 export const mockMissingDocuments: MissingDocument[] = [
   {
     id: 'missing-1',
@@ -826,7 +886,7 @@ export const mockMissingDocuments: MissingDocument[] = [
   },
 ]
 
-// ==================== HELPER FUNCTIONS ====================
+// Helper functions
 export function getUserById(id: string): User | undefined {
   return mockUsers.find(u => u.id === id)
 }
@@ -836,9 +896,7 @@ export function getCompanyById(id: string): Company | undefined {
 }
 
 export function getUserCompanies(userId: string): Company[] {
-  const companyIds = mockCompanyUsers
-    .filter(cu => cu.user_id === userId)
-    .map(cu => cu.company_id)
+  const companyIds = mockCompanyUsers.filter(cu => cu.user_id === userId).map(cu => cu.company_id)
   return mockCompanies.filter(c => companyIds.includes(c.id))
 }
 
@@ -858,10 +916,7 @@ export function getCompanyUsers(companyId: string): (CompanyUser & { user: User 
 }
 
 export function getCompanyDocuments(companyId: string, month?: string): Document[] {
-  return mockDocuments.filter(d => 
-    d.company_id === companyId && 
-    (month ? d.month === month : true)
-  )
+  return mockDocuments.filter(d => d.company_id === companyId && (month ? d.month === month : true))
 }
 
 export function getCompanyInvoices(companyId: string): Invoice[] {
@@ -881,10 +936,8 @@ export function getPendingApprovals(): Approval[] {
 }
 
 export function getCompanyMissingDocuments(companyId: string, month?: string): MissingDocument[] {
-  return mockMissingDocuments.filter(m => 
-    m.company_id === companyId && 
-    !m.resolved &&
-    (month ? m.month === month : true)
+  return mockMissingDocuments.filter(
+    m => m.company_id === companyId && !m.resolved && (month ? m.month === month : true),
   )
 }
 
@@ -991,7 +1044,7 @@ export const priorityColors: Record<string, string> = {
   urgent: 'bg-red-100 text-red-700',
 }
 
-// ==================== PRODUCTS ====================
+// Products
 export const mockProducts: Product[] = [
   {
     id: 'prod-1',
@@ -1049,7 +1102,7 @@ export const mockProducts: Product[] = [
   },
 ]
 
-// ==================== WAREHOUSES ====================
+// Warehouses
 export const mockWarehouses: Warehouse[] = [
   {
     id: 'warehouse-1',
@@ -1074,7 +1127,7 @@ export const mockWarehouses: Warehouse[] = [
   },
 ]
 
-// ==================== STOCK MOVEMENTS ====================
+// Stock movements
 export const mockStockMovements: StockMovement[] = [
   {
     id: 'sm-1',

@@ -1,6 +1,9 @@
 'use client'
 
+import { PL_SICK_PAY_ENABLED } from '@/lib/country/ua/pl-only'
+
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Calendar, FileUp, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
@@ -9,12 +12,18 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { InfoTip } from '@/components/personal/info-tip'
 import { fmtAmount } from '@/lib/personal/format'
 import { BENEFIT_TYPES, RSA_CODES, SICK_CAUSES, ZLA_LETTERS, type SickPart } from '@/lib/hr/sickness'
-import { PL_SICK_PAY_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface AbsenceRow {
   id: string
@@ -118,7 +127,8 @@ export default function AbsencesPage() {
         <h1 className="text-3xl font-bold">
           Nieobecności{' '}
           <InfoTip icon="help" label="Co tu widać?">
-            Відпустки, лікарняні та перерви в роботі. Програма зберігає період і показує його в графіку; суми лікарняних рахуйте окремо.
+            Відпустки, лікарняні та перерви в роботі. Програма зберігає період і показує його в графіку; суми лікарняних
+            рахуйте окремо.
           </InfoTip>
         </h1>
         <Button onClick={() => setOpen(true)} disabled={!activeCompany}>
@@ -141,7 +151,8 @@ export default function AbsencesPage() {
                     <Calendar className="h-5 w-5 shrink-0 text-blue-600" />
                     <div className="min-w-0">
                       <p className="font-medium">
-                        {`${a.employee?.last_name ?? ''} ${a.employee?.first_name ?? ''}`.trim()} · {TYPE_LABEL[a.absence_type] ?? a.absence_type}
+                        {`${a.employee?.last_name ?? ''} ${a.employee?.first_name ?? ''}`.trim()} ·{' '}
+                        {TYPE_LABEL[a.absence_type] ?? a.absence_type}
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {fmtDate(a.start_date)} – {fmtDate(a.end_date)} ({a.days_count} dni)
@@ -153,13 +164,19 @@ export default function AbsencesPage() {
                           RSA {a.rsa_code} – {RSA_CODES[a.rsa_code] ?? 'kod świadczenia'}
                           {a.pay_rate ? ` · ${a.pay_rate}%` : ''}
                           {a.amount ? ` · ${fmtAmount(Number(a.amount))} грн` : ''}
-                          {a.paid_by === 'payer' && a.paid_on ? ` · wypłata ${fmtDate(a.paid_on)}` : a.paid_by === 'zus' ? ' · wypłaca ZUS' : ''}
+                          {a.paid_by === 'payer' && a.paid_on
+                            ? ` · wypłata ${fmtDate(a.paid_on)}`
+                            : a.paid_by === 'zus'
+                              ? ' · wypłaca ZUS'
+                              : ''}
                         </p>
                       )}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Badge variant="secondary">{a.status === 'approved' ? 'Zatwierdzona' : a.status === 'pending' ? 'Oczekuje' : a.status}</Badge>
+                    <Badge variant="secondary">
+                      {a.status === 'approved' ? 'Zatwierdzona' : a.status === 'pending' ? 'Oczekuje' : a.status}
+                    </Badge>
                     <Button size="icon" variant="ghost" aria-label="Usuń" onClick={() => remove(a.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -170,12 +187,22 @@ export default function AbsencesPage() {
           )}
         </CardContent>
       </Card>
-      {open && activeCompany && <AbsenceDialog companyId={activeCompany.id} onClose={() => setOpen(false)} onSaved={load} />}
+      {open && activeCompany && (
+        <AbsenceDialog companyId={activeCompany.id} onClose={() => setOpen(false)} onSaved={load} />
+      )}
     </div>
   )
 }
 
-function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onClose: () => void; onSaved: () => Promise<void> }) {
+function AbsenceDialog({
+  companyId,
+  onClose,
+  onSaved,
+}: {
+  companyId: string
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [employeeId, setEmployeeId] = useState('')
   const [type, setType] = useState('sick_leave')
@@ -206,7 +233,18 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
     if (!calcOn || !employeeId || !from || !to || to < from) return setCalc(null)
     setBusy('calc')
     try {
-      const q = new URLSearchParams({ companyId, employeeId, from, to, cause, letter, base: baseOverride.replace(',', '.'), type, code, rate })
+      const q = new URLSearchParams({
+        companyId,
+        employeeId,
+        from,
+        to,
+        cause,
+        letter,
+        base: baseOverride.replace(',', '.'),
+        type,
+        code,
+        rate,
+      })
       const r = await call<Calc>(`/api/hr/absences/sick-calc?${q}`)
       setCalc(r)
       setParts(r.parts.map(p => ({ ...p, paidOn: nextPayday(p.to) })))
@@ -227,10 +265,15 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
       const fd = new FormData()
       fd.append('company_id', companyId)
       fd.append('file', file)
-      const r = await call<{ employee_id: string | null; name: string | null; number: string | null; from: string | null; to: string | null; letter: string | null; hospital_from: string | null }>(
-        '/api/hr/absences/read-zla',
-        { method: 'POST', body: fd },
-      )
+      const r = await call<{
+        employee_id: string | null
+        name: string | null
+        number: string | null
+        from: string | null
+        to: string | null
+        letter: string | null
+        hospital_from: string | null
+      }>('/api/hr/absences/read-zla', { method: 'POST', body: fd })
       setType('sick_leave')
       if (r.employee_id) setEmployeeId(r.employee_id)
       if (r.from) setFrom(r.from)
@@ -239,7 +282,11 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
       if (r.letter) setLetter(r.letter)
       if (r.letter === 'B') setCause('pregnancy')
       else if (r.hospital_from) setCause('hospital')
-      toast.success(r.employee_id ? 'Odczytano zwolnienie – sprawdź dane' : `Odczytano zwolnienie, ale nie znaleziono pracownika${r.name ? ` „${r.name}”` : ''} – wybierz go z listy`)
+      toast.success(
+        r.employee_id
+          ? 'Odczytano zwolnienie – sprawdź dane'
+          : `Odczytano zwolnienie, ale nie znaleziono pracownika${r.name ? ` „${r.name}”` : ''} – wybierz go z listy`,
+      )
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -262,7 +309,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           zla_number: sick ? zlaNumber : null,
           zla_letter: sick ? letter || null : null,
           sick_cause: sick ? cause : null,
-          benefit_base: calcOn ? calc?.base ?? null : null,
+          benefit_base: calcOn ? (calc?.base ?? null) : null,
           parts: calcOn ? parts : undefined,
         }),
       })
@@ -276,33 +323,46 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
     }
   }
 
-  const setPart = (n: number, patch: Partial<SickPart & { paidOn: string }>) => setParts(ps => ps.map((p, i) => (i === n ? { ...p, ...patch } : p)))
+  const setPart = (n: number, patch: Partial<SickPart & { paidOn: string }>) =>
+    setParts(ps => ps.map((p, i) => (i === n ? { ...p, ...patch } : p)))
 
   const partsList = parts.map((p, n) => (
-                    <div key={`${p.code}-${p.from}`} className="grid gap-2 rounded border p-2 sm:grid-cols-3">
-                      <p className="sm:col-span-3">
-                        <span className="font-medium">
-                          {p.code} – {RSA_CODES[p.code]}
-                        </span>{' '}
-                        <span className="text-muted-foreground">
-                          {fmtDate(p.from)}–{fmtDate(p.to)} · {p.days} dni
-                          {p.paidBy === null ? ' · bez świadczenia (okres wyczekiwania)' : ` · ${p.rate}% · ${p.paidBy === 'payer' ? 'wypłaca pracodawca' : 'wypłaca ZUS'}`}
-                        </span>
-                      </p>
-                      {p.paidBy !== null && (
-                      <div className="space-y-1">
-                        <Label className="text-xs">Kwota, грн</Label>
-                        <Input inputMode="decimal" value={String(p.amount).replace('.', ',')} onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })} />
-                      </div>
-                      )}
-                      {p.paidBy === 'payer' && (
-                        <div className="space-y-1">
-                          <Label className="text-xs">Data wypłaty</Label>
-                          <Input type="date" value={p.paidOn} onChange={e => setPart(n, { paidOn: e.target.value })} />
-                        </div>
-                      )}
-                    </div>
-                  ))
+    <div key={`${p.code}-${p.from}`} className="grid gap-2 rounded border p-2 sm:grid-cols-3">
+      <p className="sm:col-span-3">
+        <span className="font-medium">
+          {p.code} – {RSA_CODES[p.code]}
+        </span>{' '}
+        <span className="text-muted-foreground">
+          {fmtDate(p.from)}–{fmtDate(p.to)} · {p.days} dni
+          {p.paidBy === null
+            ? ' · bez świadczenia (okres wyczekiwania)'
+            : ` · ${p.rate}% · ${p.paidBy === 'payer' ? 'wypłaca pracodawca' : 'wypłaca ZUS'}`}
+        </span>
+      </p>
+      {p.paidBy !== null && (
+        <div className="space-y-1">
+          <Label className="text-xs">Kwota, грн</Label>
+          <Input
+            aria-label="Kwota, грн"
+            inputMode="decimal"
+            value={String(p.amount).replace('.', ',')}
+            onChange={e => setPart(n, { amount: Number(e.target.value.replace(',', '.')) || 0 })}
+          />
+        </div>
+      )}
+      {p.paidBy === 'payer' && (
+        <div className="space-y-1">
+          <Label className="text-xs">Data wypłaty</Label>
+          <Input
+            aria-label="Data wypłaty"
+            type="date"
+            value={p.paidOn}
+            onChange={e => setPart(n, { paidOn: e.target.value })}
+          />
+        </div>
+      )}
+    </div>
+  ))
 
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
@@ -325,17 +385,25 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           />
           {!PL_SICK_PAY_ENABLED && (sick || !!benefit) && (
             <p className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-              Програма записує лише період. Суму лікарняних або допомоги порахуйте окремо: автоматичного розрахунку за українськими правилами ще немає.
+              Програма записує лише період. Суму лікарняних або допомоги порахуйте окремо: автоматичного розрахунку за
+              українськими правилами ще немає.
             </p>
           )}
-          {PL_SICK_PAY_ENABLED && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-            {busy === 'read' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} Wczytaj zdjęcie e-ZLA
-          </Button>}
+          {PL_SICK_PAY_ENABLED && (
+            <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+              {busy === 'read' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <FileUp className="mr-2 h-4 w-4" />
+              )}{' '}
+              Wczytaj zdjęcie e-ZLA
+            </Button>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Pracownik</Label>
               <Select value={employeeId || undefined} onValueChange={setEmployeeId}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Pracownik">
                   <SelectValue placeholder="Wybierz" />
                 </SelectTrigger>
                 <SelectContent>
@@ -350,7 +418,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
             <div className="space-y-1">
               <Label>Rodzaj</Label>
               <Select value={type} onValueChange={setType}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Rodzaj">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -377,7 +445,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
               <div className="space-y-1">
                 <Label>Kod do raportu RSA</Label>
                 <Select value={code || benefit.codes[0]} onValueChange={setCode}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Kod do raportu RSA">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -392,7 +460,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
               <div className="space-y-1">
                 <Label>Wysokość zasiłku</Label>
                 <Select value={rate || String(benefit.rates[0])} onValueChange={setRate}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Wysokość zasiłku">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -408,9 +476,12 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
           )}
           {calcOn && calc && !sick && (
             <div className="space-y-2 rounded border p-3">
-              <p className="text-[11px] italic text-muted-foreground/80">
-                wyliczone: podstawa {fmtAmount(calc.base)} грн – {calc.baseSource || 'brak list płac i pensji w umowie'}.{' '}
-                {calc.paysBenefits ? 'Zasiłek wypłaca pracodawca – kwota i data wypłaty trafią do RSA i pomniejszą DRA.' : 'Zasiłek wypłaca ZUS – w RSA tylko okres, kwota jest informacyjna.'}
+              <p className="text-[11px] italic text-muted-foreground">
+                wyliczone: podstawa {fmtAmount(calc.base)} грн – {calc.baseSource || 'brak list płac i pensji w umowie'}
+                .{' '}
+                {calc.paysBenefits
+                  ? 'Zasiłek wypłaca pracodawca – kwota i data wypłaty trafią do RSA i pomniejszą DRA.'
+                  : 'Zasiłek wypłaca ZUS – w RSA tylko okres, kwota jest informacyjna.'}
               </p>
               {partsList}
             </div>
@@ -425,7 +496,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                 <div className="space-y-1">
                   <Label>Kod literowy</Label>
                   <Select value={letter || 'none'} onValueChange={v => setLetter(v === 'none' ? '' : v)}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Kod literowy">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -441,7 +512,7 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                 <div className="space-y-1 sm:col-span-2">
                   <Label>Przyczyna</Label>
                   <Select value={cause} onValueChange={setCause}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Przyczyna">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -466,15 +537,22 @@ function AbsenceDialog({ companyId, onClose, onSaved }: { companyId: string; onC
                       value={baseOverride}
                       onChange={e => setBaseOverride(e.target.value)}
                     />
-                    <p className="text-[11px] italic text-muted-foreground/80">
-                      wyliczone: {calc.base ? `${fmtAmount(calc.base)} грн – ${calc.baseSource}` : 'brak list płac i pensji w umowie – wpisz podstawę'}; wynagrodzenie chorobowe w tym roku: wykorzystane{' '}
-                      {calc.usedDays} z {calc.limit} dni; {calc.waitingNote}
+                    <p className="text-[11px] italic text-muted-foreground">
+                      wyliczone:{' '}
+                      {calc.base
+                        ? `${fmtAmount(calc.base)} грн – ${calc.baseSource}`
+                        : 'brak list płac i pensji w umowie – wpisz podstawę'}
+                      ; wynagrodzenie chorobowe w tym roku: wykorzystane {calc.usedDays} z {calc.limit} dni;{' '}
+                      {calc.waitingNote}
                     </p>
                   </div>
                   {partsList}
-                  <p className="text-[11px] italic text-muted-foreground/80">
-                    Wyliczone przez aplikację: 1/30 podstawy za dzień razy procent, limit 33 dni wynagrodzenia chorobowego w roku (14 dni po roku, w którym pracownik skończył 50 lat), dalej zasiłek. Okres wyczekiwania z daty zatrudnienia i historii ubezpieczeń w kartotece pracownika (dni przed nim – kod 151 bez świadczenia), bez
-                    uzupełniania podstawy. W raporcie RSA świadczenie wypłacone przez pracodawcę jest w miesiącu wypłaty, zasiłek płacony przez ZUS w miesiącu choroby.
+                  <p className="text-[11px] italic text-muted-foreground">
+                    Wyliczone przez aplikację: 1/30 podstawy za dzień razy procent, limit 33 dni wynagrodzenia
+                    chorobowego w roku (14 dni po roku, w którym pracownik skończył 50 lat), dalej zasiłek. Okres
+                    wyczekiwania z daty zatrudnienia i historii ubezpieczeń w kartotece pracownika (dni przed nim – kod
+                    151 bez świadczenia), bez uzupełniania podstawy. W raporcie RSA świadczenie wypłacone przez
+                    pracodawcę jest w miesiącu wypłaty, zasiłek płacony przez ZUS w miesiącu choroby.
                   </p>
                 </div>
               )}

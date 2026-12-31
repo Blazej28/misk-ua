@@ -44,7 +44,9 @@ function CalendarPage() {
   const [addOpen, setAddOpen] = useState(false)
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/kalendarz-google${activeCompany ? `?company_id=${activeCompany.id}` : ''}`, { cache: 'no-store' })
+    const r = await fetch(`/api/kalendarz-google${activeCompany ? `?company_id=${activeCompany.id}` : ''}`, {
+      cache: 'no-store',
+    })
     const d = await r.json().catch(() => null)
     setSt(r.ok && d ? d : { configured: false, connected: false, error: d?.error ?? GT.errGeneric })
   }, [activeCompany])
@@ -70,7 +72,11 @@ function CalendarPage() {
 
   const saveBooking = async (companyId: string | null, auto: boolean) => {
     setBusy(true)
-    const r = await fetch('/api/kalendarz-google', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: companyId, auto }) })
+    const r = await fetch('/api/kalendarz-google', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: companyId, auto }),
+    })
     setBusy(false)
     if (!r.ok) {
       toast.error((await r.json().catch(() => ({}))).error ?? GT.errGeneric)
@@ -85,7 +91,7 @@ function CalendarPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center gap-2">
-        <Button asChild variant="ghost" size="icon">
+        <Button aria-label="Wstecz" asChild variant="ghost" size="icon">
           <Link href="/integrations">
             <ArrowLeft className="h-4 w-4" />
           </Link>
@@ -146,7 +152,13 @@ function CalendarPage() {
                         {e.location && <span className="text-muted-foreground"> · {e.location}</span>}
                       </span>
                       {e.link && (
-                        <a href={e.link} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground" title={GT.openInGoogle}>
+                        <a
+                          href={e.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-muted-foreground hover:text-foreground"
+                          title={GT.openInGoogle}
+                        >
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       )}
@@ -161,14 +173,20 @@ function CalendarPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 {GT.bookingTitle}
-                {st.booking?.companyId && st.booking.auto && <Badge className="bg-green-100 text-green-700">{st.booking.companyName ?? ''}</Badge>}
+                {st.booking?.companyId && st.booking.auto && (
+                  <Badge className="bg-green-100 text-green-700">{st.booking.companyName ?? ''}</Badge>
+                )}
               </CardTitle>
               <CardDescription>{GT.bookingDesc}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               {activeCompany && (
                 <label className="flex items-center gap-3">
-                  <Switch checked={thisCompanyOn} disabled={busy} onCheckedChange={v => saveBooking(v ? activeCompany.id : null, true)} />
+                  <Switch
+                    checked={thisCompanyOn}
+                    disabled={busy}
+                    onCheckedChange={v => saveBooking(v ? activeCompany.id : null, true)}
+                  />
                   <span>
                     {GT.bookingAuto}: <b>{activeCompany.name}</b>
                   </span>
@@ -185,6 +203,7 @@ function CalendarPage() {
                   <div className="flex items-center gap-2">
                     <code className="rounded bg-background px-2 py-1">{st.inboxAddress}</code>
                     <Button
+                      aria-label="Kopiuj"
                       size="icon"
                       variant="ghost"
                       onClick={() => {

@@ -1,6 +1,8 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * Приватна покупка на рахунку фірми (напр. корпоративною карткою): не йде у витрати, особа повертає гроші фірмі.
- * Файл країни: версія UA – тексти українською.
+ * Prywatny zakup na fakturze firmy (np. kartą służbową): nie idzie w koszty, osoba oddaje pieniądze firmie.
+ * Plik krajowy: w wersjach SK/UA ten sam klucz, teksty w języku wersji.
  */
 export const PRIVATE_TEXTS = {
   locale: 'uk-UA',
@@ -24,7 +26,8 @@ export const PRIVATE_TEXTS = {
   whoToast: (who: string) => `Приватна покупка: ${who}`,
   undo: 'Відмінити',
   filter: 'Приватні покупки',
-  filterTitle: 'Покупки, позначені як приватні (усі місяці): хто і скільки має повернути фірмі, а також уже розраховані.',
+  filterTitle:
+    'Покупки, позначені як приватні (усі місяці): хто і скільки має повернути фірмі, а також уже розраховані.',
   summaryOwed: 'Повернути фірмі:',
   summaryNobody: 'особу не вибрано',
   summaryNone: 'Ніхто нічого не має повертати.',

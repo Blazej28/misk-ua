@@ -1,3 +1,4 @@
+import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 /**
  * Faktury sprzedaży z PDF z innego programu (fakturowo.pl, Fakturownia, inFakt…), także z płatnościami:
  * „Zapłacono”, „Data płatności”, „Do zapłaty”. Działa na tekście z pozycjami (pdf.js), w przeglądarce i w testach.
@@ -5,10 +6,10 @@
  * Jeden PDF może zawierać jedną fakturę („Pobierz ZIP” w fakturowo: osobny plik na fakturę)
  * albo wiele faktur („Pobierz PDF”: wszystko w jednym pliku) — dzielimy wtedy po licznikach stron „1/2”.
  */
-import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 import type { PdfItem } from '@/lib/pdf/text'
 import type { ImportInvoice, ImportInvoiceItem, ImportPayment } from './types'
 import { normalizeNip, normalizeVatRate, parseAmount, parseDate } from './text'
+import { round2 } from '@/lib/utils'
 
 export interface PdfInvoiceResult {
   invoice: ImportInvoice | null
@@ -26,11 +27,10 @@ interface Line {
   text: string
 }
 
-const MONEY = /^-?\d{1,3}(?:[  ]\d{3})*(?:[,.]\d{2})(?:\s*(?:PLN|zł|EUR|USD|GBP|CHF))?$/i
+const MONEY = /^-?\d{1,3}(?:[  ]\d{3})*(?:[,.]\d{2})(?:\s*(?:UAH|грн\.?|₴|PLN|zł|EUR|USD|GBP|CHF))?$/i
 const DATE = /\b(\d{4}-\d{2}-\d{2}|\d{2}[-./]\d{2}[-./]\d{4})\b/
 const isMoney = (s: string) => MONEY.test(s.trim())
-const money = (s: string | null | undefined) => (s ? parseAmount(s.replace(/[A-Za-zł]+/g, '')) : null)
-const round2 = (n: number) => Math.round(n * 100) / 100
+const money = (s: string | null | undefined) => (s ? parseAmount(s.replace(/[A-Za-złА-Яа-яІіЇїЄєҐґ₴]+/g, '')) : null)
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 function toLines(items: PdfItem[]): Line[] {
@@ -72,19 +72,29 @@ function hasInvoiceTitle(p: PdfItem[]) {
 }
 
 /** Najbliższa wartość dla etykiety: w tym samym elemencie („Data: …”), po prawej w tym samym wierszu albo tuż pod spodem. */
-function valueFor(lines: Line[], label: RegExp, accept: (s: string) => boolean, below = true): { value: string; y: number } | null {
+function valueFor(
+  lines: Line[],
+  label: RegExp,
+  accept: (s: string) => boolean,
+  below = true,
+): { value: string; y: number } | null {
   for (const line of lines) {
     for (let i = 0; i < line.items.length; i++) {
       const it = line.items[i]
       const m = it.s.match(label)
       if (!m) continue
-      const rest = it.s.slice((m.index ?? 0) + m[0].length).replace(/^[\s:.-]+/, '').trim()
+      const rest = it.s
+        .slice((m.index ?? 0) + m[0].length)
+        .replace(/^[\s:.-]+/, '')
+        .trim()
       if (rest && accept(rest)) return { value: rest, y: line.y }
       const right = line.items.slice(i + 1).find(x => x.x > it.x)
       if (right && accept(right.s)) return { value: right.s, y: line.y }
       if (!below) continue
       // pod spodem (układ „etykieta nad wartością”)
-      const under = lines.find(l => l.y < line.y && line.y - l.y <= 22 && l.items.some(x => Math.abs(x.x - it.x) < 60 && accept(x.s)))
+      const under = lines.find(
+        l => l.y < line.y && line.y - l.y <= 22 && l.items.some(x => Math.abs(x.x - it.x) < 60 && accept(x.s)),
+      )
       if (under) {
         const x = under.items.find(x => Math.abs(x.x - it.x) < 60 && accept(x.s))!
         return { value: x.s, y: under.y }
@@ -126,7 +136,10 @@ function parties(lines: Line[]): { seller: Party; buyer: Party } {
       if (lastY - l.y > 22) break
       const its = l.items.filter(i => (side === 'left' ? i.x < split! : side === 'right' ? i.x >= split! : true))
       if (!its.length) continue
-      const t = its.map(i => i.s).join(' ').trim()
+      const t = its
+        .map(i => i.s)
+        .join(' ')
+        .trim()
       if (/^(odbiorca|sprzedawca|nabywca|zleceniodawca|zleceniobiorca)\b/i.test(t)) break
       out.push(t)
       lastY = l.y
@@ -134,7 +147,9 @@ function parties(lines: Line[]): { seller: Party; buyer: Party } {
     const nipIdx = out.findIndex(t => /\bNIP\b/i.test(t))
     const nipLine = nipIdx >= 0 ? out[nipIdx] : null
     const name = (nipIdx > 0 ? out.slice(0, nipIdx) : out.slice(0, 1)).join(' ').replace(/\s+/g, ' ').trim() || null
-    const rest = out.slice(nipIdx >= 0 ? nipIdx + 1 : 1).filter(t => !/^(tel|e-?mail|www|bdo|regon|krs|konto|bank)/i.test(t))
+    const rest = out
+      .slice(nipIdx >= 0 ? nipIdx + 1 : 1)
+      .filter(t => !/^(tel|e-?mail|www|bdo|regon|krs|konto|bank)/i.test(t))
     return {
       name,
       nip: nipLine ? normalizeNip(nipLine.replace(/.*NIP[:\s]*/i, '')) : null,
@@ -184,9 +199,17 @@ function itemsOf(lines: Line[], headerY: number | null, endY: number | null): Im
       if (cur.unit === null && texts.length > 1) cur.name = texts.map(i => i.s).join(' ')
       void after
       out.push(cur)
-    } else if (cur && l.items.every(i => !isMoney(i.s)) && l.items[0].x < 200 && !/^(w tym|razem|suma)/i.test(l.text.trim())) {
+    } else if (
+      cur &&
+      l.items.every(i => !isMoney(i.s)) &&
+      l.items[0].x < 200 &&
+      !/^(w tym|razem|suma)/i.test(l.text.trim())
+    ) {
       // kontynuacja nazwy w kolejnym wierszu
-      const t = l.items.filter(i => i.x < 260).map(i => i.s).join(' ')
+      const t = l.items
+        .filter(i => i.x < 260)
+        .map(i => i.s)
+        .join(' ')
       if (t) cur.name = `${cur.name} ${t}`.trim()
     }
   }
@@ -245,7 +268,13 @@ export function parseInvoicePages(pages: PdfItem[][]): PdfInvoiceResult {
   if (/pro ?forma/.test(t)) return { ...base, invoice: null, skip: 'Faktura proforma (nie jest fakturą VAT)' }
   if (/^nota/.test(t)) return { ...base, invoice: null, skip: 'Nota (nie jest fakturą VAT)' }
   if (/^paragon/.test(t)) return { ...base, invoice: null, skip: 'Paragon' }
-  const invoice_type = /korekt|koryguj/.test(t) ? 'KOR' : /zaliczk/.test(t) ? 'ZAL' : /końcow|koncow|rozlicz/.test(t) ? 'ROZ' : 'VAT'
+  const invoice_type = /korekt|koryguj/.test(t)
+    ? 'KOR'
+    : /zaliczk/.test(t)
+      ? 'ZAL'
+      : /końcow|koncow|rozlicz/.test(t)
+        ? 'ROZ'
+        : 'VAT'
 
   const issue = valueFor(lines, /data wystawienia/i, s => DATE.test(s))
   const sale = valueFor(lines, /data (sprzedaży|dostawy|wykonania|zakończenia dostawy)/i, s => DATE.test(s))
@@ -257,7 +286,9 @@ export function parseInvoicePages(pages: PdfItem[][]): PdfInvoiceResult {
   let net: number | null = null
   let vat: number | null = null
   let gross: number | null = null
-  const razem = [...lines].reverse().find(l => /^(razem|suma)\b/i.test((l.items.find(i => i.x > 150 && !isMoney(i.s))?.s ?? l.text).trim()))
+  const razem = [...lines]
+    .reverse()
+    .find(l => /^(razem|suma)\b/i.test((l.items.find(i => i.x > 150 && !isMoney(i.s))?.s ?? l.text).trim()))
   if (razem) {
     const nums = razem.items.filter(i => isMoney(i.s)).map(i => money(i.s)!)
     if (nums.length >= 3) [net, vat, gross] = nums.slice(-3)
@@ -275,11 +306,17 @@ export function parseInvoicePages(pages: PdfItem[][]): PdfInvoiceResult {
     net = gross
     vat = 0
   }
-  const currency = (all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/) && !/\bUAH\b|грн/.test(all) ? all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/)![1] : HOME_CURRENCY) as string
+  const currency = (
+    all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/) && !/\bUAH\b|грн/.test(all)
+      ? all.match(/\b(EUR|USD|GBP|CHF|PLN)\b/)![1]
+      : HOME_CURRENCY
+  ) as string
 
   // Pozycje
   const header = lines.find(l => l.items.some(i => /^lp\.?$/i.test(i.s.trim())))
-  const end = lines.find(l => header && l.y < header.y && /^(w tym|razem|suma)\b/i.test((l.items.find(i => i.x > 150)?.s ?? '').trim()))
+  const end = lines.find(
+    l => header && l.y < header.y && /^(w tym|razem|suma)\b/i.test((l.items.find(i => i.x > 150)?.s ?? '').trim()),
+  )
   const items = invoice_type === 'KOR' ? [] : itemsOf(lines, header?.y ?? null, end?.y ?? null)
 
   // Płatność
@@ -310,8 +347,8 @@ export function parseInvoicePages(pages: PdfItem[][]): PdfInvoiceResult {
   const ksef = all.match(/\b(\d{10}-\d{8}-[0-9A-F]{6,}-[0-9A-F]{2})\b/i)?.[1] ?? null
   const corrected =
     invoice_type === 'KOR'
-      ? (all.match(/(?:dotyczy|korygowan\w*)[^\n]*?([A-Z0-9][\w\-.]*\/[\w\/\-.]*\d)\s+z\s+dnia/i) ??
-          all.match(/(?:dotyczy|korygowan\w*)[^\n]*?(?:nr\.?\s*)([A-Z0-9][\w\/\-.]*\d[\w\/\-.]*)/i))?.[1] ?? null
+      ? ((all.match(/(?:dotyczy|korygowan\w*)[^\n]*?([A-Z0-9][\w\-.]*\/[\w\/\-.]*\d)\s+z\s+dnia/i) ??
+          all.match(/(?:dotyczy|korygowan\w*)[^\n]*?(?:nr\.?\s*)([A-Z0-9][\w\/\-.]*\d[\w\/\-.]*)/i))?.[1] ?? null)
       : null
   const notesIdx = lines.findIndex(l => /^uwagi:?$/i.test(l.items[0]?.s.trim() ?? ''))
   const noteLines: string[] = []

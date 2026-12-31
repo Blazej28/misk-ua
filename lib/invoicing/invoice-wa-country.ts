@@ -17,7 +17,12 @@ export const cleanBuyerId = (v: string | null | undefined): string | null => Str
 export const isValidBuyerId = (v: string | null | undefined): boolean => !!detectUaTaxId(String(v ?? ''))?.valid
 
 /** Kod UA → buyer_tax_id (OTHER); szukanie historii i dubli – po nazwie. */
-export function buyerIdFields(id: string | null): { buyer_id_type: 'NIP' | 'OTHER' | 'NONE'; buyer_nip: string | null; buyer_tax_id?: string | null; buyer_ico?: string | null } {
+export function buyerIdFields(id: string | null): {
+  buyer_id_type: 'NIP' | 'OTHER' | 'NONE'
+  buyer_nip: string | null
+  buyer_tax_id?: string | null
+  buyer_ico?: string | null
+} {
   return id ? { buyer_id_type: 'OTHER', buyer_nip: null, buyer_tax_id: id } : { buyer_id_type: 'NONE', buyer_nip: null }
 }
 
@@ -31,6 +36,10 @@ export async function lookupBuyerRegistry(_id: string): Promise<RegistryResult> 
 }
 
 /** KSeF tylko w PL – nic do wysłania. */
-export async function sendIssuedInvoice(_companyId: string, _invoiceId: string, _userId: string | null): Promise<string> {
+export async function sendIssuedInvoice(
+  _companyId: string,
+  _invoiceId: string,
+  _userId: string | null,
+): Promise<string> {
   return ''
 }

@@ -16,7 +16,13 @@ export async function POST(request: NextRequest) {
   const file = form.get('file')
   if (!(file instanceof File) || !file.size) return NextResponse.json({ error: CC_T.err.noFile }, { status: 400 })
   if (file.size > MAX_COMM_FILE_BYTES) return NextResponse.json({ error: CC_T.err.fileTooLarge }, { status: 413 })
-  const r = await storeCustomerFile({ companyId: g.companyId, buffer: await file.arrayBuffer(), name: file.name || 'plik', mime: file.type, createdBy: g.user.id })
+  const r = await storeCustomerFile({
+    companyId: g.companyId,
+    buffer: await file.arrayBuffer(),
+    name: file.name || 'plik',
+    mime: file.type,
+    createdBy: g.user.id,
+  })
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: 500 })
   return NextResponse.json({ ...r, url: `${appBaseUrl()}/k/${r.token}` })
 }

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
 import { sortByName } from '@/lib/search-text'
+import { projectPath } from '@/lib/projects/parts-core'
+import { PROJECT_KIND_LABEL, projectKindOf } from '@/lib/invoicing/project-kinds'
 
 export interface ProjectChoice {
   id: string
@@ -13,6 +15,10 @@ export interface ProjectChoice {
   /** active = w trakcie; zakończone nie są proponowane przy przypisywaniu kosztów */
   status?: string
   contract_number?: string | null
+  /** Rodzaj: projekt, budowa, zlecenie, centrum kosztów (pokazywany przy nazwie, gdy inny niż projekt) */
+  kind?: string | null
+  /** Projekt nadrzędny: na liście „Tashir → Magazyn Radom” */
+  parent_id?: string | null
 }
 
 /** Projekty do wyboru: tylko w trakcie (plus aktualnie wybrany, żeby nie zniknął z pola). */
@@ -98,7 +104,13 @@ export function ProjectSelect({
         <Button type="submit" size="sm" className={compact ? 'h-8 px-2 text-xs' : ''} disabled={saving || !name.trim()}>
           {saving && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />} Dodaj
         </Button>
-        <Button type="button" size="sm" variant="ghost" className={compact ? 'h-8 px-2 text-xs' : ''} onClick={() => setName(null)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className={compact ? 'h-8 px-2 text-xs' : ''}
+          onClick={() => setName(null)}
+        >
           Anuluj
         </Button>
       </form>
@@ -108,11 +120,21 @@ export function ProjectSelect({
   const options: SearchableOption[] = [
     { value: '', label: emptyLabel, pinned: true },
     ...(onSplit
-      ? [{ value: SPLIT, label: '★ KILKA (wg pozycji)', pinned: true, className: 'font-semibold text-violet-800 dark:text-violet-300' }]
+      ? [
+          {
+            value: SPLIT,
+            label: '★ KILKA (wg pozycji)',
+            pinned: true,
+            className: 'font-semibold text-violet-800 dark:text-violet-300',
+          },
+        ]
       : []),
-    ...sortByName(isPickable ? projects.filter(p => isPickable(p) || p.id === value) : pickableProjects(projects, [value])).map(p => ({
+    ...sortByName(
+      isPickable ? projects.filter(p => isPickable(p) || p.id === value) : pickableProjects(projects, [value]),
+      p => projectPath(p, projects),
+    ).map(p => ({
       value: p.id,
-      label: showContract && p.contract_number ? `${p.name} · ${p.contract_number}` : p.name,
+      label: `${showContract && p.contract_number ? `${projectPath(p, projects)} · ${p.contract_number}` : projectPath(p, projects)}${p.kind && p.kind !== 'project' ? ` (${PROJECT_KIND_LABEL[projectKindOf(p.kind)]})` : ''}`,
     })),
   ]
 

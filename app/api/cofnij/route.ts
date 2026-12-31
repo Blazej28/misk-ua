@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { AL_T } from '@/lib/activity-log/texts'
 import { myRecentEntries, undoOps } from '@/lib/activity-log/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,10 +18,17 @@ export async function GET(request: NextRequest) {
     const entries = await myRecentEntries(companyId!, actorOf(g.access))
     return NextResponse.json({
       now: new Date().toISOString(),
-      entries: entries.map(e => ({ ops: e.ops, at: e.at, label: e.label, undoable: e.undoable, block: e.block, page: e.page })),
+      entries: entries.map(e => ({
+        ops: e.ops,
+        at: e.at,
+        label: e.label,
+        undoable: e.undoable,
+        block: e.block,
+        page: e.page,
+      })),
     })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -30,14 +38,17 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { company_id?: string; ops?: unknown }
-  const g = await requireCompanyAccess(body.company_id)
+  // Cofnięcie zmienia dane: osoba z „Tylko podgląd” (np. po odebraniu prawa zapisu) nie cofa
+  const g = await requireCompanyAccess(body.company_id, { write: true })
   if (g.error) return g.error
-  const ops = Array.isArray(body.ops) ? body.ops.filter((x): x is string => typeof x === 'string' && x.length <= 120).slice(0, 200) : []
+  const ops = Array.isArray(body.ops)
+    ? body.ops.filter((x): x is string => typeof x === 'string' && x.length <= 120).slice(0, 200)
+    : []
   if (!ops.length) return NextResponse.json({ error: AL_T.noOps }, { status: 400 })
   try {
     const count = await undoOps(body.company_id!, actorOf(g.access), ops)
     return NextResponse.json({ ok: true, count })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 409 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: 409 })
   }
 }

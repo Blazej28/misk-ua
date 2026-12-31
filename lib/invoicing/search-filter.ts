@@ -11,7 +11,11 @@
 export function invoiceSearchOr(text: string | null | undefined, fields: string[], nipFields: string[]): string | null {
   const raw = (text ?? '').trim()
   if (!raw) return null
-  const clean = (s: string) => s.replace(/[%,()*"\\:]/g, ' ').replace(/\s+/g, ' ').trim()
+  const clean = (s: string) =>
+    s
+      .replace(/[%,()*"\\:]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
   // Cały tekst wygląda jak NIP (cyfry z kreskami/spacjami, ewentualnie „PL”): jedno zapytanie po cyfrach
   const digits = raw.replace(/^PL/i, '').replace(/[\s-]/g, '')
   if (/^\d{4,}$/.test(digits) && /^(PL)?[\d\s-]+$/i.test(raw)) {

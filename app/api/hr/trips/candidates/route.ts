@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
+import { canView } from '@/lib/team'
 import { tripCandidates } from '@/lib/hr/trips/store'
 
 export const dynamic = 'force-dynamic'
@@ -28,6 +29,8 @@ export async function GET(request: NextRequest) {
     personKey: /^[ew]:[0-9a-f-]{36}$/i.test(person) ? person : null,
     q,
     tripId: sp.get('tripId'),
+    seesPurchases: canView(auth.access.role ?? 'company_owner', auth.access.permissions, 'documents'),
+    seesDocuments: auth.access.permissions.includes('documents'),
   }).catch(() => [])
   return NextResponse.json({ candidates }, { headers: { 'Cache-Control': 'no-store' } })
 }

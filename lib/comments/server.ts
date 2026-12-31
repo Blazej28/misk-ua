@@ -12,8 +12,10 @@ type Denied = { error: NextResponse; access?: undefined; companyId?: undefined; 
 export async function commentAccessForRow(
   target: CommentTarget,
   id: string,
+  /** Dodanie komentarza: bez roli „Tylko podgląd” (przegląd 15.12, E13). */
+  write = false,
 ): Promise<Denied | { error: undefined; access: CompanyAccess; companyId: string; internal: boolean }> {
-  const g = await requireRowCompanyAccess(COMMENT_TABLE[target], id, { view: VIEW[target] })
+  const g = await requireRowCompanyAccess(COMMENT_TABLE[target], id, { view: VIEW[target], write })
   if (g.error) return { error: g.error }
   return { error: undefined, access: g.access, companyId: g.companyId!, internal: internalAllowed(g.access) }
 }
@@ -28,7 +30,7 @@ export async function commentAccessForCompany(
 }
 
 function internalAllowed(a: CompanyAccess) {
-  return canSeeInternal(a.user.role, a.role, a.isSuperAdmin)
+  return canSeeInternal(a.roles?.length ? a.roles : [a.role], a.isSuperAdmin)
 }
 
 /**
@@ -57,10 +59,18 @@ export async function notifyComment(opts: {
   const ids = new Set((prev ?? []).map(r => String(r.author_id ?? '')).filter(Boolean))
   if (opts.visibility === 'client') {
     const roles = opts.authorInternal ? ['company_owner', 'company_admin'] : ['accountant']
-    const { data: members } = await sb.from('company_users').select('user_id').eq('company_id', opts.companyId).in('role', roles)
+    const { data: members } = await sb
+      .from('company_users')
+      .select('user_id')
+      .eq('company_id', opts.companyId)
+      .in('role', roles)
     for (const m of members ?? []) ids.add(String(m.user_id))
   } else {
-    const { data: members } = await sb.from('company_users').select('user_id').eq('company_id', opts.companyId).eq('role', 'accountant')
+    const { data: members } = await sb
+      .from('company_users')
+      .select('user_id')
+      .eq('company_id', opts.companyId)
+      .eq('role', 'accountant')
     for (const m of members ?? []) ids.add(String(m.user_id))
   }
   ids.delete(opts.authorId)
@@ -73,6 +83,7 @@ export async function notifyComment(opts: {
         url: opts.url,
         companyId: opts.companyId,
         tag: `comment-${opts.targetId}`,
+        direct: true,
       }).catch(() => 0),
     ),
   )
@@ -88,7 +99,11 @@ export function commentUrl(target: CommentTarget, id: string): string {
 /** Adres do powiadomienia: operację bankową otwieramy w historii jej rachunku (z oknem opisu). */
 export async function commentLink(target: CommentTarget, id: string): Promise<string> {
   if (target !== 'bank_tx') return commentUrl(target, id)
-  const { data } = await createServiceRoleClient().from('bank_transactions').select('bank_account_id').eq('id', id).maybeSingle()
+  const { data } = await createServiceRoleClient()
+    .from('bank_transactions')
+    .select('bank_account_id')
+    .eq('id', id)
+    .maybeSingle()
   return data?.bank_account_id ? `/invoices/bank/accounts/${data.bank_account_id}?tx=${id}` : commentUrl(target, id)
 }
 

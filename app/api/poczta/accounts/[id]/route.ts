@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { deleteMailAccount, getMailAccess, leaveMailAccount, publicForAccess, updateMailAccount, updateMailMember } from '@/lib/mail/accounts'
+import {
+  deleteMailAccount,
+  getMailAccess,
+  leaveMailAccount,
+  publicForAccess,
+  updateMailAccount,
+  updateMailMember,
+} from '@/lib/mail/accounts'
 import { mailErrorResponse, noStore, requireMailAccount } from '@/lib/mail/api'
 import { verifyImapConfig } from '@/lib/mail/imap'
 import { sealMailSecret } from '@/lib/mail/secret'

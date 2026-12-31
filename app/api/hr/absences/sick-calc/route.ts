@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
@@ -32,6 +33,6 @@ export async function GET(request: NextRequest) {
     code: sp.get('code'),
     rate: Number(String(sp.get('rate') ?? '').replace(',', '.')) || null,
   })
-  if (!r) return jsonError(404, 'Nie znaleziono pracownika')
+  if (!r) return apiError(404, 'employee_not_found')
   return NextResponse.json(r, { headers: { 'Cache-Control': 'no-store' } })
 }

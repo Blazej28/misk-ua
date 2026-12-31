@@ -4,6 +4,7 @@ import { COMPANY } from '@/lib/company/info'
 import { DEFAULT_SETTINGS } from '@/lib/referral-program/core'
 import { getReferralSettings } from '@/lib/referral-program/server'
 import { REF_PUBLIC as P, fmtPct } from '@/lib/referral-program/texts'
+import { ogImage } from '@/lib/marketing/og-image'
 
 /**
  * Publiczna strona z pełnym opisem programu polecającego i stawki partnerskiej (bez logowania),
@@ -13,7 +14,7 @@ import { REF_PUBLIC as P, fmtPct } from '@/lib/referral-program/texts'
 export const metadata: Metadata = {
   title: P.metaTitle,
   description: P.metaDescription,
-  openGraph: { title: P.metaTitle, description: P.metaDescription },
+  openGraph: { title: P.metaTitle, description: P.metaDescription, images: [ogImage()] },
 }
 
 export const revalidate = 3600
@@ -28,7 +29,10 @@ export default async function ReferralRulesPage() {
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{P.title}</h1>
           <p className="text-lg text-zinc-600">{P.lead}</p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link href="/program-polecajacy" className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
+            <Link
+              href="/program-polecajacy"
+              className="rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800"
+            >
               {P.ctaLogin}
             </Link>
             <Link href="/register" className="rounded-lg border border-zinc-300 px-4 py-2 font-medium hover:bg-zinc-50">

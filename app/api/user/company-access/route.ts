@@ -1,9 +1,12 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
-import { canView, effectiveModuleLevel, moduleLevelFor, PERSON_MODULES, type ModuleLevel } from '@/lib/team'
-import { MODULE_KEYS, type ModuleKey } from '@/lib/modules'
-import { getCompanyModules, getCompanyScopeOn } from '@/lib/modules/server'
+import { accessLevelFor, canView, effectiveModuleLevel, PERSON_MODULES, type ModuleLevel } from '@/lib/team'
+import { MODULE_KEYS, moduleFlags, type ModuleKey } from '@/lib/modules'
+import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
+import { getCompanyModules, getCompanyScopeOn, getHiddenModules, getHiddenTabs } from '@/lib/modules/server'
 import { isForeman } from '@/lib/hr/timesheets/server'
+import { canSeeOwnCost } from '@/lib/billing/own-cost'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,28 +28,39 @@ export async function GET(request: NextRequest) {
   const { access } = g
   const role = access.isSuperAdmin ? 'company_owner' : access.role
   const p = access.permissions
-  if (!companyModules) return NextResponse.json({ error: 'Brak firmy' }, { status: 400 })
+  if (!companyModules) return apiError(400, 'company_missing')
   // Moduły ustawione tej osobie w Dostępach firmy: „Brak dostępu” znika z menu jak moduł wyłączony w firmie
   const levels = access.moduleLevels ?? {}
   const personal: Partial<Record<ModuleKey, ModuleLevel>> = {}
   for (const k of MODULE_KEYS) {
-    const l = moduleLevelFor(levels, k)
+    const l = access.isSuperAdmin ? undefined : accessLevelFor(access.role, levels, k)
     if (l) personal[k] = l
   }
-  const modules = { ...companyModules }
+  // Księgowa firmy widzi moduły wyłączone przez właściciela (decyzja 17.12.2026); moduły użytkowe właściciela chowa menu osobno
+  const modules = isCompanyAccountantRole(access.role) ? moduleFlags([]) : { ...companyModules }
   for (const [k, l] of Object.entries(personal)) if (l === 'none') modules[k as ModuleKey] = false
+  // Pojedyncze zakładki ukryte w menu: przez tę osobę i przez Właściciela w całej firmie (nie dotyczy księgowej, jak moduły)
+  const tabs = await getHiddenTabs(companyId!, access.user.id)
   // „Moje dostępy”: faktyczny dostęp do każdego modułu, który da się ustawić osobno
   const myModules = Object.fromEntries(
-    PERSON_MODULES.filter(m => companyModules[m.key]).map(m => [m.key, access.isSuperAdmin ? 'full' : effectiveModuleLevel(role ?? '', p, levels, m.key)]),
+    PERSON_MODULES.filter(m => isCompanyAccountantRole(access.role) || companyModules[m.key]).map(m => [
+      m.key,
+      access.isSuperAdmin ? 'full' : effectiveModuleLevel(role ?? '', p, levels, m.key),
+    ]),
   )
   return NextResponse.json(
     {
       role: access.role,
       isSuperAdmin: access.isSuperAdmin,
       permissions: p,
-      ownOnly: access.ownOnly,
+      ownOnly: access.ownOnly && !access.agencyOnly,
+      // Osoba tylko od agencji: program pokazuje jej samą agencję (components/work-agency/agency-shell.tsx)
+      agencyOnly: !!access.agencyOnly,
+      agencyRole: access.agency?.role ?? null,
       // Superadmin w trybie „Podgląd jako”: czyje uprawnienia są teraz liczone
-      preview: access.previewBy ? { userId: access.user.id, name: access.user.name || access.user.email, role: access.role } : null,
+      preview: access.previewBy
+        ? { userId: access.user.id, name: access.user.name || access.user.email, role: access.role }
+        : null,
       view: {
         accounting: canView(role, p, 'accounting'),
         invoices: canView(role, p, 'invoices'),
@@ -68,6 +82,12 @@ export async function GET(request: NextRequest) {
       myModules,
       // Działy księgowości włączone ręcznie mimo formy firmy (Ustawienia programu → „Księgowość wg formy firmy”)
       scopeOn,
+      // Zakładka „Koszt MiSK” (koszt własny całego MiSK): tylko w firmie z ustawień, dla Właściciela / Administratora
+      // Moduły ukryte tylko w menu tej osoby (Ustawienia programu → „Moduły w moim menu”) – dostęp zostaje
+      hiddenModules: access.isSuperAdmin ? [] : await getHiddenModules(companyId!, access.user.id),
+      hiddenTabs: access.isSuperAdmin ? [] : tabs.mine,
+      companyHiddenTabs: isCompanyAccountantRole(access.role) ? [] : tabs.company,
+      ownCost: await canSeeOwnCost(companyId, access.role, access.isSuperAdmin).catch(() => false),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   )

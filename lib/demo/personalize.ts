@@ -3,7 +3,7 @@ import type { ModuleKey } from '@/lib/modules'
 /**
  * „Spersonalizuj demo”: z opisu potrzeb wybieramy funkcje, które program już ma
  * (moduł włącza się w demo), a te, których nie ma, pokazujemy jako „stworzymy dla Ciebie”.
- * Plik bez zależności serwerowych (UI i API).
+ * Plik bez zależności serwerowych (UI i API). Słowa: ukraińskie i rosyjskie (\b w JS nie działa z cyrylicą).
  */
 
 export interface Feature {
@@ -17,22 +17,152 @@ export interface Feature {
 }
 
 export const EXISTING_FEATURES: Feature[] = [
-  { id: 'invoices', href: '/invoices', label: 'Faktury sprzedaży, korekty i wysyłka do KSeF', re: /faktur|ksef|korekt|paragon.*faktur|sprzeda/ },
-  { id: 'purchases', label: 'Faktury zakupu i koszty z KSeF', re: /zakup|koszt|wydatk|dostawc|hurtowni/ },
-  { id: 'bank', href: '/invoices/bank', label: 'Wyciągi bankowe i dopasowanie płatności', re: /bank|wyciąg|wyciag|płatnoś|platnos|przelew|należnoś|naleznos|windyk|przeterm/ },
-  { id: 'taxes', href: '/client/taxes', label: 'Podatki, ZUS, VAT i JPK', re: /podat|zus|vat|jpk|\bpit|\bcit\b|deklarac|urząd|urzad/ },
-  { id: 'documents', href: '/client/documents', label: 'Dokumenty i zdjęcia paragonów', re: /dokument|skan|zdjęci|zdjec|paragon|archiw/ },
-  { id: 'cash', label: 'Sprzedaż z kasy fiskalnej (raporty dobowe i miesięczne)', re: /kas[ay]\b|kasa fisk|fiskaln|utarg|raport dobow/ },
-  { id: 'products', href: '/invoices/price-list', label: 'Cennik usług i towarów', re: /cennik|usług|uslug|towar|produkt/ },
-  { id: 'recurring', href: '/invoices/recurring', label: 'Faktury cykliczne (abonamenty)', module: 'recurring', re: /cykliczn|abonament|co miesiąc|co miesiac|stał[aey] klient|subskryp|karnet/ },
-  { id: 'projects', href: '/invoices/projects', label: 'Projekty, budżety i zakresy prac', module: 'projects', re: /projekt|budżet|budzet|inwestyc|budow|zlecen[iy]a? (budow|remont)|kosztorys|zakres prac/ },
-  { id: 'warehouse', href: '/invoices/warehouse', label: 'Magazyn i stany towarów', module: 'warehouse', re: /magazyn|stan[ y]|zapas|towar|inwentar|materia/ },
-  { id: 'offers', href: '/invoices/offers', label: 'Oferty dla klientów i protokoły odbioru', module: 'offers', re: /ofert|wycen|kosztorys|protok|odbior|odbiór|\bvin\b|rejestrac/ },
-  { id: 'hr', href: '/hr', label: 'Pracownicy, umowy, czas pracy i listy płac', module: 'hr', re: /pracown|zatrudni|kadr|płac|plac[ae]|wynagrodz|umow|zlecen|urlop|nieobecn|ekip|godzin|czas pracy|lista obecn/ },
-  { id: 'reports', href: '/client/reports', label: 'Zestawienia: wydatki, opłacalność, koszty ogólne', module: 'reports', re: /zestawien|raport|analiz|opłacaln|oplacaln|rentown|zysk|marż|marz|statysty/ },
-  { id: 'insurance', href: '/client/insurance', label: 'Polisy z przypomnieniami o płatnościach', module: 'insurance', re: /polis|ubezpiecz|\boc\b|\bac\b|ocp/ },
-  { id: 'vehicles', href: '/client/vehicles', label: 'Pojazdy: przeglądy, polisy i koszty aut', module: 'vehicles', re: /\baut[oay]?\b|samoch|pojazd|flot|przegląd|przeglad|leasing|ciężar|ciezar|\bbus/ },
-  { id: 'miska', href: '/si-msk', label: 'MiSKA: asystentka odpowiadająca na pytania o firmę', module: 'si_msk', re: /asystent|pytan|\bai\b|sztuczn|czat|chat|miska/ },
+  {
+    id: 'invoices',
+    href: '/invoices',
+    label: 'Рахунки, коригування і надсилання клієнтам',
+    re: /рахун|рахунк|інвойс|коригув|продаж|счет|счёт/,
+  },
+  { id: 'purchases', label: 'Закупівлі та витрати', re: /закуп|витрат|постачальн|оптов|расход|поставщик/ },
+  {
+    id: 'bank',
+    href: '/invoices/bank',
+    label: 'Банківські виписки і зіставлення оплат',
+    re: /банк|виписк|оплат|платіж|платеж|борг|долг|дебітор|простроч/,
+  },
+  {
+    id: 'taxes',
+    href: '/client/taxes',
+    label: 'Податки: ПДВ, ЄСВ, єдиний податок і строки',
+    re: /податк|пдв|єсв|єдин\S* подат|налог|ндс|есв|декларац|звітн/,
+  },
+  {
+    id: 'documents',
+    href: '/client/documents',
+    label: 'Документи і фото чеків',
+    re: /документ|скан|фото|чек|архів|архив/,
+  },
+  {
+    id: 'cash',
+    label: 'Продажі через касу (щоденні та місячні звіти)',
+    re: /кас[аиуі](\s|$)|касов|рро|прро|виторг|выручк|z-звіт/,
+  },
+  {
+    id: 'products',
+    href: '/invoices/price-list',
+    label: 'Прайс послуг і товарів',
+    re: /прайс|послуг|услуг|товар|продукц/,
+  },
+  {
+    id: 'recurring',
+    href: '/invoices/recurring',
+    label: 'Регулярні рахунки (абонплата)',
+    module: 'recurring',
+    re: /регулярн|абонплат|абонемент|щомісяч|ежемесяч|підписк|подписк|постійн\S* клієнт/,
+  },
+  {
+    id: 'projects',
+    href: '/invoices/projects',
+    label: 'Проєкти, бюджети та обсяги робіт',
+    module: 'projects',
+    re: /проєкт|проект|бюджет|інвестиц|будів|строит|кошторис|смет|об.єкт/,
+  },
+  {
+    id: 'warehouse',
+    href: '/invoices/warehouse',
+    label: 'Склад і залишки товарів',
+    module: 'warehouse',
+    re: /склад|залишк|остатк|запас|товар|інвентар|матеріал|материал/,
+  },
+  {
+    id: 'offers',
+    href: '/invoices/offers',
+    label: 'Комерційні пропозиції та акти приймання',
+    module: 'offers',
+    re: /пропозиц|предложен|кошторис|смет|(^|\s)акт|протокол|приймання|vin/,
+  },
+  {
+    id: 'hr',
+    href: '/hr',
+    label: 'Працівники, договори, облік часу і зарплата',
+    module: 'hr',
+    re: /працівн|працюв|найма|кадр|зарплат|договор|відпустк|отпуск|сотрудник|работник|бригад|годин|облік часу|табел/,
+  },
+  {
+    id: 'reports',
+    href: '/client/reports',
+    label: 'Звіти: витрати, рентабельність, загальні витрати',
+    module: 'reports',
+    re: /звіт|отчет|отчёт|аналіз|анализ|аналітик|рентаб|прибут|прибыл|марж|статист/,
+  },
+  {
+    id: 'insurance',
+    href: '/client/insurance',
+    label: 'Поліси з нагадуваннями про оплату',
+    module: 'insurance',
+    re: /поліс|полис|страху|страхов|осцпв|каско/,
+  },
+  {
+    id: 'vehicles',
+    href: '/client/vehicles',
+    label: 'Авто: техогляди, поліси і витрати',
+    module: 'vehicles',
+    re: /авто|машин|транспорт|автопарк|техогляд|техосмотр|лізинг|лизинг|вантаж|(^|\s)бус/,
+  },
+  {
+    id: 'bookings',
+    href: '/wizyty',
+    label: 'Візити і бронювання з нагадуваннями',
+    module: 'bookings',
+    re: /календар|бронюв|бронир|візит|визит|запис\S* (клієнт|на)|розклад/,
+  },
+  {
+    id: 'passes',
+    href: '/karnety',
+    label: 'Абонементи і пакети послуг',
+    module: 'passes',
+    re: /абонемент|пакет\S* (процед|послуг|відвід)/,
+  },
+  {
+    id: 'service_orders',
+    href: '/zlecenia',
+    label: 'Сервісні замовлення (картка ремонту)',
+    module: 'service_orders',
+    re: /майстерн|мастерск|(^|\s)сто(\s|$)|автосервіс|сервіс|ремонт (авто|техн|телеф)|механік|механик/,
+  },
+  {
+    id: 'tire_storage',
+    href: '/przechowalnia',
+    label: 'Зберігання шин',
+    module: 'tire_storage',
+    re: /(^|\s)шин|шиномонтаж/,
+  },
+  {
+    id: 'recipes',
+    href: '/receptury',
+    label: 'Рецептури і собівартість страви',
+    module: 'recipes',
+    re: /рецепт|ресторан|кафе|кав.ярн|пекарн|кондитер|кейтер|собівартіст/,
+  },
+  {
+    id: 'rentals',
+    href: '/najem',
+    label: 'Оренда приміщень і розрахунок комунальних',
+    module: 'rentals',
+    re: /оренд|аренд|орендар|комунальн/,
+  },
+  {
+    id: 'online_sales',
+    label: 'Продажі на маркетплейсах: замовлення і розрахунки',
+    re: /prom|rozetka|розетк|маркетплейс|marketplace/,
+  },
+  {
+    id: 'miska',
+    href: '/si-msk',
+    label: 'MiSKa: асистентка, яка відповідає на питання про компанію',
+    module: 'si_msk',
+    re: /асистент|помічни|питан|(^|\s)(ші|ai)(\s|$)|штучн|чат|miska/,
+  },
 ]
 
 export interface MissingFeature {
@@ -43,27 +173,135 @@ export interface MissingFeature {
   /** Co ta funkcja będzie robić (strona „Napiszemy dla Ciebie”) */
   desc: string
   re: RegExp
+  /** Program już to ma: nie proponujemy tego jako „napiszemy”, wpis zostaje dla starych zgłoszeń */
+  exists?: true
 }
 
 /** Rzeczy, o które klienci pytają, a których program jeszcze nie ma: pokazujemy je jako „stworzymy dla Ciebie”. */
 export const MISSING_FEATURES: MissingFeature[] = [
-  { id: 'calendar', short: 'Kalendarz wizyt', desc: 'Kalendarz wizyt z rezerwacją online: klient sam wybiera termin, a Ty widzisz grafik dnia i od razu wystawiasz paragon lub fakturę po wizycie.', label: 'Kalendarz wizyt i rezerwacje online', re: /kalendar|rezerwac|wizy[tc]|terminarz|umawian/ },
-  { id: 'reminders', short: 'SMS o wizycie', desc: 'Automatyczny SMS albo e-mail dzień przed wizytą, z możliwością potwierdzenia lub odwołania terminu.', label: 'SMS i e-mail z przypomnieniem o wizycie', re: /przypomn\w* (o )?wizy[tc]|sms.*wizy[tc]|wizy[tc].*sms/ },
-  { id: 'shifts', short: 'Grafik pracy', desc: 'Grafik pracy na tydzień i miesiąc: zmiany, dyżury i urlopy w jednym widoku, z podglądem godzin do listy płac.', label: 'Grafik pracy i zmian pracowników', re: /grafik|zmian[ay]? prac|harmonogram prac|dyżur|dyzur/ },
-  { id: 'commission', short: 'Prowizje', desc: 'Prowizje od sprzedaży i usług liczone dla każdego pracownika, gotowe do doliczenia do wypłaty.', label: 'Prowizje pracowników od sprzedaży', re: /prowizj/ },
-  { id: 'loyalty', short: 'Program lojalnościowy', desc: 'Punkty i rabaty dla stałych klientów, naliczane przy każdym zakupie.', label: 'Program lojalnościowy i punkty dla klientów', re: /lojaln|punkt[yó]w? dla klient|karta stał/ },
-  { id: 'vouchers', short: 'Bony podarunkowe', desc: 'Ewidencja bonów podarunkowych: sprzedaż, numer, termin ważności i wykorzystanie, z poprawnym rozliczeniem VAT.', label: 'Ewidencja bonów podarunkowych i ich wykorzystania', re: /bon[yó]?w?\b|voucher|karta podarunk/ },
-  { id: 'shop', short: 'Sklep internetowy', desc: 'Sklep internetowy połączony z programem: zamówienia, płatności i faktury bez przepisywania.', label: 'Sklep internetowy i zamówienia online', re: /sklep\w* (internet|online)|e-?commerce|woocommerce|shoper|zamówienia online|zamowienia online/ },
-  { id: 'marketplace', short: 'Allegro i marketplace', desc: 'Zamówienia z Allegro i innych platform trafiają do programu, a faktury i stany magazynu aktualizują się same.', label: 'Integracja z Allegro i marketplace’ami', re: /allegro|amazon|marketplace|olx/ },
-  { id: 'crm', short: 'CRM i lejek sprzedaży', desc: 'Historia kontaktu z każdym klientem, lejek sprzedaży i przypomnienia o kolejnym telefonie.', label: 'CRM: lejek sprzedaży i historia kontaktu z klientem', re: /crm|lejek|lead|historia kontakt/ },
-  { id: 'transport', short: 'Zlecenia transportowe i CMR', desc: 'Zlecenia transportowe, dokumenty CMR i rozliczenie tras z kilometrami i kosztami.', label: 'Zlecenia transportowe, CMR i rozliczenie tras', re: /cmr|zlecen\w* transport|tras[ay]?\b|kilometrówk|kilometrowk|spedyc/ },
-  { id: 'tacho', short: 'Tachograf', desc: 'Odczyt danych z tachografu i pilnowanie czasu jazdy kierowców.', label: 'Odczyt tachografu i czasu jazdy kierowców', re: /tachograf|czas jazdy/ },
-  { id: 'fx', short: 'Faktury w walutach', desc: 'Faktury w euro i innych walutach z kursem NBP z dnia poprzedniego i rozrachunki różnic kursowych.', label: 'Faktury w EUR z kursem NBP i rozrachunki walutowe', re: /\beur\b|euro|walut|kurs nbp/ },
-  { id: 'gps', short: 'Mapa aut i ekip', desc: 'Mapa z lokalizacją aut i ekip, z historią przejazdów.', label: 'Lokalizacja aut i ekip na mapie', re: /gps|lokalizac|na mapie|śledzen|sledzen/ },
-  { id: 'portal', short: 'Panel dla klienta', desc: 'Panel dla Twojego klienta: status zlecenia, dokumenty i faktury w jednym miejscu.', label: 'Panel dla klienta końcowego (status zlecenia, dokumenty)', re: /panel (dla )?klient|portal klient|status zlecen/ },
-  { id: 'workshops', short: 'Zapisy na warsztaty', desc: 'Zapisy na warsztaty, degustacje i wydarzenia: lista miejsc, przedpłaty i przypomnienia dla uczestników.', label: 'Zapisy na warsztaty i wydarzenia', re: /warsztat|degustac|wydarze|zapis\w* na|kurs[yó]w?\b|szkoleni/ },
-  { id: 'expiry', short: 'Daty ważności', desc: 'Partie towaru z datą ważności i ostrzeżenie, zanim coś się przeterminuje.', label: 'Daty ważności i partie towaru', re: /ważnoś|waznos|przydatnoś|przydatnos|parti[aei] towar/ },
-  { id: 'esign', short: 'Podpis na telefonie', desc: 'Podpis umów i protokołów palcem na telefonie lub tablecie, z PDF-em od razu w dokumentach.', label: 'Podpis umów i protokołów na telefonie', re: /podpis/ },
+  {
+    id: 'calendar',
+    exists: true,
+    short: 'Календар візитів',
+    desc: 'Календар візитів з онлайн-записом: клієнт сам обирає час, а ви бачите розклад дня і після візиту одразу виставляєте рахунок.',
+    label: 'Календар візитів і онлайн-запис',
+    re: /календар|бронюв|візит|розклад/,
+  },
+  {
+    id: 'reminders',
+    exists: true,
+    short: 'SMS про візит',
+    desc: 'Автоматичне SMS або e-mail за день до візиту, з можливістю підтвердити чи скасувати час.',
+    label: 'SMS і e-mail з нагадуванням про візит',
+    re: /нагадув\S* (про )?візит|sms.*візит|візит.*sms/,
+  },
+  {
+    id: 'shifts',
+    short: 'Графік роботи',
+    desc: 'Графік роботи на тиждень і місяць: зміни, чергування та відпустки в одному вікні, з годинами для зарплати.',
+    label: 'Графік роботи і змін працівників',
+    re: /графік|график|змін[аи] працівн|чергув/,
+  },
+  {
+    id: 'commission',
+    short: 'Відсотки від продажів',
+    desc: 'Відсотки від продажів і послуг для кожного працівника, готові до додавання до виплати.',
+    label: 'Відсотки працівників від продажів',
+    re: /відсот\S* (від|працівн)|процент\S* от продаж|комісі|бонус\S* працівн/,
+  },
+  {
+    id: 'loyalty',
+    short: 'Програма лояльності',
+    desc: 'Бали та знижки для постійних клієнтів, які нараховуються за кожної покупки.',
+    label: 'Програма лояльності і бали для клієнтів',
+    re: /лояльн|бал[иів]+ (для )?клієнт|бонусн\S* карт/,
+  },
+  {
+    id: 'vouchers',
+    short: 'Подарункові сертифікати',
+    desc: 'Облік подарункових сертифікатів: продаж, номер, строк дії та використання, з правильним обліком ПДВ.',
+    label: 'Облік подарункових сертифікатів',
+    re: /сертифікат|сертификат|ваучер/,
+  },
+  {
+    id: 'shop',
+    short: 'Інтернет-магазин',
+    desc: 'Інтернет-магазин, з’єднаний з програмою: замовлення, оплати й рахунки без переписування.',
+    label: 'Інтернет-магазин і онлайн-замовлення',
+    re: /інтернет.?магазин|интернет.?магазин|e-?commerce|woocommerce|хорошоп|онлайн.?замовл/,
+  },
+  {
+    id: 'marketplace',
+    exists: true,
+    short: 'Маркетплейси',
+    desc: 'Замовлення з маркетплейсів потрапляють у програму, а рахунки й залишки на складі оновлюються самі.',
+    label: 'Інтеграція з маркетплейсами',
+    re: /prom|rozetka|розетк|маркетплейс|marketplace|olx|amazon/,
+  },
+  {
+    id: 'crm',
+    short: 'CRM і воронка продажів',
+    desc: 'Історія контактів з кожним клієнтом, воронка продажів і нагадування про наступний дзвінок.',
+    label: 'CRM: воронка продажів та історія контактів',
+    re: /crm|воронк|(^|\s)лід|історі\S* контакт/,
+  },
+  {
+    id: 'transport',
+    short: 'Транспортні замовлення і CMR',
+    desc: 'Транспортні замовлення, документи CMR і ТТН, розрахунок маршрутів з кілометрами й витратами.',
+    label: 'Транспортні замовлення, CMR і маршрути',
+    re: /cmr|ттн|маршрут|експедир|экспедир/,
+  },
+  {
+    id: 'tacho',
+    short: 'Тахограф',
+    desc: 'Зчитування даних тахографа і контроль часу керування водіїв.',
+    label: 'Дані тахографа і час керування водіїв',
+    re: /тахограф|час\S* керуван/,
+  },
+  {
+    id: 'fx',
+    exists: true,
+    short: 'Рахунки у валюті',
+    desc: 'Рахунки в євро та інших валютах з курсом НБУ і обліком курсових різниць.',
+    label: 'Рахунки в EUR з курсом НБУ',
+    re: /(^|\s)eur|євро|евро|валют|курс нбу/,
+  },
+  {
+    id: 'gps',
+    short: 'Мапа авто і бригад',
+    desc: 'Мапа з розташуванням авто й бригад та історією поїздок.',
+    label: 'Розташування авто і бригад на мапі',
+    re: /gps|геолокац|на мапі|на карті|на карте|відстеж/,
+  },
+  {
+    id: 'portal',
+    short: 'Кабінет клієнта',
+    desc: 'Кабінет для вашого клієнта: статус замовлення, документи й рахунки в одному місці.',
+    label: 'Кабінет кінцевого клієнта (статус, документи)',
+    re: /кабінет\S* клієнт|портал\S* клієнт|статус замовл/,
+  },
+  {
+    id: 'workshops',
+    short: 'Запис на майстер-класи',
+    desc: 'Запис на майстер-класи, дегустації та події: список місць, передоплати й нагадування учасникам.',
+    label: 'Запис на майстер-класи та події',
+    re: /майстер.?клас|мастер.?класс|дегустац|(^|\s)поді[їя]|курс[иів]+(\s|$)|навчання|тренінг/,
+  },
+  {
+    id: 'expiry',
+    short: 'Строки придатності',
+    desc: 'Партії товару зі строком придатності й попередження, перш ніж щось зіпсується.',
+    label: 'Строки придатності й партії товару',
+    re: /придатн|срок\S* годн|парті[їя] товар/,
+  },
+  {
+    id: 'esign',
+    short: 'Підпис на телефоні',
+    desc: 'Підпис договорів та актів пальцем на телефоні чи планшеті, PDF одразу в документах.',
+    label: 'Підпис договорів та актів на телефоні',
+    re: /підпис(?!к)|подпис(?!к)/,
+  },
 ]
 
 export interface NeedsAnalysis {
@@ -75,7 +313,7 @@ export function analyzeNeeds(text: string): NeedsAnalysis {
   const t = ` ${text.toLowerCase()} `
   return {
     existing: EXISTING_FEATURES.filter(f => f.re.test(t)),
-    missing: MISSING_FEATURES.filter(f => f.re.test(t)),
+    missing: MISSING_FEATURES.filter(f => !f.exists && f.re.test(t)),
   }
 }
 
@@ -88,4 +326,5 @@ export function modulesFor(featureIds: string[]): ModuleKey[] {
 
 export const missingFeature = (id: string) => MISSING_FEATURES.find(f => f.id === id) ?? null
 export const existingFeature = (id: string) => EXISTING_FEATURES.find(f => f.id === id) ?? null
-export const isMissingId = (id: unknown): id is string => typeof id === 'string' && MISSING_FEATURES.some(f => f.id === id)
+export const isMissingId = (id: unknown): id is string =>
+  typeof id === 'string' && MISSING_FEATURES.some(f => f.id === id)

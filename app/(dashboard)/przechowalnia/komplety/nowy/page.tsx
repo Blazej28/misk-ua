@@ -8,13 +8,19 @@ import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { matchesQuery, treadThreshold, type TireSettings } from '@/lib/przechowalnia/core'
 import { Field, MigrationNotice, Page, TiresHeader, selectCls } from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
 import { CustomerForm } from '@/components/przechowalnia/customer-form'
-import { LocationSelect, SetFields, emptySet, formToBody, type SetFormValue } from '@/components/przechowalnia/set-fields'
+import {
+  LocationSelect,
+  SetFields,
+  emptySet,
+  formToBody,
+  type SetFormValue,
+} from '@/components/przechowalnia/set-fields'
 import { shrinkAll, uploadSetPhotos } from '@/components/przechowalnia/shrink'
 import { normPlate } from '@/lib/przechowalnia/core'
 import { readingPatch, type TireReading } from '@/lib/przechowalnia/reading'
@@ -39,7 +45,12 @@ function Receive() {
   const [reading, setReading] = useState(false)
   const recognizeInput = useRef<HTMLInputElement>(null)
   const draftId = sp.get('szkic')
-  const [draft, setDraft] = useState<{ id: string; photo_count: number; caption: string | null; user_name: string | null } | null>(null)
+  const [draft, setDraft] = useState<{
+    id: string
+    photo_count: number
+    caption: string | null
+    user_name: string | null
+  } | null>(null)
 
   /** Uzupełnia pola z odczytu AI; zwraca liczbę uzupełnionych pól. */
   const applyReading = (r: TireReading, base: SetFormValue): number => {
@@ -55,7 +66,17 @@ function Receive() {
   // Szkic przyjęcia ze zdjęć z WhatsAppa: odczyt AI, klient i rejestracja
   useEffect(() => {
     if (!companyId || !draftId) return
-    api<{ draft: { id: string; customer_id: string | null; plate: string | null; caption: string | null; user_name: string | null; reading: TireReading; photo_count: number } }>(`/api/przechowalnia/drafts/${draftId}`)
+    api<{
+      draft: {
+        id: string
+        customer_id: string | null
+        plate: string | null
+        caption: string | null
+        user_name: string | null
+        reading: TireReading
+        photo_count: number
+      }
+    }>(`/api/przechowalnia/drafts/${draftId}`)
       .then(({ draft: d }) => {
         setDraft({ id: d.id, photo_count: d.photo_count, caption: d.caption, user_name: d.user_name })
         applyReading(d.reading, emptySet())
@@ -92,10 +113,15 @@ function Receive() {
 
   useEffect(() => {
     if (!companyId) return
-    api<{ settings: TireSettings }>(`/api/przechowalnia/settings?company_id=${companyId}`).then(r => setSettings(r.settings)).catch(() => {})
+    api<{ settings: TireSettings }>(`/api/przechowalnia/settings?company_id=${companyId}`)
+      .then(r => setSettings(r.settings))
+      .catch(() => {})
   }, [companyId])
 
-  const customers = useMemo(() => (data?.customers ?? []).filter(c => !c.archived && matchesQuery([c.name, c.phone, c.email], custQ)), [data, custQ])
+  const customers = useMemo(
+    () => (data?.customers ?? []).filter(c => !c.archived && matchesQuery([c.name, c.phone, c.email], custQ)),
+    [data, custQ],
+  )
   const vehicles = useMemo(() => (data?.vehicles ?? []).filter(x => x.customer_id === customerId), [data, customerId])
   useEffect(() => {
     // rejestracja ze zdjęcia/szkicu pasuje do pojazdu klienta → ten pojazd; jeden pojazd → ten
@@ -110,7 +136,16 @@ function Receive() {
     try {
       const r = await api<{ id: string; number: string }>('/api/przechowalnia/sets', {
         method: 'POST',
-        body: JSON.stringify({ ...formToBody(v), company_id: companyId, customer_id: customerId, vehicle_id: vehicleId || null, new_plate: vehicleId ? '' : newPlate, location_id: locationId || null, ...(until ? { storage_until: until } : {}), ...(draft ? { draft_id: draft.id } : {}) }),
+        body: JSON.stringify({
+          ...formToBody(v),
+          company_id: companyId,
+          customer_id: customerId,
+          vehicle_id: vehicleId || null,
+          new_plate: vehicleId ? '' : newPlate,
+          location_id: locationId || null,
+          ...(until ? { storage_until: until } : {}),
+          ...(draft ? { draft_id: draft.id } : {}),
+        }),
       })
       if (files.length) {
         const error = await uploadSetPhotos(r.id, files, T.card.photoTooBig)
@@ -153,7 +188,11 @@ function Receive() {
               ) : (
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Input placeholder={T.searchPlaceholder} value={custQ} onChange={e => setCustQ(e.target.value)} />
-                  <select className={selectCls} value={customerId} onChange={e => (setCustomerId(e.target.value), setVehicleId(''))}>
+                  <select
+                    className={selectCls}
+                    value={customerId}
+                    onChange={e => (setCustomerId(e.target.value), setVehicleId(''))}
+                  >
                     <option value="">{T.form.pickCustomer}</option>
                     {customers.map(c => (
                       <option key={c.id} value={c.id}>
@@ -193,9 +232,27 @@ function Receive() {
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
               <CardTitle className="text-base">{T.sets.tires}</CardTitle>
               <div className="flex items-center gap-2">
-                <input ref={recognizeInput} type="file" accept="image/*" multiple capture="environment" className="hidden" onChange={e => recognize(e.target.files)} />
-                <Button variant="outline" size="sm" disabled={reading} onClick={() => recognizeInput.current?.click()} title={T.photo.recognizeHint}>
-                  {reading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Camera className="mr-1.5 h-4 w-4" />}
+                <input
+                  ref={recognizeInput}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  capture="environment"
+                  className="hidden"
+                  onChange={e => recognize(e.target.files)}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={reading}
+                  onClick={() => recognizeInput.current?.click()}
+                  title={T.photo.recognizeHint}
+                >
+                  {reading ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Camera className="mr-1.5 h-4 w-4" />
+                  )}
                   {reading ? T.photo.reading : T.photo.recognize}
                 </Button>
               </div>
@@ -204,12 +261,24 @@ function Receive() {
               <p className="text-xs text-muted-foreground">{T.photo.recognizeHint}</p>
               {draft && draft.photo_count > 0 && (
                 <div className="space-y-1 rounded-md border border-primary/40 p-2">
-                  <p className="text-xs font-medium">{T.photo.draftPhotos(draft.photo_count)}{draft.user_name ? ` · ${draft.user_name}` : ''}</p>
+                  <p className="text-xs font-medium">
+                    {T.photo.draftPhotos(draft.photo_count)}
+                    {draft.user_name ? ` · ${draft.user_name}` : ''}
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     {Array.from({ length: draft.photo_count }, (_, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <a key={i} href={`/api/przechowalnia/drafts/${draft.id}/photos/${i}`} target="_blank" rel="noreferrer">
-                        <img src={`/api/przechowalnia/drafts/${draft.id}/photos/${i}`} alt="" className="h-20 w-20 rounded object-cover" />
+                      <a
+                        key={i}
+                        href={`/api/przechowalnia/drafts/${draft.id}/photos/${i}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <img
+                          src={`/api/przechowalnia/drafts/${draft.id}/photos/${i}`}
+                          alt=""
+                          className="h-20 w-20 rounded object-cover"
+                        />
                       </a>
                     ))}
                   </div>
@@ -222,14 +291,33 @@ function Receive() {
           <Card>
             <CardContent className="grid gap-3 pt-6 sm:grid-cols-3">
               <Field label={T.form.place}>
-                <LocationSelect locations={data.locations} sets={data.sets} value={locationId} onChange={setLocationId} />
+                <LocationSelect
+                  locations={data.locations}
+                  sets={data.sets}
+                  value={locationId}
+                  onChange={setLocationId}
+                />
               </Field>
-              <Field label={T.form.storageUntil} hint={settings ? T.form.monthsHint(settings.storage_months) : undefined}>
+              <Field
+                label={T.form.storageUntil}
+                hint={settings ? T.form.monthsHint(settings.storage_months) : undefined}
+              >
                 <Input type="date" value={until} onChange={e => setUntil(e.target.value)} />
               </Field>
               <Field label={T.form.photos}>
-                <Input type="file" accept="image/*" multiple capture="environment" onChange={e => { const add = Array.from(e.target.files ?? []); setFiles(prev => [...prev, ...add].slice(0, 10)) }} />
-                {files.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{T.photo.addedPhotos(files.length)}</p>}
+                <Input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  capture="environment"
+                  onChange={e => {
+                    const add = Array.from(e.target.files ?? [])
+                    setFiles(prev => [...prev, ...add].slice(0, 10))
+                  }}
+                />
+                {files.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">{T.photo.addedPhotos(files.length)}</p>
+                )}
               </Field>
             </CardContent>
           </Card>

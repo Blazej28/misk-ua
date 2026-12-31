@@ -1,13 +1,26 @@
 'use client'
 
+import { useProgramPaths } from '@/lib/platform/program-paths'
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Download, Loader2, RefreshCw, Search } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Loader2,
+  RefreshCw,
+  Search,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { CompanyFootprint, FootprintReport } from '@/lib/billing/company-footprint'
+import { noFormula } from '@/lib/security/csv-safe'
 
 const thisMonth = () => new Date().toISOString().slice(0, 7)
 const shiftMonth = (m: string, delta: number) => {
@@ -16,16 +29,20 @@ const shiftMonth = (m: string, delta: number) => {
 }
 const monthLabel = (m: string) => {
   const [y, mo] = m.split('-').map(Number)
-  return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(APP_LOCALE, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
 }
-const num = (n: number) => n.toLocaleString('pl-PL')
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
+const num = (n: number) => n.toLocaleString(APP_LOCALE)
+const zl = (n: number) => `${n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
 function size(b: number) {
   if (!b) return '0'
   if (b < 1024) return `${b} B`
-  if (b < 1024 ** 2) return `${(b / 1024).toLocaleString('pl-PL', { maximumFractionDigits: 0 })} KB`
-  if (b < 1024 ** 3) return `${(b / 1024 ** 2).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} MB`
-  return `${(b / 1024 ** 3).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} GB`
+  if (b < 1024 ** 2) return `${(b / 1024).toLocaleString(APP_LOCALE, { maximumFractionDigits: 0 })} KB`
+  if (b < 1024 ** 3) return `${(b / 1024 ** 2).toLocaleString(APP_LOCALE, { maximumFractionDigits: 1 })} MB`
+  return `${(b / 1024 ** 3).toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })} GB`
 }
 
 const waMiska = (r: CompanyFootprint) =>
@@ -46,8 +63,21 @@ type Col = {
 
 const dec = (n: number) => n.toFixed(2).replace('.', ',')
 const COLS: Col[] = [
-  { key: 'ai_q', label: 'Pytania MiSKI', value: r => r.ai.questions, show: r => num(r.ai.questions), csv: r => String(r.ai.questions) },
-  { key: 'ai_t', label: 'Tokeny AI', title: 'MiSKA i inne funkcje AI (OCR, faktury z WhatsAppa…)', value: r => r.ai.tokens, show: r => num(r.ai.tokens), csv: r => String(r.ai.tokens) },
+  {
+    key: 'ai_q',
+    label: 'Pytania MiSKi',
+    value: r => r.ai.questions,
+    show: r => num(r.ai.questions),
+    csv: r => String(r.ai.questions),
+  },
+  {
+    key: 'ai_t',
+    label: 'Tokeny AI',
+    title: 'MiSKa i inne funkcje AI (OCR, faktury z WhatsAppa…)',
+    value: r => r.ai.tokens,
+    show: r => num(r.ai.tokens),
+    csv: r => String(r.ai.tokens),
+  },
   {
     key: 'ai_c',
     label: 'Koszt AI',
@@ -56,23 +86,38 @@ const COLS: Col[] = [
     show: r => (
       <span title={r.ai.unpriced ? 'Część tokenów z modelu bez ceny w cenniku' : undefined}>
         {zl(r.ai.pln)}
-        {r.ai.unpriced && <span className="text-amber-400">*</span>}
+        {r.ai.unpriced && <span className="text-amber-700 dark:text-amber-400">*</span>}
       </span>
     ),
     csv: r => dec(r.ai.pln),
   },
-  { key: 'f_m', label: 'Pliki w miesiącu', title: 'Ile plików firma dodała w tym miesiącu (XML z KSeF, Moje dokumenty, załączniki)', value: r => r.files.month_bytes, show: r => size(r.files.month_bytes), csv: r => String(r.files.month_bytes) },
-  { key: 'f_t', label: 'Pliki łącznie', title: 'Wszystkie pliki firmy na koniec miesiąca', value: r => r.files.total_bytes, show: r => size(r.files.total_bytes), csv: r => String(r.files.total_bytes) },
+  {
+    key: 'f_m',
+    label: 'Pliki w miesiącu',
+    title: 'Ile plików firma dodała w tym miesiącu (XML z KSeF, Moje dokumenty, załączniki)',
+    value: r => r.files.month_bytes,
+    show: r => size(r.files.month_bytes),
+    csv: r => String(r.files.month_bytes),
+  },
+  {
+    key: 'f_t',
+    label: 'Pliki łącznie',
+    title: 'Wszystkie pliki firmy na koniec miesiąca',
+    value: r => r.files.total_bytes,
+    show: r => size(r.files.total_bytes),
+    csv: r => String(r.files.total_bytes),
+  },
   {
     key: 't_o',
     label: 'Pobrane pliki',
-    title: 'Pełne pliki otwarte lub pobrane w miesiącu (PDF, oryginały zdjęć, „Pobierz oryginał”) – za to płacimy transfer',
+    title:
+      'Pełne pliki otwarte lub pobrane w miesiącu (PDF, oryginały zdjęć, „Pobierz oryginał”) – za to płacimy transfer',
     value: r => r.transfer?.original_bytes ?? 0,
     show: r =>
       r.transfer ? (
         <span>
           {size(r.transfer.original_bytes)}
-          <span className="block text-[11px] text-zinc-500">{num(r.transfer.original_count)} razy</span>
+          <span className="block text-[11px] text-muted-foreground">{num(r.transfer.original_count)} razy</span>
         </span>
       ) : (
         '—'
@@ -88,7 +133,7 @@ const COLS: Col[] = [
       r.transfer ? (
         <span>
           {size(r.transfer.preview_bytes)}
-          <span className="block text-[11px] text-zinc-500">{num(r.transfer.preview_count)} razy</span>
+          <span className="block text-[11px] text-muted-foreground">{num(r.transfer.preview_count)} razy</span>
         </span>
       ) : (
         '—'
@@ -102,16 +147,28 @@ const COLS: Col[] = [
     value: r => r.db?.bytes ?? 0,
     show: r =>
       r.db ? (
-        <span title={[`${num(r.db.rows)} wierszy`, ...r.db.top.map(t => `${t.table}: ${num(t.rows)} wierszy, ${size(t.bytes)}`)].join('\n')}>
+        <span
+          title={[
+            `${num(r.db.rows)} wierszy`,
+            ...r.db.top.map(t => `${t.table}: ${num(t.rows)} wierszy, ${size(t.bytes)}`),
+          ].join('\n')}
+        >
           {size(r.db.bytes)}
-          <span className="block text-[11px] text-zinc-500">{num(r.db.rows)} wierszy</span>
+          <span className="block text-[11px] text-muted-foreground">{num(r.db.rows)} wierszy</span>
         </span>
       ) : (
         '—'
       ),
     csv: r => String(r.db?.bytes ?? ''),
   },
-  { key: 'wa', label: 'WhatsApp z MiSKĄ', title: 'Wiadomości odebrane i wysłane na numerze MiSKI', value: waMiska, show: r => num(waMiska(r)), csv: r => String(waMiska(r)) },
+  {
+    key: 'wa',
+    label: 'WhatsApp z MiSKą',
+    title: 'Wiadomości odebrane i wysłane na numerze MiSKi',
+    value: waMiska,
+    show: r => num(waMiska(r)),
+    csv: r => String(waMiska(r)),
+  },
   {
     key: 'cl',
     label: 'Do klientów firmy',
@@ -121,7 +178,7 @@ const COLS: Col[] = [
       toClients(r) ? (
         <span title={`SMS ${r.messages.sms} · WhatsApp ${r.messages.whatsapp} · e-mail ${r.messages.email}`}>
           {num(toClients(r))}
-          <span className="block text-[11px] text-zinc-500">
+          <span className="block text-[11px] text-muted-foreground">
             {r.messages.sms} SMS · {r.messages.whatsapp} WA
           </span>
         </span>
@@ -130,8 +187,22 @@ const COLS: Col[] = [
       ),
     csv: r => `${r.messages.sms}/${r.messages.whatsapp}/${r.messages.email}`,
   },
-  { key: 'docs', label: 'Dokumenty', title: 'Faktury sprzedaży + pobrane z KSeF + kosztowe z OCR', value: docs, show: r => num(docs(r)), csv: r => String(docs(r)) },
-  { key: 'own', label: 'Nasz koszt', title: 'AI + koszt operatora SMS/WhatsApp', value: ownCost, show: r => zl(ownCost(r)), csv: r => dec(ownCost(r)) },
+  {
+    key: 'docs',
+    label: 'Dokumenty',
+    title: 'Faktury sprzedaży + pobrane z KSeF + kosztowe z OCR',
+    value: docs,
+    show: r => num(docs(r)),
+    csv: r => String(docs(r)),
+  },
+  {
+    key: 'own',
+    label: 'Nasz koszt',
+    title: 'AI + koszt operatora SMS/WhatsApp',
+    value: ownCost,
+    show: r => zl(ownCost(r)),
+    csv: r => dec(ownCost(r)),
+  },
   {
     key: 'amount',
     label: 'Wg cennika',
@@ -147,6 +218,7 @@ const COLS: Col[] = [
  * z wyborem miesiąca, sortowaniem i eksportem CSV. Cennik i faktury za zużycie są w /nimda/rozliczenia.
  */
 export default function CompanyFootprintPage() {
+  const P = useProgramPaths()
   const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState<FootprintReport | null>(null)
   const [loading, setLoading] = useState(false)
@@ -174,22 +246,36 @@ export default function CompanyFootprintPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = (data?.rows ?? []).filter(
-      r => (!hideDemo || !r.company.is_demo) && (!q || r.company.name.toLowerCase().includes(q) || (r.company.nip ?? '').includes(q)),
+      r =>
+        (!hideDemo || !r.company.is_demo) &&
+        (!q || r.company.name.toLowerCase().includes(q) || (r.company.nip ?? '').includes(q)),
     )
-    if (sort.key === 'name') return [...list].sort((a, b) => a.company.name.localeCompare(b.company.name, 'pl') * (sort.desc ? -1 : 1))
+    if (sort.key === 'name')
+      return [...list].sort((a, b) => a.company.name.localeCompare(b.company.name, 'pl') * (sort.desc ? -1 : 1))
     const col = COLS.find(c => c.key === sort.key)
     return col ? [...list].sort((a, b) => (col.value(a) - col.value(b)) * (sort.desc ? -1 : 1)) : list
   }, [data, query, hideDemo, sort])
 
-  const totals = useMemo(() => Object.fromEntries(COLS.map(c => [c.key, rows.reduce((s, r) => s + c.value(r), 0)])), [rows])
+  const totals = useMemo(
+    () => Object.fromEntries(COLS.map(c => [c.key, rows.reduce((s, r) => s + c.value(r), 0)])),
+    [rows],
+  )
 
-  const toggleSort = (key: string) => setSort(s => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'name' }))
+  const toggleSort = (key: string) =>
+    setSort(s => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'name' }))
 
   const exportCsv = () => {
-    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const esc = (v: string) => `"${noFormula(v).replace(/"/g, '""')}"`
     const head = ['Miesiąc', 'Firma', 'NIP', 'Demo', ...COLS.map(c => c.label), 'Wiersze w bazie']
     const lines = rows.map(r =>
-      [month, esc(r.company.name), r.company.nip ?? '', r.company.is_demo ? 'tak' : '', ...COLS.map(c => c.csv(r)), String(r.db?.rows ?? '')].join(';'),
+      [
+        month,
+        esc(r.company.name),
+        r.company.nip ?? '',
+        r.company.is_demo ? 'tak' : '',
+        ...COLS.map(c => c.csv(r)),
+        String(r.db?.rows ?? ''),
+      ].join(';'),
     )
     const blob = new Blob(['﻿' + [head.map(esc).join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
@@ -200,7 +286,13 @@ export default function CompanyFootprintPage() {
   }
 
   const SortIcon = ({ k }: { k: string }) =>
-    sort.key === k ? sort.desc ? <ArrowDown className="inline h-3 w-3" /> : <ArrowUp className="inline h-3 w-3" /> : null
+    sort.key === k ? (
+      sort.desc ? (
+        <ArrowDown className="inline h-3 w-3" />
+      ) : (
+        <ArrowUp className="inline h-3 w-3" />
+      )
+    ) : null
 
   const totalShow = (key: string) => {
     const v = totals[key] ?? 0
@@ -210,39 +302,69 @@ export default function CompanyFootprintPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-5 p-4 text-zinc-100 md:p-8">
+    <div className="mx-auto max-w-[1600px] space-y-5 p-4 text-foreground md:p-8">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
         <div>
-          <Link href="/nimda" className="mb-2 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+          <Link
+            href={P.href('/nimda')}
+            className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
             <ArrowLeft className="h-4 w-4" /> Panel
           </Link>
           <h1 className="text-2xl font-bold">Zużycie firm</h1>
-          <p className="text-sm text-zinc-400">
-            AI, pliki (przechowywanie i transfer), baza danych i wiadomości każdej firmy w miesiącu – do szacowania i obciążania kosztami. Cennik:{' '}
-            <Link href="/nimda/rozliczenia" className="underline hover:text-zinc-200">
+          <p className="text-sm text-muted-foreground">
+            AI, pliki (przechowywanie i transfer), baza danych i wiadomości każdej firmy w miesiącu – do szacowania i
+            obciążania kosztami. Cennik:{' '}
+            <Link href={P.href('/nimda/rozliczenia')} className="underline hover:text-foreground">
               Rozliczenia aplikacji
             </Link>
             , szczegóły AI:{' '}
-            <Link href="/nimda/koszt-miski" className="underline hover:text-zinc-200">
-              Koszt MiSKI
+            <Link href={P.href('/nimda/koszt-miski')} className="underline hover:text-foreground">
+              Koszt MiSKi
             </Link>
             .
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-9 items-center rounded-md border border-zinc-700 bg-zinc-900" role="group" aria-label="Miesiąc">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-300 hover:text-white" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Poprzedni miesiąc">
+          <div
+            className="flex h-9 items-center rounded-md border border-border bg-card"
+            role="group"
+            aria-label="Miesiąc"
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-foreground/85 hover:text-foreground"
+              onClick={() => setMonth(shiftMonth(month, -1))}
+              aria-label="Poprzedni miesiąc"
+            >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="min-w-[9.5rem] px-1 text-center text-sm font-medium capitalize text-white tabular-nums">{monthLabel(month)}</span>
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-300 hover:text-white disabled:opacity-30" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= thisMonth()} aria-label="Następny miesiąc">
+            <span className="min-w-[9.5rem] px-1 text-center text-sm font-medium capitalize text-foreground tabular-nums">
+              {monthLabel(month)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-foreground/85 hover:text-foreground disabled:opacity-30"
+              onClick={() => setMonth(shiftMonth(month, 1))}
+              disabled={month >= thisMonth()}
+              aria-label="Następny miesiąc"
+            >
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <Button variant="outline" size="sm" onClick={load} disabled={loading} className="border-zinc-700 bg-zinc-900">
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Odśwież
+          <Button variant="outline" size="sm" onClick={load} disabled={loading} className="border-border bg-card">
+            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{' '}
+            Odśwież
           </Button>
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!rows.length} className="border-zinc-700 bg-zinc-900">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCsv}
+            disabled={!rows.length}
+            className="border-border bg-card"
+          >
             <Download className="mr-2 h-4 w-4" /> Pobierz CSV
           </Button>
         </div>
@@ -250,14 +372,27 @@ export default function CompanyFootprintPage() {
 
       <div className="flex flex-wrap items-center gap-4">
         <div className="relative w-full max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-500" />
-          <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Szukaj firmy lub NIP…" className="border-zinc-700 bg-zinc-900 pl-8" />
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Szukaj firmy lub NIP…"
+            className="border-border bg-card pl-8"
+          />
         </div>
-        <label className="flex items-center gap-2 text-sm text-zinc-300">
+        <label className="flex items-center gap-2 text-sm text-foreground/85">
           <Checkbox checked={hideDemo} onCheckedChange={v => setHideDemo(v === true)} /> Ukryj konta demo
         </label>
-        {data && !data.db_available && <span className="text-xs text-amber-400">Rozmiar bazy pojawi się po migracji „rozmiar danych firm”.</span>}
-        {data && !data.transfer_available && <span className="text-xs text-amber-400">Pobrane pliki pojawią się po migracji „transfer plików firm”.</span>}
+        {data && !data.db_available && (
+          <span className="text-xs text-amber-700 dark:text-amber-400">
+            Rozmiar bazy pojawi się po migracji „rozmiar danych firm”.
+          </span>
+        )}
+        {data && !data.transfer_available && (
+          <span className="text-xs text-amber-700 dark:text-amber-400">
+            Pobrane pliki pojawią się po migracji „transfer plików firm”.
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -268,25 +403,29 @@ export default function CompanyFootprintPage() {
           ['Baza danych firm', totalShow('db')],
           ['Wg cennika (netto)', totalShow('amount')],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-            <p className="text-xs text-zinc-400">{label}</p>
+          <div key={label} className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{label}</p>
             <p className="text-xl font-semibold tabular-nums">{value}</p>
           </div>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-800">
-        <table className="w-full text-xs">
-          <thead className="bg-zinc-900 text-zinc-400">
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full min-w-[960px] text-xs">
+          <thead className="bg-card text-muted-foreground">
             <tr>
-              <th className="w-[18%] p-2 text-left">
-                <button type="button" onClick={() => toggleSort('name')} className="font-medium hover:text-white">
+              <th className="w-[18%] min-w-[180px] p-2 text-left">
+                <button type="button" onClick={() => toggleSort('name')} className="font-medium hover:text-foreground">
                   Firma <SortIcon k="name" />
                 </button>
               </th>
               {COLS.map(c => (
                 <th key={c.key} className="p-2 text-right align-bottom" title={c.title}>
-                  <button type="button" onClick={() => toggleSort(c.key)} className="font-medium leading-tight hover:text-white">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort(c.key)}
+                    className="font-medium leading-tight hover:text-foreground"
+                  >
                     {c.label} <SortIcon k={c.key} />
                   </button>
                 </th>
@@ -296,30 +435,31 @@ export default function CompanyFootprintPage() {
           <tbody>
             {loading && !data ? (
               <tr>
-                <td colSpan={COLS.length + 1} className="p-6 text-center text-zinc-400">
-                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" /> Liczenie zużycia (może potrwać kilkanaście sekund)…
+                <td colSpan={COLS.length + 1} className="p-6 text-center text-muted-foreground">
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" /> Liczenie zużycia (może potrwać kilkanaście
+                  sekund)…
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={COLS.length + 1} className="p-6 text-center text-zinc-400">
+                <td colSpan={COLS.length + 1} className="p-6 text-center text-muted-foreground">
                   Brak firm
                 </td>
               </tr>
             ) : (
               rows.map(r => (
-                <tr key={r.company.id} className="border-t border-zinc-800 hover:bg-zinc-900/60">
+                <tr key={r.company.id} className="border-t border-border hover:bg-card/60">
                   <td className="p-2">
                     <p className="line-clamp-2 font-medium" title={r.company.name}>
                       {r.company.name}
                     </p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-muted-foreground">
                       {r.company.nip ? `NIP ${r.company.nip}` : 'brak NIP'}
                       {r.company.is_demo && ' · demo'}
                     </p>
                   </td>
                   {COLS.map(c => (
-                    <td key={c.key} className="p-2 text-right tabular-nums">
+                    <td key={c.key} className="whitespace-nowrap p-2 text-right tabular-nums">
                       {c.show(r)}
                     </td>
                   ))}
@@ -328,11 +468,11 @@ export default function CompanyFootprintPage() {
             )}
           </tbody>
           {rows.length > 0 && (
-            <tfoot className="border-t border-zinc-700 bg-zinc-900 font-semibold">
+            <tfoot className="border-t border-border bg-card font-semibold">
               <tr>
                 <td className="p-2">Razem ({rows.length})</td>
                 {COLS.map(c => (
-                  <td key={c.key} className="p-2 text-right tabular-nums">
+                  <td key={c.key} className="whitespace-nowrap p-2 text-right tabular-nums">
                     {totalShow(c.key)}
                   </td>
                 ))}
@@ -342,12 +482,13 @@ export default function CompanyFootprintPage() {
         </table>
       </div>
 
-      <p className="text-xs text-zinc-500">
-        Koszt AI liczony z tokenów i cennika modeli (kurs USD/PLN {data ? data.usd_pln.toLocaleString('pl-PL') : '…'}
-        {data?.rate_source === 'fallback' ? ', zapasowy' : ' NBP'}). „Baza danych” to rozmiar wierszy firmy we wszystkich tabelach na dziś
-        (bez indeksów i plików), najedź na wartość, by zobaczyć największe tabele. „Pobrane pliki” to pełne pliki oddane firmie w miesiącu
-        (transfer Vercel ok. 0,25–0,30 USD/GB), „Podglądy zdjęć” to lekkie wersje dużych zdjęć pokazywane zamiast oryginałów; superadmina nie liczymy. „Nasz koszt” to AI + opłaty operatora SMS/WhatsApp; hosting i
-        baza nie są w nim ujęte.
+      <p className="text-xs text-muted-foreground">
+        Koszt AI liczony z tokenów i cennika modeli (kurs USD/PLN {data ? data.usd_pln.toLocaleString(APP_LOCALE) : '…'}
+        {data?.rate_source === 'fallback' ? ', zapasowy' : ' NBP'}). „Baza danych” to rozmiar wierszy firmy we
+        wszystkich tabelach na dziś (bez indeksów i plików), najedź na wartość, by zobaczyć największe tabele. „Pobrane
+        pliki” to pełne pliki oddane firmie w miesiącu (transfer Vercel ok. 0,25–0,30 USD/GB), „Podglądy zdjęć” to
+        lekkie wersje dużych zdjęć pokazywane zamiast oryginałów; superadmina nie liczymy. „Nasz koszt” to AI + opłaty
+        operatora SMS/WhatsApp; hosting i baza nie są w nim ujęte.
       </p>
     </div>
   )

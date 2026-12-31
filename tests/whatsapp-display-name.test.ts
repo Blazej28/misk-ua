@@ -10,12 +10,16 @@ describe('whatsappDisplayFileName', () => {
         document_type: 'sales_invoice',
         created_at: '2026-12-02T13:05:00Z',
       }),
-    ).toBe('Faktura sprzedaży z WhatsAppa 02.12.2026 14-05.jpg')
+    ).toBe('Рахунок з WhatsApp 02.12.2026 15-05.jpg')
   })
   it('bez rodzaju dokumentu: zdjęcie / nagranie', () => {
     expect(
-      whatsappDisplayFileName({ file_name: 'whatsapp-x-0-1.bin', media_content_type: 'audio/ogg', created_at: '2026-07-01T10:00:00Z' }),
-    ).toBe('Nagranie głosowe z WhatsAppa 01.07.2026 12-00.ogg')
+      whatsappDisplayFileName({
+        file_name: 'whatsapp-x-0-1.bin',
+        media_content_type: 'audio/ogg',
+        created_at: '2026-07-01T10:00:00Z',
+      }),
+    ).toBe('Голосовий запис з WhatsApp 01.07.2026 13-00.ogg')
   })
   it('nazwa od nadawcy ma pierwszeństwo', () => {
     expect(

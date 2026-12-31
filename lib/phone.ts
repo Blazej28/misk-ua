@@ -31,6 +31,7 @@ export function phoneVariants(e164: string): string[] {
   const v = [e164, d]
   if (d.startsWith('48') && d.length === 11) v.push(d.slice(2))
   // Stare wpisy numeru krajowego bez kierunkowego: 9 cyfr albo z 0 na początku
-  if (d.startsWith(HOME_CC) && d.length === HOME_CC.length + 9) v.push(d.slice(HOME_CC.length), '0' + d.slice(HOME_CC.length))
+  if (d.startsWith(HOME_CC) && d.length === HOME_CC.length + 9)
+    v.push(d.slice(HOME_CC.length), '0' + d.slice(HOME_CC.length))
   return v
 }

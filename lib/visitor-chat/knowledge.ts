@@ -1,7 +1,7 @@
 import { COMPANY } from '@/lib/company/info'
 
 /**
- * Wiedza czatu MiSKA dla odwiedzających (niezalogowanych gości na stronie).
+ * Wiedza czatu MiSKa dla odwiedzających (niezalogowanych gości na stronie).
  *
  * To JEDYNE źródło, z którego czat odpowiada: treść strony, opis funkcji, pakiety i cennik.
  * Czat nie ma dostępu do bazy klientów, faktur ani żadnych danych firm.
@@ -105,4 +105,12 @@ AI: користуємося лише платними AI-сервісами, я
   },
 ]
 
-export const KNOWLEDGE_BY_ID: Record<string, KnowledgeSection> = Object.fromEntries(VISITOR_KNOWLEDGE.map(s => [s.id, s]))
+/** Wiedza z sekcjami dobranymi do rozmowy; sekcja o tym samym id zastępuje stałą (np. cennik z ustawień). */
+export const withSections = (extra: KnowledgeSection[]): KnowledgeSection[] => [
+  ...VISITOR_KNOWLEDGE.map(s => extra.find(e => e.id === s.id) ?? s),
+  ...extra.filter(e => !VISITOR_KNOWLEDGE.some(s => s.id === e.id)),
+]
+
+export const KNOWLEDGE_BY_ID: Record<string, KnowledgeSection> = Object.fromEntries(
+  VISITOR_KNOWLEDGE.map(s => [s.id, s]),
+)

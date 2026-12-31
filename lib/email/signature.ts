@@ -40,7 +40,7 @@ const LEGAL_FORMS: [RegExp, string][] = [
   [/^\s*ФІЗИЧНА ОСОБА[\s-–]+ПІДПРИЄМЕЦЬ\s*/i, 'ФОП '],
 ]
 
-/** „FACHOWCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ” → „FACHOWCY Sp. z o.o.” */
+/** „KUPCY SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ” → „KUPCY Sp. z o.o.” */
 export function shortCompanyName(name: string): string {
   let n = name.trim()
   for (const [re, short] of LEGAL_FORMS) n = n.replace(re, short)
@@ -73,7 +73,7 @@ export function streetLine(c: CompanyForSignature): string {
 export function defaultCompanyLines(c: CompanyForSignature): string {
   const lines: string[] = []
   if (c.name) lines.push(shortCompanyName(c.name))
-  // Kolejność jak w stopce Andrzeja Demchuka: kod i miasto, potem ulica
+  // Kolejność jak w stopce Andrzeja Kowalczuka: kod i miasto, potem ulica
   const city = [c.postal_code?.trim(), c.city ? titleCase(c.city) : ''].filter(Boolean).join(' ')
   if (city) lines.push(city)
   const street = streetLine(c)
@@ -99,6 +99,8 @@ function lineHtml(line: string, linkColor: string): string {
 export function formatPhone(phone: string): string {
   const p = phone.trim()
   const m = p.replace(/[\s-]/g, '').match(/^(\+48)?(\d{3})(\d{3})(\d{3})$/)
+  const u = p.replace(/[\s-]/g, '').match(/^(?:\+380|0)(\d{2})(\d{3})(\d{2})(\d{2})$/)
+  if (u) return `+380 ${u[1]} ${u[2]} ${u[3]} ${u[4]}`
   return m ? `${m[1] ? '+48 ' : ''}${m[2]} ${m[3]} ${m[4]}` : p
 }
 
@@ -125,7 +127,9 @@ export function signatureHtml(sig: EmailSignature, logoUrl: string | null): stri
     .filter(Boolean)
   const right = [
     name ? `<div style="font-size:17px;font-weight:bold;color:${fg};line-height:1.35">${esc(name)}</div>` : '',
-    phone ? `<div style="font-size:15px;font-weight:bold;color:${fg};line-height:1.35;margin-bottom:6px">${lineHtml(phone, fg)}</div>` : '',
+    phone
+      ? `<div style="font-size:15px;font-weight:bold;color:${fg};line-height:1.35;margin-bottom:6px">${lineHtml(phone, fg)}</div>`
+      : '',
     ...lines.map(l => `<div style="font-size:13px;color:${muted};line-height:1.55">${lineHtml(l, link)}</div>`),
   ].join('')
   const logo =

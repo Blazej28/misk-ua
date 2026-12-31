@@ -6,7 +6,13 @@ export interface InvoiceDraftInput {
   nabywca_nazwa: string
   nabywca_nip?: string | null
   nabywca_adres?: string | null
-  pozycje: { nazwa: string; ilosc?: number | null; jednostka?: string | null; cena_netto?: number | null; wartosc_netto?: number | null }[]
+  pozycje: {
+    nazwa: string
+    ilosc?: number | null
+    jednostka?: string | null
+    cena_netto?: number | null
+    wartosc_netto?: number | null
+  }[]
   stawka_vat?: number | null
   termin_dni?: number | null
   data_wystawienia?: string | null
@@ -16,7 +22,8 @@ export interface InvoiceDraftInput {
   uwagi?: string | null
 }
 
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
+const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
 
 /** Dane z prośby → ten sam format, co odczyt protokołu (szkic powstaje tą samą drogą i tak samo czeka na „TAK”). */
 export function readingFromRequest(input: InvoiceDraftInput, ourNip?: string | null): ProtocolReading {

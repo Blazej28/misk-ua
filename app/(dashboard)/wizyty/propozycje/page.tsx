@@ -7,11 +7,19 @@ import { useApp } from '@/lib/context'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { fmtDateTime } from '@/lib/przechowalnia/country'
 import { T, fmtSlot } from '@/lib/bookings/texts'
 import { ProposeForm } from '@/components/wizyty/propose-form'
-import { BookingsHeader, MessageOutcome, MigrationNotice, Page, useCatalog, type MessageResult, type SlotRow } from '@/components/wizyty/ui'
+import {
+  BookingsHeader,
+  MessageOutcome,
+  MigrationNotice,
+  Page,
+  useCatalog,
+  type MessageResult,
+  type SlotRow,
+} from '@/components/wizyty/ui'
 
 interface OfferRow {
   id: string
@@ -48,7 +56,9 @@ function Offer({ o, messages, onChanged }: { o: OfferRow; messages: Msg[]; onCha
   const reply = async () => {
     setBusy(true)
     try {
-      setRes(await api(`/api/wizyty/offers/${o.id}`, { method: 'POST', body: JSON.stringify({ action: 'reply', text }) }))
+      setRes(
+        await api(`/api/wizyty/offers/${o.id}`, { method: 'POST', body: JSON.stringify({ action: 'reply', text }) }),
+      )
       setText('')
       onChanged()
     } catch (e) {
@@ -58,7 +68,9 @@ function Offer({ o, messages, onChanged }: { o: OfferRow; messages: Msg[]; onCha
     }
   }
   const close = async () => {
-    await api(`/api/wizyty/offers/${o.id}`, { method: 'POST', body: JSON.stringify({ action: 'cancel' }) }).catch(e => toast.error((e as Error).message))
+    await api(`/api/wizyty/offers/${o.id}`, { method: 'POST', body: JSON.stringify({ action: 'cancel' }) }).catch(e =>
+      toast.error((e as Error).message),
+    )
     onChanged()
   }
   const isOpen = o.status === 'open' && Date.parse(o.expires_at) > Date.now()
@@ -67,9 +79,14 @@ function Offer({ o, messages, onChanged }: { o: OfferRow; messages: Msg[]; onCha
       <CardContent className="space-y-2 p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold">
-            {o.customer_name ?? T.none} <span className="font-normal text-muted-foreground">· {o.customer_phone ?? o.customer_email} · {o.channel ? T.channel[o.channel] : ''}</span>
+            {o.customer_name ?? T.none}{' '}
+            <span className="font-normal text-muted-foreground">
+              · {o.customer_phone ?? o.customer_email} · {o.channel ? T.channel[o.channel] : ''}
+            </span>
           </span>
-          <Badge variant={isOpen ? 'default' : 'secondary'}>{isOpen ? T.offerStatus.open : (T.offerStatus[o.status] ?? o.status)}</Badge>
+          <Badge variant={isOpen ? 'default' : 'secondary'}>
+            {isOpen ? T.offerStatus.open : (T.offerStatus[o.status] ?? o.status)}
+          </Badge>
         </div>
         <p>{o.slots.map((s, i) => `${i + 1}) ${fmtSlot(s.start)}`).join(' · ')}</p>
         <p className="text-xs text-muted-foreground">
@@ -102,16 +119,24 @@ function Offer({ o, messages, onChanged }: { o: OfferRow; messages: Msg[]; onCha
             {isOpen && (
               <>
                 <p className="text-xs text-muted-foreground">{T.offers.pasteHint}</p>
-                <textarea className="min-h-16 w-full rounded-md border border-input bg-background p-2 text-sm" value={text} onChange={e => setText(e.target.value)} />
+                <textarea
+                  className="min-h-16 w-full rounded-md border border-input bg-background p-2 text-sm"
+                  value={text}
+                  onChange={e => setText(e.target.value)}
+                />
                 <Button size="sm" onClick={reply} disabled={busy || !text.trim()}>
                   {T.offers.interpret}
                 </Button>
               </>
             )}
             {messages.map(m => (
-              <div key={m.id} className={`rounded p-2 text-xs ${m.direction === 'in' ? 'bg-background' : 'bg-primary/10'}`}>
+              <div
+                key={m.id}
+                className={`rounded p-2 text-xs ${m.direction === 'in' ? 'bg-background' : 'bg-primary/10'}`}
+              >
                 <span className="text-muted-foreground">
-                  {fmtDateTime(m.created_at)} · {m.channel ? (T.channel[m.channel as 'sms'] ?? m.channel) : ''} · {T.msgStatus[m.status] ?? m.status}
+                  {fmtDateTime(m.created_at)} · {m.channel ? (T.channel[m.channel as 'sms'] ?? m.channel) : ''} ·{' '}
+                  {T.msgStatus[m.status] ?? m.status}
                 </span>
                 <p className="whitespace-pre-wrap">{m.body}</p>
                 {m.status === 'manual' && m.open_url && (
@@ -168,7 +193,12 @@ export default function OffersPage() {
       {data && !data.offers.length && <p className="text-sm text-muted-foreground">{T.offers.empty}</p>}
       <div className="space-y-3">
         {data?.offers.map(o => (
-          <Offer key={o.id} o={o} messages={data.messages.filter(m => m.offer_id === o.id).reverse()} onChanged={load} />
+          <Offer
+            key={o.id}
+            o={o}
+            messages={data.messages.filter(m => m.offer_id === o.id).reverse()}
+            onChanged={load}
+          />
         ))}
       </div>
     </Page>

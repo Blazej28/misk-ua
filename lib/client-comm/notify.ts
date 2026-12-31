@@ -1,7 +1,14 @@
 import { appBaseUrl } from '@/lib/email/signature'
 import { ensureShareToken } from '@/lib/invoicing/invoice-email'
 import { CC_COUNTRY } from './country'
-import { contractorKey as keyOf, eventDedupeKey, renderTemplate, type CommChannel, type CommEvent, type TemplateVars } from './core'
+import {
+  contractorKey as keyOf,
+  eventDedupeKey,
+  renderTemplate,
+  type CommChannel,
+  type CommEvent,
+  type TemplateVars,
+} from './core'
 import { sendCustomerMessage, type Attachment, type SendOutput } from './send'
 import { companyName, db, getContact, getTemplates, isMissingTable } from './server'
 import { CC_T } from './texts'
@@ -26,13 +33,17 @@ export interface PrepareInput {
 }
 
 export async function prepareEvent(p: PrepareInput) {
-  const [templates, company, contact] = await Promise.all([getTemplates(p.companyId), companyName(p.companyId), getContact(p.companyId, p.contractorKey)])
+  const [templates, company, contact] = await Promise.all([
+    getTemplates(p.companyId),
+    companyName(p.companyId),
+    getContact(p.companyId, p.contractorKey),
+  ])
   const t = templates[p.event]
   const vars: TemplateVars = { company, name: contact?.name || p.contractorName || '', ...p.vars }
   if (!vars.order && p.refType === 'order' && p.refLabel) vars.order = p.refLabel
   if (!vars.vehicle && p.refType === 'vehicle' && p.refLabel) vars.vehicle = p.refLabel
   if (!vars.link && p.refType === 'invoice' && p.refId) {
-    const tok = await ensureShareToken(p.refId).catch(() => null)
+    const tok = await ensureShareToken(p.refId, p.companyId, { renew: true }).catch(() => null)
     if (tok) vars.link = `${appBaseUrl()}/f/${tok}`
   }
   const { text, missing } = renderTemplate(t.body, vars)
@@ -41,7 +52,14 @@ export async function prepareEvent(p: PrepareInput) {
     text,
     missing,
     vars,
-    dedupeKey: eventDedupeKey({ event: p.event, contractorKey: p.contractorKey, refType: p.refType, refId: p.refId, refLabel: p.refLabel, extra: p.extra }),
+    dedupeKey: eventDedupeKey({
+      event: p.event,
+      contractorKey: p.contractorKey,
+      refType: p.refType,
+      refId: p.refId,
+      refLabel: p.refLabel,
+      extra: p.extra,
+    }),
     contact,
   }
 }
@@ -83,7 +101,8 @@ export async function notifyEvent(
 
 const fmtAmount = (v: unknown, cur?: string | null) =>
   `${Number(v ?? 0).toLocaleString(CC_COUNTRY.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || CC_COUNTRY.currency}`
-const fmtDate = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(CC_COUNTRY.locale) : '')
+const fmtDate = (d: string | null | undefined) =>
+  d ? new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(CC_COUNTRY.locale) : ''
 
 /** Ile dni przed terminem płatności przypominamy. */
 export const PAYMENT_DUE_DAYS = 3
@@ -92,10 +111,16 @@ export const PAYMENT_DUE_DAYS = 3
  * Cron: faktura wystawiona i zbliżający się termin płatności – tylko dla firm, które ZAPISAŁY szablon tego
  * zdarzenia (świadomy wybór w ustawieniach), i tylko dla klientów z numerem/e-mailem w kartotece.
  */
-export async function runEventCron(deadline: number): Promise<{ checked: number; sent: number; pending: number; manual: number }> {
+export async function runEventCron(
+  deadline: number,
+): Promise<{ checked: number; sent: number; pending: number; manual: number }> {
   const d = db()
   const stats = { checked: 0, sent: 0, pending: 0, manual: 0 }
-  const { data: tpl, error } = await d.from('customer_msg_templates').select('company_id, event').in('event', ['invoice_issued', 'payment_due']).eq('active', true)
+  const { data: tpl, error } = await d
+    .from('customer_msg_templates')
+    .select('company_id, event')
+    .in('event', ['invoice_issued', 'payment_due'])
+    .eq('active', true)
   if (error) {
     if (!isMissingTable(error.message)) console.error('[client-comm/cron] szablony:', error.message)
     return stats
@@ -107,11 +132,14 @@ export async function runEventCron(deadline: number): Promise<{ checked: number;
     const companyId = String(t.company_id)
     let q = d
       .from('sales_invoices')
-      .select('id, number, buyer_name, buyer_nip, buyer_tax_id, buyer_email, gross_total, currency, due_date, payment_status, status, created_at')
+      .select(
+        'id, number, buyer_name, buyer_nip, buyer_tax_id, buyer_email, gross_total, currency, due_date, payment_status, status, created_at',
+      )
       .eq('company_id', companyId)
       .eq('status', 'issued')
       .limit(200)
-    q = t.event === 'invoice_issued' ? q.gte('created_at', since) : q.eq('due_date', dueDay).neq('payment_status', 'paid')
+    q =
+      t.event === 'invoice_issued' ? q.gte('created_at', since) : q.eq('due_date', dueDay).neq('payment_status', 'paid')
     const { data: invoices } = await q
     for (const inv of invoices ?? []) {
       if (Date.now() > deadline) break
@@ -129,7 +157,11 @@ export async function runEventCron(deadline: number): Promise<{ checked: number;
         refId: String(inv.id),
         refLabel: inv.number ? `${CC_T.refInvoice} ${inv.number}` : null,
         extra: t.event === 'payment_due' ? String(inv.due_date) : null,
-        vars: { amount: fmtAmount(inv.gross_total, inv.currency), date: fmtDate(inv.due_date), order: inv.number ?? '' },
+        vars: {
+          amount: fmtAmount(inv.gross_total, inv.currency),
+          date: fmtDate(inv.due_date),
+          order: inv.number ?? '',
+        },
       })
       if (r.status === 'sent') stats.sent++
       else if (r.status === 'pending_approval') stats.pending++

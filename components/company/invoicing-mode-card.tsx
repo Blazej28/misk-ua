@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -95,7 +96,9 @@ export function InvoicingModeCard({ companyId, canEdit = true }: { companyId: st
                       active ? 'border-primary bg-primary/5' : 'hover:border-foreground/30',
                     )}
                   >
-                    <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
+                    <Icon
+                      className={cn('mt-0.5 h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}
+                    />
                     <span>
                       <span className="block text-sm font-medium">{INVOICING_MODE_LABELS[m].title}</span>
                       <span className="block text-xs text-muted-foreground">{INVOICING_MODE_LABELS[m].text}</span>
@@ -116,7 +119,10 @@ export function InvoicingModeCard({ companyId, canEdit = true }: { companyId: st
                     checked={state.integration.auto_sync_enabled}
                     disabled={!canEdit || saving}
                     onCheckedChange={v =>
-                      save({ auto_sync_enabled: v }, v ? 'Włączono automatyczne pobieranie' : 'Wyłączono automatyczne pobieranie')
+                      save(
+                        { auto_sync_enabled: v },
+                        v ? 'Włączono automatyczne pobieranie' : 'Wyłączono automatyczne pobieranie',
+                      )
                     }
                   />
                 </div>
@@ -127,7 +133,7 @@ export function InvoicingModeCard({ companyId, canEdit = true }: { companyId: st
                     disabled={!canEdit || saving}
                     onValueChange={v => save({ auto_sync_days_back: Number(v) }, 'Zapisano zakres')}
                   >
-                    <SelectTrigger className="h-8 w-32">
+                    <SelectTrigger aria-label="Zakres przy każdym pobraniu" className="h-8 w-32">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -142,7 +148,7 @@ export function InvoicingModeCard({ companyId, canEdit = true }: { companyId: st
                 <p className="text-xs text-muted-foreground">
                   Ostatnie pobranie:{' '}
                   {state.integration.last_auto_sync_at
-                    ? new Date(state.integration.last_auto_sync_at).toLocaleString('pl-PL')
+                    ? new Date(state.integration.last_auto_sync_at).toLocaleString(APP_LOCALE)
                     : 'jeszcze nie było'}
                   {state.integration.last_auto_sync_status && state.integration.last_auto_sync_status !== 'ok'
                     ? ` · ${state.integration.last_auto_sync_message ?? state.integration.last_auto_sync_status}`

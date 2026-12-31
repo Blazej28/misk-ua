@@ -1,5 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { logMailError } from '@/lib/email/log'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
 import { KIND_LABELS } from './kinds'
 import { withCompany } from '@/lib/company-link'
 
@@ -43,9 +45,23 @@ export async function notifyImportantDocument(opts: {
     .select('role, users:user_id (email)')
     .eq('company_id', opts.companyId)
     .in('role', ['accountant', 'accountant_admin'])
-  const to = [...new Set(((data ?? []) as unknown as { users: { email: string } | null }[]).map(r => r.users?.email).filter((e): e is string => !!e))]
+  const to = [
+    ...new Set(
+      ((data ?? []) as unknown as { users: { email: string } | null }[])
+        .map(r => r.users?.email)
+        .filter((e): e is string => !!e),
+    ),
+  ]
   if (!to.length) return
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
-  const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Otwórz dokument', url: withCompany(`${baseUrl}${link}`, opts.companyId) }) })
-  if ('error' in res) console.error('[hr-documents] e-mail:', res.error)
+  const res = await sendEmail({
+    to,
+    subject: title,
+    text: body,
+    html: notificationEmailHtml(title, body, {
+      label: 'Otwórz dokument',
+      url: withCompany(`${baseUrl}${link}`, opts.companyId),
+    }),
+  })
+  if ('error' in res) logMailError('[hr-documents] e-mail:', res.error)
 }

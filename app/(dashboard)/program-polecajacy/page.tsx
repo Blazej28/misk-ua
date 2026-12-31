@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, ExternalLink, Gift, Loader2, Star } from 'lucide-react'
+import { Check, Copy, ExternalLink, Gift, Loader2, MessageCircle, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -10,12 +10,18 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { REF_LOCALE, REF_TEXTS as T, fmtMoney } from '@/lib/referral-program/texts'
 import { shortCompanyName } from '@/lib/email/signature'
+import { useAuth } from '@/lib/auth'
+import { ReferralQrCodes } from '@/components/referral/referral-qr-codes'
+import { OfficeReferralInfo } from '@/components/referral/office-referral-info'
 
 interface Summary {
   settings: { enabled: boolean; l1Pct: number; l2Pct: number; l3Pct: number; discountPct: number }
   partner: { pct: number; months: number; since: string | null } | null
   code: string
   link: string
+  waLink: string | null
+  waShare: string | null
+  waNumber: string | null
   blocked: boolean
   isCompany: boolean
   as: string
@@ -23,7 +29,15 @@ interface Summary {
   balance: { earned: number; used: number; balance: number }
   companyCredit: { earned: number; used: number; balance: number } | null
   currency: string
-  level1: { partnerUntil: string | null; name: string; kind: 'company' | 'office'; since: string; status: 'active' | 'blocked'; amount: number; lastMonth: number }[]
+  level1: {
+    partnerUntil: string | null
+    name: string
+    kind: 'company' | 'office'
+    since: string
+    status: 'active' | 'blocked'
+    amount: number
+    lastMonth: number
+  }[]
   level2: { kind: 'company' | 'office'; amount: number }[]
   level3: { kind: 'company' | 'office'; amount: number }[]
   months: { month: string; l1: number; l2: number; l3: number; used: number }[]
@@ -31,7 +45,8 @@ interface Summary {
 
 const kindLabel = (k: string) => (k === 'office' ? T.kindOffice : T.kindCompany)
 const date = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(REF_LOCALE)
-const monthLabel = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString(REF_LOCALE, { month: 'long', year: 'numeric' })
+const monthLabel = (m: string) =>
+  new Date(m + '-15T12:00:00Z').toLocaleDateString(REF_LOCALE, { month: 'long', year: 'numeric' })
 
 /** Zakładka „Program polecający”: „Polecam jako”, link, saldo prowizji, polecone firmy (poziom 1) i anonimowe poziomy 2–3. */
 export default function ReferralProgramPage() {
@@ -63,6 +78,13 @@ export default function ReferralProgramPage() {
     toast.success(T.copied)
     setTimeout(() => setCopied(false), 2000)
   }
+  const { currentUser } = useAuth()
+  const isOfficeUser = currentUser?.role === 'accountant' || currentUser?.role === 'accountant_admin'
+  const copyWa = async () => {
+    if (!data?.waLink) return
+    await navigator.clipboard.writeText(data.waLink).catch(() => undefined)
+    toast.success(T.waCopied)
+  }
 
   if (error) return <div className="p-6 text-sm text-destructive">{error}</div>
   if (!data)
@@ -78,7 +100,7 @@ export default function ReferralProgramPage() {
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-3">
         <div className="rounded-full bg-emerald-500/15 p-2">
-          <Gift className="h-5 w-5 text-emerald-600" />
+          <Gift className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
         </div>
         <div>
           <h1 className="text-xl font-semibold">{T.title}</h1>
@@ -87,7 +109,9 @@ export default function ReferralProgramPage() {
       </div>
 
       {!data.settings.enabled && <p className="rounded-md border p-3 text-sm text-muted-foreground">{T.disabled}</p>}
-      {data.blocked && <p className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">{T.codeBlocked}</p>}
+      {data.blocked && (
+        <p className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">{T.codeBlocked}</p>
+      )}
 
       {data.identities.length > 1 && (
         <Card>
@@ -115,17 +139,53 @@ export default function ReferralProgramPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{T.linkTitle}</CardTitle>
+            <CardTitle className="text-lg text-emerald-800 dark:text-emerald-400">{T.linkTitle}</CardTitle>
             <CardDescription>{T.linkHint}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex gap-2">
-              <Input readOnly value={data.link} onFocus={e => e.currentTarget.select()} />
-              <Button onClick={copy} variant="outline" className="shrink-0">
-                {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
-                {T.copy}
-              </Button>
+            {/* Link polecający mocno na zielono, tak samo widoczny jak „Wyślij znajomemu przez WhatsApp” (21.12.2026) */}
+            <div className="rounded-xl bg-gradient-to-br from-emerald-600 to-emerald-800 p-3 shadow-lg shadow-emerald-700/25">
+              <div className="flex gap-2">
+                <Input
+                  aria-label="Twój link polecający"
+                  readOnly
+                  value={data.link}
+                  onFocus={e => e.currentTarget.select()}
+                  className="h-11 border-0 bg-white text-base font-semibold text-emerald-800 dark:bg-white dark:text-emerald-800"
+                />
+                <Button
+                  onClick={copy}
+                  className="h-11 shrink-0 bg-white font-bold text-emerald-800 hover:bg-emerald-50"
+                >
+                  {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
+                  {T.copy}
+                </Button>
+              </div>
             </div>
+            {data.waLink && (
+              <div className="space-y-2 rounded-xl border border-emerald-600/40 bg-emerald-500/10 p-3 text-sm">
+                <p className="flex items-center gap-1 font-semibold">
+                  <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" /> {T.waTitle}
+                </p>
+                <p className="text-xs text-muted-foreground">{T.waHint(data.waNumber ?? '')}</p>
+                <div className="flex flex-wrap gap-2">
+                  {data.waShare && (
+                    <Button asChild size="sm" className="bg-emerald-700 hover:bg-emerald-800">
+                      <a href={data.waShare} target="_blank" rel="noreferrer">
+                        <MessageCircle className="mr-1 h-4 w-4" />
+                        {T.waShare}
+                      </a>
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={copyWa}>
+                    <Copy className="mr-1 h-4 w-4" />
+                    {T.waCopy}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {isOfficeUser && <OfficeReferralInfo link={data.link} />}
+            <ReferralQrCodes code={data.code} link={data.link} waLink={data.waLink} />
             <div className="space-y-1 text-sm">
               <p className="font-medium">{T.rulesTitle}</p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
@@ -135,17 +195,26 @@ export default function ReferralProgramPage() {
                 <li>{T.rule3}</li>
                 <li>{T.rule4}</li>
               </ul>
-              <a href={T.publicPath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 pt-1 text-sm font-medium text-emerald-700 underline dark:text-emerald-400">
+              <a
+                href={T.publicPath}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 pt-1 text-sm font-medium text-emerald-700 underline dark:text-emerald-400"
+              >
                 {T.fullRules} <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
             {data.partner && (
               <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
                 <p className="flex items-center gap-1 font-medium">
-                  <Star className="h-4 w-4 text-amber-500" /> {T.partnerTitle}
+                  <Star className="h-4 w-4 text-amber-700 dark:text-amber-400" /> {T.partnerTitle}
                 </p>
-                <p className="text-muted-foreground">{T.partnerRule(data.partner.pct, data.partner.months, data.settings.l1Pct)}</p>
-                {data.partner.since && <p className="text-xs text-muted-foreground">{T.partnerSince(date(data.partner.since))}</p>}
+                <p className="text-muted-foreground">
+                  {T.partnerRule(data.partner.pct, data.partner.months, data.settings.l1Pct)}
+                </p>
+                {data.partner.since && (
+                  <p className="text-xs text-muted-foreground">{T.partnerSince(date(data.partner.since))}</p>
+                )}
               </div>
             )}
           </CardContent>
@@ -193,7 +262,9 @@ export default function ReferralProgramPage() {
                   </div>
                   <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-2">
                     <p className="text-xs text-muted-foreground">{T.balance}</p>
-                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">{money(data.companyCredit.balance)}</p>
+                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {money(data.companyCredit.balance)}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -223,12 +294,16 @@ export default function ReferralProgramPage() {
                 <TableBody>
                   {data.level1.map((r, i) => (
                     <TableRow key={i}>
-                      <TableCell className="min-w-[10rem] whitespace-normal break-words font-medium" title={r.name}>{shortCompanyName(r.name)}</TableCell>
+                      <TableCell className="min-w-[10rem] whitespace-normal break-words font-medium" title={r.name}>
+                        {shortCompanyName(r.name)}
+                      </TableCell>
                       <TableCell>{kindLabel(r.kind)}</TableCell>
                       <TableCell>
                         {date(r.since)}
                         {r.partnerUntil && data.partner && (
-                          <div className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-400">{T.partnerUntil(data.partner.pct, date(r.partnerUntil))}</div>
+                          <div className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-400">
+                            {T.partnerUntil(data.partner.pct, date(r.partnerUntil))}
+                          </div>
                         )}
                       </TableCell>
                       <TableCell>
@@ -265,13 +340,15 @@ export default function ReferralProgramPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {[...data.level2.map(r => ({ ...r, level: 2 })), ...data.level3.map(r => ({ ...r, level: 3 }))].map((r, i) => (
-                  <TableRow key={i}>
-                    <TableCell>{r.level}</TableCell>
-                    <TableCell>{kindLabel(r.kind)}</TableCell>
-                    <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
-                  </TableRow>
-                ))}
+                {[...data.level2.map(r => ({ ...r, level: 2 })), ...data.level3.map(r => ({ ...r, level: 3 }))].map(
+                  (r, i) => (
+                    <TableRow key={i}>
+                      <TableCell>{r.level}</TableCell>
+                      <TableCell>{kindLabel(r.kind)}</TableCell>
+                      <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
+                    </TableRow>
+                  ),
+                )}
               </TableBody>
             </Table>
           ) : (

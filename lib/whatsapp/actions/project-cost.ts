@@ -5,6 +5,7 @@ import { matchCompanyInText } from '@/lib/whatsapp/company-match'
 import { formatAmount, parseProjectCost } from '@/lib/voice/voice-core'
 import { VOICE_LOCALE as L } from '@/lib/voice/voice-locale'
 import type { WhatsAppAction } from '../router'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * „Dodaj koszt 450 zł do projektu Remont za farby” (tekstem albo głosem): wydatek w projekcie
@@ -17,7 +18,11 @@ export const projectCostAction: WhatsAppAction = {
   match: ctx => ctx.media.length === 0 && !!ctx.user && L.intents.projectCost.test(ctx.normalized),
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
-    if (!ctx.permissions.includes('invoices') || (await moduleDisabledMessage(ctx.company.id, 'projects')) || (await personModuleBlocked(ctx.company.id, ctx.user.id, 'projects', false))) {
+    if (
+      !ctx.permissions.includes('invoices') ||
+      (await moduleDisabledMessage(ctx.company.id, 'projects')) ||
+      (await personModuleBlocked(ctx.company.id, ctx.user.id, 'projects'))
+    ) {
       return { intent: 'project_cost', reply: L.texts.projectCostForbidden }
     }
     const supabase = createServiceRoleClient()
@@ -33,7 +38,15 @@ export const projectCostAction: WhatsAppAction = {
     const open = projects.filter(p => p.status !== 'settled')
     const project = matchCompanyInText(ctx.text, projects) ?? (open.length === 1 ? open[0] : null)
     if (!project) {
-      return { intent: 'project_cost', reply: L.texts.projectCostNoProject(open.slice(0, 5).map(p => `„${p.name}”`).join(', ') || projects[0].name) }
+      return {
+        intent: 'project_cost',
+        reply: L.texts.projectCostNoProject(
+          open
+            .slice(0, 5)
+            .map(p => `„${p.name}”`)
+            .join(', ') || projects[0].name,
+        ),
+      }
     }
     const { amount, title } = parseProjectCost(ctx.text, ctx.normalized, L)
     if (amount === null) return { intent: 'project_cost', reply: L.texts.projectCostMissingAmount }
@@ -43,7 +56,7 @@ export const projectCostAction: WhatsAppAction = {
       created_by: ctx.user.id,
       title,
       amount,
-      expense_date: new Date().toISOString().slice(0, 10),
+      expense_date: todayInCountry(),
       notes: ctx.channel === 'app' ? 'MiSKA в застосунку' : ctx.voice ? 'WhatsApp (голосове повідомлення)' : 'WhatsApp',
     })
     if (error) {

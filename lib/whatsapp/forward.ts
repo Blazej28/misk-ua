@@ -5,7 +5,7 @@ import { CASE_WA } from '@/lib/messages/case-texts'
 
 /**
  * Odpowiedź w rozmowie z WhatsAppa (Wiadomości w aplikacji) wysyłamy na WhatsApp.
- * Sprawa (migracja 203): tylko odpowiedź księgowej i tylko do klienta tej sprawy – wiadomość klienta napisana
+ * Sprawa (migracja 218): tylko odpowiedź księgowej i tylko do klienta tej sprawy – wiadomość klienta napisana
  * w panelu nie wraca na jego WhatsApp, a inne księgowe nie dostają kopii.
  * Starsze rozmowy „WhatsApp: …” bez sprawy: jak wcześniej, do pozostałych uczestników z numerem.
  * Poza oknem 24 h idzie zatwierdzony szablon „masz wiadomość”, a treść czeka, aż osoba odpisze (zasada Meta).
@@ -22,7 +22,11 @@ export async function forwardThreadMessageToWhatsApp(input: {
   if (!whatsappConfigured()) return null
   const supabase = createServiceRoleClient()
   let thread: { subject: string | null; case_channel?: string | null; client_user_id?: string | null } | null = null
-  const withCase = await supabase.from('message_threads').select('subject, case_channel, client_user_id').eq('id', input.threadId).maybeSingle()
+  const withCase = await supabase
+    .from('message_threads')
+    .select('subject, case_channel, client_user_id')
+    .eq('id', input.threadId)
+    .maybeSingle()
   if (!withCase.error) thread = withCase.data
   else thread = (await supabase.from('message_threads').select('subject').eq('id', input.threadId).maybeSingle()).data
   if (!thread) return null
@@ -34,11 +38,17 @@ export async function forwardThreadMessageToWhatsApp(input: {
     ids = [thread.client_user_id]
   } else {
     if (!String(thread.subject ?? '').startsWith('WhatsApp:')) return null
-    const { data: members } = await supabase.from('message_thread_members').select('user_id').eq('thread_id', input.threadId)
+    const { data: members } = await supabase
+      .from('message_thread_members')
+      .select('user_id')
+      .eq('thread_id', input.threadId)
     ids = [...new Set((members ?? []).map(m => m.user_id as string))]
   }
   const { data: company } = await supabase.from('companies').select('name').eq('id', input.companyId).maybeSingle()
-  const { data: users } = await supabase.from('users').select('id, name, phone').in('id', [...new Set([...ids, input.senderId])])
+  const { data: users } = await supabase
+    .from('users')
+    .select('id, name, phone')
+    .in('id', [...new Set([...ids, input.senderId])])
   const sender = (users ?? []).find(u => u.id === input.senderId)
   const text =
     `${CASE_WA.replyHeader((sender?.name as string) ?? CASE_WA.senderFallback, (company?.name as string) ?? null)}\n${input.body}` +

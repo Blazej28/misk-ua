@@ -1,10 +1,10 @@
+import { round2 } from '@/lib/utils'
 /**
  * Rozliczanie komunikacji firm z klientami (28E) – czyste funkcje, bez bazy. IDENTYCZNE w PL/SK/UA
  * (różnice krajowe są w lib/client-comm/country.ts i lib/comm-billing/texts.ts).
  *
  * Zasada: klient płaci cenę z cennika MiSK (comm_rates), a rzeczywisty koszt dostawcy zapisujemy osobno.
- * Meta podaje tylko, czy wiadomość była płatna i w jakiej kategorii (webhook statusu → pricing), Twilio podaje
- * kwotę (pole price) dopiero po doręczeniu. Dlatego: przed wysyłką blokada wg cennika, po statusie korekta.
+ * Meta podaje tylko, czy wiadomość była płatna i w jakiej kategorii (webhook statusu → pricing). Dlatego: przed wysyłką blokada wg cennika, po statusie korekta.
  */
 
 export type BillChannel = 'whatsapp' | 'sms'
@@ -39,7 +39,12 @@ export interface BillingSettings {
   settleAfterHours: number
 }
 
-export const DEFAULT_BILLING_SETTINGS: BillingSettings = { enabled: false, fx: { USD: 0, EUR: 0 }, globalDailyCap: 0, settleAfterHours: 48 }
+export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
+  enabled: false,
+  fx: { USD: 0, EUR: 0 },
+  globalDailyCap: 0,
+  settleAfterHours: 48,
+}
 
 const num = (v: unknown, d = 0) => {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'))
@@ -49,7 +54,8 @@ const num = (v: unknown, d = 0) => {
 export function parseBillingSettings(raw: unknown, localCurrency: string): BillingSettings {
   let v: Record<string, unknown> = {}
   try {
-    v = typeof raw === 'string' ? JSON.parse(raw) : raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    v =
+      typeof raw === 'string' ? JSON.parse(raw) : raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   } catch {
     v = {}
   }
@@ -69,7 +75,7 @@ export function parseBillingSettings(raw: unknown, localCurrency: string): Billi
   }
 }
 
-export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+export { round2 }
 export const round4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000
 
 /** Wariant usługi wynikający z trybu nadawcy kanału (28A): własny numer / numer od MiSK / ręcznie. */
@@ -97,8 +103,12 @@ export function recipientCountry(phone: string | null | undefined): string {
   return '*'
 }
 
-/** Kategoria rozliczenia: SMS; WhatsApp w oknie 24 h = obsługa (u Meta bezpłatna); szablon = użytkowy albo marketing. */
-export function billCategory(channel: BillChannel, routeKind: 'api' | 'api_template', purpose?: string | null): BillCategory {
+/** Kategoria rozliczenia: SMS; WhatsApp w oknie 24 h = obsługa (u Meta od 1.10.2026 płatna ponad 1000 w miesiącu na numer); szablon = użytkowy albo marketing. */
+export function billCategory(
+  channel: BillChannel,
+  routeKind: 'api' | 'api_template',
+  purpose?: string | null,
+): BillCategory {
   if (channel === 'sms') return 'sms'
   if (routeKind === 'api') return 'service'
   if (purpose === 'marketing') return 'marketing'
@@ -136,9 +146,19 @@ const dayOf = (d: Date) => d.toISOString().slice(0, 10)
  * Stawka dla wiadomości: najpierw wariant + kraj, potem wariant + '*', potem '*' + kraj, potem '*' + '*'.
  * Tylko aktywne i obowiązujące w dniu wysyłki; przy kilku – najnowsza valid_from.
  */
-export function pickRate(rates: RateRow[], q: { plan: PlanCode; channel: BillChannel; category: BillCategory; country: string; at?: Date }): RateRow | null {
+export function pickRate(
+  rates: RateRow[],
+  q: { plan: PlanCode; channel: BillChannel; category: BillCategory; country: string; at?: Date },
+): RateRow | null {
   const day = dayOf(q.at ?? new Date())
-  const ok = rates.filter(r => r.active && r.channel === q.channel && r.category === q.category && r.valid_from <= day && (!r.valid_to || r.valid_to >= day))
+  const ok = rates.filter(
+    r =>
+      r.active &&
+      r.channel === q.channel &&
+      r.category === q.category &&
+      r.valid_from <= day &&
+      (!r.valid_to || r.valid_to >= day),
+  )
   const order: [string, string][] = [
     [q.plan, q.country],
     [q.plan, '*'],
@@ -146,7 +166,9 @@ export function pickRate(rates: RateRow[], q: { plan: PlanCode; channel: BillCha
     ['*', '*'],
   ]
   for (const [plan, country] of order) {
-    const hit = ok.filter(r => r.plan === plan && r.country === country).sort((a, b) => (a.valid_from < b.valid_from ? 1 : -1))[0]
+    const hit = ok
+      .filter(r => r.plan === plan && r.country === country)
+      .sort((a, b) => (a.valid_from < b.valid_from ? 1 : -1))[0]
     if (hit) return hit
   }
   return null
@@ -194,7 +216,17 @@ export function quote(
   const r = pickRate(rates, q)
   if (!r) {
     if (q.plan === 'business_plus') return null
-    return { plan: q.plan, category: q.category, country: q.country, units: q.units, unitPrice: 0, price: 0, rateId: null, providerCost: 0, providerCurrency: 'USD' }
+    return {
+      plan: q.plan,
+      category: q.category,
+      country: q.country,
+      units: q.units,
+      unitPrice: 0,
+      price: 0,
+      rateId: null,
+      providerCost: 0,
+      providerCurrency: 'USD',
+    }
   }
   const up = unitPrice(r, fx)
   if (up == null) return null
@@ -211,10 +243,22 @@ export function quote(
   }
 }
 
-export type BlockReason = 'blocked' | 'balance' | 'daily_limit' | 'monthly_limit' | 'hourly_messages' | 'daily_messages' | 'no_rate' | 'global_cap'
+export type BlockReason =
+  | 'blocked'
+  | 'balance'
+  | 'daily_limit'
+  | 'monthly_limit'
+  | 'hourly_messages'
+  | 'daily_messages'
+  | 'no_rate'
+  | 'global_cap'
 
 /** Limity liczby wiadomości (masowa wysyłka) – liczniki z ostatniej godziny i doby. */
-export function messageLimitHit(w: { hourly_messages: number; daily_messages: number }, sentLastHour: number, sentToday: number): BlockReason | null {
+export function messageLimitHit(
+  w: { hourly_messages: number; daily_messages: number },
+  sentLastHour: number,
+  sentToday: number,
+): BlockReason | null {
   if (w.hourly_messages > 0 && sentLastHour >= w.hourly_messages) return 'hourly_messages'
   if (w.daily_messages > 0 && sentToday >= w.daily_messages) return 'daily_messages'
   return null
@@ -226,14 +270,22 @@ export function messageLimitHit(w: { hourly_messages: number; daily_messages: nu
  *  - Meta billable=false (np. szablon w otwartym oknie) → cena kategorii „obsługa”,
  *  - Meta inna kategoria niż zakładana (np. Meta uznała szablon za marketing) → cena tej kategorii.
  */
-export function settle(o: { hold: number; status: 'delivered' | 'failed'; finalPrice?: number | null }): { price: number; diff: number } {
+export function settle(o: { hold: number; status: 'delivered' | 'failed'; finalPrice?: number | null }): {
+  price: number
+  diff: number
+} {
   if (o.status === 'failed') return { price: 0, diff: round4(o.hold) }
   const price = o.finalPrice == null ? o.hold : round4(o.finalPrice)
   return { price, diff: round4(o.hold - price) }
 }
 
 /** Czy wysłać ostrzeżenie o niskim saldzie (raz na dobę, gdy saldo spadło do progu albo niżej). */
-export function shouldWarnLow(balance: number, threshold: number, lastWarnedAt: string | null | undefined, now: Date = new Date()): boolean {
+export function shouldWarnLow(
+  balance: number,
+  threshold: number,
+  lastWarnedAt: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
   if (threshold <= 0 || balance > threshold) return false
   if (!lastWarnedAt) return true
   return now.getTime() - new Date(lastWarnedAt).getTime() > 24 * 3600 * 1000
@@ -252,8 +304,20 @@ export interface StatRow {
   margin: number
 }
 
-export function addStat(m: Map<string, StatRow>, companyId: string, add: Partial<Omit<StatRow, 'company_id' | 'margin'>>) {
-  const r = m.get(companyId) ?? { company_id: companyId, messages: 0, revenue: 0, packages: 0, cost: 0, costMissing: 0, margin: 0 }
+export function addStat(
+  m: Map<string, StatRow>,
+  companyId: string,
+  add: Partial<Omit<StatRow, 'company_id' | 'margin'>>,
+) {
+  const r = m.get(companyId) ?? {
+    company_id: companyId,
+    messages: 0,
+    revenue: 0,
+    packages: 0,
+    cost: 0,
+    costMissing: 0,
+    margin: 0,
+  }
   r.messages += add.messages ?? 0
   r.revenue = round2(r.revenue + (add.revenue ?? 0))
   r.packages = round2(r.packages + (add.packages ?? 0))

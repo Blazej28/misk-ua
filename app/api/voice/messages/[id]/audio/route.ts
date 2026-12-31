@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { jsonError, requireUser } from '@/lib/auth/company-access'
 import { downloadVoice, getVoiceRow } from '@/lib/voice/store'

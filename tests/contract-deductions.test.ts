@@ -11,7 +11,8 @@ import {
   normalizeTerms,
   retentionDueDates,
 } from '@/lib/invoicing/contract-terms'
-import { toReading } from '@/lib/invoicing/contract-ai'
+import { prompt, toReading } from '@/lib/invoicing/contract-ai'
+import { limitPdfPages } from '@/lib/pdf/limit-pages'
 
 const terms = normalizeTerms({
   retention_base: 'gross',
@@ -53,7 +54,11 @@ describe('warunki umowy', () => {
   })
 
   it('potrącenia od netto, gdy tak mówi umowa', () => {
-    const t = normalizeTerms({ retention_base: 'net', retention_short_percent: 10, deductions: [{ label: 'media', value: 1, base: 'net' }] })
+    const t = normalizeTerms({
+      retention_base: 'net',
+      retention_short_percent: 10,
+      deductions: [{ label: 'media', value: 1, base: 'net' }],
+    })
     const lines = expectedDeductions(t, { gross: 12300, net: 10000 })
     expect(lines.map(l => l.amount)).toEqual([1000, 100])
   })
@@ -82,7 +87,9 @@ describe('warunki umowy', () => {
 
   it('normalizeCosts ignoruje śmieci', () => {
     expect(normalizeCosts('x')).toEqual([])
-    expect(normalizeCosts([null, 1, { label: 'ok', value: 2 }])).toEqual([{ label: 'ok', mode: 'percent', value: 2, base: 'gross' }])
+    expect(normalizeCosts([null, 1, { label: 'ok', value: 2 }])).toEqual([
+      { label: 'ok', mode: 'percent', value: 2, base: 'gross' },
+    ])
   })
 })
 
@@ -94,7 +101,13 @@ describe('odczyt umowy przez AI', () => {
     confidence: 0.9,
   }
   it('pewny odczyt z kaucjami = ok', () => {
-    const r = toReading({ ...base, retention_short_percent: 7, retention_long_percent: 3, retention_long_months: 36, counterparty_nip: '527-000-00-00' })
+    const r = toReading({
+      ...base,
+      retention_short_percent: 7,
+      retention_long_percent: 3,
+      retention_long_months: 36,
+      counterparty_nip: '527-000-00-00',
+    })
     expect(r.ai_status).toBe('ok')
     expect(r.retention_short_percent).toBe(7)
     expect(r.counterparty_nip).toBe('5270000000')
@@ -104,6 +117,28 @@ describe('odczyt umowy przez AI', () => {
     const r = toReading({ ...base, retention_short_percent: 500, confidence: 0.4 })
     expect(r.retention_short_percent).toBeNull()
     expect(r.ai_status).toBe('to_verify')
+  })
+  it('CON-01: umowa ucięta do 40 z 50 stron nigdy nie jest „odczytana” i podaje zakres', () => {
+    const sure = { ...base, retention_short_percent: 7, confidence: 0.93 }
+    const r = toReading(sure, { read: 40, pages: 50 })
+    expect(r.ai_status).toBe('to_verify')
+    expect(r.ai_note).toContain('Przeczytano strony 1–40 z 50')
+    expect(toReading(sure, { read: 40, pages: 40 }).ai_status).toBe('ok')
+    const firm = { name: 'Firma', nip: null }
+    expect(prompt(firm, { read: 40, pages: 50 })).not.toContain('CAŁĄ')
+    expect(prompt(firm, { read: 40, pages: 40 })).toContain('CAŁĄ')
+  })
+  it.each([
+    [39, 39],
+    [40, 40],
+    [41, 40],
+  ])('CON-01: PDF %i stron → do odczytu idzie %i', async (pages, read) => {
+    const { PDFDocument } = await import('pdf-lib')
+    const pdf = await PDFDocument.create()
+    for (let i = 0; i < pages; i++) pdf.addPage()
+    const cut = await limitPdfPages(await pdf.save(), 40)
+    expect([cut.read, cut.pages]).toEqual([read, pages])
+    expect((await PDFDocument.load(cut.bytes)).getPageCount()).toBe(read)
   })
   it('nie-umowa = do weryfikacji', () => {
     expect(toReading({ ...base, is_contract: false }).ai_status).toBe('to_verify')

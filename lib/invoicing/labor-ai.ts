@@ -1,12 +1,14 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Propozycje stawek robocizny (wypłata pracowników za j.m.) dla pozycji cennika, które jej nie mają.
  * Wynik zapisuje się jako propozycja (cost_labor_proposal = true) i jest pokazywany na czerwono do zatwierdzenia.
  */
 
-const MODELS = [process.env.OFFER_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.OFFER_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -44,7 +46,10 @@ export function parseLabor(text: string, ids: Set<string>): LaborProposal[] {
   try {
     const raw = JSON.parse(m[0]) as { items?: { id?: unknown; labor?: unknown; note?: unknown }[] }
     return (raw.items ?? [])
-      .filter(r => typeof r.id === 'string' && ids.has(r.id) && typeof r.labor === 'number' && r.labor >= 0 && r.labor < 100_000)
+      .filter(
+        r =>
+          typeof r.id === 'string' && ids.has(r.id) && typeof r.labor === 'number' && r.labor >= 0 && r.labor < 100_000,
+      )
       .map(r => ({
         id: r.id as string,
         labor: Math.round((r.labor as number) * 100) / 100,
@@ -55,11 +60,16 @@ export function parseLabor(text: string, ids: Set<string>): LaborProposal[] {
   }
 }
 
-export async function proposeLabor(companyId: string, items: LaborItem[], examples: { name: string; unit: string; labor: number }[]): Promise<LaborProposal[] | { error: string }> {
+export async function proposeLabor(
+  companyId: string,
+  items: LaborItem[],
+  examples: { name: string; unit: string; labor: number }[],
+): Promise<LaborProposal[] | { error: string }> {
   if (!items.length) return []
   const ids = new Set(items.map(i => i.id))
   for (const model of MODELS) {
     try {
+      await assertAiBudget(companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(60_000),

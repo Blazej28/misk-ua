@@ -15,9 +15,13 @@ export const maxDuration = 60
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { data: n } = await createServiceRoleClient().from('purchase_notices').select('id, company_id').eq('id', id).maybeSingle()
+  const { data: n } = await createServiceRoleClient()
+    .from('purchase_notices')
+    .select('id, company_id')
+    .eq('id', id)
+    .maybeSingle()
   if (!n) return NextResponse.json({ error: NOTICE_TEXTS.errors.notFound }, { status: 404 })
-  const g = await requireCompanyAccess(n.company_id, { permission: 'invoices' })
+  const g = await requireCompanyAccess(n.company_id, { permission: 'invoices', write: true })
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as { action?: string }
   const r =

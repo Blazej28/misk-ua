@@ -1,8 +1,22 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ChevronDown, ChevronRight, ClipboardPaste, FileSignature, Layers, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ClipboardPaste,
+  FileSignature,
+  Layers,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -13,8 +27,15 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { COMMON_VAT_RATES, getVatRate } from '@/lib/invoicing/vat'
 import { matchesSearch } from '@/lib/search-text'
@@ -39,7 +60,7 @@ const EMPTY = {
   kind: 'service' as 'product' | 'service',
   unit: 'm²',
   net_price: '',
-  vat_rate: '8',
+  vat_rate: '20',
   active: true,
   cost_base_material: '',
   cost_aux_material: '',
@@ -50,7 +71,8 @@ const EMPTY = {
 }
 const s0 = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v)))
 
-const money = (v: number | string) => Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (v: number | string) =>
+  Number(v).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Notatka propozycji robocizny (AI albo norma zestawu) — zatwierdzenie przelicza cenę ze wzoru. */
 const isLaborProposalNote = (note: string | null | undefined) => !note || /^propozycja/i.test(note.trim())
@@ -77,7 +99,7 @@ export default function PriceListPage() {
   const [saving, setSaving] = useState(false)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
-  const [pasteVat, setPasteVat] = useState('8')
+  const [pasteVat, setPasteVat] = useState('20')
   // Kalkulacja cen z kosztów (cennik robocizny, tylko firmy z włączoną kalkulacją)
   const costingSettings = useCostingSettings(companyId)
   const costing = costingSettings.settings
@@ -99,7 +121,11 @@ export default function PriceListPage() {
       return !o
     })
   const costingChanged =
-    !!costing && !!costingDraft && (costing.waste_pct !== costingDraft.waste_pct || costing.overhead_pct !== costingDraft.overhead_pct || costing.profit_pct !== costingDraft.profit_pct)
+    !!costing &&
+    !!costingDraft &&
+    (costing.waste_pct !== costingDraft.waste_pct ||
+      costing.overhead_pct !== costingDraft.overhead_pct ||
+      costing.profit_pct !== costingDraft.profit_pct)
   const saveCosting = async (reprice: boolean) => {
     if (!costingDraft) return
     setCostingSaving(true)
@@ -118,10 +144,15 @@ export default function PriceListPage() {
     }
   }
   // Zestawy materiałów (zakładka „Zużycie materiałów”): materiał pomocniczy pozycji liczony z zestawu
-  const [kitData, setKitData] = useState<{ kits: CostingKit[]; materials: CostingMaterial[] }>({ kits: [], materials: [] })
+  const [kitData, setKitData] = useState<{ kits: CostingKit[]; materials: CostingMaterial[] }>({
+    kits: [],
+    materials: [],
+  })
   useEffect(() => {
     if (!costing || !companyId) return
-    api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`)
+    api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(
+      `/api/invoicing/costing/materials?company_id=${companyId}`,
+    )
       .then(r => setKitData({ kits: r.kits ?? [], materials: r.materials ?? [] }))
       .catch(() => {})
   }, [costing, companyId])
@@ -134,14 +165,18 @@ export default function PriceListPage() {
     cost_aux_material: formKitCost ? String(formKitCost.aux) : form.cost_aux_material,
     cost_base_material: formKitCost && formKitHasBase ? String(formKitCost.base) : form.cost_base_material,
   }
-  const formHasCosts = !!costing && [effForm.cost_base_material, effForm.cost_aux_material, effForm.cost_labor].some(v => v.trim() !== '')
+  const formHasCosts =
+    !!costing && [effForm.cost_base_material, effForm.cost_aux_material, effForm.cost_labor].some(v => v.trim() !== '')
   // Niezatwierdzona robocizna (propozycja AI) nie zmienia ceny w cenniku
   const formPrice = formHasCosts && costing && !form.cost_labor_proposal ? catalogPrice(effForm, costing) : null
   const [aiBusy, setAiBusy] = useState(false)
   const proposeLabor = async () => {
     setAiBusy(true)
     try {
-      const r = await api<{ proposed: number; message?: string }>('/api/invoicing/costing/labor', { method: 'POST', body: JSON.stringify({ company_id: companyId }) })
+      const r = await api<{ proposed: number; message?: string }>('/api/invoicing/costing/labor', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId }),
+      })
       toast.success(r.message ?? `AI zaproponowało robociznę dla ${r.proposed} poz. (na czerwono, do sprawdzenia)`)
       await load()
     } catch (e) {
@@ -168,7 +203,10 @@ export default function PriceListPage() {
   }, [load])
 
   const categories = useMemo(
-    () => [...new Set((products ?? []).map(p => p.category?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pl')),
+    () =>
+      [...new Set((products ?? []).map(p => p.category?.trim()).filter(Boolean) as string[])].sort((a, b) =>
+        a.localeCompare(b, 'pl'),
+      ),
     [products],
   )
 
@@ -192,7 +230,11 @@ export default function PriceListPage() {
 
   const startNew = () => {
     setEditId(null)
-    setForm({ ...EMPTY, category: cat && cat !== NO_CATEGORY ? cat : '', department_id: dept !== ALL_DEPARTMENTS ? dept : '' })
+    setForm({
+      ...EMPTY,
+      category: cat && cat !== NO_CATEGORY ? cat : '',
+      department_id: dept !== ALL_DEPARTMENTS ? dept : '',
+    })
     setOpen(true)
   }
   const startEdit = (p: CatalogProduct) => {
@@ -222,23 +264,38 @@ export default function PriceListPage() {
     setSaving(true)
     try {
       // Bez kalkulacji w firmie nie wysyłamy pól kosztów; z kalkulacją cena netto = wynik wzoru
-      const { cost_base_material, cost_aux_material, cost_labor, kit_id, cost_labor_proposal, cost_labor_note, ...plain } = effForm
+      const {
+        cost_base_material,
+        cost_aux_material,
+        cost_labor,
+        kit_id,
+        cost_labor_proposal,
+        cost_labor_note,
+        ...plain
+      } = effForm
       const costs = {
         cost_base_material,
         cost_aux_material,
         cost_labor,
         // Kolumny z 077 wysyłamy tylko, gdy coś ustawiono (przed migracją zapis idzie bez nich)
         ...(kit_id || editId ? { kit_id: kit_id || null } : {}),
-        ...(cost_labor_proposal || editId ? { cost_labor_proposal, cost_labor_note: cost_labor_proposal ? cost_labor_note : null } : {}),
+        ...(cost_labor_proposal || editId
+          ? { cost_labor_proposal, cost_labor_note: cost_labor_proposal ? cost_labor_note : null }
+          : {}),
       }
       const { department_id, ...rest } = plain
       // Dział wysyłamy tylko w firmach z działami (pusty = AI dobierze po zapisie)
       const base = departments.length ? { ...rest, department_id: department_id || null } : rest
-      const payload = costing ? { ...base, ...costs, ...(formPrice !== null ? { net_price: String(formPrice) } : {}) } : base
+      const payload = costing
+        ? { ...base, ...costs, ...(formPrice !== null ? { net_price: String(formPrice) } : {}) }
+        : base
       if (editId) {
         await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) })
       } else {
-        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...payload, company_id: companyId, currency: 'UAH' }) })
+        await api('/api/invoicing/products', {
+          method: 'POST',
+          body: JSON.stringify({ ...payload, company_id: companyId, currency: 'UAH' }),
+        })
       }
       toast.success(editId ? 'Zapisano zmiany' : 'Dodano do cennika')
       setOpen(false)
@@ -299,7 +356,8 @@ export default function PriceListPage() {
 
   const total = (products ?? []).filter(p => showInactive || p.active).length
   const editingProduct = editId ? products?.find(x => x.id === editId) : undefined
-  const editingAiDept = !!editingProduct?.department_ai && !!form.department_id && form.department_id === editingProduct.department_id
+  const editingAiDept =
+    !!editingProduct?.department_ai && !!form.department_id && form.department_id === editingProduct.department_id
   const noLabor = (products ?? []).filter(p => p.active && (p.cost_labor === null || p.cost_labor === undefined)).length
   const manualAuxCount = (products ?? []).filter(p => p.active && !p.kit_id && Number(p.cost_aux_material) > 0).length
   const laborProposals = (products ?? []).filter(p => p.cost_labor_proposal).length
@@ -307,7 +365,10 @@ export default function PriceListPage() {
   const deptMissing = departments.length ? (products ?? []).filter(p => !p.department_id && !p.department_ai).length : 0
   const confirmDepartment = async (p: CatalogProduct) => {
     try {
-      await api(`/api/invoicing/products/${p.id}`, { method: 'PATCH', body: JSON.stringify({ department_id: p.department_id ?? null }) })
+      await api(`/api/invoicing/products/${p.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ department_id: p.department_id ?? null }),
+      })
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -320,7 +381,9 @@ export default function PriceListPage() {
         method: 'POST',
         body: JSON.stringify({ company_id: companyId }),
       })
-      toast.success(r.assigned ? `AI przypisało dział ${r.assigned} poz. (do sprawdzenia)` : 'AI nie znalazło pasujących działów')
+      toast.success(
+        r.assigned ? `AI przypisało dział ${r.assigned} poz. (do sprawdzenia)` : 'AI nie znalazło pasujących działów',
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -334,7 +397,10 @@ export default function PriceListPage() {
       // (ceny z arkusza do weryfikacji, cena ostateczna bez rozbicia) zostawiają cenę bez zmian.
       const recompute = !!costing && hasCatalogCosts(p) && isLaborProposalNote(p.cost_labor_note)
       const price = recompute ? catalogPrice(p, costing!) : Number(p.net_price)
-      await api(`/api/invoicing/products/${p.id}`, { method: 'PATCH', body: JSON.stringify({ cost_labor_proposal: false, cost_labor_note: null, net_price: String(price) }) })
+      await api(`/api/invoicing/products/${p.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ cost_labor_proposal: false, cost_labor_note: null, net_price: String(price) }),
+      })
       toast.success(`Zatwierdzone, cena netto: ${money(price)} грн`)
       await load()
     } catch (e) {
@@ -370,7 +436,12 @@ export default function PriceListPage() {
       <div className="space-y-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Szukaj usługi, np. „glazura”, „malow”, „łazien”…" value={q} onChange={e => setQ(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Szukaj usługi, np. „glazura”, „malow”, „łazien”…"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+          />
         </div>
         {(departments.length > 0 || depts.canManage) && (
           <div className="space-y-2">
@@ -395,13 +466,24 @@ export default function PriceListPage() {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {deptAiCount > 0 && (
                   <label className="flex items-center gap-1.5 text-red-700 dark:text-red-300">
-                    <Checkbox checked={deptOnlyAi} onCheckedChange={v => setDeptOnlyAi(!!v)} /> Dział od AI do sprawdzenia: {deptAiCount} poz.
+                    <Checkbox checked={deptOnlyAi} onCheckedChange={v => setDeptOnlyAi(!!v)} /> Dział od AI do
+                    sprawdzenia: {deptAiCount} poz.
                   </label>
                 )}
                 {deptMissing > 0 && (
-                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={deptAiBusy} onClick={classifyDepartments}>
-                    {deptAiBusy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />} AI: dobierz dział ({deptMissing} poz. bez
-                    działu)
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    disabled={deptAiBusy}
+                    onClick={classifyDepartments}
+                  >
+                    {deptAiBusy ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="mr-1 h-3.5 w-3.5" />
+                    )}{' '}
+                    AI: dobierz dział ({deptMissing} poz. bez działu)
                   </Button>
                 )}
               </div>
@@ -410,11 +492,20 @@ export default function PriceListPage() {
         )}
         {categories.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            <Badge variant={cat === null ? 'default' : 'outline'} className="cursor-pointer" onClick={() => setCat(null)}>
+            <Badge
+              variant={cat === null ? 'default' : 'outline'}
+              className="cursor-pointer"
+              onClick={() => setCat(null)}
+            >
               Wszystkie
             </Badge>
             {[...categories, NO_CATEGORY].map(c => (
-              <Badge key={c} variant={cat === c ? 'default' : 'outline'} className="cursor-pointer" onClick={() => setCat(cat === c ? null : c)}>
+              <Badge
+                key={c}
+                variant={cat === c ? 'default' : 'outline'}
+                className="cursor-pointer"
+                onClick={() => setCat(cat === c ? null : c)}
+              >
                 {c}
               </Badge>
             ))}
@@ -433,37 +524,55 @@ export default function PriceListPage() {
             aria-expanded={costingOpen || costingChanged}
             className="flex w-full items-center gap-2 rounded-lg px-4 py-2 text-left text-sm hover:bg-muted/40"
           >
-            {costingOpen || costingChanged ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+            {costingOpen || costingChanged ? (
+              <ChevronDown className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0" />
+            )}
             <span className="font-medium">Kalkulacja:</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              narzut {costingDraft.waste_pct}% · koszty stałe {costingDraft.overhead_pct}% · zysk {costingDraft.profit_pct}%
-              {laborProposals > 0 && <span className="text-red-700 dark:text-red-300"> · do sprawdzenia {laborProposals} poz.</span>}
+              narzut {costingDraft.waste_pct}% · koszty stałe {costingDraft.overhead_pct}% · zysk{' '}
+              {costingDraft.profit_pct}%
+              {laborProposals > 0 && (
+                <span className="text-red-700 dark:text-red-300"> · do sprawdzenia {laborProposals} poz.</span>
+              )}
               {noLabor > 0 && <> · bez robocizny {noLabor} poz.</>}
             </span>
-            <span className="shrink-0 text-xs text-muted-foreground">{costingOpen || costingChanged ? 'zwiń' : 'rozwiń'}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {costingOpen || costingChanged ? 'zwiń' : 'rozwiń'}
+            </span>
           </button>
           {(costingOpen || costingChanged) && (
             <CardContent className="space-y-3 border-t p-4">
               <div>
                 <h2 className="font-semibold">Kalkulacja cen z kosztów</h2>
                 <p className="text-sm text-muted-foreground">
-                  Cena netto pozycji z rozpisanymi kosztami = (materiał podstawowy + pomocniczy) z narzutem na straty i transport + robocizna, do tego koszty stałe firmy i zysk. Te
-                  procenty są domyślne dla nowych ofert; w ofercie zmienisz je dla całej oferty albo pozycji.
+                  Cena netto pozycji z rozpisanymi kosztami = (materiał podstawowy + pomocniczy) z narzutem na straty i
+                  transport + robocizna, do tego koszty stałe firmy i zysk. Te procenty są domyślne dla nowych ofert; w
+                  ofercie zmienisz je dla całej oferty albo pozycji.
                 </p>
               </div>
               <CostingPercentFields companyId={companyId} value={costingDraft} onChange={setCostingDraft} />
               {manualAuxCount > 0 && (
                 <p className="text-sm text-amber-700 dark:text-amber-300">
-                  Materiał pomocniczy wpisany ręcznie (bez zestawu): {manualAuxCount} poz., oznaczone gwiazdką. Przypisz im zestaw w „Zużyciu materiałów”, żeby liczyły się ze zużycia i cen z faktur.
+                  Materiał pomocniczy wpisany ręcznie (bez zestawu): {manualAuxCount} poz., oznaczone gwiazdką. Przypisz
+                  im zestaw w „Zużyciu materiałów”, żeby liczyły się ze zużycia i cen z faktur.
                 </p>
               )}
               {(noLabor > 0 || laborProposals > 0) && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50/60 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/20">
-                  {laborProposals > 0 && <span className="text-red-700 dark:text-red-300">Do sprawdzenia: {laborProposals} poz.</span>}
+                  {laborProposals > 0 && (
+                    <span className="text-red-700 dark:text-red-300">Do sprawdzenia: {laborProposals} poz.</span>
+                  )}
                   {noLabor > 0 && <span className="text-muted-foreground">Bez robocizny: {noLabor} poz.</span>}
                   {noLabor > 0 && (
                     <Button size="sm" variant="outline" className="ml-auto" disabled={aiBusy} onClick={proposeLabor}>
-                      {aiBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1.5 h-4 w-4" />} AI: zaproponuj robociznę
+                      {aiBusy ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="mr-1.5 h-4 w-4" />
+                      )}{' '}
+                      AI: zaproponuj robociznę
                     </Button>
                   )}
                 </div>
@@ -474,7 +583,8 @@ export default function PriceListPage() {
                     Zapisz procenty
                   </Button>
                   <Button size="sm" disabled={costingSaving} onClick={() => saveCosting(true)}>
-                    {costingSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz i przelicz ceny w cenniku
+                    {costingSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz i przelicz ceny w
+                    cenniku
                   </Button>
                 </div>
               )}
@@ -492,7 +602,8 @@ export default function PriceListPage() {
           <CardContent className="space-y-3 p-8 text-center">
             <p className="font-medium">Cennik jest pusty</p>
             <p className="text-sm text-muted-foreground">
-              Dodaj usługi po kolei albo wklej całą listę z Excela (kolumny: nazwa, jednostka, cena netto, VAT, kategoria).
+              Dodaj usługi po kolei albo wklej całą listę z Excela (kolumny: nazwa, jednostka, cena netto, VAT,
+              kategoria).
             </p>
             <div className="flex justify-center gap-2">
               <Button variant="outline" onClick={() => setPasteOpen(true)}>
@@ -561,7 +672,13 @@ export default function PriceListPage() {
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>Nazwa</Label>
-              <Input autoFocus value={form.name} placeholder="np. Układanie płytek ściennych" onChange={e => setForm({ ...form, name: e.target.value })} />
+              <Input
+                aria-label="Nazwa"
+                autoFocus
+                value={form.name}
+                placeholder="np. Układanie płytek ściennych"
+                onChange={e => setForm({ ...form, name: e.target.value })}
+              />
             </div>
             {departments.length > 0 && (
               <div className="space-y-1.5">
@@ -569,7 +686,10 @@ export default function PriceListPage() {
                   Dział
                   {editingAiDept && <ProposalBadge label="dobrane przez AI, sprawdź" />}
                 </Label>
-                <Select value={form.department_id || 'auto'} onValueChange={v => setForm({ ...form, department_id: v === 'auto' ? '' : v })}>
+                <Select
+                  value={form.department_id || 'auto'}
+                  onValueChange={v => setForm({ ...form, department_id: v === 'auto' ? '' : v })}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -587,19 +707,38 @@ export default function PriceListPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Kategoria</Label>
-                <Input list="price-categories" value={form.category} placeholder="np. Łazienka" onChange={e => setForm({ ...form, category: e.target.value })} />
+                <Input
+                  aria-label="Kategoria"
+                  list="price-categories"
+                  value={form.category}
+                  placeholder="np. Łazienka"
+                  onChange={e => setForm({ ...form, category: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Jednostka</Label>
-                <Input list="price-units" value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} />
+                <Input
+                  aria-label="Jednostka"
+                  list="price-units"
+                  value={form.unit}
+                  onChange={e => setForm({ ...form, unit: e.target.value })}
+                />
               </div>
               {costing && (
                 <div className="col-span-2 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-2">
                   {kitData.kits.length > 0 && (
                     <div className="col-span-3 space-y-1">
-                      <Label className="text-xs">Zestaw materiałów (materiał pomocniczy z zakładki „Zużycie materiałów”)</Label>
-                      <Select value={form.kit_id || 'none'} onValueChange={v => setForm({ ...form, kit_id: v === 'none' ? '' : v })}>
-                        <SelectTrigger className="h-9 text-sm">
+                      <Label className="text-xs">
+                        Zestaw materiałów (materiał pomocniczy z zakładki „Zużycie materiałów”)
+                      </Label>
+                      <Select
+                        value={form.kit_id || 'none'}
+                        onValueChange={v => setForm({ ...form, kit_id: v === 'none' ? '' : v })}
+                      >
+                        <SelectTrigger
+                          aria-label="Zestaw materiałów (materiał pomocniczy z zakładki „Zużycie materiałów”)"
+                          className="h-9 text-sm"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -621,24 +760,42 @@ export default function PriceListPage() {
                   <div className="space-y-1">
                     <Label className="text-xs">Mat. podstawowy</Label>
                     {formKitCost && formKitHasBase ? (
-                      <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums">{money(formKitCost.base)}</div>
+                      <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums">
+                        {money(formKitCost.base)}
+                      </div>
                     ) : (
-                      <Input inputMode="decimal" value={form.cost_base_material} placeholder="w ofercie" onChange={e => setForm({ ...form, cost_base_material: e.target.value })} />
+                      <Input
+                        inputMode="decimal"
+                        value={form.cost_base_material}
+                        placeholder="w ofercie"
+                        onChange={e => setForm({ ...form, cost_base_material: e.target.value })}
+                      />
                     )}
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">Mat. pomocniczy</Label>
                     {formKitCost ? (
-                      <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums" title="Z zestawu">
+                      <div
+                        className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm tabular-nums"
+                        title="Z zestawu"
+                      >
                         {money(formKitCost.aux)}
                       </div>
                     ) : (
-                      <Input inputMode="decimal" value={form.cost_aux_material} placeholder="0" onChange={e => setForm({ ...form, cost_aux_material: e.target.value })} />
+                      <Input
+                        inputMode="decimal"
+                        value={form.cost_aux_material}
+                        placeholder="0"
+                        onChange={e => setForm({ ...form, cost_aux_material: e.target.value })}
+                      />
                     )}
                   </div>
                   <div className="space-y-1">
-                    <Label className={cn('text-xs', form.cost_labor_proposal && 'text-red-600 dark:text-red-400')}>Robocizna (wypłata)</Label>
+                    <Label className={cn('text-xs', form.cost_labor_proposal && 'text-red-600 dark:text-red-400')}>
+                      Robocizna (wypłata)
+                    </Label>
                     <Input
+                      aria-label="Robocizna (wypłata)"
                       inputMode="decimal"
                       className={cn(form.cost_labor_proposal && 'border-red-400 text-red-600 dark:text-red-400')}
                       value={form.cost_labor}
@@ -648,31 +805,48 @@ export default function PriceListPage() {
                   </div>
                   {(form.cost_labor_proposal || !!form.cost_labor_note) && (
                     <div className="col-span-3 space-y-1 rounded-md border border-red-200 bg-red-50/60 p-2 text-xs dark:border-red-900 dark:bg-red-950/20">
-                      {form.cost_labor_proposal ? <ProposalBadge /> : <span className="font-medium text-emerald-700 dark:text-emerald-400">Zatwierdzona przy zapisie</span>}
+                      {form.cost_labor_proposal ? (
+                        <ProposalBadge />
+                      ) : (
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                          Zatwierdzona przy zapisie
+                        </span>
+                      )}
                       {form.cost_labor_note && <p className="text-muted-foreground">{form.cost_labor_note}</p>}
                       <label className="flex items-center gap-2">
-                        <Checkbox checked={!form.cost_labor_proposal} onCheckedChange={v => setForm({ ...form, cost_labor_proposal: !v })} /> Sprawdziłem, zatwierdzam
-                        robociznę (cena przeliczy się z kosztów)
+                        <Checkbox
+                          checked={!form.cost_labor_proposal}
+                          onCheckedChange={v => setForm({ ...form, cost_labor_proposal: !v })}
+                        />{' '}
+                        Sprawdzone, zatwierdzam robociznę (cena przeliczy się z kosztów)
                       </label>
                     </div>
                   )}
                   <p className="col-span-3 text-[11px] text-muted-foreground">
-                    Za jednostkę, netto. Z kosztami cena liczy się sama ({costing.waste_pct}% straty i transport, {costing.overhead_pct}% koszty stałe, {costing.profit_pct}% zysk).
+                    Za jednostkę, netto. Z kosztami cena liczy się sama ({costing.waste_pct}% straty i transport,{' '}
+                    {costing.overhead_pct}% koszty stałe, {costing.profit_pct}% zysk).
                   </p>
                 </div>
               )}
               <div className="space-y-1.5">
                 <Label>Cena netto (грн)</Label>
                 {formPrice !== null ? (
-                  <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm font-medium tabular-nums">{money(formPrice)}</div>
+                  <div className="flex h-10 items-center rounded-md border bg-muted/60 px-3 text-sm font-medium tabular-nums">
+                    {money(formPrice)}
+                  </div>
                 ) : (
-                  <Input inputMode="decimal" value={form.net_price} placeholder="0,00" onChange={e => setForm({ ...form, net_price: e.target.value })} />
+                  <Input
+                    inputMode="decimal"
+                    value={form.net_price}
+                    placeholder="0,00"
+                    onChange={e => setForm({ ...form, net_price: e.target.value })}
+                  />
                 )}
               </div>
               <div className="space-y-1.5">
                 <Label>Stawka VAT</Label>
                 <Select value={form.vat_rate} onValueChange={v => setForm({ ...form, vat_rate: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Stawka VAT">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -687,7 +861,7 @@ export default function PriceListPage() {
               <div className="space-y-1.5">
                 <Label>Rodzaj</Label>
                 <Select value={form.kind} onValueChange={v => setForm({ ...form, kind: v as 'product' | 'service' })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Rodzaj">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -702,9 +876,17 @@ export default function PriceListPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Opis (widoczny w ofercie)</Label>
-              <Textarea rows={2} value={form.description} placeholder="np. z fugowaniem, bez materiału" onChange={e => setForm({ ...form, description: e.target.value })} />
+              <Textarea
+                aria-label="Opis (widoczny w ofercie)"
+                rows={2}
+                value={form.description}
+                placeholder="np. z fugowaniem, bez materiału"
+                onChange={e => setForm({ ...form, description: e.target.value })}
+              />
             </div>
-            <p className="text-xs text-muted-foreground">VAT 8% dotyczy m.in. remontów w budownictwie mieszkaniowym; dla firm i lokali użytkowych zwykle 23%.</p>
+            <p className="text-xs text-muted-foreground">
+              Основна ставка ПДВ – 20%. Якщо ви не платник ПДВ, виберіть «без ПДВ».
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -722,13 +904,16 @@ export default function PriceListPage() {
           <DialogHeader>
             <DialogTitle>Wklej listę usług</DialogTitle>
             <DialogDescription>
-              Skopiuj wiersze z Excela albo wpisz po jednym w linii: nazwa; jednostka; cena netto; VAT (opcjonalnie); kategoria (opcjonalnie).
+              Skopiuj wiersze z Excela albo wpisz po jednym w linii: nazwa; jednostka; cena netto; VAT (opcjonalnie);
+              kategoria (opcjonalnie).
             </DialogDescription>
           </DialogHeader>
           <Textarea
             rows={10}
             className="font-mono text-xs"
-            placeholder={'Układanie płytek ściennych; m²; 120; 8; Łazienka\nMalowanie dwukrotne; m²; 18; 8; Malowanie\nMontaż WC podwieszanego; szt.; 450'}
+            placeholder={
+              'Układanie płytek ściennych; m²; 120; 8; Łazienka\nMalowanie dwukrotne; m²; 18; 8; Malowanie\nMontaż WC podwieszanego; szt.; 450'
+            }
             value={pasteText}
             onChange={e => setPasteText(e.target.value)}
           />
@@ -819,18 +1004,38 @@ function PriceRows({
         const gross = Number(p.net_price) * (1 + (rate.taxed ? rate.percent : 0) / 100)
         const costs = !!costing && hasCatalogCosts(p)
         const profit = costs
-          ? Number(p.net_price) - calcCosting({ base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) }, costing!).cost
+          ? Number(p.net_price) -
+            calcCosting(
+              { base: s0(p.cost_base_material), aux: s0(p.cost_aux_material), labor: s0(p.cost_labor) },
+              costing!,
+            ).cost
           : null
         const kitName = p.kit_id ? kits.get(p.kit_id)?.name : null
-        const sub = [p.kind === 'product' ? 'towar' : null, kitName ? `zestaw: ${kitName}` : null, p.description, !p.active ? 'nieaktywna' : null].filter(Boolean).join(' · ')
+        const sub = [
+          p.kind === 'product' ? 'towar' : null,
+          kitName ? `zestaw: ${kitName}` : null,
+          p.description,
+          !p.active ? 'nieaktywna' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
         // Materiał pomocniczy powinien wynikać z zestawu (zużycie × ceny z faktur), nie z ręcznego wpisu.
         const manualAux = costs && !p.kit_id && Number(p.cost_aux_material) > 0
         const lp = !!p.cost_labor_proposal
         const laborFlag = lp && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <ProposalBadge label={isLaborProposalNote(p.cost_labor_note) ? 'robocizna: propozycja, sprawdź' : 'do sprawdzenia'} />
-            {p.cost_labor_note && !isLaborProposalNote(p.cost_labor_note) && <span className="text-[11px] text-red-600 dark:text-red-400">{p.cost_labor_note}</span>}
-            <button type="button" className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline" title={p.cost_labor_note ?? undefined} onClick={() => onApproveLabor(p)}>
+            <ProposalBadge
+              label={isLaborProposalNote(p.cost_labor_note) ? 'robocizna: propozycja, sprawdź' : 'do sprawdzenia'}
+            />
+            {p.cost_labor_note && !isLaborProposalNote(p.cost_labor_note) && (
+              <span className="text-[11px] text-red-600 dark:text-red-400">{p.cost_labor_note}</span>
+            )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline"
+              title={p.cost_labor_note ?? undefined}
+              onClick={() => onApproveLabor(p)}
+            >
               <Check className="h-3 w-3" /> zatwierdź
             </button>
           </div>
@@ -839,10 +1044,18 @@ function PriceRows({
         const deptFlag = aiDept && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <ProposalBadge label={`dział od AI: ${aiDept}, sprawdź`} />
-            <button type="button" className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline" onClick={() => onConfirmDepartment(p)}>
+            <button
+              type="button"
+              className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline"
+              onClick={() => onConfirmDepartment(p)}
+            >
               <Check className="h-3 w-3" /> zatwierdź
             </button>
-            <button type="button" className="text-[11px] text-muted-foreground hover:underline" onClick={() => onEdit(p)}>
+            <button
+              type="button"
+              className="text-[11px] text-muted-foreground hover:underline"
+              onClick={() => onEdit(p)}
+            >
               zmień
             </button>
           </div>
@@ -870,18 +1083,35 @@ function PriceRows({
               <div className="text-muted-foreground">{p.unit}</div>
               {costing && (
                 <>
-                  <div className="text-right tabular-nums text-muted-foreground">{costs && Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}</div>
+                  <div className="text-right tabular-nums text-muted-foreground">
+                    {costs && Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}
+                  </div>
                   <div
-                  className={cn('text-right tabular-nums', manualAux ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}
-                  title={manualAux ? 'Wpisany ręcznie. Przypisz zestaw w „Zużyciu materiałów”, żeby liczył się ze zużycia i cen z faktur.' : undefined}
-                >
-                  {costs ? num(p.cost_aux_material) : '—'}
-                  {manualAux && <span className="ml-0.5">*</span>}
-                </div>
-                  <div className={cn('text-right tabular-nums', lp ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground')} title={p.cost_labor_note ?? undefined}>
+                    className={cn(
+                      'text-right tabular-nums',
+                      manualAux ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground',
+                    )}
+                    title={
+                      manualAux
+                        ? 'Wpisany ręcznie. Przypisz zestaw w „Zużyciu materiałów”, żeby liczył się ze zużycia i cen z faktur.'
+                        : undefined
+                    }
+                  >
+                    {costs ? num(p.cost_aux_material) : '—'}
+                    {manualAux && <span className="ml-0.5">*</span>}
+                  </div>
+                  <div
+                    className={cn(
+                      'text-right tabular-nums',
+                      lp ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground',
+                    )}
+                    title={p.cost_labor_note ?? undefined}
+                  >
                     {costs ? num(p.cost_labor) : '—'}
                   </div>
-                  <div className="text-right tabular-nums text-emerald-600 dark:text-emerald-400">{profit !== null ? money(profit) : '—'}</div>
+                  <div className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {profit !== null ? money(profit) : '—'}
+                  </div>
                 </>
               )}
               <div className="whitespace-nowrap text-right font-semibold tabular-nums">
@@ -914,16 +1144,30 @@ function PriceRows({
               {costs && (
                 <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 rounded-md bg-muted/40 px-3 py-2 text-xs sm:grid-cols-4">
                   <span className="text-muted-foreground">
-                    Mat. podst. <span className="tabular-nums text-foreground">{Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}</span>
+                    Mat. podst.{' '}
+                    <span className="tabular-nums text-foreground">
+                      {Number(p.cost_base_material) > 0 ? num(p.cost_base_material) : '—'}
+                    </span>
                   </span>
                   <span className="text-muted-foreground">
                     Mat. pomocn. <span className="tabular-nums text-foreground">{num(p.cost_aux_material)}</span>
                   </span>
                   <span className="text-muted-foreground">
-                    Robocizna <span className={cn('tabular-nums', lp ? 'font-medium text-red-600 dark:text-red-400' : 'text-foreground')}>{num(p.cost_labor)}</span>
+                    Robocizna{' '}
+                    <span
+                      className={cn(
+                        'tabular-nums',
+                        lp ? 'font-medium text-red-600 dark:text-red-400' : 'text-foreground',
+                      )}
+                    >
+                      {num(p.cost_labor)}
+                    </span>
                   </span>
                   <span className="text-muted-foreground">
-                    Zysk <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{profit !== null ? money(profit) : '—'}</span>
+                    Zysk{' '}
+                    <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {profit !== null ? money(profit) : '—'}
+                    </span>
                   </span>
                 </div>
               )}

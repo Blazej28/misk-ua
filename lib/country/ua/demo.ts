@@ -4,7 +4,13 @@
  */
 import crypto from 'crypto'
 import { fakeEdrpou, fakeRnokpp } from './fake-ids'
-import { ESV_MIN_MONTHLY_UAH_2026, ESV_RATE, FOP_GROUPS_2026, MILITARY_LEVY_SALARY_RATE, PDFO_RATE } from './stawki-2026'
+import {
+  ESV_MIN_MONTHLY_UAH_2026,
+  ESV_RATE,
+  FOP_GROUPS_2026,
+  MILITARY_LEVY_SALARY_RATE,
+  PDFO_RATE,
+} from './stawki-2026'
 import { UA_TAX_KIND_INFO, uaPaymentsBetween, type UaDeadline, type UaTaxProfile } from './calendar'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -21,7 +27,8 @@ export function fakeVatIpn(taxId: string): string {
 
 /** Fikcyjny IBAN UA: MFO 000000 (taki bank nie istnieje), poprawna suma kontrolna. */
 export function fakeUaIban(): string {
-  const bban = '000000' + String(crypto.randomInt(0, 1e9)).padStart(9, '0') + String(crypto.randomInt(0, 1e9)).padStart(10, '0')
+  const bban =
+    '000000' + String(crypto.randomInt(0, 1e9)).padStart(9, '0') + String(crypto.randomInt(0, 1e9)).padStart(10, '0')
   const num = bban + '3010' + '00' // U=30, A=10
   let rem = 0
   for (const ch of num) rem = (rem * 10 + Number(ch)) % 97
@@ -29,9 +36,41 @@ export function fakeUaIban(): string {
 }
 
 const TRANSLIT: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i',
-  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch',
-  ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia', "'": '', '’': '',
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'h',
+  ґ: 'g',
+  д: 'd',
+  е: 'e',
+  є: 'ie',
+  ж: 'zh',
+  з: 'z',
+  и: 'y',
+  і: 'i',
+  ї: 'i',
+  й: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'kh',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'shch',
+  ь: '',
+  ю: 'iu',
+  я: 'ia',
+  "'": '',
+  '’': '',
 }
 
 /** Transliteracja (uproszczona, wg tabeli КМУ 2010) – do adresów e-mail w demo. */
@@ -108,14 +147,25 @@ function amountFor(p: UaTaxProfile, d: UaDeadline, f: UaDemoFigures): number {
  * Zobowiązania do Panelu klienta / biura: terminy z ostatnich `backDays` dni (zapłacone)
  * i najbliższych `aheadDays` dni (do zapłaty).
  */
-export function uaDemoObligations(p: UaTaxProfile, today: string, f: UaDemoFigures, backDays = 60, aheadDays = 50): UaDemoObligation[] {
-  const shift = (n: number) => new Date(new Date(today + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+export function uaDemoObligations(
+  p: UaTaxProfile,
+  today: string,
+  f: UaDemoFigures,
+  backDays = 60,
+  aheadDays = 50,
+): UaDemoObligation[] {
+  const shift = (n: number) =>
+    new Date(new Date(today + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
   return uaPaymentsBetween(p, shift(-backDays), shift(aheadDays))
     .map(d => {
       const amount = amountFor(p, d, f)
-      const period = d.period.includes('-Q') ? `${d.period.slice(-1)} кв. ${d.period.slice(0, 4)}` : `${d.period.slice(5, 7)}.${d.period.slice(0, 4)}`
+      const period = d.period.includes('-Q')
+        ? `${d.period.slice(-1)} кв. ${d.period.slice(0, 4)}`
+        : `${d.period.slice(5, 7)}.${d.period.slice(0, 4)}`
       return {
-        month: d.period.includes('-Q') ? `${d.period.slice(0, 4)}-${String(Number(d.period.slice(-1)) * 3).padStart(2, '0')}` : d.period,
+        month: d.period.includes('-Q')
+          ? `${d.period.slice(0, 4)}-${String(Number(d.period.slice(-1)) * 3).padStart(2, '0')}`
+          : d.period,
         tax_type: UA_TAX_KIND_INFO[d.kind].obligation,
         amount,
         due_date: d.due,

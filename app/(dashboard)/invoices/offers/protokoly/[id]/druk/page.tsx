@@ -1,12 +1,13 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { safeFilePart } from '@/lib/invoicing/print-name'
 import { PHOTO_STAGE_LABEL, type WorkProtocol } from '@/lib/invoicing/work-protocols'
@@ -25,16 +26,28 @@ const pl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '
 
 export default function ProtocolPrintPage() {
   const { id } = useParams<{ id: string }>()
-  const [data, setData] = useState<{ protocol: WorkProtocol; seller: Seller; seller_logo: string | null; offer: { number: string } | null } | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [data, setData] = useState<{
+    protocol: WorkProtocol
+    seller: Seller
+    seller_logo: string | null
+    offer: { number: string } | null
+  } | null>(null)
 
   const docRef = useRef<HTMLDivElement>(null)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(data?.protocol), '/invoices/offers/protokoly')
 
   useEffect(() => {
-    api<{ protocol: WorkProtocol; seller: Seller; seller_logo: string | null; offer: { number: string } | null }>(`/api/invoicing/work-protocols/${id}`)
+    api<{ protocol: WorkProtocol; seller: Seller; seller_logo: string | null; offer: { number: string } | null }>(
+      `/api/invoicing/work-protocols/${id}`,
+    )
       .then(setData)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => setFailed((e as Error).message))
   }, [id])
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (failed) return <p className="p-10 text-center text-sm text-muted-foreground">{failed}</p>
   if (!data)
     return (
       <div className="flex justify-center p-10">
@@ -61,7 +74,10 @@ export default function ProtocolPrintPage() {
         </div>
       </div>
 
-      <div ref={docRef} className="mx-auto max-w-[210mm] bg-white p-10 text-[12.5px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div
+        ref={docRef}
+        className="mx-auto max-w-[210mm] bg-white p-10 text-[12.5px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none"
+      >
         <div className="flex items-start justify-between gap-6">
           <div>
             {seller_logo && (
@@ -102,7 +118,7 @@ export default function ProtocolPrintPage() {
                 </div>
               )}
               {(v.year || v.color) && <div>{[v.year, v.color].filter(Boolean).join(', ')}</div>}
-              {v.mileage && <div>Przebieg: {v.mileage.toLocaleString('pl-PL')} km</div>}
+              {v.mileage && <div>Przebieg: {v.mileage.toLocaleString(APP_LOCALE)} km</div>}
             </div>
           )}
         </div>
@@ -122,7 +138,9 @@ export default function ProtocolPrintPage() {
                 <td className="border border-neutral-300 px-1.5 py-1 align-top">{i + 1}</td>
                 <td className="border border-neutral-300 px-1.5 py-1 align-top">{w.name}</td>
                 <td className="border border-neutral-300 px-1.5 py-1 align-top">{w.note}</td>
-                <td className="border border-neutral-300 px-1.5 py-1 text-center align-top">{w.done ? 'TAK' : 'NIE'}</td>
+                <td className="border border-neutral-300 px-1.5 py-1 text-center align-top">
+                  {w.done ? 'TAK' : 'NIE'}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -138,7 +156,11 @@ export default function ProtocolPrintPage() {
                 {list.map((ph, i) => (
                   <figure key={i} className="break-inside-avoid">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={ph.url} alt={ph.label ?? ''} className="aspect-[4/3] w-full rounded border border-neutral-300 object-cover" />
+                    <img
+                      src={ph.url}
+                      alt={ph.label ?? ''}
+                      className="aspect-[4/3] w-full rounded border border-neutral-300 object-cover"
+                    />
                     {ph.label && <figcaption className="mt-0.5 text-[10.5px] text-neutral-600">{ph.label}</figcaption>}
                   </figure>
                 ))}
@@ -155,7 +177,8 @@ export default function ProtocolPrintPage() {
         )}
 
         <p className="mt-6 text-[11.5px] text-neutral-600">
-          Klient potwierdza odbiór auta i wykonanie prac wymienionych w protokole. Zastrzeżenia co do jakości prac należy zgłosić przy odbiorze.
+          Klient potwierdza odbiór auta i wykonanie prac wymienionych w protokole. Zastrzeżenia co do jakości prac
+          należy zgłosić przy odbiorze.
         </p>
 
         <div className="mt-16 flex justify-between gap-8">

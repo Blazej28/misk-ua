@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
@@ -21,7 +22,7 @@ const ALLOWED = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 export async function POST(request: NextRequest) {
   const fd = await request.formData().catch(() => null)
   const companyId = (fd?.get('company_id') as string | null) ?? null
-  const g = await requireCompanyAccess(companyId, { permission: 'fleet', module: 'insurance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'fleet', module: 'insurance', write: true })
   if (g.error) return g.error
   const kind = fd?.get('kind') === 'payment' ? 'payment' : 'policy'
   let file: File | null
@@ -31,9 +32,11 @@ export async function POST(request: NextRequest) {
     if (e instanceof StagedFileError) return NextResponse.json({ error: safeErrorText(e?.message) }, { status: 400 })
     throw e
   }
-  if (!file) return NextResponse.json({ error: 'Wybierz plik' }, { status: 400 })
-  if (file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: `Plik jest za duży (maks. ${MAX_UPLOAD_MB} MB)` }, { status: 400 })
-  if (!ALLOWED.includes(file.type)) return NextResponse.json({ error: 'Dodaj plik PDF albo zdjęcie (JPG, PNG, WEBP)' }, { status: 400 })
+  if (!file) return apiError(400, 'file_choose')
+  if (file.size > MAX_UPLOAD_BYTES)
+    return NextResponse.json({ error: `Plik jest za duży (maks. ${MAX_UPLOAD_MB} MB)` }, { status: 400 })
+  if (!ALLOWED.includes(file.type))
+    return NextResponse.json({ error: 'Dodaj plik PDF albo zdjęcie (JPG, PNG, WEBP)' }, { status: 400 })
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'plik'
   const path = `documents/${companyId}/polisy/${Date.now()}-${kind === 'payment' ? 'platnosc' : 'polisa'}-${safeName}`

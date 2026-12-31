@@ -10,7 +10,10 @@ export async function GET() {
   const g = await requireSuperAdminUser()
   if (g.error) return g.error
   try {
-    return NextResponse.json({ configured: dataKeyConfigured(), columns: await reencryptAll(false) }, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.json(
+      { configured: dataKeyConfigured(), columns: await reencryptAll(false) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   } catch {
     return jsonError(500, 'Nie udało się sprawdzić kluczy szyfrowania')
   }
@@ -21,7 +24,10 @@ export async function POST() {
   const g = await requireSuperAdminUser()
   if (g.error) return g.error
   try {
-    return NextResponse.json({ configured: dataKeyConfigured(), columns: await reencryptAll(true) }, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.json(
+      { configured: dataKeyConfigured(), columns: await reencryptAll(true) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   } catch {
     return jsonError(500, 'Nie udało się przeszyfrować danych')
   }

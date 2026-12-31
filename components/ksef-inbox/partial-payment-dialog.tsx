@@ -1,10 +1,18 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { parseAmount, partialPayment, remaining, type PartialResult } from '@/lib/ksef/partial-payment'
 
 export interface PartialPaymentTarget {
@@ -16,7 +24,7 @@ export interface PartialPaymentTarget {
 }
 
 const fmt = (n: number, c: string | null) =>
-  new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + ' ' + (c || 'UAH')
+  new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + ' ' + (c || 'UAH')
 
 /** „Zapłacono częściowo…”: ile już zapłacono za fakturę. Pełna kwota = zapłacona, 0 = niezapłacona. */
 export function PartialPaymentDialog({
@@ -45,13 +53,20 @@ export function PartialPaymentDialog({
         <DialogHeader>
           <DialogTitle>Zapłacono częściowo</DialogTitle>
           <DialogDescription>
-            Faktura {invoice?.invoice_number ?? ''} na {fmt(gross, invoice?.currency ?? null)}. Wpisz, ile już zapłacono – reszta
-            zostanie jako kwota do zapłaty.
+            Faktura {invoice?.invoice_number ?? ''} na {fmt(gross, invoice?.currency ?? null)}. Wpisz, ile już zapłacono
+            – reszta zostanie jako kwota do zapłaty.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="partial-amount">Zapłacona kwota ({invoice?.currency || 'UAH'})</Label>
-          <Input id="partial-amount" inputMode="decimal" autoFocus value={text} onChange={e => setText(e.target.value)} placeholder="0,00" />
+          <Input
+            id="partial-amount"
+            inputMode="decimal"
+            autoFocus
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder="0,00"
+          />
           <p className="text-xs text-muted-foreground">
             {amount === null
               ? 'Wpisz kwotę, np. 1500,00'

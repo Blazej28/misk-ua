@@ -1,6 +1,8 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
+import { bankVisibility, filterTxQuery } from '@/lib/bank/accountant-visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +19,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (g.error) return g.error
   if (!g.access.permissions.includes('bank')) return jsonError(403, 'Nie masz uprawnień do wyciągów bankowych')
   const companyId = g.companyId
-  if (!companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
+  if (!companyId) return apiError(400, 'document_not_in_company')
 
   const supabase = createServiceRoleClient()
   const { data: doc } = await supabase
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .select('id, amount, doc_date, created_at, document_type, counterparty, bank_transaction_id')
     .eq('id', id)
     .single()
-  if (!doc) return jsonError(404, 'Nie znaleziono')
+  if (!doc) return apiError(404, 'not_found')
 
   const q = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 100)
   const amount = doc.amount === null ? null : Math.abs(Number(doc.amount))
@@ -37,6 +39,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .eq('company_id', companyId)
     .order('booking_date', { ascending: false })
     .limit(200)
+  // Księgowa: tylko operacje z rachunków, które właściciel jej udostępnił
+  query = filterTxQuery(query, await bankVisibility(companyId, g.access))
 
   if (q) {
     const n = Number(q.replace(/\s/g, '').replace(',', '.'))
@@ -65,7 +69,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const amt = Number(t.amount)
     const days = Math.round(Math.abs(Date.parse(t.booking_date) - ref) / DAY)
     const sameAmount = amount !== null && Math.abs(Math.abs(amt) - amount) <= 0.01
-    const direction = (amt > 0) === wantIncome
+    const direction = amt > 0 === wantIncome
     const name = cp.length >= 3 && `${t.counterparty_name ?? ''} ${t.title ?? ''}`.toLowerCase().includes(cp)
     const score = (sameAmount ? 100 : 0) + (direction ? 20 : 0) + (name ? 30 : 0) + Math.max(0, 30 - days / 2)
     return {

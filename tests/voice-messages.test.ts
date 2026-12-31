@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeText } from '@/lib/whatsapp/router'
-import { assessVoice, detectVoiceIntent, findAmounts, findSensitive, parseConfirmationReply, parseProjectCost } from '@/lib/voice/voice-core'
+import {
+  assessVoice,
+  detectVoiceIntent,
+  findAmounts,
+  findSensitive,
+  parseConfirmationReply,
+  parseProjectCost,
+} from '@/lib/voice/voice-core'
 import { VOICE_LOCALE as L } from '@/lib/voice/voice-locale'
 import { isInvoiceRequest } from '@/lib/si-msk/invoice-request'
 import { hasMessagePrefix } from '@/lib/whatsapp/actions/message'
 
-const intent = (t: string, tax = false) => detectVoiceIntent(normalizeText(t), L, { accountant: hasMessagePrefix(normalizeText(t)), invoice: false, tax })
+const intent = (t: string, tax = false) =>
+  detectVoiceIntent(normalizeText(t), L, { accountant: hasMessagePrefix(normalizeText(t)), invoice: false, tax })
 const sensitive = (t: string) => findSensitive(t, normalizeText(t), L)
 
 describe('голосові повідомлення – наміри (UA)', () => {
@@ -33,7 +41,9 @@ describe('дані для підтвердження', () => {
     const k = f.map(x => `${x.label}:${x.value}`)
     expect(k).toContain('ЄДРПОУ:12345678')
     expect(k).toContain('Контрагент:Сонце Агро')
-    expect(assessVoice({ intent: 'invoice', findings: f, companiesCount: 1, companyNamed: true }).needsConfirmation).toBe(true)
+    expect(
+      assessVoice({ intent: 'invoice', findings: f, companiesCount: 1, companyNamed: true }).needsConfirmation,
+    ).toBe(true)
   })
   it('ТАК / НІ / номер компанії', () => {
     expect(parseConfirmationReply(normalizeText('Так'), L, 2)).toEqual({ kind: 'yes' })

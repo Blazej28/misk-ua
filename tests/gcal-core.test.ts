@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { addMinutes, bookingKey, cleanEventInput, conflictsWith, eventRange, normTime, toGoogleEvent, zonedToDate } from '@/lib/gcal/core'
+import {
+  addMinutes,
+  bookingKey,
+  cleanEventInput,
+  conflictsWith,
+  eventRange,
+  normTime,
+  toGoogleEvent,
+  zonedToDate,
+} from '@/lib/gcal/core'
 import { looksLikeBookingMail } from '@/lib/gcal/booking-mail'
 
 const TZ = 'Europe/Warsaw'
@@ -19,14 +28,21 @@ describe('Kalendarz Google – dane spotkania', () => {
   })
   it('błędy: bez tytułu / godziny, koniec przed początkiem', () => {
     expect(cleanEventInput({ title: '', date: '2026-12-12', start: '10:00' }).ok).toBe(false)
-    expect(cleanEventInput({ title: 'X', date: '2026-12-12', start: '10:00', end: '09:00' })).toEqual({ ok: false, error: 'endBeforeStart' })
+    expect(cleanEventInput({ title: 'X', date: '2026-12-12', start: '10:00', end: '09:00' })).toEqual({
+      ok: false,
+      error: 'endBeforeStart',
+    })
     expect(cleanEventInput({ title: 'X', date: '2026-12-12', allDay: false })).toEqual({ ok: false, error: 'input' })
   })
   it('cały dzień i treść dla Google', () => {
     const r = cleanEventInput({ title: 'Urlop', date: '2026-12-24', allDay: true })
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(toGoogleEvent(r.event, TZ)).toMatchObject({ summary: 'Urlop', start: { date: '2026-12-24' }, end: { date: '2026-12-25' } })
+    expect(toGoogleEvent(r.event, TZ)).toMatchObject({
+      summary: 'Urlop',
+      start: { date: '2026-12-24' },
+      end: { date: '2026-12-25' },
+    })
     const t = cleanEventInput({ title: 'Fryzjer', date: '2026-12-12', start: '10:00', end: '11:30', location: 'Salon' })
     if (!t.ok) throw new Error('bad')
     expect(toGoogleEvent(t.event, TZ, { misk: '1' })).toMatchObject({
@@ -46,12 +62,33 @@ describe('Kalendarz Google – strefa czasowa i kolizje', () => {
   })
   it('kolizje bez całodniowych i odwołanych', () => {
     const events = [
-      { id: 'a', summary: 'A', start: { dateTime: '2026-12-12T10:30:00+01:00' }, end: { dateTime: '2026-12-12T11:00:00+01:00' } },
-      { id: 'b', summary: 'B', start: { dateTime: '2026-12-12T11:00:00+01:00' }, end: { dateTime: '2026-12-12T12:00:00+01:00' } },
+      {
+        id: 'a',
+        summary: 'A',
+        start: { dateTime: '2026-12-12T10:30:00+01:00' },
+        end: { dateTime: '2026-12-12T11:00:00+01:00' },
+      },
+      {
+        id: 'b',
+        summary: 'B',
+        start: { dateTime: '2026-12-12T11:00:00+01:00' },
+        end: { dateTime: '2026-12-12T12:00:00+01:00' },
+      },
       { id: 'c', summary: 'C', start: { date: '2026-12-12' }, end: { date: '2026-12-13' } },
-      { id: 'd', summary: 'D', status: 'cancelled', start: { dateTime: '2026-12-12T10:00:00+01:00' }, end: { dateTime: '2026-12-12T11:00:00+01:00' } },
+      {
+        id: 'd',
+        summary: 'D',
+        status: 'cancelled',
+        start: { dateTime: '2026-12-12T10:00:00+01:00' },
+        end: { dateTime: '2026-12-12T11:00:00+01:00' },
+      },
     ]
-    const hits = conflictsWith(events, zonedToDate('2026-12-12', '10:00', TZ), zonedToDate('2026-12-12', '11:00', TZ), TZ)
+    const hits = conflictsWith(
+      events,
+      zonedToDate('2026-12-12', '10:00', TZ),
+      zonedToDate('2026-12-12', '11:00', TZ),
+      TZ,
+    )
     expect(hits.map(e => e.id)).toEqual(['a'])
     expect(eventRange(events[2], TZ)?.allDay).toBe(true)
   })

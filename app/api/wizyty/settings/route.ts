@@ -3,6 +3,7 @@ import { errorJson, guardCompanyBookings, readBody } from '@/lib/bookings/api'
 import { getCatalog, getSettings, saveSettings } from '@/lib/bookings/server'
 import { getCompanyModules } from '@/lib/modules/server'
 import { db } from '@/lib/bookings/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +23,10 @@ export async function GET(request: NextRequest) {
       settings,
       ...catalog,
       tire_storage: modules.tire_storage,
-      employees: (employees.data ?? []).map(e => ({ id: String(e.id), name: `${e.first_name ?? ''} ${e.last_name ?? ''}`.trim() })),
+      employees: (employees.data ?? []).map(e => ({
+        id: String(e.id),
+        name: `${e.first_name ?? ''} ${e.last_name ?? ''}`.trim(),
+      })),
     })
   } catch (e) {
     return errorJson((e as Error).message, 500)

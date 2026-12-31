@@ -1,3 +1,5 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
  * Legalizacja pobytu i pracy cudzoziemców: dane do przewodnika w Kadrach (/hr/legalizacja).
  *
@@ -151,7 +153,7 @@ export const FEES = {
 
 export const MIN_WAGE_2026 = { monthly: 4806, hourly: 31.4 }
 
-const zl = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: n % 1 ? 2 : 0 }) + ' zł'
+const zl = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: n % 1 ? 2 : 0 }) + ' zł'
 
 /** Obowiązkowe minimum wynagrodzenia cudzoziemca – pokazywane przy każdym wyniku z prawem do pracy. */
 export const WAGE_RULES = [

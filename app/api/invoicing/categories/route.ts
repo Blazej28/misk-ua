@@ -3,10 +3,13 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, guardCompanyAdmin, dbError } from '@/lib/invoicing/api-guard'
 import { CATEGORY_COLUMNS, cleanCategory, listCategories, toCategory } from '@/lib/invoicing/categories'
 import { getTemplate } from '@/lib/invoicing/industry-categories'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
-const dupMsg = (m: string) => (/duplicate key|uq_invoice_categories_name/i.test(m) ? 'Kategoria o tej nazwie już istnieje' : m)
+const dupMsg = (m: string) =>
+  /duplicate key|uq_invoice_categories_name/i.test(m) ? 'Kategoria o tej nazwie już istnieje' : m
 
 /**
  * GET /api/invoicing/categories?company_id=… — kategorie faktur zakupowych/kosztowych (z liczbą faktur).
@@ -20,29 +23,38 @@ export async function GET(request: NextRequest) {
     const categories = await listCategories(companyId!)
     const supabase = createServiceRoleClient()
     const [{ data }, { data: lines }] = await Promise.all([
-      supabase
-        .from('ksef_imported_invoices')
-        .select('id, category_id')
-        .eq('company_id', companyId!)
-        .not('category_id', 'is', null)
-        .eq('cost_split', false)
-        .limit(20000),
+      allRows(
+        supabase
+          .from('ksef_imported_invoices')
+          .select('id, category_id')
+          .eq('company_id', companyId!)
+          .not('category_id', 'is', null)
+          .eq('cost_split', false),
+      ),
       // Faktury podzielone na pozycje liczą się w każdej kategorii swoich pozycji
-      supabase
-        .from('invoice_line_allocations')
-        .select('invoice_id, category_id')
-        .eq('company_id', companyId!)
-        .not('category_id', 'is', null)
-        .limit(20000),
+      allRows(
+        supabase
+          .from('invoice_line_allocations')
+          .select('invoice_id, category_id')
+          .eq('company_id', companyId!)
+          .not('category_id', 'is', null),
+      ),
     ])
     const sets = new Map<string, Set<string>>()
-    for (const r of [...(data ?? []).map(d => ({ invoice_id: d.id as string, category_id: d.category_id as string })), ...(lines ?? [])]) {
+    for (const r of [
+      ...(data ?? []).map(d => ({ invoice_id: d.id as string, category_id: d.category_id as string })),
+      ...(lines ?? []),
+    ]) {
       const k = r.category_id as string
       if (!sets.has(k)) sets.set(k, new Set())
       sets.get(k)!.add(r.invoice_id as string)
     }
     const counts = new Map([...sets].map(([k, v]) => [k, v.size]))
-    const { data: company } = await supabase.from('companies').select('category_template, ai_categorize').eq('id', companyId!).maybeSingle()
+    const { data: company } = await supabase
+      .from('companies')
+      .select('category_template, ai_categorize')
+      .eq('id', companyId!)
+      .maybeSingle()
     return NextResponse.json({
       categories: categories.map(c => ({ ...c, invoice_count: counts.get(c.id) ?? 0 })),
       // Zestaw dopasowany do branży (nowe firmy) i przypisywanie kategorii przez AI
@@ -72,10 +84,15 @@ export async function POST(request: NextRequest) {
     .maybeSingle()
   const { data, error } = await supabase
     .from('invoice_categories')
-    .insert({ company_id: companyId, name: c.name, color: c.color ?? 'slate', sort_order: c.sort_order ?? (Number(last?.sort_order ?? 0) + 10) })
+    .insert({
+      company_id: companyId,
+      name: c.name,
+      color: c.color ?? 'slate',
+      sort_order: c.sort_order ?? Number(last?.sort_order ?? 0) + 10,
+    })
     .select(CATEGORY_COLUMNS)
     .single()
-  if (error) return NextResponse.json({ error: dupMsg(error.message) }, { status: 400 })
+  if (error) return NextResponse.json({ error: dupMsg(safeErrorText(error.message)) }, { status: 400 })
   // Własna kategoria przed pierwszym wczytaniem listy: domyślnych już nie zakładamy
   await supabase.from('companies').update({ invoice_categories_seeded: true }).eq('id', companyId!)
   return NextResponse.json({ category: toCategory(data) })

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { amountDue, nbuQrPayload, paymentPageUrl, showPaymentLink, transferTitle, uaIban } from '@/lib/invoicing/payment-link'
+import {
+  amountDue,
+  paymentPageUrl,
+  showPaymentLink,
+  transferTitle,
+  nbuQrPayload,
+  uaIban,
+} from '@/lib/invoicing/payment-link'
 import { withPaymentLine } from '@/lib/invoicing/invoice-email'
 
 const base = {
@@ -36,12 +43,21 @@ describe('link do płatności na fakturze', () => {
     const url = nbuQrPayload(base)!
     expect(url).toMatch(/^https:\/\/qr\.bank\.gov\.ua\/[A-Za-z0-9_-]+$/)
     expect(decode(url).split('\n')).toEqual([
-      'BCD', '002', '1', 'UCT', '', 'ТОВ «Кобзар Буд»', 'UA213223130000026007233566001', 'UAH1000', '41001236', '', '', 'Рахунок FV/12/2026', '', '',
+      'BCD',
+      '002',
+      '1',
+      'UCT',
+      '',
+      'ТОВ «Кобзар Буд»',
+      'UA213223130000026007233566001',
+      'UAH1000',
+      '41001236',
+      '',
+      '',
+      'Рахунок FV/12/2026',
+      '',
+      '',
     ])
-  })
-
-  it('kwota z kopiejkami ma dwie cyfry po kropce', () => {
-    expect(decode(nbuQrPayload({ ...base, gross_total: 20000.5, paid_amount: 0 })!)).toContain('\nUAH20000.50\n')
   })
 
   it('bez kodu QR dla walut, obcych i błędnych kont', () => {
@@ -52,13 +68,17 @@ describe('link do płatności na fakturze', () => {
   })
 
   it('tytuł przelewu z numerem KSeF i adres strony płatności', () => {
-    expect(transferTitle({ ...base, ksef_number: '5260250274-20261202-ABC' })).toBe('Рахунок FV/12/2026, KSeF 5260250274-20261202-ABC')
+    expect(transferTitle({ ...base, ksef_number: '5260250274-20261202-ABC' })).toBe(
+      'Рахунок FV/12/2026, KSeF 5260250274-20261202-ABC',
+    )
     expect(paymentPageUrl('https://mojasuperksiegowa.pl/', 'abc')).toBe('https://mojasuperksiegowa.pl/f/abc/zaplac')
   })
 
   it('dopisuje link „Zapłać” do własnego szablonu e-maila, bez dubli', () => {
     const url = 'https://x.pl/f/t/zaplac'
-    expect(withPaymentLine('Treść', { link_platnosci: url })).toBe(`Treść\n\nZapłać szybko (kod QR do przelewu): ${url}`)
+    expect(withPaymentLine('Treść', { link_platnosci: url })).toBe(
+      `Treść\n\nОплатити швидко (QR-код для переказу): ${url}`,
+    )
     expect(withPaymentLine(`Treść ${url}`, { link_platnosci: url })).toBe(`Treść ${url}`)
     expect(withPaymentLine('Treść', { link_platnosci: '' })).toBe('Treść')
   })

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { buildXlsx } from '@/lib/export/xlsx-write'
 import { readImportFile } from '@/lib/import/read-file'
 import { parseLedger, type ReconPersonResult, type ReconTotals } from '@/lib/hr/payroll-recon/core'
@@ -29,6 +29,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { todayInCountry } from '@/lib/today'
 
 interface Mark {
   person_key: string
@@ -52,7 +53,7 @@ interface Data {
   imports: ImportRow[]
 }
 
-const monthNow = () => new Date().toISOString().slice(0, 7)
+const monthNow = () => todayInCountry().slice(0, 7)
 const monthShift = (m: string, d: number) => {
   const [y, mm] = m.split('-').map(Number)
   const t = new Date(Date.UTC(y, mm - 1 + d, 1))
@@ -226,7 +227,7 @@ export function PayrollReconScreen() {
           <div className="min-w-[260px]">
             <Label>{PR.source}</Label>
             <Select value={source} onValueChange={setSource}>
-              <SelectTrigger>
+              <SelectTrigger aria-label={PR.source}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -244,11 +245,23 @@ export function PayrollReconScreen() {
             <>
               <div>
                 <Label>{PR.from}</Label>
-                <Input type="month" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} />
+                <Input
+                  aria-label={PR.from}
+                  type="month"
+                  value={from}
+                  max={to}
+                  onChange={e => e.target.value && setFrom(e.target.value)}
+                />
               </div>
               <div>
                 <Label>{PR.to}</Label>
-                <Input type="month" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} />
+                <Input
+                  aria-label={PR.to}
+                  type="month"
+                  value={to}
+                  min={from}
+                  onChange={e => e.target.value && setTo(e.target.value)}
+                />
               </div>
             </>
           )}
@@ -513,7 +526,7 @@ function MarkDialog({
         </DialogHeader>
         {value?.status === 'deduct_next' && <p className="text-sm text-amber-700">{PR.deductHint}</p>}
         <Label>{PR.note}</Label>
-        <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
+        <Textarea aria-label={PR.note} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {PR.cancel}
@@ -549,7 +562,7 @@ function LetterDialog({
       person,
       company,
       place: place || company.city,
-      date: new Date().toISOString().slice(0, 10),
+      date: todayInCountry(),
       account: account.trim(),
       days: Math.max(1, Math.min(90, days || 14)),
       consent,
@@ -577,15 +590,27 @@ function LetterDialog({
         <div className="space-y-3">
           <div>
             <Label>{PR.letter.place}</Label>
-            <Input value={place} onChange={e => setPlace(e.target.value)} maxLength={80} />
+            <Input aria-label={PR.letter.place} value={place} onChange={e => setPlace(e.target.value)} maxLength={80} />
           </div>
           <div>
             <Label>{PR.letter.account}</Label>
-            <Input value={account} onChange={e => setAccount(e.target.value)} maxLength={60} />
+            <Input
+              aria-label={PR.letter.account}
+              value={account}
+              onChange={e => setAccount(e.target.value)}
+              maxLength={60}
+            />
           </div>
           <div>
             <Label>{PR.letter.deadlineDays}</Label>
-            <Input type="number" min={1} max={90} value={days} onChange={e => setDays(Number(e.target.value))} />
+            <Input
+              aria-label={PR.letter.deadlineDays}
+              type="number"
+              min={1}
+              max={90}
+              value={days}
+              onChange={e => setDays(Number(e.target.value))}
+            />
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={consent} onCheckedChange={v => setConsent(!!v)} /> {PR.letter.consent}

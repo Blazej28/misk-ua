@@ -7,7 +7,7 @@ export interface Worker {
   first_name: string
   last_name: string
   pesel: string | null
-  /** NIP działalności i konto do wypłat – do kontroli „ta sama osoba na fakturach” */
+  /** NIP działalności i konto do wypłat (migracja 281) – do kontroli „ta sama osoba na fakturach” */
   nip?: string | null
   bank_account?: string | null
   birth_date: string | null

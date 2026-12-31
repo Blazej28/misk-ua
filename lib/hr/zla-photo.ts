@@ -1,13 +1,15 @@
 import { z } from 'zod'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /** Odczyt zwolnienia lekarskiego e-ZLA (wydruk, zdjęcie albo PDF z PUE) – dane do Kadry → Nieobecności. */
 
 export const ZLA_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 export const ZLA_FILE_MAX = 4 * 1024 * 1024
 
-const MODELS = [process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.DOCUMENT_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -23,7 +25,11 @@ const date = z
   })
 
 export const ZlaOut = z.object({
-  pesel: z.string().nullish().transform(v => (v ?? '').replace(/\D/g, '') || null).catch(null),
+  pesel: z
+    .string()
+    .nullish()
+    .transform(v => (v ?? '').replace(/\D/g, '') || null)
+    .catch(null),
   name: z.string().nullish().catch(null),
   number: z.string().nullish().catch(null),
   from: date.catch(null),
@@ -47,6 +53,7 @@ export async function readZla(opts: { bytes: Uint8Array; mime: string; companyId
   const isPdf = opts.mime === 'application/pdf'
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(40_000),
@@ -55,7 +62,9 @@ export async function readZla(opts: { bytes: Uint8Array; mime: string; companyId
           {
             role: 'user',
             content: [
-              isPdf ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' } : { type: 'image', image: opts.bytes, mediaType: opts.mime },
+              isPdf
+                ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: opts.bytes, mediaType: opts.mime },
               { type: 'text', text: PROMPT },
             ],
           },

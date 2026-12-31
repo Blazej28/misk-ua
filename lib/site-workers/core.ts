@@ -6,6 +6,9 @@
  * rozstrzyga remis (np. „Zielone” pasuje do dwóch budów). Wpis bez budowy nie jest rozliczany.
  */
 
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
+import { round2 } from '@/lib/utils'
+
 export type WorkerKind = 'employee' | 'external' | 'subcontractor'
 export type EntryKind = 'hours' | 'receipt' | 'problem' | 'progress' | 'note'
 export type EntryStatus = 'new' | 'approved' | 'in_costs' | 'rejected' | 'resolved'
@@ -33,7 +36,8 @@ export const ENTRY_STATUS_LABEL: Record<EntryStatus, string> = {
   resolved: 'Rozwiązany',
 }
 
-export const isWorkerKind = (v: unknown): v is WorkerKind => v === 'employee' || v === 'external' || v === 'subcontractor'
+export const isWorkerKind = (v: unknown): v is WorkerKind =>
+  v === 'employee' || v === 'external' || v === 'subcontractor'
 export const isEntryStatus = (v: unknown): v is EntryStatus => typeof v === 'string' && v in ENTRY_STATUS_LABEL
 
 /** Tekst małymi literami bez polskich znaków i interpunkcji (do dopasowań). */
@@ -50,7 +54,12 @@ export function norm(s: string): string {
 
 /** Dzisiejsza data w Polsce (YYYY-MM-DD). */
 export function todayWarsaw(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
 }
 
 export function addDays(iso: string, days: number): string {
@@ -59,9 +68,7 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
-// ==================== Odczyt wiadomości ====================
+// Odczyt wiadomości
 
 export interface ParsedWork {
   /** Liczba godzin (0 < h ≤ 24) albo null */
@@ -135,7 +142,11 @@ export function parseWorkMessage(text: string, today: string): ParsedWork {
 /** „historia”, „moje godziny tydzień”, „ile mam godzin w tym miesiącu” → okres; null gdy to nie pytanie o historię. */
 export function historyRequest(text: string): HistoryPeriod | null {
   const t = norm(text)
-  if (!/^(historia|moje godziny|moja historia|ile mam|ile godzin|podsumowanie|suma)\b/.test(t) && !/\bmoje godziny\b|\bmoja historia\b/.test(t)) return null
+  if (
+    !/^(historia|moje godziny|moja historia|ile mam|ile godzin|podsumowanie|suma)\b/.test(t) &&
+    !/\bmoje godziny\b|\bmoja historia\b/.test(t)
+  )
+    return null
   if (/\bdzis|\bdzien\b|\bdzisiaj/.test(t)) return 'day'
   if (/\bmiesiac|\bmc\b/.test(t)) return 'month'
   return 'week'
@@ -143,7 +154,7 @@ export function historyRequest(text: string): HistoryPeriod | null {
 
 export const isHelpRequest = (text: string) => /^(pomoc|help|\?|jak to dziala|instrukcja|co moge)\b/.test(norm(text))
 
-// ==================== Dopasowanie budowy ====================
+// Dopasowanie budowy
 
 export interface ProjectRef {
   id: string
@@ -151,7 +162,27 @@ export interface ProjectRef {
 }
 
 /** Słowa w nazwie budowy, które nic nie rozróżniają. */
-const STOP = new Set(['budowa', 'bud', 'ul', 'ulica', 'os', 'osiedle', 'inwestycja', 'projekt', 'remont', 'dom', 'i', 'w', 'na', 'z', 'do', 'sp', 'zoo', 'o.o', 'nr'])
+const STOP = new Set([
+  'budowa',
+  'bud',
+  'ul',
+  'ulica',
+  'os',
+  'osiedle',
+  'inwestycja',
+  'projekt',
+  'remont',
+  'dom',
+  'i',
+  'w',
+  'na',
+  'z',
+  'do',
+  'sp',
+  'zoo',
+  'o.o',
+  'nr',
+])
 
 function tokens(s: string): string[] {
   return norm(s)
@@ -213,22 +244,28 @@ export function matchProject(text: string, projects: ProjectRef[], assignedIds: 
 export function workDescription(rest: string, used: string[]): string | null {
   const drop = new Set(used)
   const words = rest.split(' ').filter(w => w && !drop.has(w) && !STOP.has(w))
-  const out = words.join(' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '').trim()
+  const out = words
+    .join(' ')
+    .replace(/^[\s,.:-]+|[\s,.:-]+$/g, '')
+    .trim()
   return out ? out.slice(0, 500) : null
 }
 
-// ==================== Zdjęcia ====================
+// Zdjęcia
 
 /** Rodzaj zdjęcia z podpisu; null = podpis nic nie mówi (zdecyduje odczyt AI). */
 export function photoKindFromCaption(text: string): EntryKind | null {
   const t = norm(text)
   if (/\b(rachun|paragon|faktur|zakup|kupil|koszt|zaplac|platnosc|kwit|wz)\w*/.test(t)) return 'receipt'
-  if (/\b(problem|awari|uster|przeciek|cieknie|peknie|pekniec|zepsu|uszkodz|brak|blad|wada|zagroz|zalan|zalal)\w*/.test(t)) return 'problem'
+  if (
+    /\b(problem|awari|uster|przeciek|cieknie|peknie|pekniec|zepsu|uszkodz|brak|blad|wada|zagroz|zalan|zalal)\w*/.test(t)
+  )
+    return 'problem'
   if (/\b(postep|gotowe|zrobione|skonczon|wykonan|stan|etap|zdjeci|foto|budowa)\w*/.test(t)) return 'progress'
   return null
 }
 
-// ==================== Historia i teksty ====================
+// Historia i teksty
 
 /** Zakres dat okresu historii (włącznie): dzień, bieżący tydzień od poniedziałku, bieżący miesiąc. */
 export function periodRange(period: HistoryPeriod, today: string): { from: string; to: string; label: string } {
@@ -242,11 +279,25 @@ export function periodRange(period: HistoryPeriod, today: string): { from: strin
   return { from, to: today, label: `tydzień ${plDate(from)}–${plDate(today)}` }
 }
 
-const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+const MONTHS = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
 
 export const plDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 
-export const fmtHours = (h: number) => `${Number.isInteger(h) ? h : h.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} h`
+export const fmtHours = (h: number) =>
+  `${Number.isInteger(h) ? h : h.toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })} h`
 
 export interface HistoryRow {
   project_name: string | null
@@ -273,9 +324,13 @@ export function formatHistory(label: string, rows: HistoryRow[]): string {
   const total = [...byProject.values()].reduce((s, h) => s + h, 0)
   const lines = [`Twoje godziny – ${label}:`]
   if (!byProject.size) lines.push('brak zapisanych godzin')
-  for (const [name, h] of [...byProject.entries()].sort((a, b) => b[1] - a[1])) lines.push(`• ${name} – ${fmtHours(round2(h))}`)
+  for (const [name, h] of [...byProject.entries()].sort((a, b) => b[1] - a[1]))
+    lines.push(`• ${name} – ${fmtHours(round2(h))}`)
   if (byProject.size) lines.push(`Razem: ${fmtHours(round2(total))}`)
-  if (unassigned) lines.push(`⚠️ ${fmtHours(round2(unassigned))} bez budowy – nie są liczone. Odpisz nazwą budowy, żeby je przypisać.`)
+  if (unassigned)
+    lines.push(
+      `⚠️ ${fmtHours(round2(unassigned))} bez budowy – nie są liczone. Odpisz nazwą budowy, żeby je przypisać.`,
+    )
   if (other) lines.push(`Zdjęcia i rachunki: ${other}`)
   return lines.join('\n')
 }
@@ -283,10 +338,11 @@ export function formatHistory(label: string, rows: HistoryRow[]): string {
 export function workerHelp(companyName: string, projects: string[]): string {
   const list = projects.length ? `\nTwoje budowy: ${projects.slice(0, 5).join(', ')}` : ''
   return [
-    `MiSKA – ${companyName}. Co możesz wysłać:`,
+    `MiSKa – ${companyName}. Co możesz wysłać:`,
     '• godziny: nazwa budowy + godziny + co robiłeś, np. „Zielone 8h wylewka” (albo „wczoraj Zielone 7-15 tynki”)',
     '• zdjęcie z podpisem: nazwa budowy + „rachunek”, „problem” albo „postęp”',
     '• „historia”, „historia dziś” albo „historia miesiąc” – Twoje godziny',
+    'Zdjęcie zapisuję bez odpisywania. Piszę tylko wtedy, gdy czegoś brakuje.',
     'Bez nazwy budowy wpis nie jest rozliczany.' + list,
   ].join('\n')
 }

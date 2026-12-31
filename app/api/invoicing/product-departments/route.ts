@@ -30,7 +30,8 @@ export async function POST(request: NextRequest) {
   const name = cleanDepartmentName(body.name)
   if (!name) return NextResponse.json({ error: 'Podaj nazwę działu' }, { status: 400 })
   const existing = await loadDepartments(companyId!)
-  if (existing.some(d => d.name.toLowerCase() === name.toLowerCase())) return NextResponse.json({ error: 'Taki dział już jest' }, { status: 409 })
+  if (existing.some(d => d.name.toLowerCase() === name.toLowerCase()))
+    return NextResponse.json({ error: 'Taki dział już jest' }, { status: 409 })
   if (existing.length >= 30) return NextResponse.json({ error: 'Firma może mieć najwyżej 30 działów' }, { status: 400 })
   const supabase = createServiceRoleClient()
   const sort = Math.max(0, ...existing.filter(d => !d.is_fallback).map(d => d.sort)) + 1

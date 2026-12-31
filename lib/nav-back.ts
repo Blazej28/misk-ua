@@ -145,13 +145,26 @@ export function saveScroll() {
   map[entryKey()] = [Math.round(scrollY()), Date.now()]
   const keys = Object.keys(map)
   if (keys.length > MAX_SCROLL) {
-    keys.sort((a, b) => map[a][1] - map[b][1]).slice(0, keys.length - MAX_SCROLL).forEach((k) => delete map[k])
+    keys
+      .sort((a, b) => map[a][1] - map[b][1])
+      .slice(0, keys.length - MAX_SCROLL)
+      .forEach(k => delete map[k])
   }
   writeJson(SCROLL_KEY, map)
 }
 
 /** Zapamiętane przewinięcie wpisu (odczyt tuż po cofnięciu, zanim nowa strona przewinie). */
-export const savedScroll = (key: string): number | null => readJson<Record<string, [number, number]>>(SCROLL_KEY, {})[key]?.[0] ?? null
+export const savedScroll = (key: string): number | null =>
+  readJson<Record<string, [number, number]>>(SCROLL_KEY, {})[key]?.[0] ?? null
+
+let loadChecked = false
+/** Raz na wczytanie strony: czy przeglądarka wczytała ją od nowa przez „Wstecz”/„Dalej” albo odświeżenie. */
+export function loadedAgain(): boolean {
+  if (loadChecked) return false
+  loadChecked = true
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  return nav?.type === 'back_forward' || nav?.type === 'reload'
+}
 
 /** Zdarzenie: lista z `list-scroll` sama ustawia wiersz – ogólne przywracanie ustępuje. */
 export const LIST_RESTORE_EVENT = 'misk:list-restore'
@@ -170,10 +183,10 @@ export function restoreScroll(y: number): () => void {
     stop = true
     restoring = false
     cancelAnimationFrame(frame)
-    events.forEach((ev) => window.removeEventListener(ev, end))
+    events.forEach(ev => window.removeEventListener(ev, end))
   }
   const events = ['wheel', 'touchstart', 'keydown', 'mousedown', LIST_RESTORE_EVENT] as const
-  events.forEach((ev) => window.addEventListener(ev, end, { passive: true }))
+  events.forEach(ev => window.addEventListener(ev, end, { passive: true }))
   const apply = () => {
     if (stop) return
     const m = pageScroller()

@@ -3,7 +3,17 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Loader2, RefreshCw, ShoppingCart, Unlink, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  Loader2,
+  RefreshCw,
+  ShoppingCart,
+  Unlink,
+  Upload,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +23,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { UI } from '@/components/ecommerce/ui-texts'
 import { useApp } from '@/lib/context'
 import { readImportFile } from '@/lib/import/read-file'
@@ -28,6 +38,7 @@ interface Conn {
   sync_from: string | null
   last_sync_at: string | null
   last_error: string | null
+  partial?: boolean
 }
 interface Order {
   id: string
@@ -75,33 +86,59 @@ const VAT_RATES = UI.vatRates
 const FILE_PROVIDERS = UI.fileProviders
 const PROVIDER = UI.providerNames
 
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const datePl = (s: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('.') : '')
-const money = (n: number, cur = UI.currency) => new Intl.NumberFormat(UI.locale, { style: 'currency', currency: cur || UI.currency }).format(Number(n) || 0)
+const money = (n: number, cur = UI.currency) =>
+  new Intl.NumberFormat(UI.locale, { style: 'currency', currency: cur || UI.currency }).format(Number(n) || 0)
 const invoiceHref = (source: string | null, id: string | null) =>
-  source === 'app' ? `/invoices/sales/${id}?back=%2Fintegrations%2Fsprzedaz-online` : source === 'ksef' ? `/ksef/${id}?back=%2Fintegrations%2Fsprzedaz-online` : '/invoices?tab=sales'
+  source === 'app'
+    ? `/invoices/sales/${id}?back=%2Fintegrations%2Fsprzedaz-online`
+    : source === 'ksef'
+      ? `/ksef/${id}?back=%2Fintegrations%2Fsprzedaz-online`
+      : '/invoices?tab=sales'
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'warn' | 'ok' }) {
   return (
     <Card>
       <CardContent className="p-4">
         <div className="text-xs text-muted-foreground">{label}</div>
-        <div className={`mt-1 text-lg font-semibold ${tone === 'warn' ? 'text-amber-700' : tone === 'ok' ? 'text-emerald-700' : ''}`}>{value}</div>
+        <div
+          className={`mt-1 text-lg font-semibold ${tone === 'warn' ? 'text-amber-700' : tone === 'ok' ? 'text-emerald-700' : ''}`}
+        >
+          {value}
+        </div>
       </CardContent>
     </Card>
   )
 }
 
-function Period({ from, to, setFrom, setTo }: { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
+function Period({
+  from,
+  to,
+  setFrom,
+  setTo,
+}: {
+  from: string
+  to: string
+  setFrom: (v: string) => void
+  setTo: (v: string) => void
+}) {
   return (
     <div className="flex flex-wrap items-end gap-2">
       <div>
         <Label className="text-xs">{UI.from}</Label>
-        <Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="h-9 w-40" />
+        <Input
+          aria-label={UI.from}
+          type="date"
+          value={from}
+          onChange={e => setFrom(e.target.value)}
+          className="h-9 w-40"
+        />
       </div>
       <div>
         <Label className="text-xs">{UI.to}</Label>
-        <Input type="date" value={to} onChange={e => setTo(e.target.value)} className="h-9 w-40" />
+        <Input aria-label={UI.to} type="date" value={to} onChange={e => setTo(e.target.value)} className="h-9 w-40" />
       </div>
     </div>
   )
@@ -136,10 +173,22 @@ function ShopPage() {
     if (!companyId) return
     setSyncing(true)
     try {
-      const r = await api<{ orders: number; ops: number; linked: { ordersToInvoices: number; payments: number; payoutsOnStatement: number }; errors: string[] }>('/api/ecommerce/sync', {
+      const r = await api<{
+        orders: number
+        ops: number
+        linked: { ordersToInvoices: number; payments: number; payoutsOnStatement: number }
+        errors: string[]
+        connections?: number
+      }>('/api/ecommerce/sync', {
         method: 'POST',
         body: JSON.stringify({ companyId }),
       })
+      // Bez żadnego połączenia nie ma skąd pobrać – zamiast „Pobrano: 0” prowadzimy do zakładki „Połączenia”
+      if (r.connections === 0) {
+        toast.warning(UI.noConnections)
+        setTab('connections')
+        return
+      }
       toast.success([UI.synced(r.orders, r.ops), UI.linkedInfo(r.linked)].filter(Boolean).join('. '))
       for (const e of r.errors) toast.error(e)
       setReloadKey(k => k + 1)
@@ -156,11 +205,14 @@ function ShopPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/integrations" className="mb-2 inline-flex items-center text-sm text-muted-foreground hover:underline">
+          <Link
+            href="/integrations"
+            className="mb-2 inline-flex items-center text-sm text-muted-foreground hover:underline"
+          >
             <ArrowLeft className="mr-1 h-4 w-4" /> {UI.back}
           </Link>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <ShoppingCart className="h-6 w-6 text-orange-600" /> {UI.title}
+            <ShoppingCart className="h-6 w-6 text-orange-700 dark:text-orange-400" /> {UI.title}
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{UI.intro}</p>
         </div>
@@ -198,9 +250,15 @@ function ShopPage() {
   )
 }
 
-type PeriodProps = { companyId: string; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }
+type PeriodProps = {
+  companyId: string
+  from: string
+  to: string
+  setFrom: (v: string) => void
+  setTo: (v: string) => void
+}
 
-// ---------- Zamówienia ----------
+// Zamówienia
 
 function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps & { reloadKey: number }) {
   const [rows, setRows] = useState<Order[] | null>(null)
@@ -224,11 +282,18 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
   }, [load, reloadKey])
 
   const visible = useMemo(
-    () => (rows ?? []).filter(o => (filter === 'all' ? true : filter === 'noinvoice' ? !o.invoice_id && !o.ignored : !o.invoice_id && !o.ignored && o.invoice_required)),
+    () =>
+      (rows ?? []).filter(o =>
+        filter === 'all'
+          ? true
+          : filter === 'noinvoice'
+            ? !o.invoice_id && !o.ignored
+            : !o.invoice_id && !o.ignored && o.invoice_required,
+      ),
     [rows, filter],
   )
   const stats = useMemo(() => {
-    const live = (rows ?? []).filter(o => !o.ignored && !/cancel/i.test(o.status ?? ''))
+    const live = (rows ?? []).filter(o => !o.ignored && o.status !== 'CANCELLED')
     return {
       total: live.reduce((s, o) => s + o.total, 0),
       count: live.length,
@@ -240,7 +305,10 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
   const act = async (body: Record<string, unknown>) => {
     setBusy(true)
     try {
-      const r = await api<Record<string, unknown>>('/api/ecommerce/orders', { method: 'POST', body: JSON.stringify({ companyId, ...body }) })
+      const r = await api<Record<string, unknown>>('/api/ecommerce/orders', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, ...body }),
+      })
       if (body.action === 'invoices') toast.success(UI.issueResult(r as Parameters<typeof UI.issueResult>[0]))
       setSel(new Set())
       load()
@@ -274,10 +342,21 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
       {sel.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
           <span className="font-medium">{UI.selected(sel.size)}</span>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act({ action: 'invoices', ids: [...sel], issue: false })}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => act({ action: 'invoices', ids: [...sel], issue: false })}
+          >
             {UI.makeDrafts}
           </Button>
-          <Button size="sm" disabled={busy} onClick={() => window.confirm(UI.issueConfirm(sel.size)) && act({ action: 'invoices', ids: [...sel], issue: true })}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              window.confirm(UI.issueConfirm(sel.size)) && act({ action: 'invoices', ids: [...sel], issue: true })
+            }
+          >
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {UI.issueInvoices}
           </Button>
@@ -294,7 +373,11 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8">
-                  <Checkbox checked={selectable.length > 0 && selectable.every(o => sel.has(o.id))} onCheckedChange={v => setSel(v ? new Set(selectable.map(o => o.id)) : new Set())} />
+                  <Checkbox
+                    aria-label="Zaznacz wszystkie"
+                    checked={selectable.length > 0 && selectable.every(o => sel.has(o.id))}
+                    onCheckedChange={v => setSel(v ? new Set(selectable.map(o => o.id)) : new Set())}
+                  />
                 </TableHead>
                 <TableHead>{UI.colDate}</TableHead>
                 <TableHead>{UI.colOrder}</TableHead>
@@ -308,7 +391,15 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
             <TableBody>
               {visible.map(o => (
                 <TableRow key={o.id} className={o.ignored ? 'opacity-50' : ''}>
-                  <TableCell>{!o.invoice_id && !o.ignored && <Checkbox checked={sel.has(o.id)} onCheckedChange={() => toggle(o.id)} />}</TableCell>
+                  <TableCell>
+                    {!o.invoice_id && !o.ignored && (
+                      <Checkbox
+                        aria-label={`Zaznacz zamówienie ${o.external_id}`}
+                        checked={sel.has(o.id)}
+                        onCheckedChange={() => toggle(o.id)}
+                      />
+                    )}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">{datePl(o.order_date)}</TableCell>
                   <TableCell className="max-w-[260px]">
                     <div className="truncate text-xs text-muted-foreground" title={o.external_id}>
@@ -321,15 +412,31 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
                   <TableCell className="max-w-[220px]">
                     <div className="truncate">{o.buyer_company || o.buyer_name || o.buyer_login}</div>
                     <div className="text-xs text-muted-foreground">
-                      {o.buyer_nip && `${UI.taxIdLabel} ${o.buyer_nip} · `}
-                      {o.invoice_required ? <span className="font-medium text-amber-700">{UI.wantsInvoice}</span> : o.buyer_login}
+                      {o.buyer_nip && `NIP ${o.buyer_nip} · `}
+                      {o.invoice_required ? (
+                        <span className="font-medium text-amber-700">{UI.wantsInvoice}</span>
+                      ) : (
+                        o.buyer_login
+                      )}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-medium">{money(o.total, o.currency)}</TableCell>
-                  <TableCell className="text-xs">{[PROVIDER[o.payment_provider?.toLowerCase() ?? ''] ?? o.payment_provider, o.paid_amount == null ? null : money(o.paid_amount, o.currency)].filter(Boolean).join(' · ')}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right font-medium">
+                    {money(o.total, o.currency)}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {[
+                      PROVIDER[o.payment_provider?.toLowerCase() ?? ''] ?? o.payment_provider,
+                      o.paid_amount == null ? null : money(o.paid_amount, o.currency),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     {o.invoice_id ? (
-                      <Link href={invoiceHref(o.invoice_source, o.invoice_id)} className="text-blue-700 hover:underline">
+                      <Link
+                        href={invoiceHref(o.invoice_source, o.invoice_id)}
+                        className="text-blue-700 hover:underline"
+                      >
                         {o.invoice_number ?? UI.draft}
                       </Link>
                     ) : o.ignored ? (
@@ -341,11 +448,22 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     {o.invoice_id ? (
-                      <Button size="icon" variant="ghost" title={UI.unlink} disabled={busy} onClick={() => act({ action: 'unlink', id: o.id })}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        title={UI.unlink}
+                        disabled={busy}
+                        onClick={() => act({ action: 'unlink', id: o.id })}
+                      >
                         <Unlink className="h-4 w-4" />
                       </Button>
                     ) : (
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => act({ action: o.ignored ? 'unignore' : 'ignore', id: o.id })}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => act({ action: o.ignored ? 'unignore' : 'ignore', id: o.id })}
+                      >
                         {o.ignored ? UI.unskip : UI.skip}
                       </Button>
                     )}
@@ -360,7 +478,7 @@ function OrdersTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodPro
   )
 }
 
-// ---------- Rozliczenia ----------
+// Rozliczenia
 
 function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps & { reloadKey: number }) {
   const [rows, setRows] = useState<Op[] | null>(null)
@@ -389,8 +507,13 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
     try {
       const read = await readImportFile(file)
       if (read.kind !== 'table') throw new Error('CSV / XLSX')
-      const cells: Cell[][] = read.rows.map(r => r.map(c => (c instanceof Date ? ymd(c) : c ?? null)))
-      const r = await api<{ inserted: number; duplicates: number; skippedRows: number; linked: { ordersToInvoices: number; payments: number; payoutsOnStatement: number } }>('/api/ecommerce/ops', {
+      const cells: Cell[][] = read.rows.map(r => r.map(c => (c instanceof Date ? ymd(c) : (c ?? null))))
+      const r = await api<{
+        inserted: number
+        duplicates: number
+        skippedRows: number
+        linked: { ordersToInvoices: number; payments: number; payoutsOnStatement: number }
+      }>('/api/ecommerce/ops', {
         method: 'POST',
         body: JSON.stringify({ companyId, action: 'upload', provider, fileName: file.name, rows: cells }),
       })
@@ -453,7 +576,12 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <Label className="text-xs">{UI.provider}</Label>
-            <select className="h-9 rounded-md border bg-background px-2 text-sm" value={provider} onChange={e => setProvider(e.target.value)}>
+            <select
+              aria-label={UI.provider}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              value={provider}
+              onChange={e => setProvider(e.target.value)}
+            >
               {FILE_PROVIDERS.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -461,7 +589,13 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
               ))}
             </select>
           </div>
-          <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx" className="hidden" onChange={e => e.target.files?.[0] && upload(e.target.files[0])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.txt,.xlsx"
+            className="hidden"
+            onChange={e => e.target.files?.[0] && upload(e.target.files[0])}
+          />
           <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             {UI.upload}
@@ -471,7 +605,15 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
       <div className="flex flex-wrap gap-2">
         {(['all', 'payments', 'unmatched', 'payouts', 'fees'] as const).map(f => (
           <Button key={f} size="sm" variant={filter === f ? 'default' : 'outline'} onClick={() => setFilter(f)}>
-            {f === 'all' ? UI.filterAll : f === 'payments' ? UI.filterPayments : f === 'unmatched' ? `${UI.filterUnmatched} (${stats.unmatched})` : f === 'payouts' ? UI.filterPayouts : UI.filterFees}
+            {f === 'all'
+              ? UI.filterAll
+              : f === 'payments'
+                ? UI.filterPayments
+                : f === 'unmatched'
+                  ? `${UI.filterUnmatched} (${stats.unmatched})`
+                  : f === 'payouts'
+                    ? UI.filterPayouts
+                    : UI.filterFees}
           </Button>
         ))}
       </div>
@@ -501,14 +643,23 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
                   <TableCell>{PROVIDER[o.provider] ?? o.provider}</TableCell>
                   <TableCell className="text-sm">
                     {UI.kind[o.kind] ?? o.kind}
-                    {o.op_type && <div className="max-w-[180px] truncate text-xs text-muted-foreground">{o.op_type}</div>}
+                    {o.op_type && (
+                      <div className="max-w-[180px] truncate text-xs text-muted-foreground">{o.op_type}</div>
+                    )}
                   </TableCell>
-                  <TableCell className="max-w-[260px] truncate text-sm" title={[o.participant, o.description].filter(Boolean).join(' · ')}>
+                  <TableCell
+                    className="max-w-[260px] truncate text-sm"
+                    title={[o.participant, o.description].filter(Boolean).join(' · ')}
+                  >
                     {[o.participant, o.description].filter(Boolean).join(' · ')}
                   </TableCell>
-                  <TableCell className={`whitespace-nowrap text-right font-medium ${o.amount < 0 ? 'text-red-700' : ''}`}>
+                  <TableCell
+                    className={`whitespace-nowrap text-right font-medium ${o.amount < 0 ? 'text-red-700' : ''}`}
+                  >
                     {money(o.amount, o.currency)}
-                    {o.fee ? <div className="text-xs font-normal text-muted-foreground">{money(o.fee, o.currency)}</div> : null}
+                    {o.fee ? (
+                      <div className="text-xs font-normal text-muted-foreground">{money(o.fee, o.currency)}</div>
+                    ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     {o.kind === 'payout' ? (
@@ -522,14 +673,23 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
                       )
                     ) : o.kind === 'payment' ? (
                       o.invoice_id ? (
-                        <Link href={invoiceHref(o.invoice_source, o.invoice_id)} className="text-blue-700 hover:underline">
+                        <Link
+                          href={invoiceHref(o.invoice_source, o.invoice_id)}
+                          className="text-blue-700 hover:underline"
+                        >
                           {o.invoice_number ?? UI.draft}
                         </Link>
                       ) : (
-                        <span className={o.status === 'ignored' ? 'text-muted-foreground' : 'text-amber-700'}>{o.status === 'ignored' ? UI.ignored : UI.noInvoiceOp}</span>
+                        <span className={o.status === 'ignored' ? 'text-muted-foreground' : 'text-amber-700'}>
+                          {o.status === 'ignored' ? UI.ignored : UI.noInvoiceOp}
+                        </span>
                       )
                     ) : null}
-                    {o.kind !== 'payout' && o.wallet !== 'billing' && <div className="text-xs text-muted-foreground">{o.payout_op_id ? UI.inPayout : UI.waitingPayout}</div>}
+                    {o.kind !== 'payout' && o.wallet !== 'billing' && (
+                      <div className="text-xs text-muted-foreground">
+                        {o.payout_op_id ? UI.inPayout : UI.waitingPayout}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     {o.kind === 'payment' && o.status === 'matched' && (
@@ -538,7 +698,11 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
                       </Button>
                     )}
                     {o.kind === 'payment' && o.status !== 'matched' && (
-                      <Button size="sm" variant="ghost" onClick={() => act(o.id, o.status === 'ignored' ? 'unignore' : 'ignore')}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => act(o.id, o.status === 'ignored' ? 'unignore' : 'ignore')}
+                      >
                         {o.status === 'ignored' ? UI.unskip : UI.skip}
                       </Button>
                     )}
@@ -553,7 +717,7 @@ function OpsTab({ companyId, from, to, setFrom, setTo, reloadKey }: PeriodProps 
   )
 }
 
-// ---------- Koszt sprzedaży (FIFO) ----------
+// Koszt sprzedaży (FIFO)
 
 interface FifoData {
   report: {
@@ -563,7 +727,16 @@ interface FifoData {
     shortages: { item: string; date: string; qty: number; invoice: string | null }[]
     items: { id: string; name: string; unit: string; stock: number; value: number; soldQty: number; cogs: number }[]
   }
-  unmatched: { saleRef: string; invoiceNumber: string | null; date: string | null; lineNo: number; name: string; qty: number; sku: string | null; key: string }[]
+  unmatched: {
+    saleRef: string
+    invoiceNumber: string | null
+    date: string | null
+    lineNo: number
+    name: string
+    qty: number
+    sku: string | null
+    key: string
+  }[]
   items: { id: string; name: string; unit: string }[]
 }
 
@@ -590,8 +763,15 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
     try {
       let total = { scanned: 0, moves: 0, unmatched: 0 }
       for (let i = 0; i < 20; i++) {
-        const r = await api<{ scanned: number; moves: number; unmatched: number; remaining: boolean }>('/api/invoicing/warehouse/fifo', { method: 'POST', body: JSON.stringify({ companyId, action: 'scan', since }) })
-        total = { scanned: total.scanned + r.scanned, moves: total.moves + r.moves, unmatched: total.unmatched + r.unmatched }
+        const r = await api<{ scanned: number; moves: number; unmatched: number; remaining: boolean }>(
+          '/api/invoicing/warehouse/fifo',
+          { method: 'POST', body: JSON.stringify({ companyId, action: 'scan', since }) },
+        )
+        total = {
+          scanned: total.scanned + r.scanned,
+          moves: total.moves + r.moves,
+          unmatched: total.unmatched + r.unmatched,
+        }
         if (!r.remaining) break
       }
       toast.success(UI.scanned(total))
@@ -604,7 +784,10 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
   }
   const pair = async (u: FifoData['unmatched'][number], itemId: string) => {
     try {
-      const r = await api<{ moves: number }>('/api/invoicing/warehouse/fifo', { method: 'POST', body: JSON.stringify({ companyId, action: 'pair', key: u.key, sku: u.sku, itemId, name: u.name }) })
+      const r = await api<{ moves: number }>('/api/invoicing/warehouse/fifo', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, action: 'pair', key: u.key, sku: u.sku, itemId, name: u.name }),
+      })
       toast.success(UI.paired(r.moves))
       load()
     } catch (e) {
@@ -613,7 +796,10 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
   }
   const skip = async (u: FifoData['unmatched'][number]) => {
     try {
-      await api('/api/invoicing/warehouse/fifo', { method: 'POST', body: JSON.stringify({ companyId, action: 'skip', saleRef: u.saleRef, lineNo: u.lineNo }) })
+      await api('/api/invoicing/warehouse/fifo', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, action: 'skip', saleRef: u.saleRef, lineNo: u.lineNo }),
+      })
       load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -634,7 +820,13 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <Label className="text-xs">{UI.scanSince}</Label>
-            <Input type="date" value={since} onChange={e => setSince(e.target.value)} className="h-9 w-40" />
+            <Input
+              aria-label={UI.scanSince}
+              type="date"
+              value={since}
+              onChange={e => setSince(e.target.value)}
+              className="h-9 w-40"
+            />
           </div>
           <Button onClick={scan} disabled={busy}>
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -649,7 +841,11 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
             <Stat label={UI.cogs} value={money(data.report.cogs)} />
             <Stat label={UI.stockValue} value={money(data.report.stockValue)} />
             <Stat label={UI.otherIssues} value={money(data.report.otherIssues)} />
-            <Stat label={UI.shortages} value={String(data.report.shortages.length)} tone={data.report.shortages.length ? 'warn' : 'ok'} />
+            <Stat
+              label={UI.shortages}
+              value={String(data.report.shortages.length)}
+              tone={data.report.shortages.length ? 'warn' : 'ok'}
+            />
           </div>
           {groups.length > 0 && (
             <Card className="border-amber-300">
@@ -663,11 +859,20 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
                     <div className="min-w-[240px] flex-1">
                       <div className="font-medium">{g[0].name}</div>
                       <div className="text-xs text-muted-foreground">
-                        {g.length}× · {g.map(u => u.invoiceNumber).filter(Boolean).slice(0, 3).join(', ')}
+                        {g.length}× ·{' '}
+                        {g
+                          .map(u => u.invoiceNumber)
+                          .filter(Boolean)
+                          .slice(0, 3)
+                          .join(', ')}
                         {g[0].sku && ` · ${g[0].sku}`}
                       </div>
                     </div>
-                    <select className="h-9 max-w-xs rounded-md border bg-background px-2 text-sm" defaultValue="" onChange={e => e.target.value && pair(g[0], e.target.value)}>
+                    <select
+                      className="h-9 max-w-xs rounded-md border bg-background px-2 text-sm"
+                      defaultValue=""
+                      onChange={e => e.target.value && pair(g[0], e.target.value)}
+                    >
                       <option value="">{UI.pickItem}</option>
                       {data.items.map(i => (
                         <option key={i.id} value={i.id}>
@@ -719,11 +924,22 @@ function FifoTab({ companyId, from, to, setFrom, setTo }: PeriodProps) {
   )
 }
 
-// ---------- Raport dla księgowej ----------
+// Raport dla księgowej
 
 interface Report {
   orders: { count: number; total: number; withInvoice: number; withoutInvoice: number; withoutInvoiceTotal: number }
-  providers: { provider: string; name: string; payments: number; paymentsCount: number; paymentsWithoutInvoice: number; refunds: number; fees: number; payouts: number; payoutsCount: number; payoutsOnStatement: number }[]
+  providers: {
+    provider: string
+    name: string
+    payments: number
+    paymentsCount: number
+    paymentsWithoutInvoice: number
+    refunds: number
+    fees: number
+    payouts: number
+    payoutsCount: number
+    payoutsOnStatement: number
+  }[]
   fifo: { cogs: number; stockValue: number } | null
   checks: { level: 'warn' | 'info'; text: string }[]
 }
@@ -748,7 +964,13 @@ function ReportTab({ companyId }: { companyId: string }) {
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <Label className="text-xs">{UI.month}</Label>
-          <Input type="month" value={month} onChange={e => setMonth(e.target.value)} className="h-9 w-44" />
+          <Input
+            aria-label={UI.month}
+            type="month"
+            value={month}
+            onChange={e => setMonth(e.target.value)}
+            className="h-9 w-44"
+          />
         </div>
         <Button variant="outline" asChild>
           <a href={`/api/ecommerce/report?companyId=${companyId}&month=${month}&format=csv`}>
@@ -830,7 +1052,7 @@ function ReportTab({ companyId }: { companyId: string }) {
   )
 }
 
-// ---------- Połączenia ----------
+// Połączenia
 
 function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: () => void }) {
   const [conns, setConns] = useState<Conn[] | null>(null)
@@ -845,7 +1067,9 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
 
   const load = useCallback(async () => {
     try {
-      const d = await api<{ can_manage: boolean; connections: Conn[] }>(`/api/ecommerce/connections?companyId=${companyId}`)
+      const d = await api<{ can_manage: boolean; connections: Conn[] }>(
+        `/api/ecommerce/connections?companyId=${companyId}`,
+      )
       setConns(d.connections)
       setCanManage(d.can_manage)
     } catch (e) {
@@ -877,11 +1101,14 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
     <div key={c.id} className="space-y-3 rounded-md border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="font-medium">{c.account_name}</span> {c.sandbox && <Badge variant="outline">{UI.sandbox}</Badge>}
+          <span className="font-medium">{c.account_name}</span>{' '}
+          {c.sandbox && <Badge variant="outline">{UI.sandbox}</Badge>}
           <div className="text-xs text-muted-foreground">
             {UI.lastSync}: {c.last_sync_at ? new Date(c.last_sync_at).toLocaleString(UI.locale) : UI.never}
           </div>
-          {c.last_error && <div className="text-xs text-red-600">{c.last_error}</div>}
+          {c.last_error && (
+            <div className={`text-xs ${c.partial ? 'text-amber-700' : 'text-red-600'}`}>{c.last_error}</div>
+          )}
         </div>
         <div className="flex gap-2">
           <Button
@@ -890,7 +1117,10 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
             disabled={!!busy}
             onClick={() =>
               call(c.id, async () => {
-                const r = await api<{ orders: number; ops: number }>('/api/ecommerce/sync', { method: 'POST', body: JSON.stringify({ companyId, connectionId: c.id }) })
+                const r = await api<{ orders: number; ops: number }>('/api/ecommerce/sync', {
+                  method: 'POST',
+                  body: JSON.stringify({ companyId, connectionId: c.id }),
+                })
                 toast.success(UI.synced(r.orders, r.ops))
                 onSynced()
               })
@@ -900,7 +1130,17 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
             {UI.syncOne}
           </Button>
           {canManage && (
-            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => window.confirm(UI.disconnectConfirm) && call(`d${c.id}`, () => api(`/api/ecommerce/connections?companyId=${companyId}&id=${c.id}`, { method: 'DELETE' }))}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!!busy}
+              onClick={() =>
+                window.confirm(UI.disconnectConfirm) &&
+                call(`d${c.id}`, () =>
+                  api(`/api/ecommerce/connections?companyId=${companyId}&id=${c.id}`, { method: 'DELETE' }),
+                )
+              }
+            >
               {UI.disconnect}
             </Button>
           )}
@@ -932,17 +1172,27 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
             <>
               <div>
                 <Label className="text-xs">{UI.vatRate}</Label>
-                <select name="vat_rate" defaultValue={c.settings.vat_rate} className="h-9 rounded-md border bg-background px-2">
+                <select
+                  aria-label={UI.vatRate}
+                  name="vat_rate"
+                  defaultValue={c.settings.vat_rate}
+                  className="h-9 rounded-md border bg-background px-2"
+                >
                   {VAT_RATES.map(v => (
                     <option key={v} value={v}>
-                      {v === 'bez' ? UI.noVat : `${v}%`}
+                      {v === 'zw' ? 'zw' : `${v}%`}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <Label className="text-xs">{UI.invoiceFor}</Label>
-                <select name="invoice_for" defaultValue={c.settings.invoice_for} className="h-9 rounded-md border bg-background px-2">
+                <select
+                  aria-label={UI.invoiceFor}
+                  name="invoice_for"
+                  defaultValue={c.settings.invoice_for}
+                  className="h-9 rounded-md border bg-background px-2"
+                >
                   <option value="all">{UI.invoiceForAll}</option>
                   <option value="required">{UI.invoiceForRequired}</option>
                 </select>
@@ -951,7 +1201,13 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
           )}
           <div>
             <Label className="text-xs">{UI.syncFrom}</Label>
-            <Input name="sync_from" type="date" defaultValue={c.sync_from ?? ''} className="h-9 w-40" />
+            <Input
+              aria-label={UI.syncFrom}
+              name="sync_from"
+              type="date"
+              defaultValue={c.sync_from ?? ''}
+              className="h-9 w-40"
+            />
           </div>
           <Button size="sm" type="submit" variant="outline" disabled={!!busy}>
             {UI.save}
@@ -977,15 +1233,28 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
               <div className="space-y-2">
                 <div>
                   <Label className="text-xs">{UI.promToken}</Label>
-                  <Input value={promToken} onChange={e => setPromToken(e.target.value)} type="password" autoComplete="off" />
+                  <Input
+                    aria-label={UI.promToken}
+                    value={promToken}
+                    onChange={e => setPromToken(e.target.value)}
+                    type="password"
+                    autoComplete="off"
+                  />
                 </div>
                 <Button
                   disabled={!!busy || !promToken}
                   onClick={() =>
-                    call('prom', async () => {
-                      await api('/api/ecommerce/connections', { method: 'POST', body: JSON.stringify({ companyId, platform: 'prom', token: promToken }) })
-                      setPromToken('')
-                    }, UI.connected)
+                    call(
+                      'prom',
+                      async () => {
+                        await api('/api/ecommerce/connections', {
+                          method: 'POST',
+                          body: JSON.stringify({ companyId, platform: 'prom', token: promToken }),
+                        })
+                        setPromToken('')
+                      },
+                      UI.connected,
+                    )
                   }
                 >
                   {busy === 'prom' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1006,20 +1275,43 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
               <div className="space-y-2">
                 <div>
                   <Label className="text-xs">{UI.rozetkaLogin}</Label>
-                  <Input value={rzLogin} onChange={e => setRzLogin(e.target.value)} autoComplete="off" />
+                  <Input
+                    aria-label={UI.rozetkaLogin}
+                    value={rzLogin}
+                    onChange={e => setRzLogin(e.target.value)}
+                    autoComplete="off"
+                  />
                 </div>
                 <div>
                   <Label className="text-xs">{UI.rozetkaPassword}</Label>
-                  <Input value={rzPassword} onChange={e => setRzPassword(e.target.value)} type="password" autoComplete="new-password" />
+                  <Input
+                    aria-label={UI.rozetkaPassword}
+                    value={rzPassword}
+                    onChange={e => setRzPassword(e.target.value)}
+                    type="password"
+                    autoComplete="new-password"
+                  />
                 </div>
                 <Button
                   disabled={!!busy || !rzLogin || !rzPassword}
                   onClick={() =>
-                    call('rozetka', async () => {
-                      await api('/api/ecommerce/connections', { method: 'POST', body: JSON.stringify({ companyId, platform: 'rozetka', login: rzLogin, password: rzPassword }) })
-                      setRzLogin('')
-                      setRzPassword('')
-                    }, UI.connected)
+                    call(
+                      'rozetka',
+                      async () => {
+                        await api('/api/ecommerce/connections', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            companyId,
+                            platform: 'rozetka',
+                            login: rzLogin,
+                            password: rzPassword,
+                          }),
+                        })
+                        setRzLogin('')
+                        setRzPassword('')
+                      },
+                      UI.connected,
+                    )
                   }
                 >
                   {busy === 'rozetka' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1040,20 +1332,38 @@ function ConnectionsTab({ companyId, onSynced }: { companyId: string; onSynced: 
               <div className="space-y-2">
                 <div>
                   <Label className="text-xs">{UI.clientId}</Label>
-                  <Input value={clientId} onChange={e => setClientId(e.target.value)} autoComplete="off" />
+                  <Input
+                    aria-label={UI.clientId}
+                    value={clientId}
+                    onChange={e => setClientId(e.target.value)}
+                    autoComplete="off"
+                  />
                 </div>
                 <div>
                   <Label className="text-xs">{UI.secret}</Label>
-                  <Input value={secret} onChange={e => setSecret(e.target.value)} type="password" autoComplete="new-password" />
+                  <Input
+                    aria-label={UI.secret}
+                    value={secret}
+                    onChange={e => setSecret(e.target.value)}
+                    type="password"
+                    autoComplete="new-password"
+                  />
                 </div>
                 <Button
                   disabled={!!busy || !clientId || !secret}
                   onClick={() =>
-                    call('paypal', async () => {
-                      await api('/api/ecommerce/connections', { method: 'POST', body: JSON.stringify({ companyId, platform: 'paypal', client_id: clientId, secret }) })
-                      setClientId('')
-                      setSecret('')
-                    }, UI.connected)
+                    call(
+                      'paypal',
+                      async () => {
+                        await api('/api/ecommerce/connections', {
+                          method: 'POST',
+                          body: JSON.stringify({ companyId, platform: 'paypal', client_id: clientId, secret }),
+                        })
+                        setClientId('')
+                        setSecret('')
+                      },
+                      UI.connected,
+                    )
                   }
                 >
                   {UI.paypalSave}

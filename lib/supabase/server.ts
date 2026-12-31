@@ -1,9 +1,10 @@
+import { pagedFetch } from '@/lib/supabase/paged-fetch'
 import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies, headers } from 'next/headers'
 import { SESSION_COOKIE, verifySession } from '@/lib/auth/session-token'
 import { piiFetch } from '@/lib/security/pii-at-rest'
-import { pagedFetch } from '@/lib/supabase/paged-fetch'
+import { SERVER_AUTH } from '@/lib/supabase/server-auth'
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -13,28 +14,22 @@ import { pagedFetch } from '@/lib/supabase/paged-fetch'
 export async function createClient() {
   const cookieStore = await cookies()
 
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            )
-          } catch {
-            // The "setAll" method was called from a Server Component.
-            // This can be ignored if you have middleware refreshing
-            // user sessions.
-          }
-        },
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll()
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
+        } catch {
+          // The "setAll" method was called from a Server Component.
+          // This can be ignored if you have middleware refreshing
+          // user sessions.
+        }
       },
     },
-  )
+  })
 }
 
 /**
@@ -49,7 +44,10 @@ export function createServiceRoleClient() {
   }
   // piiFetch: PESEL w bazie tylko zaszyfrowany (lib/security/pii-at-rest.ts), activityFetch: historia działań,
   // pagedFetch: wynik ponad 1000 wierszy w całości (limit PostgREST ucinał go po cichu)
-  return createSupabaseClient(url, key, { global: { fetch: (input, init) => piiFetch(input, init, ((i, o) => pagedFetch(i, o, activityFetch as typeof fetch)) as typeof fetch) } })
+  return createSupabaseClient(url, key, {
+    auth: SERVER_AUTH,
+    global: { fetch: (input, init) => piiFetch(input, init, activityFetch as typeof fetch) },
+  })
 }
 
 /** Nagłówki przekazywane z przeglądarki do bazy (ostrzeżenie „Ktoś zmienił to w międzyczasie”). */

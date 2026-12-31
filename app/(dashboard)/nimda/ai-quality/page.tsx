@@ -7,13 +7,39 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import {
-  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
 } from 'recharts'
 import {
-  AlertCircle, TrendingUp, TrendingDown, Activity, Zap, Clock, Eye, AlertTriangle,
-  CheckCircle2, XCircle, HelpCircle, Download, RefreshCw
+  AlertCircle,
+  TrendingUp,
+  TrendingDown,
+  Activity,
+  Zap,
+  Clock,
+  Eye,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  Download,
+  RefreshCw,
 } from 'lucide-react'
 
 interface AIMetrics {
@@ -96,24 +122,31 @@ export default function AIQualityDashboard() {
   const calculateIntentTiers = (patterns: any[]): IntentPerformance[] => {
     return patterns.map(p => ({
       ...p,
-      tier: p.success_rate >= 95 ? 'green' : p.success_rate >= 85 ? 'amber' : 'red'
+      tier: p.success_rate >= 95 ? 'green' : p.success_rate >= 85 ? 'amber' : 'red',
     }))
   }
 
   const getIntentTierColor = (tier: string) => {
     switch (tier) {
-      case 'green': return '#22c55e'
-      case 'amber': return '#f59e0b'
-      case 'red': return '#ef4444'
-      default: return '#6b7280'
+      case 'green':
+        return '#22c55e'
+      case 'amber':
+        return '#f59e0b'
+      case 'red':
+        return '#ef4444'
+      default:
+        return '#6b7280'
     }
   }
 
   const getTierIcon = (tier: string) => {
     switch (tier) {
-      case 'green': return <CheckCircle2 className="h-4 w-4 text-green-600" />
-      case 'amber': return <AlertTriangle className="h-4 w-4 text-amber-600" />
-      case 'red': return <XCircle className="h-4 w-4 text-red-600" />
+      case 'green':
+        return <CheckCircle2 className="h-4 w-4 text-green-700 dark:text-green-400" />
+      case 'amber':
+        return <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+      case 'red':
+        return <XCircle className="h-4 w-4 text-red-600" />
     }
   }
 
@@ -131,8 +164,9 @@ export default function AIQualityDashboard() {
         </div>
         <div className="flex gap-2">
           <select
+            aria-label="Okres"
             value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
+            onChange={e => setDateRange(e.target.value)}
             className="px-3 py-2 rounded-md border bg-background"
           >
             <option value="today">Dziś</option>
@@ -141,7 +175,13 @@ export default function AIQualityDashboard() {
             <option value="90days">Ostatnie 90 dni</option>
             <option value="all">Wszystkie</option>
           </select>
-          <Button onClick={() => { setRefreshing(true); fetchMetrics().then(() => setRefreshing(false)) }} disabled={refreshing}>
+          <Button
+            onClick={() => {
+              setRefreshing(true)
+              fetchMetrics().then(() => setRefreshing(false))
+            }}
+            disabled={refreshing}
+          >
             <RefreshCw className="h-4 w-4 mr-2" />
             Odśwież
           </Button>
@@ -155,7 +195,9 @@ export default function AIQualityDashboard() {
             <AlertCircle className="h-6 w-6 text-red-600" />
             <div>
               <p className="font-semibold text-red-900">Ostrzeżenie: Niska jakość AI</p>
-              <p className="text-sm text-red-800">Wskaźnik powodzenia AI ({metrics.aiSuccessRate.toFixed(1)}%) poniżej 85%</p>
+              <p className="text-sm text-red-800">
+                Wskaźnik powodzenia AI ({metrics.aiSuccessRate.toFixed(1)}%) poniżej 85%
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -164,10 +206,12 @@ export default function AIQualityDashboard() {
       {metrics && metrics.unknownIntentCount > metrics.totalMessages * 0.2 && (
         <Card className="border-amber-200 bg-amber-50">
           <CardContent className="pt-6 flex items-center gap-3">
-            <AlertTriangle className="h-6 w-6 text-amber-600" />
+            <AlertTriangle className="h-6 w-6 text-amber-700 dark:text-amber-400" />
             <div>
               <p className="font-semibold text-amber-900">Uwaga: Wysoki odsetek niezidentyfikowanych intencji</p>
-              <p className="text-sm text-amber-800">{metrics.unknownIntentCount} z {metrics.totalMessages} wiadomości nie zostały zakwalifikowane</p>
+              <p className="text-sm text-amber-800">
+                {metrics.unknownIntentCount} z {metrics.totalMessages} wiadomości nie zostały zakwalifikowane
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -182,7 +226,17 @@ export default function AIQualityDashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.totalMessages}</div>
-              <p className="text-xs text-muted-foreground">{({ today: 'dziś', '7days': 'z ostatnich 7 dni', '30days': 'z ostatnich 30 dni', '90days': 'z ostatnich 90 dni', all: 'od początku' } as Record<string, string>)[dateRange] ?? dateRange}</p>
+              <p className="text-xs text-muted-foreground">
+                {(
+                  {
+                    today: 'dziś',
+                    '7days': 'z ostatnich 7 dni',
+                    '30days': 'z ostatnich 30 dni',
+                    '90days': 'z ostatnich 90 dni',
+                    all: 'od początku',
+                  } as Record<string, string>
+                )[dateRange] ?? dateRange}
+              </p>
             </CardContent>
           </Card>
 
@@ -202,7 +256,9 @@ export default function AIQualityDashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.avgConfidence}%</div>
-              <div className={`text-xs font-semibold mt-1 ${metrics.avgConfidence >= 75 ? 'text-green-600' : 'text-amber-600'}`}>
+              <div
+                className={`text-xs font-semibold mt-1 ${metrics.avgConfidence >= 75 ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400'}`}
+              >
                 {metrics.avgConfidence >= 75 ? '✓ Dobra' : '⚠ Wymaga poprawy'}
               </div>
             </CardContent>
@@ -214,8 +270,14 @@ export default function AIQualityDashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.aiSuccessRate}%</div>
-              <div className={`text-xs font-semibold mt-1 ${metrics.aiSuccessRate >= 85 ? 'text-green-600' : metrics.aiSuccessRate >= 70 ? 'text-amber-600' : 'text-red-600'}`}>
-                {metrics.aiSuccessRate >= 85 ? '✓ Production' : metrics.aiSuccessRate >= 70 ? '⚠ Staging' : '✗ Disabled'}
+              <div
+                className={`text-xs font-semibold mt-1 ${metrics.aiSuccessRate >= 85 ? 'text-green-700 dark:text-green-400' : metrics.aiSuccessRate >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-red-600'}`}
+              >
+                {metrics.aiSuccessRate >= 85
+                  ? '✓ Production'
+                  : metrics.aiSuccessRate >= 70
+                    ? '⚠ Staging'
+                    : '✗ Disabled'}
               </div>
             </CardContent>
           </Card>
@@ -242,17 +304,18 @@ export default function AIQualityDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {intents.slice(0, 10).map((intent) => (
-                  <tr key={intent.intent_key} className="border-b hover:bg-row-hover [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]">
+                {intents.slice(0, 10).map(intent => (
+                  <tr
+                    key={intent.intent_key}
+                    className="border-b hover:bg-row-hover [&:hover>td:first-child]:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]"
+                  >
                     <td className="py-3 px-2">{intent.name}</td>
                     <td className="text-right py-3 px-2">{intent.usage_count}</td>
                     <td className="text-right py-3 px-2">{Math.round(intent.avg_confidence * 10) / 10}%</td>
                     <td className="text-right py-3 px-2">{Math.round(intent.success_rate)}%</td>
                     <td className="text-right py-3 px-2 text-red-600">{intent.wrong_classification_count}</td>
                     <td className="text-right py-3 px-2">
-                      <div className="flex justify-end">
-                        {getTierIcon(intent.tier)}
-                      </div>
+                      <div className="flex justify-end">{getTierIcon(intent.tier)}</div>
                     </td>
                   </tr>
                 ))}
@@ -279,9 +342,7 @@ export default function AIQualityDashboard() {
                       Intencja: {response.detectedIntent} • Pewność: {response.confidence}%
                     </p>
                   </div>
-                  <Badge variant="outline">
-                    {response.confidence < 50 ? 'Niska pewność' : 'Odrzucona'}
-                  </Badge>
+                  <Badge variant="outline">{response.confidence < 50 ? 'Niska pewność' : 'Odrzucona'}</Badge>
                 </div>
               </div>
             ))}
@@ -297,12 +358,14 @@ export default function AIQualityDashboard() {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={[
-                { name: 'Odpowiedzi AI', value: metrics.aiResponses },
-                { name: 'Zatwierdzono automatycznie', value: metrics.autoSentResponses },
-                { name: 'Oczekuje na zatwierdzenie', value: metrics.pendingApproval },
-                { name: 'Edytowano', value: metrics.editedByAccountant },
-              ]}>
+              <BarChart
+                data={[
+                  { name: 'Odpowiedzi AI', value: metrics.aiResponses },
+                  { name: 'Zatwierdzono automatycznie', value: metrics.autoSentResponses },
+                  { name: 'Oczekuje na zatwierdzenie', value: metrics.pendingApproval },
+                  { name: 'Edytowano', value: metrics.editedByAccountant },
+                ]}
+              >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} interval={0} />
                 <YAxis />
@@ -326,7 +389,7 @@ export default function AIQualityDashboard() {
                 <Pie
                   data={intents.slice(0, 8).map(i => ({
                     name: i.name.substring(0, 20),
-                    value: i.usage_count
+                    value: i.usage_count,
                   }))}
                   cx="50%"
                   cy="50%"
@@ -337,7 +400,12 @@ export default function AIQualityDashboard() {
                   dataKey="value"
                 >
                   {intents.slice(0, 8).map((_, idx) => (
-                    <Cell key={idx} fill={['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'][idx]} />
+                    <Cell
+                      key={idx}
+                      fill={
+                        ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'][idx]
+                      }
+                    />
                   ))}
                 </Pie>
                 <Tooltip />
@@ -358,16 +426,21 @@ export default function AIQualityDashboard() {
             <label className="text-sm font-medium">Próg pewności do automatycznej odpowiedzi</label>
             <div className="flex gap-2 mt-2">
               <Input
+                aria-label="Próg pewności do automatycznej odpowiedzi"
                 type="number"
                 min="0"
                 max="100"
                 value={threshold}
-                onChange={(e) => setThreshold(Number(e.target.value))}
+                onChange={e => setThreshold(Number(e.target.value))}
                 className="max-w-[120px]"
               />
-              <Button variant="outline" onClick={handleSaveThreshold}>Zapisz</Button>
+              <Button variant="outline" onClick={handleSaveThreshold}>
+                Zapisz
+              </Button>
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Tylko odpowiedzi z pewością powyżej tego progu będą wysyłane automatycznie</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Tylko odpowiedzi z pewością powyżej tego progu będą wysyłane automatycznie
+            </p>
           </div>
         </CardContent>
       </Card>

@@ -10,7 +10,8 @@ import { translateText, type Dict } from './core'
  */
 
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const
-const SKIP_SELECTOR = '[data-no-i18n],[translate="no"],script,style,noscript,textarea,code,pre,[contenteditable="true"],.invoice-sheet'
+const SKIP_SELECTOR =
+  '[data-no-i18n],[translate="no"],script,style,noscript,textarea,code,pre,[contenteditable="true"],.invoice-sheet'
 
 interface NodeState {
   pl: string

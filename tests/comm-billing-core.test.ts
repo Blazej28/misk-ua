@@ -75,24 +75,59 @@ describe('comm-billing core (28E)', () => {
       rate({ client_price: 9, valid_from: '2027-01-01' }),
       rate({ client_price: 8, active: false, valid_from: '2026-12-05' }),
     ]
-    expect(pickRate(rates, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', at })?.client_price).toBe(0.3)
-    expect(pickRate(rates, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'SK', at })?.client_price).toBe(0.5)
-    expect(pickRate(rates, { plan: 'business', channel: 'whatsapp', category: 'utility', country: 'SK', at })?.client_price).toBe(1)
+    expect(
+      pickRate(rates, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', at })
+        ?.client_price,
+    ).toBe(0.3)
+    expect(
+      pickRate(rates, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'SK', at })
+        ?.client_price,
+    ).toBe(0.5)
+    expect(
+      pickRate(rates, { plan: 'business', channel: 'whatsapp', category: 'utility', country: 'SK', at })?.client_price,
+    ).toBe(1)
     expect(pickRate(rates, { plan: 'business', channel: 'sms', category: 'sms', country: 'PL', at })).toBeNull()
   })
 
   it('wycena: cena stała, marża %, brak stawki', () => {
-    const q = quote([rate({ channel: 'sms', category: 'sms', provider_cost: 0.0457, client_price: 0.28 })], fx, { plan: 'business_plus', channel: 'sms', category: 'sms', country: 'PL', units: 2, at })
+    const q = quote([rate({ channel: 'sms', category: 'sms', provider_cost: 0.0457, client_price: 0.28 })], fx, {
+      plan: 'business_plus',
+      channel: 'sms',
+      category: 'sms',
+      country: 'PL',
+      units: 2,
+      at,
+    })
     expect(q?.price).toBe(0.56)
     expect(q?.providerCost).toBe(0.0914)
-    const m = quote([rate({ client_price: null, margin_pct: 100 })], fx, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at })
+    const m = quote([rate({ client_price: null, margin_pct: 100 })], fx, {
+      plan: 'business_plus',
+      channel: 'whatsapp',
+      category: 'utility',
+      country: 'PL',
+      units: 1,
+      at,
+    })
     expect(m?.price).toBeCloseTo(0.0122 * 3.65 * 2, 4)
     // Business Plus bez stawki: nie wysyłamy automatycznie (MiSK nie dopłaca)
-    expect(quote([], fx, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at })).toBeNull()
+    expect(
+      quote([], fx, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at }),
+    ).toBeNull()
     // Business bez stawki: 0 (firma płaci dostawcy sama)
-    expect(quote([], fx, { plan: 'business', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at })?.price).toBe(0)
+    expect(
+      quote([], fx, { plan: 'business', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at })?.price,
+    ).toBe(0)
     // Marża bez kursu waluty – brak ceny
-    expect(quote([rate({ client_price: null, margin_pct: 50, cost_currency: 'GBP' })], fx, { plan: 'business_plus', channel: 'whatsapp', category: 'utility', country: 'PL', units: 1, at })).toBeNull()
+    expect(
+      quote([rate({ client_price: null, margin_pct: 50, cost_currency: 'GBP' })], fx, {
+        plan: 'business_plus',
+        channel: 'whatsapp',
+        category: 'utility',
+        country: 'PL',
+        units: 1,
+        at,
+      }),
+    ).toBeNull()
   })
 
   it('rozliczenie: zwrot przy błędzie, korekta kategorii', () => {

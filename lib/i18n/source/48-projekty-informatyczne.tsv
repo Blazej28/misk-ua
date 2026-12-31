@@ -1,0 +1,179 @@
+Usługi i koszty	Services and costs	Dienste und Kosten	Сервисы и расходы	Сервіси та витрати
+Gdzie projekt ma domenę, serwer, bazę czy tokeny i ile to kosztuje. To podgląd: do kosztów firmy i wyniku projektu wchodzi faktura z Zakupów, więc nic nie liczy się dwa razy.	Where the project keeps its domain, server, database or tokens and what they cost. This is an overview: company costs and the project result use the invoice from Purchases, so nothing is counted twice.	Wo Domain, Server, Datenbank oder Tokens des Projekts liegen und was sie kosten. Das ist eine Übersicht: In die Firmenkosten und das Projektergebnis geht die Rechnung aus den Einkäufen ein, daher wird nichts doppelt gezählt.	Где у проекта домен, сервер, база или токены и сколько это стоит. Это обзор: в расходы фирмы и результат проекта входит счёт из Закупок, поэтому ничего не считается дважды.	Де в проєкту домен, сервер, база чи токени і скільки це коштує. Це огляд: у витрати фірми та результат проєкту входить рахунок із Закупівель, тому нічого не рахується двічі.
+Zgłoś, czego brakuje	Tell us what is missing	Melden, was fehlt	Сообщить, чего не хватает	Повідомити, чого бракує
+Pliki projektu	Project files	Projektdateien	Файлы проекта	Файли проєкту
+Brak usług. „Dodaj usługę” zapisuje, gdzie jest np. domena albo serwer. Koszt wpiszesz ręcznie, jako stałą kwotę albo pobierze się sam z portalu (Vercel, GitHub, Amazon AWS, OpenAI, Claude, DigitalOcean).	No services yet. “Add service” records where e.g. the domain or server is. Enter the cost by hand, as a fixed amount, or let it be fetched from the portal (Vercel, GitHub, Amazon AWS, OpenAI, Claude, DigitalOcean).	Noch keine Dienste. „Dienst hinzufügen“ speichert, wo z. B. Domain oder Server liegen. Die Kosten geben Sie von Hand oder als festen Betrag ein, oder sie werden aus dem Portal geladen (Vercel, GitHub, Amazon AWS, OpenAI, Claude, DigitalOcean).	Сервисов пока нет. «Добавить сервис» сохраняет, где находится, например, домен или сервер. Стоимость можно ввести вручную, как постоянную сумму, или она загрузится сама с портала (Vercel, GitHub, Amazon AWS, OpenAI, Claude, DigitalOcean).	Сервісів ще немає. «Додати сервіс» зберігає, де розташований, наприклад, домен чи сервер. Вартість можна ввести вручну, як сталу суму, або вона завантажиться сама з порталу (Vercel, GitHub, Amazon AWS, OpenAI, Claude, DigitalOcean).
+W tym miesiącu	This month	In diesem Monat	В этом месяце	Цього місяця
+Miesiąc wcześniej	Previous month	Im Vormonat	Месяцем ранее	Місяцем раніше
+Ostatnie {n} miesięcy	Last {n} months	Letzte {n} Monate	Последние {n} месяцев	Останні {n} місяців
+Zużycie w miesiącu	Usage this month	Verbrauch im Monat	Расход за месяц	Використання за місяць
+Zużycie	Usage	Verbrauch	Расход	Використання
+bez {n} kwot, czekają na kurs	without {n} amounts awaiting an exchange rate	ohne {n} Beträge, die auf den Wechselkurs warten	без {n} сумм, ожидают курса	без {n} сум, чекають на курс
+Wpisz koszt	Enter cost	Kosten eingeben	Ввести стоимость	Ввести вартість
+Zmień koszt	Change cost	Kosten ändern	Изменить стоимость	Змінити вартість
+wpisane ręcznie	entered by hand	von Hand eingegeben	введено вручную	введено вручну
+stała kwota	fixed amount	fester Betrag	постоянная сумма	стала сума
+Stała kwota	Fixed amount	Fester Betrag	Постоянная сумма	Стала сума
+Wpisuję co miesiąc	I enter it monthly	Ich gebe sie monatlich ein	Ввожу каждый месяц	Вводжу щомісяця
+wpisuję co miesiąc	entered monthly	monatliche Eingabe	ввожу каждый месяц	вводжу щомісяця
+Pobieraj automatycznie	Fetch automatically	Automatisch laden	Загружать автоматически	Завантажувати автоматично
+pobieraj automatycznie	fetched automatically	automatisch geladen	загружается автоматически	завантажується автоматично
+Koszty po miesiącach	Costs by month	Kosten nach Monaten	Расходы по месяцам	Витрати за місяцями
+Nie ma jeszcze kosztów.	No costs yet.	Noch keine Kosten.	Расходов пока нет.	Витрат ще немає.
+Usuń koszt	Delete cost	Kosten löschen	Удалить расход	Видалити витрату
+Ostatnie pobieranie	Last fetched	Zuletzt geladen	Последняя загрузка	Останнє завантаження
+Odnowienie	Renewal	Verlängerung	Продление	Подовження
+Odnowienie (jeśli jest)	Renewal (if any)	Verlängerung (falls vorhanden)	Продление (если есть)	Подовження (якщо є)
+odnowienie dziś	renews today	Verlängerung heute	продление сегодня	подовження сьогодні
+odnowienie minęło	renewal date passed	Verlängerung überfällig	срок продления прошёл	термін подовження минув
+odnowienie za {n} dni	renews in {n} days	Verlängerung in {n} Tagen	продление через {n} дн.	подовження через {n} дн.
+Klucze i hasła	Keys and passwords	Schlüssel und Passwörter	Ключи и пароли	Ключі та паролі
+Dodaj klucz	Add key	Schlüssel hinzufügen	Добавить ключ	Додати ключ
+Usuń klucz	Delete key	Schlüssel löschen	Удалить ключ	Видалити ключ
+Nie ma zapisanych kluczy.	No saved keys.	Keine gespeicherten Schlüssel.	Сохранённых ключей нет.	Збережених ключів немає.
+Klucze widzi tylko właściciel i administrator firmy.	Only the company owner and administrator can see the keys.	Die Schlüssel sehen nur Inhaber und Administrator der Firma.	Ключи видят только владелец и администратор фирмы.	Ключі бачать лише власник та адміністратор фірми.
+Klucze widzi tylko właściciel albo administrator firmy	Only the company owner or administrator can see the keys	Die Schlüssel sieht nur der Inhaber oder Administrator der Firma	Ключи видит только владелец или администратор фирмы	Ключі бачить лише власник або адміністратор фірми
+ostatnio pokazany	last shown	zuletzt angezeigt	последний показ	останній показ
+Usunąć klucz „{n}”? Nie da się go odzyskać.	Delete the key “{n}”? It cannot be recovered.	Schlüssel „{n}“ löschen? Er lässt sich nicht wiederherstellen.	Удалить ключ «{n}»? Восстановить его нельзя.	Видалити ключ «{n}»? Відновити його не можна.
+Usunąć „{n}” razem z historią kosztów i kluczami?	Delete “{n}” together with its cost history and keys?	„{n}“ samt Kostenverlauf und Schlüsseln löschen?	Удалить «{n}» вместе с историей расходов и ключами?	Видалити «{n}» разом з історією витрат і ключами?
+Usunięto usługę	Service deleted	Dienst gelöscht	Сервис удалён	Сервіс видалено
+Pobrano koszty	Costs fetched	Kosten geladen	Расходы загружены	Витрати завантажено
+dodano do projektu	added to the project	zum Projekt hinzugefügt	добавлено в проект	додано до проєкту
+nie udało się dodać pliku	could not add the file	Datei konnte nicht hinzugefügt werden	не удалось добавить файл	не вдалося додати файл
+ten plik już jest w Moich dokumentach	this file is already in My documents	diese Datei ist bereits in „Meine Dokumente“	этот файл уже есть в Моих документах	цей файл уже є в Моїх документах
+Popraw usługę	Edit service	Dienst bearbeiten	Изменить сервис	Змінити сервіс
+Serwer, domena, baza, tokeny AI, program… Zapisz, gdzie to jest i ile kosztuje.	Server, domain, database, AI tokens, software… Record where it is and what it costs.	Server, Domain, Datenbank, KI-Tokens, Programm… Speichern Sie, wo es liegt und was es kostet.	Сервер, домен, база, токены ИИ, программа… Запишите, где это и сколько стоит.	Сервер, домен, база, токени ШІ, програма… Запишіть, де це і скільки коштує.
+Portal	Portal	Portal	Портал	Портал
+Inny portal	Other portal	Anderes Portal	Другой портал	Інший портал
+koszt sam się pobiera	cost is fetched automatically	Kosten werden automatisch geladen	стоимость загружается сама	вартість завантажується сама
+Co to jest	What it is	Was es ist	Что это	Що це
+Login albo konto	Login or account	Login oder Konto	Логин или аккаунт	Логін або акаунт
+na jakim koncie to jest	which account it is on	auf welchem Konto es liegt	на каком аккаунте это	на якому акаунті це
+Link do panelu	Link to the panel	Link zum Panel	Ссылка на панель	Посилання на панель
+np. Domena moja-aplikacja.pl	e.g. Domain my-app.com	z. B. Domain meine-app.de	напр. Домен my-app.com	напр. Домен my-app.com
+Domena	Domain	Domain	Домен	Домен
+Serwer i hosting	Server and hosting	Server und Hosting	Сервер и хостинг	Сервер і хостинг
+Kod i repozytorium	Code and repository	Code und Repository	Код и репозиторий	Код і репозиторій
+AI i tokeny	AI and tokens	KI und Tokens	ИИ и токены	ШІ та токени
+E-mail, SMS, wiadomości	E-mail, SMS, messages	E-Mail, SMS, Nachrichten	E-mail, SMS, сообщения	E-mail, SMS, повідомлення
+Narzędzia i licencje	Tools and licences	Werkzeuge und Lizenzen	Инструменты и лицензии	Інструменти та ліцензії
+Ten portal nie ma jeszcze automatycznego pobierania. Wpisz kwotę ręcznie albo użyj „Zgłoś, czego brakuje”.	This portal has no automatic fetching yet. Enter the amount by hand or use “Tell us what is missing”.	Dieses Portal hat noch keinen automatischen Abruf. Geben Sie den Betrag von Hand ein oder nutzen Sie „Melden, was fehlt“.	Для этого портала автоматической загрузки пока нет. Введите сумму вручную или нажмите «Сообщить, чего не хватает».	Для цього порталу автоматичного завантаження ще немає. Введіть суму вручну або натисніть «Повідомити, чого бракує».
+Ten portal nie ma jeszcze automatycznego pobierania	This portal has no automatic fetching yet	Dieses Portal hat noch keinen automatischen Abruf	Для этого портала автоматической загрузки пока нет	Для цього порталу автоматичного завантаження ще немає
+Automatyczne pobieranie włącza właściciel albo administrator firmy.	Automatic fetching is turned on by the company owner or administrator.	Den automatischen Abruf aktiviert der Inhaber oder Administrator der Firma.	Автоматическую загрузку включает владелец или администратор фирмы.	Автоматичне завантаження вмикає власник або адміністратор фірми.
+MiSK pobiera koszt raz dziennie. Od razu po zapisaniu pobierze trzy ostatnie miesiące.	MiSK fetches the cost once a day. Right after saving it fetches the last three months.	MiSK lädt die Kosten einmal täglich. Direkt nach dem Speichern werden die letzten drei Monate geladen.	MiSK загружает стоимость раз в день. Сразу после сохранения загрузит три последних месяца.	MiSK завантажує вартість раз на день. Одразу після збереження завантажить три останні місяці.
+Kwota dopisuje się sama w każdym okresie. Zmiana kwoty działa od bieżącego miesiąca.	The amount is added automatically every period. A changed amount applies from the current month.	Der Betrag wird in jedem Zeitraum automatisch eingetragen. Eine Änderung gilt ab dem laufenden Monat.	Сумма добавляется сама в каждом периоде. Изменение суммы действует с текущего месяца.	Сума додається сама в кожному періоді. Зміна суми діє з поточного місяця.
+Kwotę i zużycie wpisujesz przy wybranym miesiącu na liście usług.	You enter the amount and usage for the selected month in the service list.	Betrag und Verbrauch tragen Sie beim gewählten Monat in der Diensteliste ein.	Сумму и расход вводите для выбранного месяца в списке сервисов.	Суму та використання вводите для вибраного місяця у списку сервісів.
+Jak często	How often	Wie oft	Как часто	Як часто
+co miesiąc	monthly	monatlich	каждый месяц	щомісяця
+raz w roku	once a year	einmal im Jahr	раз в год	раз на рік
+Pierwsza opłata	First payment	Erste Zahlung	Первый платёж	Перший платіж
+Klucz zapisujemy zaszyfrowany i używamy tylko do odczytu kosztów.	The key is stored encrypted and used only to read costs.	Der Schlüssel wird verschlüsselt gespeichert und nur zum Lesen der Kosten verwendet.	Ключ хранится зашифрованным и используется только для чтения расходов.	Ключ зберігається зашифрованим і використовується лише для читання витрат.
+wklej klucz	paste the key	Schlüssel einfügen	вставьте ключ	вставте ключ
+np. kto ma dostęp, co tam stoi. Haseł tu nie wpisuj, mają osobne miejsce.	e.g. who has access, what runs there. Do not type passwords here, they have their own place.	z. B. wer Zugriff hat, was dort läuft. Keine Passwörter hier eintragen, dafür gibt es einen eigenen Platz.	напр. у кого доступ, что там размещено. Пароли сюда не вводите, для них есть отдельное место.	напр. хто має доступ, що там розміщено. Паролі сюди не вводьте, для них є окреме місце.
+Usługa zakończona (nowe koszty się nie dopisują, historia zostaje)	Service ended (no new costs are added, the history stays)	Dienst beendet (keine neuen Kosten, der Verlauf bleibt)	Сервис завершён (новые расходы не добавляются, история остаётся)	Сервіс завершено (нові витрати не додаються, історія залишається)
+Zapisano usługę	Service saved	Dienst gespeichert	Сервис сохранён	Сервіс збережено
+Zapisano i pobrano koszty	Saved and costs fetched	Gespeichert und Kosten geladen	Сохранено, расходы загружены	Збережено, витрати завантажено
+Usługa zapisana, ale koszt się nie pobrał.	Service saved, but the cost could not be fetched.	Dienst gespeichert, aber die Kosten konnten nicht geladen werden.	Сервис сохранён, но стоимость не загрузилась.	Сервіс збережено, але вартість не завантажилася.
+Zapisz koszt	Save cost	Kosten speichern	Сохранить расход	Зберегти витрату
+Zapisano koszt	Cost saved	Kosten gespeichert	Расход сохранён	Витрату збережено
+Kwota za wybrany miesiąc i, jeśli chcesz, zużycie (np. tokeny).	The amount for the selected month and, if you like, the usage (e.g. tokens).	Betrag für den gewählten Monat und, wenn Sie möchten, der Verbrauch (z. B. Tokens).	Сумма за выбранный месяц и, если хотите, расход (напр. токены).	Сума за вибраний місяць і, якщо хочете, використання (напр. токени).
+Kwota wpisana ręcznie zostaje i nie zmienia jej automat.	An amount entered by hand stays and is not changed automatically.	Ein von Hand eingegebener Betrag bleibt und wird nicht automatisch geändert.	Введённая вручную сумма остаётся, автоматика её не меняет.	Введена вручну сума залишається, автоматика її не змінює.
+np. tokeny	e.g. tokens	z. B. Tokens	напр. токены	напр. токени
+Zapisujemy go zaszyfrowany. Zobaczy go tylko właściciel i administrator firmy.	It is stored encrypted. Only the company owner and administrator can see it.	Er wird verschlüsselt gespeichert. Nur Inhaber und Administrator der Firma können ihn sehen.	Он хранится зашифрованным. Увидят его только владелец и администратор фирмы.	Він зберігається зашифрованим. Побачать його лише власник та адміністратор фірми.
+Klucz albo hasło	Key or password	Schlüssel oder Passwort	Ключ или пароль	Ключ або пароль
+Zapisz klucz	Save key	Schlüssel speichern	Сохранить ключ	Зберегти ключ
+Zapisano klucz	Key saved	Schlüssel gespeichert	Ключ сохранён	Ключ збережено
+np. hasło do panelu, klucz API	e.g. panel password, API key	z. B. Panel-Passwort, API-Schlüssel	напр. пароль к панели, ключ API	напр. пароль до панелі, ключ API
+Napisz, z jakiego portalu mamy pobierać koszty albo co jeszcze przydałoby się w projekcie.	Tell us which portal we should fetch costs from or what else would help in the project.	Schreiben Sie, aus welchem Portal wir Kosten laden sollen oder was im Projekt noch nützlich wäre.	Напишите, с какого портала загружать расходы или что ещё пригодилось бы в проекте.	Напишіть, з якого порталу завантажувати витрати або що ще стало б у пригоді в проєкті.
+Portal albo funkcja	Portal or feature	Portal oder Funktion	Портал или функция	Портал або функція
+Co ma pokazywać	What it should show	Was es zeigen soll	Что должно показывать	Що має показувати
+np. koszt miesiąca i liczbę zapytań	e.g. the monthly cost and number of requests	z. B. Monatskosten und Anzahl der Anfragen	напр. стоимость за месяц и число запросов	напр. вартість за місяць і кількість запитів
+np. Google Cloud	e.g. Google Cloud	z. B. Google Cloud	напр. Google Cloud	напр. Google Cloud
+E-mail do odpowiedzi	E-mail for our reply	E-Mail für die Antwort	E-mail для ответа	E-mail для відповіді
+Dziękujemy, zgłoszenie jest u nas	Thank you, we have received your request	Danke, Ihre Meldung ist bei uns	Спасибо, обращение у нас	Дякуємо, звернення у нас
+Token Vercel	Vercel token	Vercel-Token	Токен Vercel	Токен Vercel
+Token GitHub (fine-grained)	GitHub token (fine-grained)	GitHub-Token (fine-grained)	Токен GitHub (fine-grained)	Токен GitHub (fine-grained)
+Vercel → Account Settings → Tokens → Create. Konto musi mieć dostęp do rozliczeń zespołu.	Vercel → Account Settings → Tokens → Create. The account must have access to the team's billing.	Vercel → Account Settings → Tokens → Create. Das Konto braucht Zugriff auf die Abrechnung des Teams.	Vercel → Account Settings → Tokens → Create. У аккаунта должен быть доступ к биллингу команды.	Vercel → Account Settings → Tokens → Create. Акаунт повинен мати доступ до білінгу команди.
+Zespół (ID albo nazwa z adresu)	Team (ID or name from the address)	Team (ID oder Name aus der Adresse)	Команда (ID или имя из адреса)	Команда (ID або назва з адреси)
+np. team_… albo moja-firma	e.g. team_… or my-company	z. B. team_… oder meine-firma	напр. team_… или my-company	напр. team_… або my-company
+Tylko projekty Vercel (po przecinku)	Only these Vercel projects (comma-separated)	Nur diese Vercel-Projekte (mit Komma getrennt)	Только проекты Vercel (через запятую)	Лише проєкти Vercel (через кому)
+puste = cały zespół	empty = whole team	leer = ganzes Team	пусто = вся команда	порожньо = уся команда
+puste = wszystkie	empty = all	leer = alle	пусто = все	порожньо = усі
+GitHub → Settings → Developer settings → Fine-grained tokens. Uprawnienie do odczytu: „Plan” (konto osobiste) albo „Administration” (organizacja).	GitHub → Settings → Developer settings → Fine-grained tokens. Read permission: “Plan” (personal account) or “Administration” (organisation).	GitHub → Settings → Developer settings → Fine-grained tokens. Leserecht: „Plan“ (persönliches Konto) oder „Administration“ (Organisation).	GitHub → Settings → Developer settings → Fine-grained tokens. Право чтения: «Plan» (личный аккаунт) или «Administration» (организация).	GitHub → Settings → Developer settings → Fine-grained tokens. Право читання: «Plan» (особистий акаунт) або «Administration» (організація).
+Konto albo organizacja	Account or organisation	Konto oder Organisation	Аккаунт или организация	Акаунт або організація
+np. moja-firma	e.g. my-company	z. B. meine-firma	напр. my-company	напр. my-company
+Tylko repozytoria (po przecinku)	Only these repositories (comma-separated)	Nur diese Repositories (mit Komma getrennt)	Только репозитории (через запятую)	Лише репозиторії (через кому)
+AWS → IAM → użytkownik z uprawnieniem ce:GetCostAndUsage → Access keys. Amazon dolicza {n} USD za każde pobranie (raz dziennie to ok. {n} USD miesięcznie).	AWS → IAM → user with the ce:GetCostAndUsage permission → Access keys. Amazon charges {n} USD per fetch (once a day is about {n} USD a month).	AWS → IAM → Benutzer mit dem Recht ce:GetCostAndUsage → Access keys. Amazon berechnet {n} USD pro Abruf (einmal täglich sind das ca. {n} USD im Monat).	AWS → IAM → пользователь с правом ce:GetCostAndUsage → Access keys. Amazon берёт {n} USD за каждую загрузку (раз в день это около {n} USD в месяц).	AWS → IAM → користувач із правом ce:GetCostAndUsage → Access keys. Amazon бере {n} USD за кожне завантаження (раз на день це близько {n} USD на місяць).
+Tylko tag (Klucz=Wartość)	Only this tag (Key=Value)	Nur dieses Tag (Schlüssel=Wert)	Только тег (Ключ=Значение)	Лише тег (Ключ=Значення)
+np. Projekt=Aplikacja; puste = całe konto	e.g. Project=App; empty = whole account	z. B. Projekt=App; leer = ganzes Konto	напр. Project=App; пусто = весь аккаунт	напр. Project=App; порожньо = увесь акаунт
+OpenAI → Organization settings → Admin keys (zwykły klucz API nie ma dostępu do kosztów).	OpenAI → Organization settings → Admin keys (a regular API key has no access to costs).	OpenAI → Organization settings → Admin keys (ein normaler API-Schlüssel hat keinen Zugriff auf Kosten).	OpenAI → Organization settings → Admin keys (у обычного ключа API нет доступа к расходам).	OpenAI → Organization settings → Admin keys (звичайний ключ API не має доступу до витрат).
+Tylko projekty OpenAI (ID po przecinku)	Only these OpenAI projects (IDs, comma-separated)	Nur diese OpenAI-Projekte (IDs, mit Komma getrennt)	Только проекты OpenAI (ID через запятую)	Лише проєкти OpenAI (ID через кому)
+np. proj_…; puste = wszystkie	e.g. proj_…; empty = all	z. B. proj_…; leer = alle	напр. proj_…; пусто = все	напр. proj_…; порожньо = усі
+Claude Console → Settings → Admin keys (sk-ant-admin…). Wymaga konta organizacji; zwykły klucz API nie wystarczy.	Claude Console → Settings → Admin keys (sk-ant-admin…). Requires an organisation account; a regular API key is not enough.	Claude Console → Settings → Admin keys (sk-ant-admin…). Erfordert ein Organisationskonto; ein normaler API-Schlüssel reicht nicht.	Claude Console → Settings → Admin keys (sk-ant-admin…). Нужен аккаунт организации; обычного ключа API недостаточно.	Claude Console → Settings → Admin keys (sk-ant-admin…). Потрібен акаунт організації; звичайного ключа API недостатньо.
+Tylko obszary robocze (ID po przecinku)	Only these workspaces (IDs, comma-separated)	Nur diese Arbeitsbereiche (IDs, mit Komma getrennt)	Только рабочие пространства (ID через запятую)	Лише робочі простори (ID через кому)
+np. wrkspc_…; puste = wszystkie	e.g. wrkspc_…; empty = all	z. B. wrkspc_…; leer = alle	напр. wrkspc_…; пусто = все	напр. wrkspc_…; порожньо = усі
+DigitalOcean → API → Tokens, zakres billing:read. Koszt dotyczy całego konta.	DigitalOcean → API → Tokens, scope billing:read. The cost covers the whole account.	DigitalOcean → API → Tokens, Bereich billing:read. Die Kosten gelten für das ganze Konto.	DigitalOcean → API → Tokens, область billing:read. Стоимость относится ко всему аккаунту.	DigitalOcean → API → Tokens, область billing:read. Вартість стосується всього акаунта.
+Wklej klucz do pobierania kosztów	Paste the key for fetching costs	Fügen Sie den Schlüssel zum Laden der Kosten ein	Вставьте ключ для загрузки расходов	Вставте ключ для завантаження витрат
+Klucz dodaje tylko właściciel albo administrator firmy	Only the company owner or administrator can add a key	Einen Schlüssel fügt nur der Inhaber oder Administrator der Firma hinzu	Ключ добавляет только владелец или администратор фирмы	Ключ додає лише власник або адміністратор фірми
+Połączenie z portalem zmienia tylko właściciel albo administrator firmy	Only the company owner or administrator can change the portal connection	Die Portalverbindung ändert nur der Inhaber oder Administrator der Firma	Подключение к порталу меняет только владелец или администратор фирмы	Підключення до порталу змінює лише власник або адміністратор фірми
+Ta usługa ma zapisane klucze. Usunie ją właściciel albo administrator firmy.	This service has saved keys. The company owner or administrator can delete it.	Dieser Dienst hat gespeicherte Schlüssel. Löschen kann ihn der Inhaber oder Administrator der Firma.	У этого сервиса есть сохранённые ключи. Удалить его может владелец или администратор фирмы.	У цього сервісу є збережені ключі. Видалити його може власник або адміністратор фірми.
+Koszty były pobierane przed chwilą. Spróbuj za minutę.	Costs were fetched a moment ago. Try again in a minute.	Die Kosten wurden gerade geladen. Versuchen Sie es in einer Minute erneut.	Расходы загружались только что. Попробуйте через минуту.	Витрати завантажувалися щойно. Спробуйте за хвилину.
+W demo nie łączymy się z prawdziwymi kontami	The demo does not connect to real accounts	In der Demo verbinden wir uns nicht mit echten Konten	В демо мы не подключаемся к настоящим аккаунтам	У демо ми не підключаємося до справжніх акаунтів
+Podaj nazwę usługi albo portalu	Enter the name of the service or portal	Geben Sie den Namen des Dienstes oder Portals an	Укажите название сервиса или портала	Вкажіть назву сервісу або порталу
+Nieprawidłowy link do panelu	Invalid panel link	Ungültiger Panel-Link	Неверная ссылка на панель	Неправильне посилання на панель
+Podaj stałą kwotę i datę pierwszej opłaty	Enter the fixed amount and the date of the first payment	Geben Sie den festen Betrag und das Datum der ersten Zahlung an	Укажите постоянную сумму и дату первого платежа	Вкажіть сталу суму та дату першого платежу
+Tag Amazona wpisz jako Klucz=Wartość	Enter the Amazon tag as Key=Value	Geben Sie das Amazon-Tag als Schlüssel=Wert ein	Введите тег Amazon как Ключ=Значение	Введіть тег Amazon як Ключ=Значення
+Nieprawidłowe zużycie	Invalid usage	Ungültiger Verbrauch	Неверный расход	Неправильне використання
+Podaj nazwę i wartość klucza	Enter the key's name and value	Geben Sie Name und Wert des Schlüssels an	Укажите название и значение ключа	Вкажіть назву та значення ключа
+Klucz jest za długi	The key is too long	Der Schlüssel ist zu lang	Ключ слишком длинный	Ключ задовгий
+Nie udało się odszyfrować klucza	The key could not be decrypted	Der Schlüssel konnte nicht entschlüsselt werden	Не удалось расшифровать ключ	Не вдалося розшифрувати ключ
+Projekt informatyczny	IT project	IT-Projekt	ИТ-проект	ІТ-проєкт
+Dodaj usługę	Add service	Dienst hinzufügen	Добавить сервис	Додати сервіс
+Pobierz teraz	Fetch now	Jetzt laden	Загрузить сейчас	Завантажити зараз
+Gdzie	Where	Wo	Где	Де
+Usługa	Service	Dienst	Услуга	Послуга
+zakończona	ended	beendet	завершена	завершена
+Pokaż	Show	Anzeigen	Показать	Показати
+Połącz z fakturą	Link to an invoice	Mit Rechnung verbinden	Связать со счётом	Пов’язати з рахунком
+Rozbij według kosztów usług	Split by service costs	Nach Dienstkosten aufteilen	Разделить по стоимости сервисов	Розділити за вартістю сервісів
+Faktura może być na jeden projekt albo na kilka. Kwoty podpowiadamy z kosztów usług w wybranym miesiącu, możesz je zmienić.	An invoice can go to one project or several. We suggest amounts from the service costs of the selected month; you can change them.	Eine Rechnung kann zu einem oder mehreren Projekten gehören. Die Beträge schlagen wir aus den Dienstkosten des gewählten Monats vor, Sie können sie ändern.	Счёт может относиться к одному проекту или к нескольким. Суммы предлагаем по стоимости сервисов за выбранный месяц, их можно изменить.	Рахунок може стосуватися одного проєкту або кількох. Суми пропонуємо за вартістю сервісів за вибраний місяць, їх можна змінити.
+Żaden projekt nie ma jeszcze usług. Dodaj je na karcie projektu w sekcji „Usługi i koszty”.	No project has services yet. Add them on the project page under “Services and costs”.	Noch kein Projekt hat Dienste. Fügen Sie sie auf der Projektseite unter „Dienste und Kosten“ hinzu.	Ни у одного проекта пока нет сервисов. Добавьте их на странице проекта в разделе «Сервисы и расходы».	Жоден проєкт ще не має сервісів. Додайте їх на сторінці проєкту в розділі «Сервіси та витрати».
+Koszty z miesiąca	Costs for month	Kosten des Monats	Расходы за месяц	Витрати за місяць
+Faktura z Zakupów	Invoice from Purchases	Rechnung aus den Einkäufen	Счёт из Закупок	Рахунок із Закупівель
+Wybierz fakturę	Choose an invoice	Rechnung wählen	Выберите счёт	Виберіть рахунок
+Pasujące	Matching	Passende	Подходящие	Відповідні
+W Zakupach nie ma faktury z tego miesiąca ani dwóch następnych. Dodaj ją w Zakupach i wróć tutaj.	Purchases has no invoice from this month or the next two. Add it in Purchases and come back here.	In den Einkäufen gibt es keine Rechnung aus diesem oder den zwei folgenden Monaten. Fügen Sie sie dort hinzu und kommen Sie zurück.	В Закупках нет счёта за этот месяц и два следующих. Добавьте его в Закупках и вернитесь сюда.	У Закупівлях немає рахунку за цей місяць і два наступні. Додайте його в Закупівлях і поверніться сюди.
+Koszt usług	Service cost	Dienstkosten	Стоимость сервисов	Вартість сервісів
+Z faktury, netto	From invoice, net	Aus der Rechnung, netto	Из счёта, нетто	З рахунку, нетто
+Reszta: koszt ogólny firmy	Remainder: general company cost	Rest: allgemeine Firmenkosten	Остаток: общие расходы фирмы	Решта: загальні витрати фірми
+Faktura netto	Invoice net	Rechnung netto	Счёт нетто	Рахунок нетто
+Suma projektów jest większa niż kwota netto faktury.	The project total is higher than the invoice net amount.	Die Summe der Projekte ist höher als der Nettobetrag der Rechnung.	Сумма по проектам больше суммы нетто счёта.	Сума за проєктами більша за суму нетто рахунку.
+Suma projektów jest większa niż kwota netto faktury	The project total is higher than the invoice net amount	Die Summe der Projekte ist höher als der Nettobetrag der Rechnung	Сумма по проектам больше суммы нетто счёта	Сума за проєктами більша за суму нетто рахунку
+Dodaj projekt do podziału	Add a project to the split	Projekt zur Aufteilung hinzufügen	Добавить проект в разделение	Додати проєкт до розподілу
++ Dodaj projekt	+ Add project	+ Projekt hinzufügen	+ Добавить проект	+ Додати проєкт
+Usuń z podziału	Remove from the split	Aus der Aufteilung entfernen	Убрать из разделения	Прибрати з розподілу
+Rozdziel całą fakturę proporcjonalnie	Split the whole invoice proportionally	Ganze Rechnung anteilig aufteilen	Разделить весь счёт пропорционально	Розділити весь рахунок пропорційно
+Zapisz podział	Save split	Aufteilung speichern	Сохранить разделение	Зберегти розподіл
+Faktura rozbita na projekty	Invoice split between projects	Rechnung auf Projekte aufgeteilt	Счёт разделён по проектам	Рахунок розділено між проєктами
+Faktura połączona	Invoice linked	Rechnung verbunden	Счёт связан	Рахунок пов’язано
+brak faktury	no invoice	keine Rechnung	нет счёта	немає рахунку
+Część faktury w tym projekcie	Part of the invoice in this project	Rechnungsanteil in diesem Projekt	Часть счёта в этом проекте	Частина рахунку в цьому проєкті
+Odłącz	Unlink	Trennen	Отвязать	Від’єднати
+Odłączono fakturę	Invoice unlinked	Rechnung getrennt	Счёт отвязан	Рахунок від’єднано
+Tej faktury nie da się rozbić (kwota netto musi być większa od zera)	This invoice cannot be split (the net amount must be above zero)	Diese Rechnung kann nicht aufgeteilt werden (der Nettobetrag muss größer als null sein)	Этот счёт нельзя разделить (сумма нетто должна быть больше нуля)	Цей рахунок не можна розділити (сума нетто має бути більшою за нуль)
+Nieprawidłowa kwota przy projekcie	Invalid amount for a project	Ungültiger Betrag bei einem Projekt	Неверная сумма у проекта	Неправильна сума біля проєкту
+Ten sam projekt jest na liście dwa razy	The same project is listed twice	Dasselbe Projekt steht zweimal in der Liste	Один и тот же проект указан дважды	Той самий проєкт указано двічі
+Wpisz kwotę przynajmniej przy jednym projekcie	Enter an amount for at least one project	Geben Sie bei mindestens einem Projekt einen Betrag ein	Введите сумму хотя бы у одного проекта	Введіть суму хоча б біля одного проєкту
+Wybierz portal	Choose a portal	Portal wählen	Выберите портал	Виберіть портал
+Koszty miesięczne	Monthly costs	Monatliche Kosten	Расходы по месяцам	Витрати за місяцями
+Koszty usług z kart projektów (serwery, domeny, tokeny), w złotych. Bieżący miesiąc jeszcze rośnie.	Service costs from project pages (servers, domains, tokens), in PLN. The current month is still growing.	Dienstkosten aus den Projekten (Server, Domains, Tokens) in PLN. Der laufende Monat wächst noch.	Стоимость сервисов из проектов (серверы, домены, токены), в злотых. Текущий месяц ещё растёт.	Вартість сервісів із проєктів (сервери, домени, токени), у злотих. Поточний місяць ще зростає.
+Portale	Portals	Portale	Порталы	Портали
+6 miesięcy	6 months	6 Monate	6 месяцев	6 місяців
+12 miesięcy	12 months	12 Monate	12 месяцев	12 місяців
+Wcześniejsze miesiące	Earlier months	Frühere Monate	Более ранние месяцы	Раніші місяці
+Późniejsze miesiące	Later months	Spätere Monate	Более поздние месяцы	Пізніші місяці
+W tych miesiącach nie ma kosztów.	No costs in these months.	In diesen Monaten gibt es keine Kosten.	За эти месяцы расходов нет.	За ці місяці витрат немає.
+Zmiana do poprzedniego miesiąca	Change from the previous month	Änderung zum Vormonat	Изменение к предыдущему месяцу	Зміна до попереднього місяця
+Usługi w tym miesiącu	Services this month	Dienste in diesem Monat	Сервисы в этом месяце	Сервіси цього місяця
+Koszty z sekcji „Usługi i koszty” projektu	Costs from the project’s “Services and costs” section	Kosten aus dem Projektbereich „Dienste und Kosten“	Расходы из раздела проекта «Сервисы и расходы»	Витрати з розділу проєкту «Сервіси та витрати»
+Z czego jest suma z {n} miesięcy:	What makes up the {n}-month total:	Woraus sich die Summe der {n} Monate ergibt:	Из чего складывается сумма за {n} месяцев:	З чого складається сума за {n} місяців:

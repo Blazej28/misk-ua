@@ -1,11 +1,12 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { roleLabel } from '@/lib/team'
 import { parsePathBody } from '@/lib/approvals/parse'
-import { loadPaths } from '@/lib/approvals/server'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { invalidPathRefs, loadPaths } from '@/lib/approvals/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,15 +16,33 @@ export async function GET(request: NextRequest) {
   const g = await requireCompanyAccess(companyId, { view: 'accounting' })
   if (g.error) return g.error
   const sb = createServiceRoleClient()
-  const [paths, { data: members }, { data: cats }] = await Promise.all([
+  const [paths, { data: members, error: membersError }, { data: cats }] = await Promise.all([
     loadPaths(companyId!),
-    sb.from('company_users').select('user_id, role, users!inner(id, name, email)').eq('company_id', companyId!),
-    sb.from('invoice_categories').select('id, name, archived_at').eq('company_id', companyId!).is('archived_at', null).order('name'),
+    sb
+      .from('company_users')
+      .select('user_id, role, users!company_users_user_id_fkey!inner(id, name, email)')
+      .eq('company_id', companyId!),
+    sb
+      .from('invoice_categories')
+      .select('id, name, archived_at')
+      .eq('company_id', companyId!)
+      .is('archived_at', null)
+      .order('name'),
   ])
+  if (membersError) return apiError(500, 'server')
   const people = new Map<string, { id: string; name: string; role: string }>()
-  for (const m of (members ?? []) as unknown as { user_id: string; role: string; users: { name: string | null; email: string | null } }[]) {
+  for (const m of (members ?? []) as unknown as {
+    user_id: string
+    role: string
+    users: { name: string | null; email: string | null }
+  }[]) {
     if (m.role === 'viewer' || m.role === 'hr') continue
-    if (!people.has(m.user_id)) people.set(m.user_id, { id: m.user_id, name: m.users?.name || m.users?.email || 'Użytkownik', role: roleLabel(m.role) })
+    if (!people.has(m.user_id))
+      people.set(m.user_id, {
+        id: m.user_id,
+        name: m.users?.name || m.users?.email || 'Użytkownik',
+        role: roleLabel(m.role),
+      })
   }
   return NextResponse.json({
     paths,
@@ -43,13 +62,17 @@ export async function POST(request: NextRequest) {
   if ('error' in p) return NextResponse.json({ error: p.error }, { status: 400 })
   if (!p.kind) return NextResponse.json({ error: 'Wybierz rodzaj ścieżki' }, { status: 400 })
   if (!p.name) return NextResponse.json({ error: 'Wpisz nazwę ścieżki' }, { status: 400 })
-  if (!p.steps.length) return NextResponse.json({ error: 'Dodaj co najmniej jeden etap z osobą akceptującą' }, { status: 400 })
+  if (!p.steps.length)
+    return NextResponse.json({ error: 'Dodaj co najmniej jeden etap z osobą akceptującą' }, { status: 400 })
   if (p.kind === 'sale') p.category_id = null
+  const bad = await invalidPathRefs(companyId!, p)
+  if (bad) return NextResponse.json({ error: bad }, { status: 400 })
   const { data, error } = await createServiceRoleClient()
     .from('approval_paths')
     .insert({ company_id: companyId, ...p, created_by: g.user.id })
     .select('id')
     .single()
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ id: data.id })
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { cleanUiLanguage, splitText, textKey, translateText } from '@/lib/i18n/core'
-import { groupPrompt, looksUntranslated, parseGroupTranslations, parseTranslations, translationPrompt } from '@/lib/i18n/server-utils'
+import {
+  groupPrompt,
+  looksUntranslated,
+  parseGroupTranslations,
+  parseTranslations,
+  translationPrompt,
+} from '@/lib/i18n/server-utils'
 import EN from '@/lib/i18n/dict/en'
 import DE from '@/lib/i18n/dict/de'
 import RU from '@/lib/i18n/dict/ru'
@@ -54,7 +60,10 @@ describe('języki interfejsu', () => {
   })
 
   it('tłumaczy napisy z liczbami w środku według szablonu {n}', () => {
-    const dict = { 'Masz {n} nowe wiadomości': 'You have {n} new messages', 'Dodano wpłatę {n} PLN': 'Payment of {n} PLN added' }
+    const dict = {
+      'Masz {n} nowe wiadomości': 'You have {n} new messages',
+      'Dodano wpłatę {n} PLN': 'Payment of {n} PLN added',
+    }
     expect(translateText('Masz 3 nowe wiadomości', dict)).toBe('You have 3 new messages')
     expect(translateText(' Dodano wpłatę 1 234,56 PLN.', dict)).toBe(' Payment of 1 234,56 PLN added.')
     const missing: string[] = []

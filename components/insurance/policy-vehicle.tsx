@@ -36,7 +36,10 @@ const label = (v: VehicleBrief) => `${v.registration}${name(v) ? ` · ${name(v)}
 
 function VehicleLinkText({ vehicle }: { vehicle: VehicleBrief }) {
   return (
-    <Link href={`/client/vehicles/${vehicle.id}`} className="inline-flex items-center gap-1.5 text-blue-600 hover:underline">
+    <Link
+      href={`/client/vehicles/${vehicle.id}`}
+      className="inline-flex items-center gap-1.5 text-blue-600 hover:underline"
+    >
       <Car className="h-4 w-4 shrink-0" />
       <span className="font-mono">{vehicle.registration}</span>
       {name(vehicle) && <span className="text-foreground">· {name(vehicle)}</span>}
@@ -117,7 +120,10 @@ export function PolicyVehicleField(props: {
       return row(
         <>
           {link.vehicle && <VehicleLinkText vehicle={link.vehicle} />}
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Numer rejestracyjny i VIN wynikają z polisy, więc auta nie można zmienić">
+          <span
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+            title="Numer rejestracyjny i VIN wynikają z polisy, więc auta nie można zmienić"
+          >
             <Lock className="h-3 w-3" /> z polisy
           </span>
         </>,
@@ -166,15 +172,22 @@ export function PolicyVehicleField(props: {
       )
 
     case 'manual':
-      if (!props.vehicles.length && !link.vehicle) return row(<span className="text-muted-foreground">Polisa nie podaje auta</span>)
+      if (!props.vehicles.length && !link.vehicle)
+        return row(<span className="text-muted-foreground">Polisa nie podaje auta</span>)
       return row(
-        <Select value={props.vehicleId ?? 'none'} onValueChange={v => setVehicle(v === 'none' ? null : v)} disabled={busy}>
+        <Select
+          value={props.vehicleId ?? 'none'}
+          onValueChange={v => setVehicle(v === 'none' ? null : v)}
+          disabled={busy}
+        >
           <SelectTrigger className="h-8 w-56 bg-background">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Bez auta</SelectItem>
-            {link.vehicle && !props.vehicles.some(v => v.id === link.vehicle!.id) && <SelectItem value={link.vehicle.id}>{label(link.vehicle)}</SelectItem>}
+            {link.vehicle && !props.vehicles.some(v => v.id === link.vehicle!.id) && (
+              <SelectItem value={link.vehicle.id}>{label(link.vehicle)}</SelectItem>
+            )}
             {props.vehicles.map(v => (
               <SelectItem key={v.id} value={v.id}>
                 {label(v)}

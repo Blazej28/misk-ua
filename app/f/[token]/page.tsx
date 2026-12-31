@@ -122,8 +122,17 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
       <Button variant="outline" size="sm" onClick={() => print('protocol', protocolName)}>
         <Printer className="mr-1.5 h-4 w-4" /> Drukuj
       </Button>
-      <Button size="sm" disabled={busy === 'protocol'} onClick={() => pdf('protocol', protocolRef.current, protocolName)}>
-        {busy === 'protocol' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Pobierz PDF
+      <Button
+        size="sm"
+        disabled={busy === 'protocol'}
+        onClick={() => pdf('protocol', protocolRef.current, protocolName)}
+      >
+        {busy === 'protocol' ? (
+          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+        ) : (
+          <Download className="mr-1.5 h-4 w-4" />
+        )}{' '}
+        Pobierz PDF
       </Button>
     </>
   ) : null
@@ -139,16 +148,31 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
           </p>
           <div className="flex flex-col gap-3 lg:flex-row">
             {hasProtocol && (
-              <ActionGroup icon={<ClipboardCheck className="h-5 w-5 shrink-0 text-primary" />} title={protocol ? `Акт ${protocol.number}` : 'Акт приймання'}>
+              <ActionGroup
+                icon={<ClipboardCheck className="h-5 w-5 shrink-0 text-primary" />}
+                title={protocol ? `Акт ${protocol.number}` : 'Акт приймання'}
+              >
                 {protocolButtons}
               </ActionGroup>
             )}
-            <ActionGroup icon={<FileText className="h-5 w-5 shrink-0 text-primary" />} title={`Рахунок ${inv.number ?? ''}`}>
+            <ActionGroup
+              icon={<FileText className="h-5 w-5 shrink-0 text-primary" />}
+              title={`Рахунок ${inv.number ?? ''}`}
+            >
               <Button variant="outline" size="sm" onClick={() => print('invoice', invoiceName)}>
                 <Printer className="mr-1.5 h-4 w-4" /> Drukuj
               </Button>
-              <Button size="sm" disabled={busy === 'invoice'} onClick={() => pdf('invoice', invoiceRef.current, invoiceName)}>
-                {busy === 'invoice' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Pobierz PDF
+              <Button
+                size="sm"
+                disabled={busy === 'invoice'}
+                onClick={() => pdf('invoice', invoiceRef.current, invoiceName)}
+              >
+                {busy === 'invoice' ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 h-4 w-4" />
+                )}{' '}
+                Pobierz PDF
               </Button>
               {inv.payment_url && (
                 <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" asChild>
@@ -176,14 +200,23 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
               {scan ? (
                 <div className="overflow-hidden rounded-md border bg-white print:hidden">
                   {scanIsPdf ? (
-                    <iframe src={fileUrl(scan, false)} title="Підписаний акт" className="h-[80vh] min-h-[500px] w-full" />
+                    <iframe
+                      src={fileUrl(scan, false)}
+                      title="Підписаний акт"
+                      className="h-[80vh] min-h-[500px] w-full"
+                    />
                   ) : scanIsImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={fileUrl(scan, false)} alt="Підписаний акт" className="mx-auto w-full max-w-[210mm]" />
                   ) : null}
                   <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-neutral-600">
                     <span className="truncate">{scan.file_name}</span>
-                    <a className="inline-flex shrink-0 items-center gap-1 hover:underline" href={fileUrl(scan, false)} target="_blank" rel="noopener noreferrer">
+                    <a
+                      className="inline-flex shrink-0 items-center gap-1 hover:underline"
+                      href={fileUrl(scan, false)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       <ExternalLink className="h-3.5 w-3.5" /> Відкрити в новій вкладці
                     </a>
                   </div>
@@ -197,7 +230,9 @@ export default function PublicInvoicePage({ params }: { params: Promise<{ token:
             </section>
           )}
           <section className={`min-w-0 space-y-2 ${printOnly === 'protocol' ? 'print:hidden' : ''}`}>
-            {hasProtocol && <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Перегляд рахунку</h2>}
+            {hasProtocol && (
+              <h2 className="text-sm font-semibold text-muted-foreground print:hidden">Перегляд рахунку</h2>
+            )}
             <div ref={invoiceRef}>
               <InvoicePreview invoice={inv} items={data.items} showAppFooter={data.app_footer !== false} />
             </div>

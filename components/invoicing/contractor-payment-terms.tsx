@@ -8,8 +8,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { PAYMENT_PRESETS, cleanPaymentRule, dueDateByRule, maxDaysForRule, type PaymentRule } from '@/lib/invoicing/payment-terms'
+import {
+  PAYMENT_PRESETS,
+  cleanPaymentRule,
+  dueDateByRule,
+  maxDaysForRule,
+  type PaymentRule,
+} from '@/lib/invoicing/payment-terms'
 import { PT_T } from '@/lib/invoicing/payment-terms-texts'
+import { todayInCountry } from '@/lib/today'
 
 type Kind = 'default' | 'days' | 'cutoff'
 interface Form {
@@ -22,7 +29,16 @@ interface Form {
   weekend_to_monday: boolean
   note: string
 }
-const EMPTY: Form = { kind: 'default', days: '30', cutoff_day: '18', pay_day: '3', months_before: '2', months_after: '3', weekend_to_monday: false, note: '' }
+const EMPTY: Form = {
+  kind: 'default',
+  days: '30',
+  cutoff_day: '18',
+  pay_day: '3',
+  months_before: '2',
+  months_after: '3',
+  weekend_to_monday: false,
+  note: '',
+}
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
 const toForm = (rule: PaymentRule | null, note: string | null): Form =>
@@ -44,7 +60,15 @@ const toForm = (rule: PaymentRule | null, note: string | null): Form =>
  * Kartoteka kontrahenta → „Opcje dodatkowe” → „Termin płatności wg umowy”.
  * Domyślnie zwinięte; rozwinięte od razu, gdy kontrahent ma już zapisany termin.
  */
-export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: { cid: string; contractorKey: string; contractorName: string }) {
+export function ContractorPaymentTerms({
+  cid,
+  contractorKey,
+  contractorName,
+}: {
+  cid: string
+  contractorKey: string
+  contractorName: string
+}) {
   const [saved, setSaved] = useState<PaymentRule | null | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [f, setF] = useState<Form>(EMPTY)
@@ -55,7 +79,9 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
     fetch(`/api/invoicing/payment-terms?company_id=${encodeURIComponent(cid)}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : { terms: [] }))
       .then(j => {
-        const hit = (j.terms as { contractor_key: string; rule: unknown; note: string | null }[]).find(t => t.contractor_key === contractorKey)
+        const hit = (j.terms as { contractor_key: string; rule: unknown; note: string | null }[]).find(
+          t => t.contractor_key === contractorKey,
+        )
         const rule = hit ? cleanPaymentRule(hit.rule) : null
         setSaved(rule)
         setF(toForm(rule, hit?.note ?? null))
@@ -82,9 +108,10 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
   // Przykład: faktura z 10. i z 20. dnia bieżącego miesiąca (dla progu – dzień przed i po progu)
   const examples = useMemo(() => {
     if (!rule) return []
-    const ym = new Date().toISOString().slice(0, 8)
+    const ym = todayInCountry().slice(0, 8)
     const pad = (n: number) => String(Math.min(Math.max(n, 1), 28)).padStart(2, '0')
-    const days = rule.kind === 'cutoff' ? [pad(Math.min(rule.cutoff_day ?? 15, 28)), pad((rule.cutoff_day ?? 15) + 1)] : ['10']
+    const days =
+      rule.kind === 'cutoff' ? [pad(Math.min(rule.cutoff_day ?? 15, 28)), pad((rule.cutoff_day ?? 15) + 1)] : ['10']
     return [...new Set(days)].map(d => ({ issued: ym + d, due: dueDateByRule(ym + d, rule) }))
   }, [rule])
 
@@ -100,7 +127,13 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
       const r = await fetch('/api/invoicing/payment-terms', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company_id: cid, contractor_key: contractorKey, contractor_name: contractorName, rule, note: f.note }),
+        body: JSON.stringify({
+          company_id: cid,
+          contractor_key: contractorKey,
+          contractor_name: contractorName,
+          rule,
+          note: f.note,
+        }),
       })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? PT_T.invalid)
@@ -115,7 +148,10 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
   const remove = async () => {
     setBusy(true)
     try {
-      const r = await fetch(`/api/invoicing/payment-terms?company_id=${encodeURIComponent(cid)}&key=${encodeURIComponent(contractorKey)}`, { method: 'DELETE' })
+      const r = await fetch(
+        `/api/invoicing/payment-terms?company_id=${encodeURIComponent(cid)}&key=${encodeURIComponent(contractorKey)}`,
+        { method: 'DELETE' },
+      )
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? PT_T.invalid)
       setSaved(null)
@@ -133,7 +169,11 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
       <Button variant="ghost" size="sm" className="px-0 text-muted-foreground" onClick={() => setOpen(o => !o)}>
         {open ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}
         {open ? PT_T.hide : PT_T.show}
-        {!open && saved && <span className="ml-2 text-xs text-foreground">· {PT_T.title}: {PT_T.describe(saved)}</span>}
+        {!open && saved && (
+          <span className="ml-2 text-xs text-foreground">
+            · {PT_T.title}: {PT_T.describe(saved)}
+          </span>
+        )}
       </Button>
       {open && (
         <Card>
@@ -146,7 +186,12 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
           <CardContent className="space-y-4 text-sm">
             <div className="space-y-1.5">
               <Label>{PT_T.kindLabel}</Label>
-              <select className={sel} value={f.kind} onChange={e => set('kind', e.target.value as Kind)}>
+              <select
+                aria-label={PT_T.kindLabel}
+                className={sel}
+                value={f.kind}
+                onChange={e => set('kind', e.target.value as Kind)}
+              >
                 <option value="default">{PT_T.kindDefault}</option>
                 <option value="days">{PT_T.kindDays}</option>
                 <option value="cutoff">{PT_T.kindCutoff}</option>
@@ -156,7 +201,14 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
               <Label>{PT_T.presets}</Label>
               <div className="flex flex-wrap gap-2">
                 {PAYMENT_PRESETS.map(p => (
-                  <Button key={p.code} type="button" size="sm" variant="outline" title={PT_T.describe(p.rule)} onClick={() => setF(prev => ({ ...toForm(p.rule, prev.note), note: prev.note || p.code }))}>
+                  <Button
+                    key={p.code}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    title={PT_T.describe(p.rule)}
+                    onClick={() => setF(prev => ({ ...toForm(p.rule, prev.note), note: prev.note || p.code }))}
+                  >
                     {p.code}
                   </Button>
                 ))}
@@ -165,27 +217,52 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
             {f.kind === 'days' && (
               <div className="max-w-xs space-y-1.5">
                 <Label>{PT_T.days}</Label>
-                <Input inputMode="numeric" value={f.days} onChange={e => set('days', e.target.value)} />
+                <Input
+                  aria-label={PT_T.days}
+                  inputMode="numeric"
+                  value={f.days}
+                  onChange={e => set('days', e.target.value)}
+                />
               </div>
             )}
             {f.kind === 'cutoff' && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>{PT_T.cutoffDay}</Label>
-                  <Input inputMode="numeric" value={f.cutoff_day} onChange={e => set('cutoff_day', e.target.value)} />
+                  <Input
+                    aria-label={PT_T.cutoffDay}
+                    inputMode="numeric"
+                    value={f.cutoff_day}
+                    onChange={e => set('cutoff_day', e.target.value)}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>{PT_T.payDay}</Label>
-                  <Input inputMode="numeric" value={f.pay_day} onChange={e => set('pay_day', e.target.value)} />
+                  <Input
+                    aria-label={PT_T.payDay}
+                    inputMode="numeric"
+                    value={f.pay_day}
+                    onChange={e => set('pay_day', e.target.value)}
+                  />
                   <p className="text-xs text-muted-foreground">{PT_T.payDayHint}</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{PT_T.monthsBefore}</Label>
-                  <Input inputMode="numeric" value={f.months_before} onChange={e => set('months_before', e.target.value)} />
+                  <Input
+                    aria-label={PT_T.monthsBefore}
+                    inputMode="numeric"
+                    value={f.months_before}
+                    onChange={e => set('months_before', e.target.value)}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>{PT_T.monthsAfter}</Label>
-                  <Input inputMode="numeric" value={f.months_after} onChange={e => set('months_after', e.target.value)} />
+                  <Input
+                    aria-label={PT_T.monthsAfter}
+                    inputMode="numeric"
+                    value={f.months_after}
+                    onChange={e => set('months_after', e.target.value)}
+                  />
                 </div>
                 <p className="text-xs text-muted-foreground sm:col-span-2">{PT_T.monthsHint}</p>
               </div>
@@ -198,13 +275,15 @@ export function ContractorPaymentTerms({ cid, contractorKey, contractorName }: {
                 </label>
                 <div className="space-y-1.5">
                   <Label>{PT_T.note}</Label>
-                  <Input value={f.note} onChange={e => set('note', e.target.value)} />
+                  <Input aria-label={PT_T.note} value={f.note} onChange={e => set('note', e.target.value)} />
                 </div>
                 {rule && (
                   <div className="rounded-md border bg-muted/40 p-3">
                     <p className="font-medium">{PT_T.describe(rule)}</p>
                     {rule.kind === 'cutoff' && <p className="text-muted-foreground">{PT_T.longest(maxDays)}</p>}
-                    {maxDays > 60 && PT_T.over60 && <p className="mt-1 text-amber-700 dark:text-amber-400">⚠️ {PT_T.over60(maxDays)}</p>}
+                    {maxDays > 60 && PT_T.over60 && (
+                      <p className="mt-1 text-amber-700 dark:text-amber-400">⚠️ {PT_T.over60(maxDays)}</p>
+                    )}
                     {examples.map(x => (
                       <p key={x.issued} className="text-muted-foreground">
                         {PT_T.example}: {PT_T.issued} {PT_T.date(x.issued)} → {PT_T.due} {PT_T.date(x.due)}

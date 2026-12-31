@@ -4,7 +4,7 @@ import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
 import { accountantBlockedModule, ACCOUNTANT_HIDDEN_MESSAGE } from '@/lib/auth/accountant-hidden'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { documentFileBytes } from '@/lib/documents/photo-purchase'
-import { mimeFromName } from '@/lib/files/mime'
+import { contentMime } from '@/lib/files/mime'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
 import { createProtocolDraft } from '@/lib/invoicing/protocol-draft'
 import { companyBasics, invoiceStatusFor } from '@/lib/invoicing/site-protocols-server'
@@ -13,7 +13,6 @@ import { DP_T } from '@/lib/documents/protocol-texts'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
-
 
 /**
  * POST /api/documents/:id/protocol – protokół (albo „Inny dokument”) z „Moje dokumenty”:
@@ -24,7 +23,7 @@ export const maxDuration = 120
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'invoices' })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'invoices', write: true })
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, DP_T.noCompany)
@@ -47,10 +46,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const linked = [...new Set(family.map(d => d.sales_invoice_id as string | null).filter((x): x is string => !!x))]
     if (linked.length) {
       const st = await invoiceStatusFor(linked)
-      const live = linked.find(x => { const inv = st.get(x); return inv && inv.status !== 'cancelled' })
+      const live = linked.find(x => {
+        const inv = st.get(x)
+        return inv && inv.status !== 'cancelled'
+      })
       if (live) {
         const missing = family.filter(d => d.sales_invoice_id !== live).map(d => d.id as string)
-        if (missing.length) await supabase.from('documents').update({ sales_invoice_id: live, updated_at: new Date().toISOString() }).in('id', missing)
+        if (missing.length)
+          await supabase
+            .from('documents')
+            .update({ sales_invoice_id: live, updated_at: new Date().toISOString() })
+            .in('id', missing)
         return NextResponse.json({ invoiceId: live, existing: true })
       }
     }
@@ -62,14 +68,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (accountantBlockedModule(g.access.role, 'site_protocols')) return jsonError(403, ACCOUNTANT_HIDDEN_MESSAGE)
     let writerId: string | null = null
     if (typeof body.writer_id === 'string' && body.writer_id) {
-      const { data: w } = await supabase.from('protocol_writers').select('id, company_id, status').eq('id', body.writer_id).maybeSingle()
+      const { data: w } = await supabase
+        .from('protocol_writers')
+        .select('id, company_id, status')
+        .eq('id', body.writer_id)
+        .maybeSingle()
       if (!w || w.company_id !== companyId || w.status === 'revoked') return jsonError(400, DP_T.badWriter)
       writerId = w.id as string
     }
     // Faktura już zrobiona z tego protokołu (np. krok 3 w Poczcie) – protokół dostaje ją od razu
     const linked = [...new Set(family.map(d => d.sales_invoice_id as string | null).filter((x): x is string => !!x))]
     const st = linked.length ? await invoiceStatusFor(linked) : null
-    const invoiceId = linked.find(x => { const inv = st?.get(x); return inv && inv.status !== 'cancelled' }) ?? null
+    const invoiceId =
+      linked.find(x => {
+        const inv = st?.get(x)
+        return inv && inv.status !== 'cancelled'
+      }) ?? null
     const r = await moveDocumentToProtocols({
       companyId,
       doc,
@@ -86,10 +100,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!doc.file_path && !doc.file_url) return jsonError(400, DP_T.noFile)
   const file = await documentFileBytes(doc)
   if (!file) return jsonError(502, DP_T.downloadFailed)
-  const name = String(doc.original_file_name || doc.file_name || 'protokol').slice(0, 200)
-  const norm = (m: string | null | undefined) => String(m ?? '').toLowerCase().split(';')[0].trim().replace('image/jpg', 'image/jpeg')
-  const mime = [doc.mime_type, file.mime, mimeFromName(name)].map(norm).find(m => PROTOCOL_FILE_TYPES.includes(m)) ?? ''
+  const mime = contentMime(
+    PROTOCOL_FILE_TYPES.includes(doc.mime_type ?? '') ? doc.mime_type : file.mime,
+    file.bytes,
+    PROTOCOL_FILE_TYPES,
+  )
   if (!PROTOCOL_FILE_TYPES.includes(mime)) return jsonError(400, DP_T.badType)
+  const name = String(doc.original_file_name || doc.file_name || 'protokol').slice(0, 200)
 
   const company = await companyBasics(companyId)
   const reading = await readProtocol({ file: { bytes: file.bytes, mime }, company, companyId })
@@ -116,7 +133,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if ('error' in draft) return jsonError(400, draft.error)
     await markProtocol({ sales_invoice_id: draft.invoiceId })
     const others = family.slice(1).map(d => d.id as string)
-    if (others.length) await supabase.from('documents').update({ sales_invoice_id: draft.invoiceId, updated_at: now }).in('id', others)
+    if (others.length)
+      await supabase.from('documents').update({ sales_invoice_id: draft.invoiceId, updated_at: now }).in('id', others)
     return NextResponse.json({ invoiceId: draft.invoiceId, summary: draft.summary })
   }
   return jsonError(400, DP_T.unknownAction)
@@ -129,7 +147,11 @@ const UUID = /^[0-9a-f-]{36}$/i
  * Dokument + wszystkie jego wersje z pieczątką/podpisem (company_stamp_uses: source → result), najnowsza
  * podpisana wersja na początku. Gdy kopii nie ma – tylko ten dokument.
  */
-async function signedFamily(supabase: ReturnType<typeof createServiceRoleClient>, companyId: string, start: DocRow): Promise<DocRow[]> {
+async function signedFamily(
+  supabase: ReturnType<typeof createServiceRoleClient>,
+  companyId: string,
+  start: DocRow,
+): Promise<DocRow[]> {
   const ids = new Set<string>([start.id])
   const uses: { source_id: string; result_id: string; created_at: string }[] = []
   let frontier = [start.id]
@@ -148,12 +170,20 @@ async function signedFamily(supabase: ReturnType<typeof createServiceRoleClient>
     for (const u of (data ?? []) as typeof uses) {
       if (!u.source_id || !u.result_id) continue
       if (!uses.some(x => x.source_id === u.source_id && x.result_id === u.result_id)) uses.push(u)
-      for (const x of [u.source_id, u.result_id]) if (!ids.has(x)) { ids.add(x); next.push(x) }
+      for (const x of [u.source_id, u.result_id])
+        if (!ids.has(x)) {
+          ids.add(x)
+          next.push(x)
+        }
     }
     frontier = next
   }
   if (ids.size === 1) return [start]
-  const { data: rows } = await supabase.from('documents').select('*').eq('company_id', companyId).in('id', [...ids])
+  const { data: rows } = await supabase
+    .from('documents')
+    .select('*')
+    .eq('company_id', companyId)
+    .in('id', [...ids])
   const docs = ((rows ?? []) as DocRow[]).filter(d => !d.ksef_invoice_id && (d.file_path || d.file_url))
   if (!docs.some(d => d.id === start.id)) docs.push(start)
   // Najnowsza podpisana kopia (wynik ostatniego użycia pieczątki, który wciąż istnieje)

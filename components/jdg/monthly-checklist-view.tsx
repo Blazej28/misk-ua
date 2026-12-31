@@ -1,29 +1,38 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useState, useEffect, useMemo } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { 
-  Loader2, Check, X, Clock, AlertTriangle, FileCheck, 
-  ChevronDown, ChevronRight, Plus, Trash2, RefreshCw,
-  CheckCircle2, Circle, HelpCircle, Ban
+import {
+  Loader2,
+  Check,
+  X,
+  Clock,
+  AlertTriangle,
+  FileCheck,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Trash2,
+  RefreshCw,
+  CheckCircle2,
+  Circle,
+  HelpCircle,
+  Ban,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { 
-  MonthlyChecklist, 
-  ChecklistItem, 
+import type {
+  MonthlyChecklist,
+  ChecklistItem,
   JDGMonthStatus,
   ChecklistItemStatus,
   ChecklistCategory,
 } from '@/lib/types'
-import {
-  JDG_MONTH_STATUS_LABELS,
-  CHECKLIST_ITEM_STATUS_LABELS,
-  CHECKLIST_CATEGORY_LABELS,
-} from '@/lib/types'
+import { JDG_MONTH_STATUS_LABELS, CHECKLIST_ITEM_STATUS_LABELS, CHECKLIST_CATEGORY_LABELS } from '@/lib/types'
 import {
   Dialog,
   DialogContent,
@@ -57,16 +66,16 @@ const STATUS_COLORS: Record<JDGMonthStatus, string> = {
 }
 
 const ITEM_STATUS_ICONS: Record<ChecklistItemStatus, React.ReactNode> = {
-  expected: <Circle className="h-4 w-4 text-zinc-500" />,
+  expected: <Circle className="h-4 w-4 text-zinc-400" />,
   added: <CheckCircle2 className="h-4 w-4 text-emerald-400" />,
   missing: <X className="h-4 w-4 text-red-400" />,
-  not_applicable: <Ban className="h-4 w-4 text-zinc-500" />,
+  not_applicable: <Ban className="h-4 w-4 text-zinc-400" />,
   to_clarify: <HelpCircle className="h-4 w-4 text-amber-400" />,
   approved: <Check className="h-4 w-4 text-green-400" />,
 }
 
-export function MonthlyChecklistView({ 
-  companyId, 
+export function MonthlyChecklistView({
+  companyId,
   companyName,
   month,
   isAccountant = false,
@@ -78,7 +87,7 @@ export function MonthlyChecklistView({
   const [checklist, setChecklist] = useState<MonthlyChecklist | null>(null)
   const [items, setItems] = useState<ChecklistItem[]>([])
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
-  
+
   // Dialog do dodawania pozycji
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [newItem, setNewItem] = useState({ category: 'other' as ChecklistCategory, name: '', notes: '' })
@@ -89,11 +98,11 @@ export function MonthlyChecklistView({
     try {
       const res = await fetch(`/api/jdg?action=get-monthly-checklist&companyId=${companyId}&month=${month}`)
       const data = await res.json()
-      
+
       if (data.success) {
         setChecklist(data.checklist)
         setItems(data.items || [])
-        
+
         // Rozwiń wszystkie kategorie domyślnie
         const categories = new Set<string>(data.items?.map((i: ChecklistItem) => i.category) || [])
         setExpandedCategories(categories)
@@ -134,7 +143,7 @@ export function MonthlyChecklistView({
   // Zmień status miesiąca
   const handleChangeMonthStatus = async (newStatus: JDGMonthStatus) => {
     if (!checklist) return
-    
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -146,9 +155,9 @@ export function MonthlyChecklistView({
           status: newStatus,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         setChecklist({ ...checklist, month_status: newStatus })
         toast.success('Status miesiąca został zmieniony')
@@ -166,7 +175,7 @@ export function MonthlyChecklistView({
   // Klient potwierdza "To już wszystkie dokumenty"
   const handleConfirmComplete = async () => {
     if (!checklist || !confirm('Czy na pewno chcesz potwierdzić, że to już wszystkie dokumenty za ten miesiąc?')) return
-    
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -179,9 +188,9 @@ export function MonthlyChecklistView({
           userId,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         setChecklist(data.checklist)
         toast.success('Dokumenty zostały potwierdzone jako kompletne')
@@ -208,11 +217,11 @@ export function MonthlyChecklistView({
           status: newStatus,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
-        setItems(items.map(i => i.id === itemId ? { ...i, status: newStatus } : i))
+        setItems(items.map(i => (i.id === itemId ? { ...i, status: newStatus } : i)))
         toast.success('Status pozycji został zmieniony')
       } else {
         toast.error(data.error || 'Błąd zmiany statusu')
@@ -227,7 +236,7 @@ export function MonthlyChecklistView({
   // Dodaj nową pozycję
   const handleAddItem = async () => {
     if (!checklist || !newItem.name.trim()) return
-    
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -241,9 +250,9 @@ export function MonthlyChecklistView({
           notes: newItem.notes || null,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         setItems([...items, data.item])
         setIsAddDialogOpen(false)
@@ -262,7 +271,7 @@ export function MonthlyChecklistView({
   // Usuń pozycję
   const handleDeleteItem = async (itemId: string) => {
     if (!confirm('Czy na pewno chcesz usunąć tę pozycję?')) return
-    
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -273,9 +282,9 @@ export function MonthlyChecklistView({
           itemId,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         setItems(items.filter(i => i.id !== itemId))
         toast.success('Pozycja została usunięta')
@@ -291,8 +300,12 @@ export function MonthlyChecklistView({
 
   // Regeneruj checklistę
   const handleRegenerate = async () => {
-    if (!checklist || !confirm('Czy na pewno chcesz zregenerować checklistę? Auto-generowane pozycje zostaną odświeżone.')) return
-    
+    if (
+      !checklist ||
+      !confirm('Czy na pewno chcesz zregenerować checklistę? Auto-generowane pozycje zostaną odświeżone.')
+    )
+      return
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -304,9 +317,9 @@ export function MonthlyChecklistView({
           companyId,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         setItems(data.items || [])
         toast.success('Checklista została zregenerowana')
@@ -334,8 +347,20 @@ export function MonthlyChecklistView({
   // Formatuj miesiąc
   const formatMonth = (m: string) => {
     const [year, monthNum] = m.split('-')
-    const monthNames = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 
-                        'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
+    const monthNames = [
+      'Styczeń',
+      'Luty',
+      'Marzec',
+      'Kwiecień',
+      'Maj',
+      'Czerwiec',
+      'Lipiec',
+      'Sierpień',
+      'Wrzesień',
+      'Październik',
+      'Listopad',
+      'Grudzień',
+    ]
     return `${monthNames[parseInt(monthNum) - 1]} ${year}`
   }
 
@@ -359,17 +384,15 @@ export function MonthlyChecklistView({
                 <FileCheck className="h-5 w-5 text-emerald-400" />
                 Checklista: {formatMonth(month)}
               </CardTitle>
-              <CardDescription className="text-zinc-400">
-                {companyName}
-              </CardDescription>
+              <CardDescription className="text-zinc-400">{companyName}</CardDescription>
             </div>
-            
-            <div className="flex items-center gap-3">
+
+            <div className="flex flex-wrap items-center gap-3">
               {/* Status miesiąca */}
               {isAccountant ? (
                 <Select
                   value={checklist?.month_status}
-                  onValueChange={(v) => handleChangeMonthStatus(v as JDGMonthStatus)}
+                  onValueChange={v => handleChangeMonthStatus(v as JDGMonthStatus)}
                   disabled={isSaving}
                 >
                   <SelectTrigger className="w-[220px] bg-zinc-800 border-zinc-700 text-white">
@@ -388,7 +411,7 @@ export function MonthlyChecklistView({
                   {JDG_MONTH_STATUS_LABELS[checklist?.month_status || 'dokumenty_niekompletne']}
                 </Badge>
               )}
-              
+
               {/* Akcje księgowej */}
               {isAccountant && (
                 <>
@@ -416,7 +439,7 @@ export function MonthlyChecklistView({
             </div>
           </div>
         </CardHeader>
-        
+
         <CardContent className="space-y-4">
           {/* Statystyki */}
           <div className="grid grid-cols-4 gap-3">
@@ -437,7 +460,7 @@ export function MonthlyChecklistView({
               <p className="text-xs text-zinc-400">Do wyjaśnienia</p>
             </div>
           </div>
-          
+
           {/* Przycisk klienta "To już wszystkie dokumenty" */}
           {!isAccountant && !checklist?.client_confirmed_complete && (
             <div className="p-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10">
@@ -445,13 +468,13 @@ export function MonthlyChecklistView({
                 <div>
                   <h4 className="font-medium text-emerald-400">Czy to już wszystkie dokumenty?</h4>
                   <p className="text-sm text-zinc-400">
-                    Kliknij, aby potwierdzić że dostarczyłeś wszystkie dokumenty za {formatMonth(month)}.
+                    Kliknij, aby potwierdzić, że wszystkie dokumenty są już dostarczone za {formatMonth(month)}.
                   </p>
                 </div>
                 <Button
                   onClick={handleConfirmComplete}
                   disabled={isSaving}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap"
                 >
                   {isSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
                   To wszystko!
@@ -459,17 +482,18 @@ export function MonthlyChecklistView({
               </div>
             </div>
           )}
-          
+
           {checklist?.client_confirmed_complete && (
             <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-400" />
               <span className="text-sm text-emerald-400">
-                Klient potwierdził kompletność dokumentów 
-                {checklist.client_confirmed_at && ` (${new Date(checklist.client_confirmed_at).toLocaleDateString('pl-PL')})`}
+                Klient potwierdził kompletność dokumentów
+                {checklist.client_confirmed_at &&
+                  ` (${new Date(checklist.client_confirmed_at).toLocaleDateString(APP_LOCALE)})`}
               </span>
             </div>
           )}
-          
+
           {/* Lista pozycji po kategorii */}
           <div className="space-y-2">
             {Object.entries(itemsByCategory).map(([category, categoryItems]) => (
@@ -488,36 +512,38 @@ export function MonthlyChecklistView({
                       {CHECKLIST_CATEGORY_LABELS[category as ChecklistCategory] || category}
                     </span>
                     <Badge variant="outline" className="border-zinc-600 text-zinc-400">
-                      {categoryItems.filter(i => i.status === 'added' || i.status === 'approved').length}/{categoryItems.length}
+                      {categoryItems.filter(i => i.status === 'added' || i.status === 'approved').length}/
+                      {categoryItems.length}
                     </Badge>
                   </div>
                 </button>
-                
+
                 {expandedCategories.has(category) && (
                   <div className="divide-y divide-zinc-700/50">
-                    {categoryItems.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between p-3 bg-zinc-900 hover:bg-zinc-850 transition-colors">
+                    {categoryItems.map(item => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between p-3 bg-zinc-900 hover:bg-zinc-850 transition-colors"
+                      >
                         <div className="flex items-center gap-3">
                           {ITEM_STATUS_ICONS[item.status]}
                           <div>
                             <p className="text-sm text-white">{item.name}</p>
-                            {item.notes && (
-                              <p className="text-xs text-zinc-500">{item.notes}</p>
-                            )}
+                            {item.notes && <p className="text-xs text-zinc-400">{item.notes}</p>}
                             {item.auto_generated && (
-                              <Badge variant="outline" className="text-[10px] border-zinc-700 text-zinc-500 mt-1">
+                              <Badge variant="outline" className="text-[10px] border-zinc-700 text-zinc-400 mt-1">
                                 Auto
                               </Badge>
                             )}
                           </div>
                         </div>
-                        
+
                         <div className="flex items-center gap-2">
                           {isAccountant && (
                             <>
                               <Select
                                 value={item.status}
-                                onValueChange={(v) => handleChangeItemStatus(item.id, v as ChecklistItemStatus)}
+                                onValueChange={v => handleChangeItemStatus(item.id, v as ChecklistItemStatus)}
                                 disabled={isSaving}
                               >
                                 <SelectTrigger className="w-[140px] h-8 text-xs bg-zinc-800 border-zinc-700 text-white">
@@ -525,15 +551,20 @@ export function MonthlyChecklistView({
                                 </SelectTrigger>
                                 <SelectContent className="bg-zinc-900 border-zinc-700">
                                   {Object.entries(CHECKLIST_ITEM_STATUS_LABELS).map(([value, label]) => (
-                                    <SelectItem key={value} value={value} className="text-white hover:bg-zinc-800 text-xs">
+                                    <SelectItem
+                                      key={value}
+                                      value={value}
+                                      className="text-white hover:bg-zinc-800 text-xs"
+                                    >
                                       {label}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
                               </Select>
-                              
+
                               {!item.auto_generated && (
                                 <Button
+                                  aria-label="Usuń"
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => handleDeleteItem(item.id)}
@@ -545,17 +576,19 @@ export function MonthlyChecklistView({
                               )}
                             </>
                           )}
-                          
+
                           {!isAccountant && (
-                            <Badge className={
-                              item.status === 'added' || item.status === 'approved' 
-                                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                                : item.status === 'missing'
-                                ? 'bg-red-500/20 text-red-400 border-red-500/30'
-                                : item.status === 'to_clarify'
-                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                                : 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
-                            }>
+                            <Badge
+                              className={
+                                item.status === 'added' || item.status === 'approved'
+                                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                                  : item.status === 'missing'
+                                    ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                                    : item.status === 'to_clarify'
+                                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                      : 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
+                              }
+                            >
                               {CHECKLIST_ITEM_STATUS_LABELS[item.status]}
                             </Badge>
                           )}
@@ -566,16 +599,16 @@ export function MonthlyChecklistView({
                 )}
               </div>
             ))}
-            
+
             {items.length === 0 && (
-              <div className="p-8 text-center text-zinc-500">
+              <div className="p-8 text-center text-zinc-400">
                 Brak pozycji na checkliście. Uzupełnij profil księgowy, aby wygenerować pozycje automatycznie.
               </div>
             )}
           </div>
         </CardContent>
       </Card>
-      
+
       {/* Dialog dodawania pozycji */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
         <DialogContent className="bg-zinc-900 border-zinc-700 text-white">
@@ -585,15 +618,15 @@ export function MonthlyChecklistView({
               Dodaj nową pozycję, która będzie wymagana w tym miesiącu.
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4">
             <div className="space-y-2">
               <Label className="text-zinc-300">Kategoria</Label>
               <Select
                 value={newItem.category}
-                onValueChange={(v) => setNewItem({ ...newItem, category: v as ChecklistCategory })}
+                onValueChange={v => setNewItem({ ...newItem, category: v as ChecklistCategory })}
               >
-                <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white">
+                <SelectTrigger aria-label="Kategoria" className="bg-zinc-800 border-zinc-700 text-white">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-zinc-900 border-zinc-700">
@@ -605,28 +638,30 @@ export function MonthlyChecklistView({
                 </SelectContent>
               </Select>
             </div>
-            
+
             <div className="space-y-2">
               <Label className="text-zinc-300">Nazwa pozycji *</Label>
               <Input
+                aria-label="Nazwa pozycji"
                 value={newItem.name}
-                onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
+                onChange={e => setNewItem({ ...newItem, name: e.target.value })}
                 placeholder="np. Faktura za hosting"
                 className="bg-zinc-800 border-zinc-700 text-white"
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label className="text-zinc-300">Notatki (opcjonalnie)</Label>
               <Textarea
+                aria-label="Notatki (opcjonalnie)"
                 value={newItem.notes}
-                onChange={(e) => setNewItem({ ...newItem, notes: e.target.value })}
+                onChange={e => setNewItem({ ...newItem, notes: e.target.value })}
                 placeholder="Dodatkowe informacje..."
                 className="bg-zinc-800 border-zinc-700 text-white"
               />
             </div>
           </div>
-          
+
           <DialogFooter>
             <Button
               variant="outline"
@@ -638,7 +673,7 @@ export function MonthlyChecklistView({
             <Button
               onClick={handleAddItem}
               disabled={isSaving || !newItem.name.trim()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white"
             >
               {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Dodaj

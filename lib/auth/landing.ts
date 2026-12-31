@@ -28,6 +28,8 @@ export interface LandingUser {
   /** Udziałowiec z dostępem do Panelu inwestora */
   investor?: boolean
   has_personal?: boolean
+  /** Superadmin bez 2FA: rola działa jak zwykła, ale panel superadmina pokazuje mu ekran włączenia 2FA. */
+  superAdminNeeds2fa?: boolean
 }
 
 const ACCOUNTANT_ACCOUNT_ROLES = new Set(['accountant', 'accountant_admin', 'super_admin'])
@@ -53,6 +55,8 @@ export function defaultViewMode(u: LandingUser, preferred: ViewMode | null): Vie
 /** Adres po zalogowaniu (bez parametru ?next). */
 export function landingPath(u: LandingUser, preferred: ViewMode | null): string {
   const superAdmin = u.role === 'super_admin'
+  // Superadmin bez 2FA: ekran włączenia 2FA w /nimda (konto bez firm nie doszłoby do Ustawień, tylko do „Dołącz do firmy”)
+  if (u.superAdminNeeds2fa) return '/nimda'
   // Protokolant bez własnej firmy: od razu jego panel protokołów
   if (u.protocol_writer && u.has_companies === false && !superAdmin) return '/protokolant'
   // Inwestor bez własnej roli w żadnej firmie: od razu Panel inwestora

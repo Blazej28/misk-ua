@@ -29,7 +29,7 @@ export function NumberingCheckCard({ companyId }: { companyId: string }) {
   if (!s || s.gaps + s.duplicates + s.possible === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950/30">
-      <ListOrdered className="h-5 w-5 shrink-0 text-amber-600" />
+      <ListOrdered className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
       <div className="min-w-0 flex-1">
         <span className="font-medium">{NC_T.cardTitle}: </span>
         <span>{NC_T.cardSummary(s.gaps, s.duplicates, s.possible)}</span>

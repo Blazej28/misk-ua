@@ -25,5 +25,7 @@ export function fmtInput(raw: string): string {
 
 /** Z pola do zapisu: bez spacji, przecinek zostaje (parsowanie zamienia go na kropkę). */
 export function unfmtInput(display: string): string {
-  return String(display ?? '').replace(/[\s ]/g, '').replace(/[^\d,.-]/g, '')
+  return String(display ?? '')
+    .replace(/[\s ]/g, '')
+    .replace(/[^\d,.-]/g, '')
 }

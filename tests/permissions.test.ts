@@ -23,7 +23,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { guardCompany } from '@/lib/invoicing/api-guard'
-import { hasCompanyAccess } from '@/lib/session'
+import { canAccessCompany } from '@/lib/auth/company-access'
 
 beforeEach(() => {
   rows = [
@@ -64,13 +64,20 @@ describe('guardCompany z uprawnieniem (Faktury)', () => {
   })
 })
 
-describe('hasCompanyAccess z uprawnieniem (KSeF)', () => {
+describe('canAccessCompany z uprawnieniem (KSeF)', () => {
   it('„Tylko podgląd” nie pobiera faktur z KSeF', async () => {
-    expect(await hasCompanyAccess('v', 'A', 'client')).toBe(true)
-    expect(await hasCompanyAccess('v', 'A', 'client', 'ksef')).toBe(false)
-    expect(await hasCompanyAccess('i', 'A', 'client', 'ksef')).toBe(true)
+    expect(await canAccessCompany({ id: 'v', role: 'client' }, 'A')).toBe(true)
+    expect(await canAccessCompany({ id: 'v', role: 'client' }, 'A', { permission: 'ksef' })).toBe(false)
+    expect(await canAccessCompany({ id: 'i', role: 'client' }, 'A', { permission: 'ksef' })).toBe(true)
+  })
+  it('„Tylko podgląd” nie zmienia danych (write)', async () => {
+    expect(await canAccessCompany({ id: 'v', role: 'client' }, 'A', { write: true })).toBe(false)
+    expect(await canAccessCompany({ id: 'i', role: 'client' }, 'A', { write: true })).toBe(true)
   })
   it('accountant_admin nie ma dostępu globalnego', async () => {
-    expect(await hasCompanyAccess('x', 'A', 'accountant_admin')).toBe(false)
+    expect(await canAccessCompany({ id: 'x', role: 'accountant_admin' }, 'A')).toBe(false)
+  })
+  it('bez firmy – brak dostępu', async () => {
+    expect(await canAccessCompany({ id: 'i', role: 'client' }, null)).toBe(false)
   })
 })

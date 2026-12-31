@@ -8,15 +8,25 @@ import { SESSION_COOKIE, signSession, type SessionPayload } from '@/lib/auth/ses
  * a otwarte wpisy w historii logowań dostają godzinę wylogowania. Bieżące urządzenie dostaje nowy token.
  * Zwraca false, gdy zapis się nie udał (np. przed migracją kolumny).
  */
-export async function revokeOtherSessions(userId: string, current: SessionPayload | null): Promise<{ ok: boolean; token: string | null; exp: number | null }> {
+export async function revokeOtherSessions(
+  userId: string,
+  current: SessionPayload | null,
+): Promise<{ ok: boolean; token: string | null; exp: number | null }> {
   const now = Date.now()
   const db = createServiceRoleClient()
-  const { error } = await db.from('users').update({ sessions_valid_after: new Date(now).toISOString() }).eq('id', userId)
+  const { error } = await db
+    .from('users')
+    .update({ sessions_valid_after: new Date(now).toISOString() })
+    .eq('id', userId)
   if (error) {
     console.error('[auth] sessions_valid_after:', error.message)
     return { ok: false, token: null, exp: null }
   }
-  let q = db.from('user_login_events').update({ logged_out_at: new Date(now).toISOString() }).eq('user_id', userId).is('logged_out_at', null)
+  let q = db
+    .from('user_login_events')
+    .update({ logged_out_at: new Date(now).toISOString() })
+    .eq('user_id', userId)
+    .is('logged_out_at', null)
   if (current?.sid) q = q.neq('id', current.sid)
   await q.then(
     () => undefined,

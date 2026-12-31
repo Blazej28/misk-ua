@@ -63,9 +63,27 @@ export interface Overview {
   customers: CustomerListRow[]
   vehicles: VehicleRow[]
   locations: LocationRow[]
-  charges: { id: string; customer_id: string; amount: number; status: string; due_date: string | null; paid_at: string | null; created_at: string }[]
+  charges: {
+    id: string
+    customer_id: string
+    amount: number
+    status: string
+    due_date: string | null
+    paid_at: string | null
+    created_at: string
+  }[]
   appointments: AppointmentRow[]
-  outbox: { id: string; customer_id: string; set_id: string | null; kind: string; channel: string; to_address: string | null; body: string; created_at: string; open_url: string | null }[]
+  outbox: {
+    id: string
+    customer_id: string
+    set_id: string | null
+    kind: string
+    channel: string
+    to_address: string | null
+    body: string
+    created_at: string
+    open_url: string | null
+  }[]
   drafts?: DraftListRow[]
   today: string
   sms_configured: boolean
@@ -107,7 +125,15 @@ const TABS = [
 ]
 
 /** Nagłówek modułu z zakładkami (moduł ma własne menu, żeby działał też bez reszty programu). */
-export function TiresHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
+export function TiresHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string
+  subtitle?: string
+  actions?: React.ReactNode
+}) {
   const pathname = usePathname() ?? ''
   return (
     <div className="space-y-4">
@@ -151,7 +177,17 @@ export function MigrationNotice({ show }: { show?: boolean }) {
   )
 }
 
-export function Stat({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
+export function Stat({
+  label,
+  value,
+  hint,
+  danger,
+}: {
+  label: string
+  value: string
+  hint?: string
+  danger?: boolean
+}) {
   return (
     <Card>
       <CardContent className="p-4">
@@ -182,7 +218,9 @@ export function StatusBadge({ status }: { status: SetStatus }) {
 }
 
 export function tiresText(s: Pick<SetListRow, 'quantity' | 'brand' | 'model' | 'size'>) {
-  return [`${s.quantity} ${T.print.pieces}`, [s.brand, s.model].filter(Boolean).join(' '), s.size].filter(Boolean).join(' · ')
+  return [`${s.quantity} ${T.print.pieces}`, [s.brand, s.model].filter(Boolean).join(' '), s.size]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export function placeLabel(locations: LocationRow[], id: string | null): string {

@@ -4,6 +4,7 @@
  */
 import type { BudgetRow } from '@/lib/invoicing/project-budget-core'
 import { ALERT_T, CONSTR_WA, fmtDate, fmtMoney, type AlertCode } from './texts'
+import { noFormula } from '@/lib/security/csv-safe'
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -39,7 +40,11 @@ const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{
 export function cleanDiaryInput(body: Record<string, unknown>, today: string, filesCount = 0) {
   const text = typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 4000) : null
   if (!text && !filesCount) return null
-  const kind: DiaryKind = (DIARY_KINDS as readonly string[]).includes(String(body.kind)) ? (body.kind as DiaryKind) : filesCount ? 'progress' : 'note'
+  const kind: DiaryKind = (DIARY_KINDS as readonly string[]).includes(String(body.kind))
+    ? (body.kind as DiaryKind)
+    : filesCount
+      ? 'progress'
+      : 'note'
   const date = isDate(body.entry_date) && body.entry_date <= today ? body.entry_date : today
   const line = typeof body.budget_line_id === 'string' && UUID.test(body.budget_line_id) ? body.budget_line_id : null
   return { text, kind, entry_date: date, budget_line_id: line }
@@ -80,7 +85,11 @@ const plain = (s: string) =>
  * Słowa porównujemy po początku (odmiana): wygrywa pozycja z największą liczbą trafień; remis = brak wyniku.
  * projectWords = słowa nazwy projektu (pomijane, żeby nazwa projektu nie trafiała w pozycję).
  */
-export function findBudgetLine<T extends { id: string; name: string }>(text: string, lines: T[], projectWords: string[] = []): T | null {
+export function findBudgetLine<T extends { id: string; name: string }>(
+  text: string,
+  lines: T[],
+  projectWords: string[] = [],
+): T | null {
   const skip = new Set([...CONSTR_WA.stopWords, ...projectWords.flatMap(plain)])
   const words = plain(text).filter(w => w.length >= 3 && !skip.has(w))
   if (!words.length) return null
@@ -91,7 +100,15 @@ export function findBudgetLine<T extends { id: string; name: string }>(text: str
     let score = 0
     for (const k of keys) {
       const stem = k.slice(0, Math.max(4, Math.min(k.length - 1, 6)))
-      if (words.some(w => w === k || (stem.length >= 4 && w.startsWith(stem)) || (w.length >= 5 && k.startsWith(w.slice(0, Math.min(w.length - 1, 6)))))) score++
+      if (
+        words.some(
+          w =>
+            w === k ||
+            (stem.length >= 4 && w.startsWith(stem)) ||
+            (w.length >= 5 && k.startsWith(w.slice(0, Math.min(w.length - 1, 6)))),
+        )
+      )
+        score++
     }
     if (!score) continue
     if (!best || score > best.score) {
@@ -136,12 +153,20 @@ export function projectCash(m: ProjectMoney) {
 
 /** Zysk, marża i ROI; months = czas trwania (do ROI w skali roku). */
 export function profitability(revenue: number | null, cost: number, financing = 0, months: number | null = null) {
-  if (revenue == null) return { revenue: null, cost: r2(cost + financing), profit: null, margin: null, roi: null, roiYear: null }
+  if (revenue == null)
+    return { revenue: null, cost: r2(cost + financing), profit: null, margin: null, roi: null, roiYear: null }
   const c = r2(cost + financing)
   const profit = r2(revenue - c)
   const roi = c > 0 ? r2((profit / c) * 100) : null
   const roiYear = roi != null && months && months > 0 ? r2((Math.pow(1 + roi / 100, 12 / months) - 1) * 100) : null
-  return { revenue: r2(revenue), cost: c, profit, margin: revenue > 0 ? r2((profit / revenue) * 100) : null, roi, roiYear: roiYear != null && Number.isFinite(roiYear) ? roiYear : null }
+  return {
+    revenue: r2(revenue),
+    cost: c,
+    profit,
+    margin: revenue > 0 ? r2((profit / revenue) * 100) : null,
+    roi,
+    roiYear: roiYear != null && Number.isFinite(roiYear) ? roiYear : null,
+  }
 }
 
 /** Liczba miesięcy między datami (zaokrąglona w górę, min. 1); null bez dat. */
@@ -170,28 +195,61 @@ export function projectAlerts(
   if (m.plannedCost > 0 && m.forecastCost > m.plannedCost * 1.03 + 0.5) {
     const diff = r2(m.forecastCost - m.plannedCost)
     const pct = Math.round((diff / m.plannedCost) * 100)
-    out.push({ code: 'over_forecast', level: pct >= 10 ? 'danger' : 'warn', text: ALERT_T.over_forecast(fmtMoney(diff), pct), key: `over_forecast:${pct >= 10 ? 10 : 3}` })
+    out.push({
+      code: 'over_forecast',
+      level: pct >= 10 ? 'danger' : 'warn',
+      text: ALERT_T.over_forecast(fmtMoney(diff), pct),
+      key: `over_forecast:${pct >= 10 ? 10 : 3}`,
+    })
   }
   const over = rows.filter(r => r.over && r.planned_amount > 0).map(r => r.name)
-  if (over.length) out.push({ code: 'line_over', level: 'warn', text: ALERT_T.line_over(list(over)), key: `line_over:${over.sort().join('|')}` })
+  if (over.length)
+    out.push({
+      code: 'line_over',
+      level: 'warn',
+      text: ALERT_T.line_over(list(over)),
+      key: `line_over:${over.sort().join('|')}`,
+    })
   const late = rows.filter(r => r.timing === 'late').map(r => r.name)
-  if (late.length) out.push({ code: 'late', level: 'warn', text: ALERT_T.late(list(late)), key: `late:${late.sort().join('|')}` })
-  if (project.status === 'active' && project.end_date && project.end_date < today && rows.some(r => r.timing !== 'done' && r.timing !== 'none')) {
-    out.push({ code: 'project_late', level: 'danger', text: ALERT_T.project_late(fmtDate(project.end_date)), key: `project_late:${project.end_date}` })
+  if (late.length)
+    out.push({ code: 'late', level: 'warn', text: ALERT_T.late(list(late)), key: `late:${late.sort().join('|')}` })
+  if (
+    project.status === 'active' &&
+    project.end_date &&
+    project.end_date < today &&
+    rows.some(r => r.timing !== 'done' && r.timing !== 'none')
+  ) {
+    out.push({
+      code: 'project_late',
+      level: 'danger',
+      text: ALERT_T.project_late(fmtDate(project.end_date)),
+      key: `project_late:${project.end_date}`,
+    })
   }
   if (m.revenuePlan != null && m.revenuePlan > 0 && m.forecastCost > m.revenuePlan + 0.5) {
-    out.push({ code: 'loss', level: 'danger', text: ALERT_T.loss(fmtMoney(m.forecastCost - m.revenuePlan)), key: 'loss' })
+    out.push({
+      code: 'loss',
+      level: 'danger',
+      text: ALERT_T.loss(fmtMoney(m.forecastCost - m.revenuePlan)),
+      key: 'loss',
+    })
   }
   const cash = projectCash(m)
   if (m.revenuePlan != null && cash.end < -0.5) {
     out.push({ code: 'cash_gap', level: 'danger', text: ALERT_T.cash_gap(fmtMoney(-cash.end)), key: 'cash_gap' })
   } else if (cash.now < -0.5 && m.costsPaid > 0) {
-    out.push({ code: 'financing_now', level: 'warn', text: ALERT_T.financing_now(fmtMoney(-cash.now)), key: 'financing_now' })
+    out.push({
+      code: 'financing_now',
+      level: 'warn',
+      text: ALERT_T.financing_now(fmtMoney(-cash.now)),
+      key: 'financing_now',
+    })
   }
   return out
 }
 
-const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '))
+const list = (names: string[]) =>
+  names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ')
 
 /** Ostrzeżenia, których nie było w poprzednim stanie (do powiadomienia). „Gotówka dziś” nie powiadamia. */
 export function newAlerts(prevKeys: string[] | null | undefined, now: AlertItem[]): AlertItem[] {
@@ -252,7 +310,12 @@ export function cashflowSeries(
   ].filter(isDate)
   if (!dates.length) return []
   dates.sort()
-  const from = project.start_date && isDate(project.start_date) ? (project.start_date < dates[0] ? project.start_date : dates[0]) : dates[0]
+  const from =
+    project.start_date && isDate(project.start_date)
+      ? project.start_date < dates[0]
+        ? project.start_date
+        : dates[0]
+      : dates[0]
   const to = dates[dates.length - 1]
   const months = monthsRange(from, to)
   const pStart = monthOf(isDate(project.start_date) ? project.start_date : from)
@@ -291,7 +354,15 @@ export function cashflowSeries(
     const ai = actIn.get(m) ?? 0
     const ao = actOut.get(m) ?? 0
     if (past) actual += ai - ao
-    return { month: m, planIn: r2(pi), planOut: r2(po), actualIn: past ? r2(ai) : null, actualOut: past ? r2(ao) : null, plan: r2(plan), actual: past ? r2(actual) : null }
+    return {
+      month: m,
+      planIn: r2(pi),
+      planOut: r2(po),
+      actualIn: past ? r2(ai) : null,
+      actualOut: past ? r2(ao) : null,
+      plan: r2(plan),
+      actual: past ? r2(actual) : null,
+    }
   })
 }
 
@@ -299,8 +370,8 @@ export function cashflowSeries(
 
 const csvCell = (v: unknown) => {
   const s = v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', ',') : String(v)
-  // ochrona przed formułami w arkuszu (=, +, -, @ na początku tekstu)
-  const safe = typeof v === 'string' && /^[=+\-@]/.test(s) ? `'${s}` : s
+  // ochrona przed formułami w arkuszu (=, +, -, @, tabulator, CR na początku tekstu) – wspólna reguła z csv-safe
+  const safe = typeof v === 'string' ? noFormula(s) : s
   return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 

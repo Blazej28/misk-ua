@@ -1,13 +1,18 @@
+import { maskEmail } from '@/lib/email/mask'
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser, type SessionUser } from '@/lib/session'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
-import { effectivePermissions, isTeamAdminRole } from '@/lib/team'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
+import { effectivePermissions, isChiefMember, isTeamAdminRole } from '@/lib/team'
 import { SHARE_TEXTS } from '@/lib/accountant-share-texts'
 import { logAccessEvent } from '@/lib/access-history'
+import { applyInvitationMailboxes } from '@/lib/mail/team-access'
 import { customRoleGrant } from '@/lib/team-roles'
 import { invitationCustomRole } from '@/lib/team-roles-server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const INVITE_TTL_DAYS = 14
 
@@ -29,6 +34,8 @@ export interface TeamAccess {
   membership: { id: string; role: string; permissions: string[] | null } | null
   isSuperAdmin: boolean
   canManage: boolean
+  /** Główna księgowa (bez roli Właściciel/Administrator): zarządza tylko dostępem księgowych. */
+  chiefOnly: boolean
 }
 
 /**
@@ -39,8 +46,8 @@ export async function getTeamAccess(
   companyId: string | null | undefined,
 ): Promise<{ access: TeamAccess; error?: undefined } | { access?: undefined; error: NextResponse }> {
   const user = await getSessionUser()
-  if (!user) return { error: NextResponse.json({ success: false, error: 'Zaloguj się ponownie' }, { status: 401 }) }
-  if (!companyId) return { error: NextResponse.json({ success: false, error: 'Brak firmy' }, { status: 400 }) }
+  if (!user) return { error: apiError(401, 'login') }
+  if (!companyId) return { error: apiError(400, 'company_missing') }
 
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase
@@ -50,7 +57,7 @@ export async function getTeamAccess(
     .maybeSingle()
   const isSuperAdmin = user.role === 'super_admin'
   if (!company || (company.deleted_at && !isSuperAdmin)) {
-    return { error: NextResponse.json({ success: false, error: 'Firma nie znaleziona' }, { status: 404 }) }
+    return { error: apiError(404, 'company_not_found') }
   }
 
   // Ta sama osoba może mieć kilka wierszy (np. właściciel i księgowa) – bierzemy najmocniejszy
@@ -60,23 +67,33 @@ export async function getTeamAccess(
     .eq('company_id', companyId)
     .eq('user_id', user.id)
   const order = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee']
-  const membership =
-    (rows ?? []).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0] ?? null
+  const membership = (rows ?? []).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0] ?? null
 
   if (!membership && !isSuperAdmin) {
     return { error: NextResponse.json({ success: false, error: 'Nie masz dostępu do tej firmy' }, { status: 403 }) }
   }
   // Pracownik widzi tylko swoje dokumenty, bez listy zespołu
   if (!isSuperAdmin && membership?.role === 'employee') {
-    return { error: NextResponse.json({ success: false, error: 'Pracownik ma dostęp tylko do swoich dokumentów' }, { status: 403 }) }
+    return {
+      error: NextResponse.json(
+        { success: false, error: 'Pracownik ma dostęp tylko do swoich dokumentów' },
+        { status: 403 },
+      ),
+    }
   }
 
   // Tylko Właściciel i Administrator (albo superadmin); samo zaznaczone uprawnienie „team” nie wystarcza
-  const canManage =
+  const adminManage =
     isSuperAdmin ||
     (!!membership &&
       isTeamAdminRole(membership.role) &&
       effectivePermissions(membership.role, membership.permissions).includes('team'))
+  // Główna księgowa: zaprasza księgowe, zmienia ich uprawnienia, odbiera dostęp (tylko rola Księgowa)
+  const chiefOnly =
+    !adminManage &&
+    !!membership &&
+    isChiefMember(membership.role, effectivePermissions(membership.role, membership.permissions))
+  const canManage = adminManage || chiefOnly
 
   return {
     access: {
@@ -85,6 +102,7 @@ export async function getTeamAccess(
       membership,
       isSuperAdmin,
       canManage,
+      chiefOnly,
     },
   }
 }
@@ -94,9 +112,14 @@ export function forbidden(msg = 'Tylko właściciel lub administrator firmy moż
 }
 
 /** Wysyła e-mail, jeśli wysyłka jest skonfigurowana. Zwraca true, gdy poszło. */
-export async function trySendEmail(to: string[], subject: string, text: string, button?: { label: string; url: string }) {
+export async function trySendEmail(
+  to: string[],
+  subject: string,
+  text: string,
+  button?: { label: string; url: string },
+) {
   if (!emailConfigured() || to.length === 0) return false
-  const res = await sendEmail({ to, subject, text, html: textToHtml(text, button) })
+  const res = await sendEmail({ to, subject, text, html: notificationEmailHtml(subject, text, button) })
   if ('error' in res) {
     console.error('[team] email failed:', res.error)
     return false
@@ -112,15 +135,22 @@ export async function teamManagerEmails(companyId: string): Promise<string[]> {
     .select('role, permissions, users:user_id (email)')
     .eq('company_id', companyId)
   const emails = new Set<string>()
-  for (const r of (data ?? []) as unknown as { role: string; permissions: string[] | null; users: { email: string } | null }[]) {
+  for (const r of (data ?? []) as unknown as {
+    role: string
+    permissions: string[] | null
+    users: { email: string } | null
+  }[]) {
     if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('team')) emails.add(r.users.email)
   }
   return [...emails]
 }
 
-/** Wzorzec do .ilike() dopasowujący dokładnie podany tekst (bez wieloznaczników). */
+/**
+ * Wzorzec do .ilike() dopasowujący dokładnie podany tekst (bez wieloznaczników).
+ * Także `*`: PostgREST zamienia go na `%`, więc bez ucieczki „a*@x.pl” pasowałby do cudzych adresów.
+ */
 export function exactILike(s: string): string {
-  return s.replace(/[\\%_]/g, c => `\\${c}`)
+  return s.replace(/[\\%_*]/g, c => `\\${c}`)
 }
 
 export interface InvitationRow {
@@ -138,14 +168,15 @@ export interface InvitationRow {
 export const INVITE_LINK_REQUIRED =
   'Щоб прийняти це запрошення, відкрийте посилання з листа із запрошенням – так ви підтвердите, що ця адреса електронної пошти належить вам.'
 
-export const DEMO_CANNOT_JOIN = 'Демо-акаунт не може приєднуватися до компаній. Створіть звичайний акаунт на свою електронну адресу.'
+export const DEMO_CANNOT_JOIN =
+  'Демо-акаунт не може приєднуватися до компаній. Створіть звичайний акаунт на свою електронну адресу.'
 
 /**
  * Przyjęcie zaproszenia przez zalogowaną osobę (adres e-mail musi się zgadzać).
  *
  * Dostęp do firmy daje WYŁĄCZNIE link z e-maila (viaToken: /join/[token], rejestracja z linku) – tylko on
  * potwierdza, że osoba ma dostęp do skrzynki zaproszonego adresu (rejestracja nie wysyła maila z kodem,
- * więc adres konta sam niczego nie dowodzi). Baner zaproszeń i /join wysyłają link ponownie
+ * więc adres konta sam niczego nie dowodzi). Okno „Masz dostęp do firmy” i /join wysyłają link ponownie
  * (sendInvitationLink), zamiast przyjmować zaproszenie. Konto demo nie dołącza do firm nigdy.
  */
 export async function acceptInvitation(
@@ -163,15 +194,20 @@ export async function acceptInvitation(
   if ((inv.email ?? '').toLowerCase() !== user.email.toLowerCase()) {
     return {
       success: false,
-      error: `To zaproszenie jest dla adresu ${inv.email}. Zaloguj się na to konto.`,
+      error: `To zaproszenie jest dla adresu ${maskEmail(inv.email ?? '')}. Zaloguj się na to konto.`,
       status: 403,
     }
   }
   if (!opts.viaToken) return { success: false, error: INVITE_LINK_REQUIRED, status: 403 }
   const supabase = createServiceRoleClient()
   const { data: acc } = await supabase.from('users').select('is_demo').eq('id', user.id).maybeSingle()
-  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true) return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
-  const { data: company } = await supabase.from('companies').select('id, deleted_at').eq('id', inv.company_id).maybeSingle()
+  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true)
+    return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
+  const { data: company } = await supabase
+    .from('companies')
+    .select('id, deleted_at')
+    .eq('id', inv.company_id)
+    .maybeSingle()
   if (!company || company.deleted_at) return { success: false, error: 'Firma już nie istnieje', status: 404 }
 
   const { data: existing } = await supabase
@@ -180,8 +216,12 @@ export async function acceptInvitation(
     .eq('company_id', inv.company_id)
     .eq('user_id', user.id)
     .limit(1)
-  // Zaproszenie od głównej księgowej („Udostępnij innej księgowej”, migracja 184)
-  const { data: shareRow } = await supabase.from('company_invitations').select('shared_by').eq('id', inv.id).maybeSingle()
+  // Zaproszenie od głównej księgowej („Udostępnij innej księgowej”, migracja 196)
+  const { data: shareRow } = await supabase
+    .from('company_invitations')
+    .select('shared_by')
+    .eq('id', inv.id)
+    .maybeSingle()
   const sharedBy = (shareRow as { shared_by?: string | null } | null)?.shared_by ?? null
   if (sharedBy) {
     // Główna księgowa straciła dostęp w międzyczasie → zaproszenie od niej już nie działa
@@ -209,7 +249,7 @@ export async function acceptInvitation(
       ...(invRole ? { custom_role_id: invRole.id } : {}),
       ...(sharedBy ? { shared_by: sharedBy, share_status: 'pending' } : {}),
     })
-    if (error) return { success: false, error: error.message, status: 500 }
+    if (error) return { success: false, error: safeErrorText(error.message), status: 500 }
     await logAccessEvent({
       companyId: inv.company_id,
       action: 'granted',
@@ -217,7 +257,11 @@ export async function acceptInvitation(
       target: { userId: user.id, name: user.name, email: user.email },
       role: inv.role,
       permissions: inv.permissions,
-      details: { source: opts.viaToken ? 'invite_link' : 'invite_in_app', invitation_id: inv.id, ...(sharedBy ? { shared_by: sharedBy } : {}) },
+      details: {
+        source: opts.viaToken ? 'invite_link' : 'invite_in_app',
+        invitation_id: inv.id,
+        ...(sharedBy ? { shared_by: sharedBy } : {}),
+      },
     })
     if (sharedBy) {
       const { notifyOwnersAboutJoinedShare } = await import('@/lib/accountant-share')
@@ -225,6 +269,10 @@ export async function acceptInvitation(
         console.error('[team] powiadomienie o udostępnieniu:', (e as Error).message),
       )
     }
+    // Skrzynki e-mail wybrane w zaproszeniu; błąd nie blokuje dołączenia (właściciel doda je w Dostępach firmy)
+    await applyInvitationMailboxes(inv.id, inv.company_id, user.id).catch(e =>
+      console.error('[team] skrzynki z zaproszenia:', (e as Error).message),
+    )
   }
   await supabase
     .from('company_invitations')
@@ -236,8 +284,8 @@ export async function acceptInvitation(
 const linkSentAt = new Map<string, number>()
 
 /**
- * „Dodaj firmę” w banerze zaproszeń / „Przyjmij” na /join: zamiast dodawać do firmy, wysyła ponownie link
- * z zaproszeniem na zaproszony adres. Do firmy dołącza się dopiero po kliknięciu linku (acceptInvitation
+ * „Akceptuj” w oknie „Masz dostęp do firmy” / na stronie /join: zamiast dodawać do firmy, wysyła ponownie
+ * link z zaproszeniem na zaproszony adres. Do firmy dołącza się dopiero po kliknięciu linku (acceptInvitation
  * viaToken). Te same sprawdzenia co przy przyjęciu; ten sam link najwyżej raz na minutę.
  */
 export async function sendInvitationLink(
@@ -252,12 +300,17 @@ export async function sendInvitationLink(
     return { success: false, error: 'Zaproszenie wygasło. Poproś o nowe.', status: 410 }
   }
   const email = (inv.email ?? '').toLowerCase()
-  if (email !== user.email.trim().toLowerCase()) {
-    return { success: false, error: `To zaproszenie jest dla adresu ${inv.email}. Zaloguj się na to konto.`, status: 403 }
+  if (email !== user.email.toLowerCase()) {
+    return {
+      success: false,
+      error: `To zaproszenie jest dla adresu ${maskEmail(inv.email ?? '')}. Zaloguj się na to konto.`,
+      status: 403,
+    }
   }
   const supabase = createServiceRoleClient()
   const { data: acc } = await supabase.from('users').select('is_demo').eq('id', user.id).maybeSingle()
-  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true) return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
+  if ((acc as { is_demo?: boolean | null } | null)?.is_demo === true)
+    return { success: false, error: DEMO_CANNOT_JOIN, status: 403 }
   const { data: row } = await supabase
     .from('company_invitations')
     .select('token, companies:company_id (name, deleted_at)')
@@ -270,7 +323,7 @@ export async function sendInvitationLink(
   if (!token) {
     token = newInviteToken()
     const { error } = await supabase.from('company_invitations').update({ token }).eq('id', inv.id)
-    if (error) return { success: false, error: error.message, status: 500 }
+    if (error) return { success: false, error: safeErrorText(error.message), status: 500 }
   }
   const sent = await trySendEmail(
     [email],
@@ -293,7 +346,11 @@ export async function addSelfAsAccountant(
 ): Promise<{ success: true; already: boolean } | { success: false; error: string; status: number }> {
   // Superadmin ma pełny dostęp do każdej firmy, nawet bez własnego wiersza w company_users
   if (!access.isSuperAdmin && (!access.membership || !isTeamAdminRole(access.membership.role))) {
-    return { success: false, error: 'Księgową siebie może dodać tylko Właściciel albo Administrator firmy', status: 403 }
+    return {
+      success: false,
+      error: 'Księgową siebie może dodać tylko Właściciel albo Administrator firmy',
+      status: 403,
+    }
   }
   const supabase = createServiceRoleClient()
   const { data: existing } = await supabase
@@ -311,7 +368,7 @@ export async function addSelfAsAccountant(
     role: 'accountant',
     permissions: null,
   })
-  if (error) return { success: false, error: error.message, status: 500 }
+  if (error) return { success: false, error: safeErrorText(error.message), status: 500 }
   await logAccessEvent({
     companyId: access.company.id,
     action: 'granted',
@@ -334,3 +391,8 @@ export async function hasSelfAccountantRole(companyId: string, userId: string): 
     .limit(1)
   return !!data && data.length > 0
 }
+
+/** Drugie oczekujące zaproszenie na ten sam adres (unikalny indeks, migracja 498): pierwsze wysłano przed chwilą. */
+export const isInviteTaken = (e: { code?: string; message?: string } | null): boolean =>
+  e?.code === '23505' && /one_pending_invite/.test(e.message ?? '')
+export const INVITE_TAKEN = 'Zaproszenie na ten adres wysłano przed chwilą. Odśwież listę'

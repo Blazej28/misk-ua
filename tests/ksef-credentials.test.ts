@@ -17,12 +17,28 @@ describe('sejf poświadczeń KSeF', () => {
 
   it('wiersz z sejfu zamienia się w poświadczenie do logowania', async () => {
     const { fromStored } = await import('@/lib/ksef/ksef-client')
-    expect(fromStored({ id: '1', kind: 'company_token', userId: 'u', userName: 'Firma', secret: { type: 'token', token: 'T' } })).toMatchObject({
+    expect(
+      fromStored({
+        id: '1',
+        kind: 'company_token',
+        userId: 'u',
+        userName: 'Firma',
+        secret: { type: 'token', token: 'T' },
+      }),
+    ).toMatchObject({
       kind: 'company_token',
       token: 'T',
       storedId: '1',
     })
-    expect(fromStored({ id: '2', kind: 'accountant_cert', userId: 'u', userName: 'Anna', secret: { type: 'certificate', certPem: 'C', keyPem: 'K', password: '' } })).toMatchObject({
+    expect(
+      fromStored({
+        id: '2',
+        kind: 'accountant_cert',
+        userId: 'u',
+        userName: 'Anna',
+        secret: { type: 'certificate', certPem: 'C', keyPem: 'K', password: '' },
+      }),
+    ).toMatchObject({
       kind: 'accountant_cert',
       certPem: 'C',
       ownerName: 'Anna',
@@ -46,7 +62,12 @@ function fakeSupabase(tables: Record<string, Record<string, unknown>[]>) {
         limit: (n: number) => ((rows = rows.slice(0, n)), q),
         update: (patch: Record<string, unknown>) => {
           const t = tables[name] ?? []
-          return { eq: (k: string, v: unknown) => (t.filter(r => r[k] === v).forEach(r => Object.assign(r, patch)), Promise.resolve({ data: null })) }
+          return {
+            eq: (k: string, v: unknown) => (
+              t.filter(r => r[k] === v).forEach(r => Object.assign(r, patch)),
+              Promise.resolve({ data: null })
+            ),
+          }
         },
         maybeSingle: () => Promise.resolve({ data: rows[0] ?? null }),
         then: (res: (x: { data: unknown[] }) => unknown) => Promise.resolve({ data: rows }).then(res),
@@ -68,9 +89,24 @@ describe('wysyłka do KSeF: czyim tokenem', () => {
         companies: [{ id: 'c1', ksef_send_own_token_only: false }],
         company_users: [],
         ksef_credentials: [
-          { ...base, id: 'firma', kind: 'company_token', user_id: 'owner', user_name: 'Właściciel', encrypted: tok('F') },
+          {
+            ...base,
+            id: 'firma',
+            kind: 'company_token',
+            user_id: 'owner',
+            user_name: 'Właściciel',
+            encrypted: tok('F'),
+          },
           { ...base, id: 'ania', kind: 'user_token', user_id: 'u-ania', user_name: 'Ania', encrypted: tok('A') },
-          { ...base, id: 'olek', kind: 'user_token', user_id: 'u-olek', user_name: 'Olek', encrypted: tok('O'), can_write: false },
+          {
+            ...base,
+            id: 'olek',
+            kind: 'user_token',
+            user_id: 'u-olek',
+            user_name: 'Olek',
+            encrypted: tok('O'),
+            can_write: false,
+          },
         ],
       })
     // nawet gdy firma ma stare ustawienie wyłączone, wysyłka idzie tylko własnym tokenem
@@ -96,8 +132,24 @@ describe('pobieranie z KSeF: wspólne dla firmy', () => {
       company_users: [],
       ksef_credentials: [
         { ...base, id: 'ania', kind: 'user_token', user_id: 'u-ania', user_name: 'Ania', encrypted: tok('A') },
-        { ...base, id: 'olek', kind: 'user_token', user_id: 'u-olek', user_name: 'Olek', encrypted: tok('O'), can_read: false },
-        { ...base, id: 'inna', kind: 'user_token', user_id: 'u-x', user_name: 'X', encrypted: tok('X'), company_id: 'c2' },
+        {
+          ...base,
+          id: 'olek',
+          kind: 'user_token',
+          user_id: 'u-olek',
+          user_name: 'Olek',
+          encrypted: tok('O'),
+          can_read: false,
+        },
+        {
+          ...base,
+          id: 'inna',
+          kind: 'user_token',
+          user_id: 'u-x',
+          user_name: 'X',
+          encrypted: tok('X'),
+          company_id: 'c2',
+        },
       ],
     })
     expect((await downloadCredentials('c1', db)).map(c => c.id)).toEqual(['ania'])

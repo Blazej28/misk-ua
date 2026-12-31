@@ -7,11 +7,20 @@ describe('noty księgowe', () => {
     expect(nextNoteNumber(['NO/1/2026'], 'credit', 2026)).toBe('NU/1/2026')
   })
   it('suma i walidacja', () => {
-    expect(noteTotal([{ description: 'a', amount: 100.1 }, { description: 'b', amount: 0.2 }])).toBe(100.3)
+    expect(
+      noteTotal([
+        { description: 'a', amount: 100.1 },
+        { description: 'b', amount: 0.2 },
+      ]),
+    ).toBe(100.3)
     const bad = cleanNote({ kind: 'debit', issue_date: '2026-12-04', items: [] })
     expect('errors' in bad && bad.errors).toContain('Dodaj co najmniej jedną pozycję z kwotą')
     const ok = cleanNote({
-      kind: 'debit', issue_date: '2026-12-04', counterparty_name: 'ABC', title: 'Kara umowna', reason: 'penalty',
+      kind: 'debit',
+      issue_date: '2026-12-04',
+      counterparty_name: 'ABC',
+      title: 'Kara umowna',
+      reason: 'penalty',
       items: [{ description: 'Kara za 5 dni opóźnienia (§ 8 umowy)', amount: '1 250,50' }],
     })
     expect('note' in ok && ok.note.total).toBe(1250.5)

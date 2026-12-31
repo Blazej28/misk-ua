@@ -13,11 +13,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { InfoTip } from '@/components/personal/info-tip'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { accountingScope } from '@/lib/tax-forms'
-import { defaultItems, DIRECTION_LABEL, FORM_LABEL, type HandoverDirection, type HandoverItem } from '@/lib/office/handover'
+import {
+  defaultItems,
+  DIRECTION_LABEL,
+  FORM_LABEL,
+  type HandoverDirection,
+  type HandoverItem,
+} from '@/lib/office/handover'
+import { todayInCountry } from '@/lib/today'
 
 interface Handover {
   id: string
@@ -35,7 +42,7 @@ interface Handover {
   confirmed_at: string | null
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 const pl = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
 export default function HandoversPage() {
@@ -86,7 +93,10 @@ export default function HandoversPage() {
     if (!f || !companyId) return
     setBusy(true)
     try {
-      await api('/api/office/handovers', { method: 'POST', body: JSON.stringify({ ...f, id: f.id || undefined, company_id: companyId }) })
+      await api('/api/office/handovers', {
+        method: 'POST',
+        body: JSON.stringify({ ...f, id: f.id || undefined, company_id: companyId }),
+      })
       toast.success('Zapisano protokół')
       setF(null)
       load()
@@ -98,7 +108,11 @@ export default function HandoversPage() {
   }
 
   const act = async (h: Handover, action: 'confirm' | 'delete') => {
-    if (action === 'confirm' && !window.confirm('Potwierdzić przekazanie dokumentów? Potwierdzonego protokołu nie można już zmienić.')) return
+    if (
+      action === 'confirm' &&
+      !window.confirm('Potwierdzić przekazanie dokumentów? Potwierdzonego protokołu nie można już zmienić.')
+    )
+      return
     if (action === 'delete' && !window.confirm('Usunąć szkic protokołu?')) return
     try {
       if (action === 'delete') await api(`/api/office/handovers/${h.id}`, { method: 'DELETE' })
@@ -109,7 +123,8 @@ export default function HandoversPage() {
     }
   }
 
-  const setItem = (i: number, patch: Partial<HandoverItem>) => setF(p => (p ? { ...p, items: p.items.map((x, k) => (k === i ? { ...x, ...patch } : x)) } : p))
+  const setItem = (i: number, patch: Partial<HandoverItem>) =>
+    setF(p => (p ? { ...p, items: p.items.map((x, k) => (k === i ? { ...x, ...patch } : x)) } : p))
 
   if (!companyId) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę klienta.</div>
   const printed = list?.find(h => h.id === printId) ?? null
@@ -122,8 +137,9 @@ export default function HandoversPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           Protokoły przekazania dokumentów
           <InfoTip icon="help" label="Co tu widać?">
-            Lista dokumentów przekazanych między klientem a biurem: przy przejęciu księgowości i przy jej oddaniu. Protokół z podpisami obu stron
-            chroni biuro przy sporach o to, co i kiedy zostało oddane. Widzi go biuro i klient.
+            Lista dokumentów przekazanych między klientem a biurem: przy przejęciu księgowości i przy jej oddaniu.
+            Protokół z podpisami obu stron chroni biuro przy sporach o to, co i kiedy zostało oddane. Widzi go biuro i
+            klient.
           </InfoTip>
         </h1>
         <div className="flex flex-wrap gap-2">
@@ -136,39 +152,73 @@ export default function HandoversPage() {
         </div>
       </div>
 
-      {missing && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{missing}</div>}
+      {missing && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {missing}
+        </div>
+      )}
 
       {f && (
         <Card className="print:hidden">
           <CardHeader>
             <CardTitle className="text-base">{DIRECTION_LABEL[f.direction]}</CardTitle>
-            <CardDescription>Odznacz, czego nie przekazujesz, wpisz okres i liczbę (np. segregatory, pliki) i dopisz własne pozycje.</CardDescription>
+            <CardDescription>
+              Odznacz, czego nie przekazujesz, wpisz okres i liczbę (np. segregatory, pliki) i dopisz własne pozycje.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1">
                 <Label>Data przekazania</Label>
-                <Input type="date" value={f.handover_date} onChange={e => setF({ ...f, handover_date: e.target.value })} />
+                <Input
+                  aria-label="Data przekazania"
+                  type="date"
+                  value={f.handover_date}
+                  onChange={e => setF({ ...f, handover_date: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Okres dokumentów od</Label>
-                <Input placeholder="np. 01.2024" value={f.period_from ?? ''} onChange={e => setF({ ...f, period_from: e.target.value })} />
+                <Input
+                  aria-label="Okres dokumentów od"
+                  placeholder="np. 01.2024"
+                  value={f.period_from ?? ''}
+                  onChange={e => setF({ ...f, period_from: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>do</Label>
-                <Input placeholder="np. 12.2026" value={f.period_to ?? ''} onChange={e => setF({ ...f, period_to: e.target.value })} />
+                <Input
+                  aria-label="do"
+                  placeholder="np. 12.2026"
+                  value={f.period_to ?? ''}
+                  onChange={e => setF({ ...f, period_to: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Biuro rachunkowe</Label>
-                <Input placeholder="nazwa biura" value={f.office_name ?? ''} onChange={e => setF({ ...f, office_name: e.target.value })} />
+                <Input
+                  aria-label="Biuro rachunkowe"
+                  placeholder="nazwa biura"
+                  value={f.office_name ?? ''}
+                  onChange={e => setF({ ...f, office_name: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Osoba z biura</Label>
-                <Input value={f.office_person ?? ''} onChange={e => setF({ ...f, office_person: e.target.value })} />
+                <Input
+                  aria-label="Osoba z biura"
+                  value={f.office_person ?? ''}
+                  onChange={e => setF({ ...f, office_person: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Osoba po stronie klienta</Label>
-                <Input value={f.client_person ?? ''} onChange={e => setF({ ...f, client_person: e.target.value })} />
+                <Input
+                  aria-label="Osoba po stronie klienta"
+                  value={f.client_person ?? ''}
+                  onChange={e => setF({ ...f, client_person: e.target.value })}
+                />
               </div>
             </div>
             <div className="space-y-2">
@@ -190,7 +240,12 @@ export default function HandoversPage() {
                     </SelectContent>
                   </Select>
                   <Input placeholder="ilość" value={it.qty} onChange={e => setItem(i, { qty: e.target.value })} />
-                  <Button variant="ghost" size="icon" onClick={() => setF({ ...f, items: f.items.filter((_, k) => k !== i) })}>
+                  <Button
+                    aria-label="Usuń"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setF({ ...f, items: f.items.filter((_, k) => k !== i) })}
+                  >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -198,14 +253,21 @@ export default function HandoversPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setF({ ...f, items: [...f.items, { name: '', period: '', form: 'both', qty: '', included: true }] })}
+                onClick={() =>
+                  setF({ ...f, items: [...f.items, { name: '', period: '', form: 'both', qty: '', included: true }] })
+                }
               >
                 <Plus className="mr-1 h-4 w-4" /> Pozycja
               </Button>
             </div>
             <div className="space-y-1">
               <Label>Uwagi (np. braki, dokumenty do doniesienia, hasła przekazane osobno)</Label>
-              <Textarea rows={2} value={f.notes ?? ''} onChange={e => setF({ ...f, notes: e.target.value })} />
+              <Textarea
+                aria-label="Uwagi (np. braki, dokumenty do doniesienia, hasła przekazane osobno)"
+                rows={2}
+                value={f.notes ?? ''}
+                onChange={e => setF({ ...f, notes: e.target.value })}
+              />
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setF(null)}>
@@ -275,9 +337,14 @@ export default function HandoversPage() {
           <div className="flex justify-end gap-2 print:hidden">
             <PrintPdfButtons target={docRef} fileName={`Protokol_${printed.number}`} />
           </div>
-          <div ref={docRef} className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+          <div
+            ref={docRef}
+            className="invoice-sheet mx-auto max-w-[210mm] bg-white p-10 text-[13px] leading-relaxed text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none"
+          >
             <div className="text-right">{pl(printed.handover_date)}</div>
-            <div className="mt-4 text-center text-lg font-bold">PROTOKÓŁ PRZEKAZANIA DOKUMENTÓW nr {printed.number}</div>
+            <div className="mt-4 text-center text-lg font-bold">
+              PROTOKÓŁ PRZEKAZANIA DOKUMENTÓW nr {printed.number}
+            </div>
             <div className="text-center text-sm">{DIRECTION_LABEL[printed.direction]}</div>
             <div className="mt-6 space-y-1">
               <div>
@@ -321,8 +388,8 @@ export default function HandoversPage() {
             </table>
             {printed.notes && <div className="mt-4 whitespace-pre-line">Uwagi: {printed.notes}</div>}
             <div className="mt-4 text-xs text-neutral-600">
-              Strona przyjmująca potwierdza odbiór dokumentów wymienionych powyżej, bez sprawdzania ich treści merytorycznej. Hasła i dane dostępowe nie
-              są wpisywane do protokołu.
+              Strona przyjmująca potwierdza odbiór dokumentów wymienionych powyżej, bez sprawdzania ich treści
+              merytorycznej. Hasła i dane dostępowe nie są wpisywane do protokołu.
             </div>
             <div className="mt-16 grid grid-cols-2 gap-10 text-center text-xs text-neutral-500">
               <div className="border-t border-neutral-400 pt-1">

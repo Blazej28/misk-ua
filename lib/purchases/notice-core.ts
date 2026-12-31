@@ -8,6 +8,8 @@
  * Kraj (waluta, słowa, teksty) jest tylko w notice-texts.ts.
  */
 
+import { round2 } from '@/lib/utils'
+
 export interface NoticeSplit {
   item: string
   amount: number | null
@@ -42,8 +44,6 @@ export interface InvoiceForMatch {
   issue_date: string | null
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
 export function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
@@ -56,10 +56,63 @@ export function daysBetween(a: string, b: string): number {
 
 /** Słowa formy prawnej i ogólne (PL, SK, UA, EN) – pasowałyby do każdego sprzedawcy. */
 const STOP = new Set([
-  'sp', 'z', 'o', 'oo', 'zoo', 'spolka', 'spolki', 'ograniczona', 'ograniczona', 'odpowiedzialnoscia', 'akcyjna', 'jawna', 'komandytowa', 'sa', 'sk', 'ska',
-  'polska', 'poland', 'group', 'grupa', 'sklep', 'market', 'hurtownia', 'firma', 'handel', 'uslugi', 'w', 'we', 'na', 'i', 'the', 'and',
-  'sro', 'spol', 'as', 'slovensko', 'slovakia', 'obchod', 'predajna', 'a',
-  'tov', 'тов', 'пп', 'фоп', 'приватне', 'підприємство', 'товариство', 'обмеженою', 'відповідальністю', 'україна', 'ukraine', 'магазин', 'llc', 'ltd', 'gmbh', 'co', 'kg',
+  'sp',
+  'z',
+  'o',
+  'oo',
+  'zoo',
+  'spolka',
+  'spolki',
+  'ograniczona',
+  'ograniczona',
+  'odpowiedzialnoscia',
+  'akcyjna',
+  'jawna',
+  'komandytowa',
+  'sa',
+  'sk',
+  'ska',
+  'polska',
+  'poland',
+  'group',
+  'grupa',
+  'sklep',
+  'market',
+  'hurtownia',
+  'firma',
+  'handel',
+  'uslugi',
+  'w',
+  'we',
+  'na',
+  'i',
+  'the',
+  'and',
+  'sro',
+  'spol',
+  'as',
+  'slovensko',
+  'slovakia',
+  'obchod',
+  'predajna',
+  'a',
+  'tov',
+  'тов',
+  'пп',
+  'фоп',
+  'приватне',
+  'підприємство',
+  'товариство',
+  'обмеженою',
+  'відповідальністю',
+  'україна',
+  'ukraine',
+  'магазин',
+  'llc',
+  'ltd',
+  'gmbh',
+  'co',
+  'kg',
 ])
 
 /** Słowa bez znaków diakrytycznych, małymi literami; litery dowolnego alfabetu (łacinka, cyrylica). */
@@ -131,7 +184,10 @@ export function evaluatePair(n: NoticeForMatch, inv: InvoiceForMatch, defaultCur
   const dateOk = d >= -1 && d <= 3
   const dateClose = d >= -3 && d <= 14
   const seller = sellerMatches(n.seller, inv.seller_name)
-  const likely = (amountExact && (dateOk || dateClose)) || (seller && amountClose && dateClose) || (seller && amountExact && d >= -3 && d <= 60)
+  const likely =
+    (amountExact && (dateOk || dateClose)) ||
+    (seller && amountClose && dateClose) ||
+    (seller && amountExact && d >= -3 && d <= 60)
   if (!likely) return none
   const score = (seller ? 3 : 0) + (amountExact ? 4 : amountClose ? 1 : 0) + (dateOk ? 2 : dateClose ? 1 : 0)
   const doubts: string[] = []
@@ -152,12 +208,17 @@ export interface PlannedMatch {
  * Pary do połączenia. Pewna = sure i jedyna kandydatka z obu stron (dwie zapowiedzi z Bricomana na tę samą kwotę
  * albo dwie takie faktury → tylko podpowiedź). Reszta: najlepsza wolna faktura dla zapowiedzi jako podpowiedź.
  */
-export function planMatches(notices: NoticeForMatch[], invoices: InvoiceForMatch[], defaultCurrency: string): PlannedMatch[] {
+export function planMatches(
+  notices: NoticeForMatch[],
+  invoices: InvoiceForMatch[],
+  defaultCurrency: string,
+): PlannedMatch[] {
   const pairs: { n: NoticeForMatch; inv: InvoiceForMatch; e: PairEval }[] = []
-  for (const n of notices) for (const inv of invoices) {
-    const e = evaluatePair(n, inv, defaultCurrency)
-    if (e.likely) pairs.push({ n, inv, e })
-  }
+  for (const n of notices)
+    for (const inv of invoices) {
+      const e = evaluatePair(n, inv, defaultCurrency)
+      if (e.likely) pairs.push({ n, inv, e })
+    }
   const byNotice = new Map<string, number>()
   const byInvoice = new Map<string, number>()
   for (const p of pairs) {
@@ -178,7 +239,12 @@ export function planMatches(notices: NoticeForMatch[], invoices: InvoiceForMatch
   for (const p of rest) {
     if (usedN.has(p.n.id) || usedI.has(p.inv.id)) continue
     const many = (byNotice.get(p.n.id) ?? 0) > 1 || (byInvoice.get(p.inv.id) ?? 0) > 1
-    out.push({ noticeId: p.n.id, invoiceId: p.inv.id, kind: 'suggest', doubts: [...p.e.doubts, ...(many ? ['many'] : [])] })
+    out.push({
+      noticeId: p.n.id,
+      invoiceId: p.inv.id,
+      kind: 'suggest',
+      doubts: [...p.e.doubts, ...(many ? ['many'] : [])],
+    })
     usedN.add(p.n.id)
     usedI.add(p.inv.id)
   }
@@ -219,12 +285,16 @@ export function planSplit(lines: LineForSplit[], splits: NoticeSplit[], mainProj
       const sum = round2(named.reduce((a, l) => a + l.gross_amount, 0))
       if (s.amount != null && Math.abs(sum - s.amount) > Math.max(5, s.amount * 0.25)) {
         // kilka pasujących nazw: wybierz jedną najbliższą kwotą
-        const best = [...named].sort((a, b) => Math.abs(a.gross_amount - s.amount!) - Math.abs(b.gross_amount - s.amount!))[0]
+        const best = [...named].sort(
+          (a, b) => Math.abs(a.gross_amount - s.amount!) - Math.abs(b.gross_amount - s.amount!),
+        )[0]
         chosen = [best]
         if (Math.abs(best.gross_amount - s.amount) > Math.max(5, s.amount * 0.25)) sure = false
       }
     } else if (s.amount != null) {
-      const best = [...free].sort((a, b) => Math.abs(a.gross_amount - s.amount!) - Math.abs(b.gross_amount - s.amount!))[0]
+      const best = [...free].sort(
+        (a, b) => Math.abs(a.gross_amount - s.amount!) - Math.abs(b.gross_amount - s.amount!),
+      )[0]
       if (best && Math.abs(best.gross_amount - s.amount) <= Math.max(1, s.amount * 0.1)) chosen = [best]
       sure = false
     } else {
@@ -268,7 +338,9 @@ export function buildNoticePrompt(o: {
     'Projekt dobieraj po nazwie, nazwisku klienta albo adresie budowy. Nie zgaduj – gdy żaden nie pasuje, project = null.',
     '',
     'PROJEKTY FIRMY:',
-    ...(o.projects.length ? o.projects.slice(0, 200).map(p => `- id=${p.id} | ${p.name}${p.hint ? ` | ${p.hint}` : ''}`) : ['(brak)']),
+    ...(o.projects.length
+      ? o.projects.slice(0, 200).map(p => `- id=${p.id} | ${p.name}${p.hint ? ` | ${p.hint}` : ''}`)
+      : ['(brak)']),
     '',
     `Przykład: ${o.example}`,
     '',
@@ -298,18 +370,43 @@ export function parseNoticeAnswer(text: string, projectIds: Set<string>, today: 
       ? (raw.splits as Record<string, unknown>[])
           .filter(s => s && typeof s === 'object' && str(s.item))
           .slice(0, 10)
-          .map(s => ({ item: str(s.item, 120)!, amount: amount(s.amount), project_id: pid(s.project), project_text: str(s.project_text) }))
+          .map(s => ({
+            item: str(s.item, 120)!,
+            amount: amount(s.amount),
+            project_id: pid(s.project),
+            project_text: str(s.project_text),
+          }))
       : []
-    return { seller: str(raw.seller, 120), gross: amount(raw.gross), date, project_id: pid(raw.project), project_text: str(raw.project_text), splits }
+    return {
+      seller: str(raw.seller, 120),
+      gross: amount(raw.gross),
+      date,
+      project_id: pid(raw.project),
+      project_text: str(raw.project_text),
+      splits,
+    }
   } catch {
     return null
   }
 }
 
 /** Bez AI (awaria): sklep po „w …”, kwota = pierwsza z wiadomości, projekt z dopasowania nazwy. */
-export function fallbackDraft(text: string, amounts: number[], today: string, sellerAfter: RegExp, project: { id: string; name: string } | null): NoticeDraft {
+export function fallbackDraft(
+  text: string,
+  amounts: number[],
+  today: string,
+  sellerAfter: RegExp,
+  project: { id: string; name: string } | null,
+): NoticeDraft {
   const s = text.match(sellerAfter)
-  return { seller: s ? s[1].replace(/[.,]+$/, '') : null, gross: amounts[0] ?? null, date: today, project_id: project?.id ?? null, project_text: project?.name ?? null, splits: [] }
+  return {
+    seller: s ? s[1].replace(/[.,]+$/, '') : null,
+    gross: amounts[0] ?? null,
+    date: today,
+    project_id: project?.id ?? null,
+    project_text: project?.name ?? null,
+    splits: [],
+  }
 }
 
 /** Kwota w zapowiedzi musi być jedną z kwot w wypowiedzi (AI nie może jej wymyślić); części podziału są mniejsze niż całość. */

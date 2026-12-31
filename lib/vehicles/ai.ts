@@ -1,15 +1,17 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { cleanNip } from '@/lib/taxes/classify'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt AI do tankowania: zdjęcie licznika (przebieg) i paragon / faktura za paliwo.
  * Jedno wywołanie może dostać kilka plików naraz (upload w aplikacji) albo jeden (WhatsApp).
  */
 
-const MODEL = process.env.VEHICLE_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.VEHICLE_AI_MODEL || process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 export const VEHICLE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 export const VEHICLE_FILE_TYPES = [...VEHICLE_IMAGE_TYPES, 'application/pdf']
 const MAX_BYTES = 10 * 1024 * 1024
@@ -81,12 +83,14 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "seller_nip": NIP sprzedawcy albo null,
  "invoice_number": numer faktury lub paragonu albo null,
  "fuel": "diesel" | "petrol" | "lpg" | "other" albo null,
- "note": jedno krótkie zdanie po polsku, gdy coś jest nieczytelne, inaczej null
+ "note": jedno krótkie zdanie po ukraińsku, gdy coś jest nieczytelne, inaczej null
 }
 Nie zgaduj: nieczytelne pole to null. Przebieg czytaj cyfra po cyfrze.`
 
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
-const pos = (n: number | null | undefined, max: number) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < max ? n : null)
+const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
+const pos = (n: number | null | undefined, max: number) =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < max ? n : null
 const str = (s: string | null | undefined, max = 200) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   return v || null
@@ -125,11 +129,17 @@ export function parseReading(text: string): FuelReading | null {
 }
 
 /** Odczyt jednego lub kilku plików. Nigdy nie rzuca: przy błędzie zwraca pusty odczyt z notatką. */
-export async function readFuelFiles(files: { bytes: Uint8Array; mime: string }[], companyId: string | null): Promise<FuelReading> {
+export async function readFuelFiles(
+  files: { bytes: Uint8Array; mime: string }[],
+  companyId: string | null,
+  userId?: string | null,
+): Promise<FuelReading> {
   if (files.length === 0) return { ...EMPTY_READING }
   const usable = files.filter(f => VEHICLE_FILE_TYPES.includes(f.mime) && f.bytes.length <= MAX_BYTES).slice(0, 4)
-  if (usable.length === 0) return { ...EMPTY_READING, note: 'Nie odczytujemy tego rodzaju pliku — wyślij zdjęcie (JPG/PNG) albo PDF' }
+  if (usable.length === 0)
+    return { ...EMPTY_READING, note: 'Nie odczytujemy tego rodzaju pliku — wyślij zdjęcie (JPG/PNG) albo PDF' }
   try {
+    await assertAiBudget(companyId)
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(45_000),
@@ -148,7 +158,7 @@ export async function readFuelFiles(files: { bytes: Uint8Array; mime: string }[]
         },
       ],
     })
-    await recordAiTokens({ companyId, source: 'vehicles', model: MODEL, usage })
+    await recordAiTokens({ companyId, userId, source: 'vehicles', model: MODEL, usage })
     return parseReading(text) ?? { ...EMPTY_READING, note: 'Nie udało się odczytać zdjęcia' }
   } catch (e) {
     console.error('[vehicles/ai] AI error', e instanceof Error ? e.message : e)
@@ -158,7 +168,8 @@ export async function readFuelFiles(files: { bytes: Uint8Array; mime: string }[]
 
 /** Łączy odczyt nowego zdjęcia z wcześniejszym (np. licznik i paragon wysłane osobno). */
 export function mergeReadings(a: FuelReading, b: FuelReading): FuelReading {
-  const pick = <K extends keyof FuelReading>(k: K) => (b[k] !== null && b[k] !== undefined && b[k] !== false ? b[k] : a[k])
+  const pick = <K extends keyof FuelReading>(k: K) =>
+    b[k] !== null && b[k] !== undefined && b[k] !== false ? b[k] : a[k]
   return {
     hasOdometer: a.hasOdometer || b.hasOdometer,
     hasDocument: a.hasDocument || b.hasDocument,

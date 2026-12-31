@@ -5,15 +5,41 @@ import { NA_INSURERS, NA_KEYWORDS } from './next-actions-texts'
  * Rodzaj z odczytu AI przy zapisie (document_type) + słowa z nazwy pliku, tematu i nadawcy maila.
  */
 
-export const DOC_ACTIONS = ['purchase', 'invoice', 'protocol',  'policy',
+export const DOC_ACTIONS = [
+  'purchase',
+  'invoice',
+  'protocol',
+  'policy',
   'license',
-  'worker', 'contract', 'project', 'coworker', 'mail', 'sign', 'tax', 'inspection', 'save'] as const
+  'worker',
+  'contract',
+  'project',
+  'coworker',
+  'mail',
+  'sign',
+  'tax',
+  'inspection',
+  'save',
+] as const
 export type DocAction = (typeof DOC_ACTIONS)[number]
 
-export const DOC_KINDS = ['cost_invoice', 'sales_invoice', 'receipt', 'protocol',  'policy',
+export const DOC_KINDS = [
+  'cost_invoice',
+  'sales_invoice',
+  'receipt',
+  'protocol',
+  'policy',
   'license',
   'contract',
-  'employee', 'bhp', 'offer', 'tender', 'official', 'bank', 'payroll', 'other'] as const
+  'employee',
+  'bhp',
+  'offer',
+  'tender',
+  'official',
+  'bank',
+  'payroll',
+  'other',
+] as const
 export type DocKind = (typeof DOC_KINDS)[number]
 
 export interface KindInput {
@@ -45,7 +71,8 @@ export function detectKind(input: KindInput): { kind: DocKind; confident: boolea
   const kw = (k: string, s: string) => NA_KEYWORDS[k]?.test(s) ?? false
 
   // Rodzaje pewne z odczytu AI
-  if (t === 'cost_invoice' || t === 'invoice') return { kind: kw('policy', name) && !kw('invoice', name) ? 'policy' : 'cost_invoice', confident: true }
+  if (t === 'cost_invoice' || t === 'invoice')
+    return { kind: kw('policy', name) && !kw('invoice', name) ? 'policy' : 'cost_invoice', confident: true }
   if (t === 'sales_invoice') return { kind: 'sales_invoice', confident: true }
   if (t === 'receipt') return { kind: 'receipt', confident: true }
   if (t === 'protocol') return { kind: 'protocol', confident: true }
@@ -76,7 +103,7 @@ export function detectKind(input: KindInput): { kind: DocKind; confident: boolea
   return { kind: 'other', confident: false }
 }
 
-/** Kolejność akcji dla rodzaju: pierwsze 3 to propozycja MiSKI. */
+/** Kolejność akcji dla rodzaju: pierwsze 3 to propozycja MiSKi. */
 const RANK: Record<DocKind, DocAction[]> = {
   cost_invoice: ['purchase', 'project', 'coworker'],
   receipt: ['purchase', 'project', 'coworker'],
@@ -144,10 +171,13 @@ export function availableActions(a: ActionAvailability): DocAction[] {
 }
 
 /**
- * Propozycja MiSKI (top) i reszta akcji. Przy kilku dokumentach różnych rodzajów: akcje wspólne
+ * Propozycja MiSKi (top) i reszta akcji. Przy kilku dokumentach różnych rodzajów: akcje wspólne
  * dla większości, a przy rodzajach niepewnych – pełna lista bez propozycji.
  */
-export function rankActions(kinds: { kind: DocKind; confident: boolean }[], available: DocAction[]): { top: DocAction[]; rest: DocAction[] } {
+export function rankActions(
+  kinds: { kind: DocKind; confident: boolean }[],
+  available: DocAction[],
+): { top: DocAction[]; rest: DocAction[] } {
   const known = kinds.filter(k => k.confident && k.kind !== 'other')
   if (!known.length) return { top: [], rest: available }
   const score = new Map<DocAction, number>()
@@ -161,7 +191,10 @@ export function rankActions(kinds: { kind: DocKind; confident: boolean }[], avai
 }
 
 /** Litery i cyfry (także cyrylica w wersji UA); reszta zamieniona na spacje. */
-const words = (s: string) => ` ${plain(s).replace(/[^a-z0-9а-яіїєґ]+/g, ' ').trim()} `
+const words = (s: string) =>
+  ` ${plain(s)
+    .replace(/[^a-z0-9а-яіїєґ]+/g, ' ')
+    .trim()} `
 
 /** Ubezpieczyciel wymieniony w tekście (np. „warta”). */
 export function insurerIn(text: string): string | null {
@@ -173,7 +206,10 @@ export function insurerIn(text: string): string | null {
 export function numberIn(text: string, number: string | null | undefined): boolean {
   const n = (number ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (n.length < 5) return false
-  return text.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(n)
+  return text
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .includes(n)
 }
 
 /** Imię i nazwisko osoby w tekście (oba słowa, bez znaczenia kolejność i polskie znaki). */

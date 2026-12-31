@@ -11,7 +11,16 @@ const toneCls = {
 }
 
 export function PctBadge({ pct }: { pct: number }) {
-  return <span className={cn('inline-flex rounded-full border px-1.5 text-[11px] font-semibold tabular-nums', toneCls[matchTone(pct)])}>{pct}%</span>
+  return (
+    <span
+      className={cn(
+        'inline-flex rounded-full border px-1.5 text-[11px] font-semibold tabular-nums',
+        toneCls[matchTone(pct)],
+      )}
+    >
+      {pct}%
+    </span>
+  )
 }
 
 /**
@@ -33,7 +42,7 @@ export function OfferMatchPanel({
   if (match.accepted) {
     return (
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground md:col-span-12">
-        <Check className="h-3.5 w-3.5 text-emerald-600" />
+        <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
         {match.product_name ? (
           <>
             parametry z pozycji cennika: <span className="font-medium text-foreground">{match.product_name}</span>
@@ -46,7 +55,14 @@ export function OfferMatchPanel({
     )
   }
   return (
-    <div className={cn('space-y-1.5 rounded-md border px-2.5 py-2 text-xs md:col-span-12', match.product_id ? 'border-primary/30 bg-primary/5' : 'border-red-200 bg-red-50/60 dark:border-red-900 dark:bg-red-950/20')}>
+    <div
+      className={cn(
+        'space-y-1.5 rounded-md border px-2.5 py-2 text-xs md:col-span-12',
+        match.product_id
+          ? 'border-primary/30 bg-primary/5'
+          : 'border-red-200 bg-red-50/60 dark:border-red-900 dark:bg-red-950/20',
+      )}
+    >
       <div className="flex flex-wrap items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 text-primary" />
         {match.product_id ? (
@@ -56,7 +72,9 @@ export function OfferMatchPanel({
             <PctBadge pct={match.pct} />
           </>
         ) : (
-          <span className="font-medium text-red-700 dark:text-red-300">Brak odpowiednika w cenniku: wybierz pozycję albo wyceń ręcznie</span>
+          <span className="font-medium text-red-700 dark:text-red-300">
+            Brak odpowiednika w cenniku: wybierz pozycję albo wyceń ręcznie
+          </span>
         )}
         {!match.product_id && onPrice && (
           <button
@@ -70,7 +88,10 @@ export function OfferMatchPanel({
         <button
           type="button"
           onClick={onAccept}
-          className={cn(!match.product_id && onPrice ? '' : 'ml-auto', ' inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90')}
+          className={cn(
+            !match.product_id && onPrice ? '' : 'ml-auto',
+            ' inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90',
+          )}
         >
           <Check className="h-3 w-3" /> {match.product_id ? 'Akceptuj' : 'Sprawdzone'}
         </button>

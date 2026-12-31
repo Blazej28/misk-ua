@@ -1,5 +1,6 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { unzipSync, strFromU8 } from 'fflate'
 import { z } from 'zod'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -12,8 +13,11 @@ import { offerFieldsFromBody, type CatalogProduct, type InquiryDraft, type Offer
 
 export { inquiryDraftSummary, looksLikeOfferRequest, type InquiryDraft } from './offers'
 import { appBaseUrl, insertOffer } from './offer-store'
-import { expandEmailFile, isEmailFile, MSG_MIME } from './inquiry-email'
+import { expandEmailFile, isEmailFile, MSG_MIME, TNEF_MIME } from './inquiry-email'
 import { withCompany } from '@/lib/company-link'
+import { AI_MODELS } from '@/lib/ai/models'
+import { limitPdfPages, pagesNote, pagesPrompt } from '@/lib/pdf/limit-pages'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * Oferta z zapytania ofertowego: treść e-maila i/lub załącznik (PDF, zdjęcie, Word, Excel, tekst)
@@ -22,7 +26,7 @@ import { withCompany } from '@/lib/company-link'
  * Nic nie idzie do klienta: użytkownik sprawdza szkic i sam drukuje / wysyła ofertę.
  */
 
-const MODELS = [process.env.OFFER_AI_MODEL, 'anthropic/claude-sonnet-5.5', process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.OFFER_AI_MODEL, AI_MODELS.smart, process.env.DOCUMENT_AI_MODEL, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 const MAX_BYTES = 20 * 1024 * 1024
@@ -41,8 +45,8 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const DIRECT = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 const TEXTUAL = ['text/plain', 'text/csv', 'message/rfc822', 'text/html']
-export const INQUIRY_FILE_TYPES = [...DIRECT, DOCX, XLSX, ...TEXTUAL, MSG_MIME]
-export const INQUIRY_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.html'
+export const INQUIRY_FILE_TYPES = [...DIRECT, DOCX, XLSX, ...TEXTUAL, MSG_MIME, TNEF_MIME]
+export const INQUIRY_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.dat,.html'
 
 const BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
@@ -56,6 +60,7 @@ const BY_EXT: Record<string, string> = {
   csv: 'text/csv',
   eml: 'message/rfc822',
   msg: MSG_MIME,
+  dat: TNEF_MIME,
   html: 'text/html',
   htm: 'text/html',
 }
@@ -97,7 +102,8 @@ export function xlsxText(bytes: Uint8Array): string {
   const shared: string[] = []
   const ssName = Object.keys(files).find(isShared)
   const ss = ssName ? strFromU8(files[ssName]) : ''
-  for (const m of ss.matchAll(/<(?:\w+:)?si\b[^>]*>([\s\S]*?)<\/(?:\w+:)?si>/g)) shared.push(xmlText(m[1].replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '')))
+  for (const m of ss.matchAll(/<(?:\w+:)?si\b[^>]*>([\s\S]*?)<\/(?:\w+:)?si>/g))
+    shared.push(xmlText(m[1].replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '')))
   const sheets = Object.keys(files)
     .filter(isSheet)
     .sort((a, b) => Number(a.match(/\d+/)?.[0] ?? 0) - Number(b.match(/\d+/)?.[0] ?? 0) || a.localeCompare(b))
@@ -113,7 +119,10 @@ export function xlsxText(bytes: Uint8Array): string {
         let val = ''
         if (/\bt="s"/.test(attrs) && v !== undefined) val = shared[Number(v)] ?? ''
         else if (/\bt="inlineStr"/.test(attrs)) val = xmlText(body)
-        else if (v !== undefined) val = xmlText(v).replace(/^(-?\d+\.\d*?)0{6,}\d$/, '$1').replace(/\.$/, '')
+        else if (v !== undefined)
+          val = xmlText(v)
+            .replace(/^(-?\d+\.\d*?)0{6,}\d$/, '$1')
+            .replace(/\.$/, '')
         cells.push(val.trim())
       }
       while (cells.length && !cells[cells.length - 1]) cells.pop()
@@ -130,12 +139,17 @@ export function inquiryFileText(bytes: Uint8Array, mime: string): string | null 
   if (mime === XLSX) return xlsxText(bytes)
   if (TEXTUAL.includes(mime)) {
     const t = decodeText(bytes)
-    return mime === 'text/html' ? xmlText(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/tr>|<\/div>/gi, '\n')) : t
+    return mime === 'text/html'
+      ? xmlText(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/tr>|<\/div>/gi, '\n'))
+      : t
   }
   return null
 }
 
-const num = z.preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v), z.number().finite())
+const num = z.preprocess(
+  v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v),
+  z.number().finite(),
+)
 
 const Ai = z.object({
   is_inquiry: z.boolean().catch(true),
@@ -178,7 +192,15 @@ export type InquiryAiRaw = z.infer<typeof Ai>
 export interface InquiryReading {
   is_inquiry: boolean
   title: string | null
-  buyer: { name: string | null; nip: string | null; address: string | null; postal_code: string | null; city: string | null; email: string | null; phone: string | null }
+  buyer: {
+    name: string | null
+    nip: string | null
+    address: string | null
+    postal_code: string | null
+    city: string | null
+    email: string | null
+    phone: string | null
+  }
   items: OfferItem[]
   matched: number
   to_price: number
@@ -193,7 +215,12 @@ export interface InquiryReading {
 function productItemCosting(p: CatalogProduct): ItemCosting | null {
   if (p.cost_labor == null && p.cost_aux_material == null && p.cost_base_material == null) return null
   const v = (x: number | null | undefined) => String(Number(x ?? 0))
-  return { base: v(p.cost_base_material), aux: v(p.cost_aux_material), labor: v(p.cost_labor), kit_id: p.kit_id ?? null }
+  return {
+    base: v(p.cost_base_material),
+    aux: v(p.cost_aux_material),
+    labor: v(p.cost_labor),
+    kit_id: p.kit_id ?? null,
+  }
 }
 
 /** Krótki identyfikator pozycji cennika w treści dla modelu (P1, P2…), żeby nie zgadywał długich UUID. */
@@ -219,7 +246,11 @@ export function catalogForPrompt(catalog: CatalogProduct[], synonyms?: Map<strin
     .join('\n')
 }
 
-export const inquiryPrompt = (company: { name: string; nip: string | null }, catalog: CatalogProduct[], synonyms?: Map<string, string[]>) => `Jesteś asystentem firmy wykonawczej (budowlano-wykończeniowej) "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}.
+export const inquiryPrompt = (
+  company: { name: string; nip: string | null },
+  catalog: CatalogProduct[],
+  synonyms?: Map<string, string[]>,
+) => `Jesteś asystentem firmy wykonawczej (budowlano-wykończeniowej) "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}.
 Klient przysłał zapytanie ofertowe (e-mail i/lub załącznik: opis prac, przedmiar, kosztorys, rzut, zdjęcie notatki). Przygotuj z niego pozycje oferty.
 
 CENNIK NASZEJ FIRMY (kod | nazwa | jednostka | cena | kategoria | opis):
@@ -256,7 +287,7 @@ const str = (s: string | null | undefined, max = 300) => {
 export function defaultVat(catalog: CatalogProduct[]): string {
   const count = new Map<string, number>()
   for (const p of catalog) count.set(p.vat_rate, (count.get(p.vat_rate) ?? 0) + 1)
-  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '8'
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '20'
 }
 
 /** Odpowiedź modelu → pozycje oferty z cenami z cennika. */
@@ -279,7 +310,10 @@ export function toInquiryReading(
     const rememberedId = source ? opts?.synonyms?.get(normalizePhrase(source)) : undefined
     const remembered = rememberedId ? byId.get(rememberedId) : undefined
     const p = remembered ?? keyOf(it.catalog)
-    const qty = typeof it.quantity === 'number' && it.quantity > 0 && it.quantity < 1e7 ? Math.round(it.quantity * 1000) / 1000 : 1
+    const qty =
+      typeof it.quantity === 'number' && it.quantity > 0 && it.quantity < 1e7
+        ? Math.round(it.quantity * 1000) / 1000
+        : 1
     const note = str(it.note, 300)
     const alternatives = (it.alternatives ?? [])
       .map(a => ({ p: keyOf(a.catalog), pct: a.match_pct }))
@@ -308,7 +342,9 @@ export function toInquiryReading(
         description: [source && source !== p.name ? null : p.description, note].filter(Boolean).join(' · ') || null,
         unit: p.unit,
         quantity: String(qty),
-        unit_price: String(costing && opts?.costing ? round2(calcCosting(costing, opts.costing).price) : Number(p.net_price)),
+        unit_price: String(
+          costing && opts?.costing ? round2(calcCosting(costing, opts.costing).price) : Number(p.net_price),
+        ),
         discount_pct: '0',
         vat_rate: p.vat_rate,
         ...(costing ? { costing } : {}),
@@ -409,19 +445,15 @@ function parse(text: string): { ai: InquiryAiRaw; truncated: boolean } | null {
   return r.success ? { ai: r.data, truncated } : null
 }
 
-async function limitPages(buf: Uint8Array): Promise<Uint8Array> {
-  const { PDFDocument } = await import('pdf-lib')
-  const src = await PDFDocument.load(buf, { ignoreEncryption: true })
-  if (src.getPageCount() <= MAX_PDF_PAGES) return buf
-  const out = await PDFDocument.create()
-  const pages = await out.copyPages(src, Array.from({ length: MAX_PDF_PAGES }, (_, i) => i))
-  pages.forEach(p => out.addPage(p))
-  return out.save()
-}
-
 export async function loadCatalog(companyId: string): Promise<CatalogProduct[]> {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('invoice_products').select('*').eq('company_id', companyId).eq('active', true).order('name').limit(MAX_CATALOG)
+  const { data } = await supabase
+    .from('invoice_products')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('active', true)
+    .order('name')
+    .limit(MAX_CATALOG)
   return (data ?? []) as CatalogProduct[]
 }
 
@@ -431,7 +463,8 @@ export interface InquiryFile {
   name?: string | null
 }
 
-type FilePart = { type: 'file'; data: Uint8Array; mediaType: string } | { type: 'image'; image: Uint8Array; mediaType: string }
+type FilePart =
+  { type: 'file'; data: Uint8Array; mediaType: string } | { type: 'image'; image: Uint8Array; mediaType: string }
 
 /** Czyta zapytanie ofertowe. Nigdy nie rzuca: przy błędzie zwraca { error }. */
 export async function readInquiry(opts: {
@@ -450,9 +483,12 @@ export async function readInquiry(opts: {
   const text = (opts.text ?? '').trim().slice(0, 20_000)
   const given = [...(opts.files ?? []), ...(opts.file ? [opts.file] : [])]
   if (given.length > MAX_FILES) return { error: `Dodaj najwyżej ${MAX_FILES} załączników naraz` }
-  if (given.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES) return { error: 'Załączniki razem mogą mieć najwyżej 30 MB' }
+  if (given.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES)
+    return { error: 'Załączniki razem mogą mieć najwyżej 30 MB' }
   const fileParts: FilePart[] = []
   const fileTexts: string[] = []
+  // Pliki przeczytane tylko do pewnej strony – trafiają do „Do uzupełnienia” w szkicu
+  const unread: string[] = []
   let textBudget = MAX_TEXT
   // Całe e-maile (.msg z Outlooka, .eml): treść do tekstu, załączniki jak osobno dodane pliki
   const files: InquiryFile[] = []
@@ -471,7 +507,9 @@ export async function readInquiry(opts: {
       skipped.push(...e.skipped)
     } catch (err) {
       console.error('[offer-ai] e-mail', f.name, err instanceof Error ? err.message : err)
-      return { error: `Nie udało się otworzyć e-maila „${f.name ?? 'wiadomość'}”. Zapisz go ponownie z Outlooka albo dodaj treść i załączniki osobno.` }
+      return {
+        error: `Nie udało się otworzyć e-maila „${f.name ?? 'wiadomość'}”. Zapisz go ponownie z Outlooka albo dodaj treść i załączniki osobno.`,
+      }
     }
   }
   // Załączniki z e-maili ponad limit (liczba, rozmiar) pomijamy z informacją zamiast przerywać
@@ -486,14 +524,25 @@ export async function readInquiry(opts: {
     return true
   })
   files.splice(0, files.length, ...kept)
-  if (skipped.length) fileTexts.push(`\n\n(Pominięte załączniki e-maila, nieczytelne dla AI albo ponad limit: ${skipped.join(', ')})`)
+  if (skipped.length)
+    fileTexts.push(`\n\n(Pominięte załączniki e-maila, nieczytelne dla AI albo ponad limit: ${skipped.join(', ')})`)
   for (const f of files) {
     const label = f.name ? `„${f.name}”` : `nr ${files.indexOf(f) + 1}`
     if (f.bytes.length > MAX_BYTES) return { error: `Plik ${label} jest za duży (limit 20 MB)` }
-    if (!INQUIRY_FILE_TYPES.includes(f.mime)) return { error: `Plik ${label}: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy` }
+    if (!INQUIRY_FILE_TYPES.includes(f.mime))
+      return {
+        error: `Plik ${label}: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy`,
+      }
     try {
-      if (f.mime === 'application/pdf') fileParts.push({ type: 'file', data: await limitPages(f.bytes), mediaType: f.mime })
-      else if (f.mime.startsWith('image/')) fileParts.push({ type: 'image', image: f.bytes, mediaType: f.mime })
+      if (f.mime === 'application/pdf') {
+        const cut = await limitPdfPages(f.bytes, MAX_PDF_PAGES)
+        fileParts.push({ type: 'file', data: cut.bytes, mediaType: f.mime })
+        const note = pagesNote(cut, label)
+        if (note) {
+          unread.push(note)
+          fileTexts.push(`\n\nZAŁĄCZNIK ${label}:${pagesPrompt(cut)}`)
+        }
+      } else if (f.mime.startsWith('image/')) fileParts.push({ type: 'image', image: f.bytes, mediaType: f.mime })
       else {
         const t = (inquiryFileText(f.bytes, f.mime) ?? '').trim().slice(0, Math.max(0, textBudget))
         textBudget -= t.length
@@ -501,11 +550,17 @@ export async function readInquiry(opts: {
       }
     } catch (e) {
       console.error('[offer-ai] plik', f.mime, e instanceof Error ? e.message : e)
-      return { error: `Nie udało się otworzyć pliku ${label}. Sprawdź, czy nie jest uszkodzony albo zabezpieczony hasłem.` }
+      return {
+        error: `Nie udało się otworzyć pliku ${label}. Sprawdź, czy nie jest uszkodzony albo zabezpieczony hasłem.`,
+      }
     }
   }
   if (!text && !fileParts.length && !fileTexts.length) {
-    return { error: files.length ? 'Załącznik jest pusty: nie znalazłem w nim tekstu' : 'Wklej treść zapytania albo dodaj załącznik' }
+    return {
+      error: files.length
+        ? 'Załącznik jest pusty: nie znalazłem w nim tekstu'
+        : 'Wklej treść zapytania albo dodaj załącznik',
+    }
   }
 
   const parts = [
@@ -521,7 +576,12 @@ export async function readInquiry(opts: {
     const left = deadline - Date.now()
     if (left < 20_000) break
     try {
-      const { text: out, usage, finishReason } = await generateText({
+      await assertAiBudget(opts.companyId)
+      const {
+        text: out,
+        usage,
+        finishReason,
+      } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(left),
         maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -530,11 +590,15 @@ export async function readInquiry(opts: {
       await recordAiTokens({ companyId: opts.companyId, source: 'offers', model: String(model), usage })
       const parsed = parse(out)
       if (parsed) {
-        const reading = toInquiryReading(parsed.ai, opts.catalog, opts.company.nip, { synonyms: synonymIndex(opts.synonyms ?? []), costing: opts.costing })
+        const reading = toInquiryReading(parsed.ai, opts.catalog, opts.company.nip, {
+          synonyms: synonymIndex(opts.synonyms ?? []),
+          costing: opts.costing,
+        })
         if (parsed.truncated || finishReason === 'length') {
           const more = `Zapytanie ma więcej pozycji niż AI odczytało za jednym razem (w szkicu ${reading.items.length}). Dopisz brakujące pozycje.`
           reading.missing = [reading.missing, more].filter(Boolean).join(' ')
         }
+        if (unread.length) reading.missing = [...unread, reading.missing].filter(Boolean).join(' ')
         return reading
       }
       console.error('[offer-ai]', model, 'nieczytelna odpowiedź', finishReason, out.length, out.slice(0, 200))
@@ -553,9 +617,13 @@ export async function readInquiry(opts: {
 }
 
 /** Szkic oferty z odczytanego zapytania (status „Szkic”, ważna 30 dni). */
-export async function createOfferFromInquiry(opts: { companyId: string; userId: string; reading: InquiryReading }): Promise<InquiryDraft | { error: string }> {
+export async function createOfferFromInquiry(opts: {
+  companyId: string
+  userId: string
+  reading: InquiryReading
+}): Promise<InquiryDraft | { error: string }> {
   const r = opts.reading
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const valid = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   const notes = [
     r.notes,
@@ -582,7 +650,8 @@ export async function createOfferFromInquiry(opts: { companyId: string; userId: 
   })
   if ('error' in fields) return { error: fields.error as string }
   const saved = await insertOffer(opts.companyId, opts.userId, fields)
-  if ('error' in saved) return { error: saved.missingTable ? 'Brak tabeli ofert w bazie (skrypt SQL 061)' : saved.error }
+  if ('error' in saved)
+    return { error: saved.missingTable ? 'Brak tabeli ofert w bazie (skrypt SQL 061)' : saved.error }
   return {
     id: saved.id,
     number: saved.number,

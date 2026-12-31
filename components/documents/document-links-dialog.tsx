@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { ModuleOnly } from '@/components/modules/module-only'
 import { useEffect, useState } from 'react'
 import { Link2, Loader2, Search, Unlink } from 'lucide-react'
@@ -30,6 +31,8 @@ export interface DocRecord {
   taxAuthority?: 'zus' | 'us' | null
   /** Informacja podatkowa od księgowej odczytana do zobowiązań (np. „Do zapłaty: VAT 09/2026”) */
   taxInfo?: string | null
+  /** Lista płac / rachunków od księgowej zapisana w Kadrach */
+  payrollInfo?: string | null
   /** Zapłacono na miejscu wg dokumentu: cash | card | mobile */
   paymentMethod?: string | null
   /** Karta bez pokrycia na wyciągu: to_refund | no_statement | refunded */
@@ -57,7 +60,7 @@ interface Candidate extends Required<Pick<PaymentInfo, 'id' | 'booking_date' | '
 }
 
 export const money = (n: number, cur = 'UAH') =>
-  `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+  `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 
 async function patchDocument(id: string, body: Record<string, unknown>) {
   const res = await fetch(`/api/documents/${id}`, {
@@ -196,9 +199,19 @@ export function DocumentLinksDialog({
           <section className="space-y-2">
             <p className="text-sm font-medium">Dane do dopasowania płatności</p>
             <div className="grid gap-2 sm:grid-cols-3">
-              <Input inputMode="decimal" placeholder="Kwota, np. 123,45" value={amount} onChange={e => setAmount(e.target.value)} />
+              <Input
+                inputMode="decimal"
+                placeholder="Kwota, np. 123,45"
+                value={amount}
+                onChange={e => setAmount(e.target.value)}
+              />
               <Input type="date" value={docDate} onChange={e => setDocDate(e.target.value)} />
-              <Input placeholder="Kontrahent" value={counterparty} maxLength={300} onChange={e => setCounterparty(e.target.value)} />
+              <Input
+                placeholder="Kontrahent"
+                value={counterparty}
+                maxLength={300}
+                onChange={e => setCounterparty(e.target.value)}
+              />
             </div>
             {detailsChanged && (
               <Button size="sm" variant="outline" onClick={saveDetails} disabled={busy === 'details'}>
@@ -211,7 +224,8 @@ export function DocumentLinksDialog({
             <p className="text-sm font-medium">Płatność z wyciągu</p>
             {!canFinance ? (
               <p className="text-sm text-muted-foreground">
-                Podpinanie płatności wymaga dostępu do wyciągów bankowych. Poproś właściciela firmy o uprawnienie „Finanse”.
+                Podpinanie płatności wymaga dostępu do wyciągów bankowych. Poproś właściciela firmy o uprawnienie
+                „Finanse”.
               </p>
             ) : (
               <>
@@ -224,7 +238,11 @@ export function DocumentLinksDialog({
                       {payment.counterparty_name && ` · ${payment.counterparty_name}`}
                     </span>
                     <Button size="sm" variant="ghost" onClick={() => link(null)} disabled={!!busy}>
-                      {busy === 'unlink' ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Unlink className="mr-1 h-3.5 w-3.5" />}
+                      {busy === 'unlink' ? (
+                        <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Unlink className="mr-1 h-3.5 w-3.5" />
+                      )}
                       Odepnij
                     </Button>
                   </div>
@@ -245,7 +263,12 @@ export function DocumentLinksDialog({
                 >
                   <div className="relative flex-1">
                     <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input className="pl-8" placeholder="Szukaj: kwota, kontrahent albo tytuł" value={q} onChange={e => setQ(e.target.value)} />
+                    <Input
+                      className="pl-8"
+                      placeholder="Szukaj: kwota, kontrahent albo tytuł"
+                      value={q}
+                      onChange={e => setQ(e.target.value)}
+                    />
                   </div>
                   <Button type="submit" variant="outline" disabled={loadingTx}>
                     Szukaj
@@ -258,24 +281,36 @@ export function DocumentLinksDialog({
                       <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                     </div>
                   ) : candidates.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-muted-foreground">Brak pasujących operacji w wyciągach.</p>
+                    <p className="py-4 text-center text-sm text-muted-foreground">
+                      Brak pasujących operacji w wyciągach.
+                    </p>
                   ) : (
                     candidates.map(t => (
                       <div key={t.id} className="flex items-center gap-3 rounded-md border p-2.5 text-sm">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className={`font-medium ${t.amount < 0 ? 'text-red-600' : 'text-green-700'}`}>{money(t.amount, t.currency)}</span>
+                            <span className={`font-medium ${t.amount < 0 ? 'text-red-600' : 'text-green-700'}`}>
+                              {money(t.amount, t.currency)}
+                            </span>
                             <span className="text-muted-foreground">{formatDate(t.booking_date)}</span>
-                            {t.suggested && <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">Pasuje</Badge>}
+                            {t.suggested && (
+                              <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">Pasuje</Badge>
+                            )}
                             {t.matched_amount > 0.005 && !t.linked && <Badge variant="outline">Już dopasowana</Badge>}
                           </div>
-                          <p className="truncate text-xs text-muted-foreground">{[t.counterparty_name, t.title].filter(Boolean).join(' · ')}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {[t.counterparty_name, t.title].filter(Boolean).join(' · ')}
+                          </p>
                         </div>
                         {t.linked ? (
                           <Badge className="bg-green-100 text-green-700 hover:bg-green-100">Podpięta</Badge>
                         ) : (
                           <Button size="sm" variant="outline" onClick={() => link(t)} disabled={!!busy}>
-                            {busy === t.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Link2 className="mr-1 h-3.5 w-3.5" />}
+                            {busy === t.id ? (
+                              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Link2 className="mr-1 h-3.5 w-3.5" />
+                            )}
                             Podepnij
                           </Button>
                         )}

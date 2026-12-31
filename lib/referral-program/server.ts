@@ -1,12 +1,14 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { chunks, fetchAll, allRows, rowsIn } from '@/lib/supabase/fetch-all'
 import { billingCompany } from '@/lib/billing/seller'
-import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
 import {
   anonymizeLevelTwo,
   cleanNipDigits,
   commissionAmount,
   commissionBase,
   commissionStatusFor,
+  commissionsByLevel,
+  downlineCounts,
   COMPANY_LINK_ROLES,
   OWNER_ADMIN_ROLES,
   detectAbuse,
@@ -20,6 +22,9 @@ import {
   type ReferralSettings,
 } from './core'
 import { REF_TEXTS } from './texts'
+import { exactILike } from '@/lib/team-server'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { HOME_CURRENCY } from '@/lib/country'
 
 /**
  * Program polecający – zapis i odczyt z bazy (tylko serwer, klucz service role).
@@ -46,7 +51,10 @@ export async function saveReferralSettings(s: ReferralSettings): Promise<string 
   const db = createServiceRoleClient()
   const { error } = await db
     .from('system_settings')
-    .upsert({ key: SETTINGS_KEY, value: JSON.stringify(s), updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    .upsert(
+      { key: SETTINGS_KEY, value: JSON.stringify(s), updated_at: new Date().toISOString() },
+      { onConflict: 'key' },
+    )
   return error?.message ?? null
 }
 
@@ -94,7 +102,11 @@ export function pctFor(code: CodeRow | undefined, level: 1 | 2 | 3, s: ReferralS
 
 /** Firmy, w imieniu których osoba może polecać (każda rola poza księgową; bez usuniętych i demo). */
 export async function linkCompanies(userId: string, db: Db = createServiceRoleClient()) {
-  const { data: cu } = await db.from('company_users').select('company_id').eq('user_id', userId).in('role', COMPANY_LINK_ROLES)
+  const { data: cu } = await db
+    .from('company_users')
+    .select('company_id')
+    .eq('user_id', userId)
+    .in('role', COMPANY_LINK_ROLES)
   const ids = [...new Set((cu ?? []).map(r => String(r.company_id)))]
   if (!ids.length) return [] as { id: string; name: string; nip: string | null }[]
   const { data } = await db.from('companies').select('id, name, nip, deleted_at, is_demo').in('id', ids)
@@ -114,7 +126,11 @@ export async function referralIdentities(userId: string, userName: string, db: D
 }
 
 /** Link prywatny osoby (companyId = null) albo link „jako firma” tej osoby; tworzy go przy pierwszym użyciu. */
-export async function ensureCode(userId: string | null, companyId: string | null, db: Db = createServiceRoleClient()): Promise<CodeRow> {
+export async function ensureCode(
+  userId: string | null,
+  companyId: string | null,
+  db: Db = createServiceRoleClient(),
+): Promise<CodeRow> {
   const find = async () => {
     let q = db.from('referral_codes').select('*')
     if (companyId) q = q.eq('company_id', companyId)
@@ -143,9 +159,10 @@ export async function ensureCode(userId: string | null, companyId: string | null
 
 /** Indeks do łańcucha poleceń: polecenia firm i osób oraz firmy, w których osoby są Właścicielem/Administratorem. */
 async function chainIndex(db: Db) {
-  const [{ data: refsData }, { data: codesData }] = await Promise.all([
-    db.from('referrals').select('*').eq('status', 'active'),
-    db.from('referral_codes').select('*'),
+  // Całe tabele stronami: ucięta mapa kodów kasowała poziomy 2–3 łańcucha przy przeliczeniu (H-01)
+  const [refsData, codesData] = await Promise.all([
+    fetchAll((a, b) => db.from('referrals').select('*').eq('status', 'active').order('id').range(a, b)),
+    fetchAll((a, b) => db.from('referral_codes').select('*').order('id').range(a, b)),
   ])
   const refs = (refsData ?? []) as ReferralRow[]
   const codes = new Map(((codesData ?? []) as CodeRow[]).map(c => [String(c.id), c]))
@@ -155,11 +172,18 @@ async function chainIndex(db: Db) {
     if (r.referred_company_id) byCompany.set(String(r.referred_company_id), r)
     if (r.referred_user_id && !byUser.has(String(r.referred_user_id))) byUser.set(String(r.referred_user_id), r)
   }
-  const privateUsers = [...new Set([...codes.values()].filter(c => !c.company_id && c.user_id).map(c => String(c.user_id)))]
+  const privateUsers = [
+    ...new Set([...codes.values()].filter(c => !c.company_id && c.user_id).map(c => String(c.user_id))),
+  ]
   const memberships = new Map<string, { company_id: string; role: string }[]>()
   if (privateUsers.length) {
-    const { data: cu } = await db.from('company_users').select('user_id, company_id, role').in('user_id', privateUsers)
-    for (const m of cu ?? []) {
+    const cu: { user_id: string; company_id: string; role: string }[] = []
+    for (const part of chunks(privateUsers, 200)) {
+      const { data, error } = await db.from('company_users').select('user_id, company_id, role').in('user_id', part)
+      if (error) throw new Error(error.message)
+      cu.push(...((data ?? []) as typeof cu))
+    }
+    for (const m of cu) {
       const list = memberships.get(String(m.user_id)) ?? []
       list.push({ company_id: String(m.company_id), role: String(m.role) })
       memberships.set(String(m.user_id), list)
@@ -215,7 +239,9 @@ async function codeSide(db: Db, code: CodeRow) {
   const uid = String(code.user_id ?? '')
   const { data: cu } = await db.from('company_users').select('company_id').eq('user_id', uid)
   const ids = [...new Set((cu ?? []).map(r => String(r.company_id)))]
-  const { data: comps } = ids.length ? await db.from('companies').select('nip').in('id', ids) : { data: [] as { nip: string | null }[] }
+  const { data: comps } = ids.length
+    ? await db.from('companies').select('nip').in('id', ids)
+    : { data: [] as { nip: string | null }[] }
   return { users: [uid], nips: (comps ?? []).map(c => String(c.nip ?? '')).filter(Boolean) }
 }
 
@@ -243,7 +269,9 @@ export async function registerReferral(input: {
   const nip = cleanNipDigits(input.referredNip) || null
   const [side, { data: sameNip }] = await Promise.all([
     codeSide(db, code),
-    nip ? db.from('referrals').select('id').eq('referred_nip', nip).limit(1) : Promise.resolve({ data: [] as { id: string }[] }),
+    nip
+      ? db.from('referrals').select('id').eq('referred_nip', nip).limit(1)
+      : Promise.resolve({ data: [] as { id: string }[] }),
   ])
   const reason = detectAbuse({
     referrerUserId: side.users.includes(input.referredUserId) ? input.referredUserId : `code:${code.id}`,
@@ -274,7 +302,7 @@ export async function registerReferral(input: {
     })
     .select('id, status')
     .single()
-  if (error) return { error: error.message }
+  if (error) return { error: safeErrorText(error.message) }
   return { id: data.id as string, status: data.status as string }
 }
 
@@ -289,10 +317,13 @@ async function companyByNip(db: Db, nipRaw: string) {
 
 /**
  * Superadmin: ręczne przypisanie polecenia (np. firma przyszła z polecenia przed startem programu).
- * Polecający: e-mail osoby (link prywatny) albo kod firmy (link firmy). Polecona: kod firmy.
+ * Polecający: e-mail osoby (link prywatny) albo NIP firmy (link firmy). Polecona: NIP firmy.
  * Prowizje liczą się od faktur od daty startu programu.
  */
-export async function adminAssignReferral(input: { referrer: string; referredNip: string }): Promise<{ id?: string; error?: string }> {
+export async function adminAssignReferral(input: {
+  referrer: string
+  referredNip: string
+}): Promise<{ id?: string; error?: string }> {
   const db = createServiceRoleClient()
   const settings = await getReferralSettings(db)
   const target = await companyByNip(db, input.referredNip)
@@ -301,7 +332,7 @@ export async function adminAssignReferral(input: { referrer: string; referredNip
   const ref = String(input.referrer ?? '').trim()
   let code: CodeRow
   if (ref.includes('@')) {
-    const { data: u } = await db.from('users').select('id').ilike('email', ref).maybeSingle()
+    const { data: u } = await db.from('users').select('id').ilike('email', exactILike(ref)).maybeSingle()
     if (!u) return { error: 'Nie znaleziono osoby o tym e-mailu' }
     code = await ensureCode(String(u.id), null, db)
   } else {
@@ -309,16 +340,28 @@ export async function adminAssignReferral(input: { referrer: string; referredNip
     if (!comp) return { error: 'Nie znaleziono firmy polecającej o tym kodzie (ЄДРПОУ/РНОКПП)' }
     if (comp.id === target.id) return { error: 'Firma nie może polecić samej siebie' }
     // Link firmy Właściciela (jak przy własnym poleceniu jako firma)
-    const { data: own } = await db.from('company_users').select('user_id, created_at').eq('company_id', comp.id).eq('role', 'company_owner').order('created_at', { ascending: true }).limit(1)
+    const { data: own } = await db
+      .from('company_users')
+      .select('user_id, created_at')
+      .eq('company_id', comp.id)
+      .eq('role', 'company_owner')
+      .order('created_at', { ascending: true })
+      .limit(1)
     code = await ensureCode(own?.[0]?.user_id ? String(own[0].user_id) : null, comp.id, db)
   }
 
   const { data: existing } = await db.from('referrals').select('id').eq('referred_company_id', target.id).maybeSingle()
   if (existing) return { error: 'Ta firma ma już polecającego' }
 
-  const { data: owners } = await db.from('company_users').select('user_id').eq('company_id', target.id).eq('role', 'company_owner')
+  const { data: owners } = await db
+    .from('company_users')
+    .select('user_id')
+    .eq('company_id', target.id)
+    .eq('role', 'company_owner')
   const ownerId = owners?.[0]?.user_id ? String(owners[0].user_id) : null
-  const { data: ownerUser } = ownerId ? await db.from('users').select('role').eq('id', ownerId).maybeSingle() : { data: null }
+  const { data: ownerUser } = ownerId
+    ? await db.from('users').select('role').eq('id', ownerId).maybeSingle()
+    : { data: null }
   const chain = chainFor(await chainIndex(db), code.id)
 
   const { data, error } = await db
@@ -363,7 +406,9 @@ function invoiceIndex(ix: ChainIndex, nips: Map<string, string>) {
  * i zapisuje prowizje poziomu 1–3, gdy faktura jest opłacona. Faktura anulowana albo znów
  * nieopłacona cofa prowizję (status 'reversed'). Można uruchamiać wielokrotnie.
  */
-export async function syncReferralCommissions(deadline = Date.now() + 20_000): Promise<{ added: number; changed: number; error?: string }> {
+export async function syncReferralCommissions(
+  deadline = Date.now() + 20_000,
+): Promise<{ added: number; changed: number; error?: string }> {
   const db = createServiceRoleClient()
   const settings = await getReferralSettings(db)
   const seller = await billingCompany()
@@ -375,21 +420,30 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
   for (const r of ix.refs) {
     const ch = chainFor(ix, r.referrer_code_id)
     if ((r.level2_code_id ?? null) !== ch.l2 || (r.level3_code_id ?? null) !== ch.l3) {
-      await db.from('referrals').update({ level2_code_id: ch.l2, level3_code_id: ch.l3, updated_at: new Date().toISOString() }).eq('id', r.id)
+      await db
+        .from('referrals')
+        .update({ level2_code_id: ch.l2, level3_code_id: ch.l3, updated_at: new Date().toISOString() })
+        .eq('id', r.id)
       r.level2_code_id = ch.l2
       r.level3_code_id = ch.l3
     }
   }
 
   const companyIds = [...ix.byCompany.keys()]
-  const { data: comps } = companyIds.length ? await db.from('companies').select('id, nip').in('id', companyIds) : { data: [] as { id: string; nip: string | null }[] }
+  const comps: { id: string; nip: string | null }[] = []
+  for (const part of chunks(companyIds, 200)) {
+    const { data, error } = await db.from('companies').select('id, nip').in('id', part)
+    if (error) throw new Error(error.message)
+    comps.push(...((data ?? []) as typeof comps))
+  }
   const byNip = invoiceIndex(ix, new Map((comps ?? []).map(c => [String(c.id), cleanNipDigits(c.nip)])))
 
-  const { data: schedules } = await db
-    .from('recurring_invoices')
-    .select('id, buyer_company_id, usage_company_id')
-    .eq('company_id', seller.id)
-  const scheduleCompany = new Map((schedules ?? []).map(s => [String(s.id), String(s.buyer_company_id ?? s.usage_company_id ?? '')]))
+  const { data: schedules } = await allRows(
+    db.from('recurring_invoices').select('id, buyer_company_id, usage_company_id').eq('company_id', seller.id),
+  )
+  const scheduleCompany = new Map(
+    (schedules ?? []).map(s => [String(s.id), String(s.buyer_company_id ?? s.usage_company_id ?? '')]),
+  )
 
   let added = 0
   let changed = 0
@@ -402,8 +456,9 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
       .neq('status', 'draft')
       .gte('issue_date', settings.startDate)
       .order('issue_date', { ascending: true })
+      .order('id')
       .range(from, from + 499)
-    if (error) return { added, changed, error: error.message }
+    if (error) return { added, changed, error: safeErrorText(error.message) }
     if (!invoices?.length) break
 
     const matched = invoices
@@ -419,18 +474,25 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
     if (matched.length) {
       const ids = matched.map(m => String(m.inv.id))
       const [{ data: lines }, { data: existing }] = await Promise.all([
-        db.from('referral_invoice_lines').select('invoice_id, amount_net').in('invoice_id', ids),
-        db.from('referral_commissions').select('id, source_invoice_id, level, status').in('source_invoice_id', ids),
+        rowsIn(ids, part => db.from('referral_invoice_lines').select('invoice_id, amount_net').in('invoice_id', part), {
+          key: ['invoice_id', 'kind'],
+        }),
+        rowsIn(ids, part =>
+          db.from('referral_commissions').select('id, source_invoice_id, level, status').in('source_invoice_id', part),
+        ),
       ])
       const deducted = new Map<string, number>()
-      for (const l of lines ?? []) deducted.set(String(l.invoice_id), (deducted.get(String(l.invoice_id)) ?? 0) + Number(l.amount_net))
+      for (const l of lines ?? [])
+        deducted.set(String(l.invoice_id), (deducted.get(String(l.invoice_id)) ?? 0) + Number(l.amount_net))
       const have = new Map((existing ?? []).map(e => [`${e.source_invoice_id}:${e.level}`, e]))
 
       const inserts: Record<string, unknown>[] = []
       for (const { inv, ref } of matched) {
-        const status = commissionStatusFor(inv)
+        const ded = deducted.get(String(inv.id)) ?? 0
+        // Podstawa = cena przed odliczeniami z programu; faktura wyzerowana prowizjami liczy się jak opłacona
+        const status = commissionStatusFor(inv, ded > 0 && Number(inv.net_total) <= 0)
         if (!status) continue
-        const base = commissionBase(Number(inv.net_total), deducted.get(String(inv.id)) ?? 0)
+        const base = commissionBase(Number(inv.net_total), ded)
         const levels: { level: 1 | 2 | 3; codeId: string | null }[] = [
           { level: 1, codeId: ref.referrer_code_id },
           { level: 2, codeId: ref.level2_code_id },
@@ -442,14 +504,18 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
           const prev = have.get(`${inv.id}:${l.level}`)
           if (prev) {
             if (prev.status !== status) {
-              await db.from('referral_commissions').update({ status, updated_at: new Date().toISOString() }).eq('id', prev.id)
+              await db
+                .from('referral_commissions')
+                .update({ status, updated_at: new Date().toISOString() })
+                .eq('id', prev.id)
               changed++
             }
             continue
           }
           // Stawka partnerska (np. 25% przez 24 mies.) dla firm z linku partnera, potem zwykła stawka
           const pct =
-            partnerPctFor(partnerTerms(code), l.level, String(ref.created_at).slice(0, 10), String(inv.issue_date)) ?? pctFor(code, l.level, settings)
+            partnerPctFor(partnerTerms(code), l.level, String(ref.created_at).slice(0, 10), String(inv.issue_date)) ??
+            pctFor(code, l.level, settings)
           if (status !== 'accrued' || pct <= 0 || base <= 0) continue
           inserts.push({
             referral_id: ref.id,
@@ -467,8 +533,10 @@ export async function syncReferralCommissions(deadline = Date.now() + 20_000): P
         }
       }
       if (inserts.length) {
-        const { error: insErr } = await db.from('referral_commissions').upsert(inserts, { onConflict: 'source_invoice_id,level', ignoreDuplicates: true })
-        if (insErr) return { added, changed, error: insErr.message }
+        const { error: insErr } = await db
+          .from('referral_commissions')
+          .upsert(inserts, { onConflict: 'source_invoice_id,level', ignoreDuplicates: true })
+        if (insErr) return { added, changed, error: safeErrorText(insErr.message) }
         added += inserts.length
       }
     }
@@ -484,8 +552,23 @@ export async function balancesFor(codeIds: string[], db: Db = createServiceRoleC
   for (const id of ids) out.set(id, { earned: 0, used: 0, balance: 0 })
   if (!ids.length) return out
   const [{ data: com }, { data: lines }] = await Promise.all([
-    db.from('referral_commissions').select('beneficiary_code_id, amount').eq('status', 'accrued').in('beneficiary_code_id', ids),
-    db.from('referral_invoice_lines').select('code_id, amount_net, invoice:sales_invoices(status)').eq('kind', 'credit').in('code_id', ids),
+    rowsIn(ids, part =>
+      db
+        .from('referral_commissions')
+        .select('beneficiary_code_id, amount')
+        .eq('status', 'accrued')
+        .in('beneficiary_code_id', part),
+    ),
+    rowsIn(
+      ids,
+      part =>
+        db
+          .from('referral_invoice_lines')
+          .select('code_id, amount_net, invoice:sales_invoices(status)')
+          .eq('kind', 'credit')
+          .in('code_id', part),
+      { key: ['invoice_id', 'kind'] },
+    ),
   ])
   for (const c of com ?? []) {
     const b = out.get(String(c.beneficiary_code_id))
@@ -510,13 +593,30 @@ export async function balancesFor(codeIds: string[], db: Db = createServiceRoleC
  * na nieanulowanych fakturach MiSK tej firmy. codeId = najstarszy link firmy (na nim zapisujemy odliczenie).
  */
 export async function companyCredit(companyId: string, db: Db = createServiceRoleClient()) {
-  const { data: codes } = await db.from('referral_codes').select('id, blocked, created_at').eq('company_id', companyId).order('created_at', { ascending: true })
+  const { data: codes } = await db
+    .from('referral_codes')
+    .select('id, blocked, created_at')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: true })
   const all = (codes ?? []).map(c => String(c.id))
   if (!all.length) return null
   const active = (codes ?? []).filter(c => c.blocked !== true).map(c => String(c.id))
   const [{ data: com }, { data: lines }] = await Promise.all([
-    active.length ? db.from('referral_commissions').select('amount').eq('status', 'accrued').in('beneficiary_code_id', active) : Promise.resolve({ data: [] as { amount: number }[] }),
-    db.from('referral_invoice_lines').select('amount_net, invoice:sales_invoices(status)').eq('kind', 'credit').in('code_id', all),
+    active.length
+      ? rowsIn(active, part =>
+          db.from('referral_commissions').select('amount').eq('status', 'accrued').in('beneficiary_code_id', part),
+        )
+      : Promise.resolve({ data: [] as { amount: number }[] }),
+    rowsIn(
+      all,
+      part =>
+        db
+          .from('referral_invoice_lines')
+          .select('amount_net, invoice:sales_invoices(status)')
+          .eq('kind', 'credit')
+          .in('code_id', part),
+      { key: ['invoice_id', 'kind'] },
+    ),
   ])
   const earned = round2((com ?? []).reduce((a, c) => a + Number(c.amount), 0))
   let used = 0
@@ -541,7 +641,12 @@ export async function referralDeductionsFor(sellerCompanyId: string, buyerCompan
   const settings = await getReferralSettings(db)
   if (!settings.enabled) return null
   const [{ data: ref }, cc] = await Promise.all([
-    db.from('referrals').select('discount_pct').eq('referred_company_id', buyerCompanyId).eq('status', 'active').maybeSingle(),
+    db
+      .from('referrals')
+      .select('discount_pct')
+      .eq('referred_company_id', buyerCompanyId)
+      .eq('status', 'active')
+      .maybeSingle(),
     companyCredit(String(buyerCompanyId), db),
   ])
   const credit = cc && cc.balance > 0 ? { codeId: cc.codeId, balance: cc.balance } : null
@@ -550,12 +655,23 @@ export async function referralDeductionsFor(sellerCompanyId: string, buyerCompan
   return { discountPct, credit }
 }
 
-export async function recordInvoiceLines(invoiceId: string, lines: { kind: 'discount' | 'credit'; codeId: string | null; amountNet: number; currency: string }[]) {
+export async function recordInvoiceLines(
+  invoiceId: string,
+  lines: { kind: 'discount' | 'credit'; codeId: string | null; amountNet: number; currency: string }[],
+) {
   const rows = lines
     .filter(l => l.amountNet > 0)
-    .map(l => ({ invoice_id: invoiceId, kind: l.kind, code_id: l.codeId, amount_net: round2(l.amountNet), currency: l.currency }))
+    .map(l => ({
+      invoice_id: invoiceId,
+      kind: l.kind,
+      code_id: l.codeId,
+      amount_net: round2(l.amountNet),
+      currency: l.currency,
+    }))
   if (!rows.length) return
-  const { error } = await createServiceRoleClient().from('referral_invoice_lines').upsert(rows, { onConflict: 'invoice_id,kind' })
+  const { error } = await createServiceRoleClient()
+    .from('referral_invoice_lines')
+    .upsert(rows, { onConflict: 'invoice_id,kind' })
   if (error) console.error('[referral] odliczenia na fakturze:', error.message)
 }
 
@@ -569,28 +685,50 @@ export async function referralSummary(userId: string, companyId: string | null) 
     getReferralSettings(db),
     ensureCode(userId, companyId, db),
     companyId
-      ? db.from('company_users').select('role').eq('company_id', companyId).eq('user_id', userId).eq('role', 'company_owner').limit(1)
+      ? db
+          .from('company_users')
+          .select('role')
+          .eq('company_id', companyId)
+          .eq('user_id', userId)
+          .eq('role', 'company_owner')
+          .limit(1)
       : Promise.resolve({ data: [] as { role: string }[] }),
   ])
   // Właściciel widzi tylko, o ile firma płaci mniej (suma linków firmy), bez poleceń innych osób
   const company = companyId && (ownerRow.data ?? []).length ? await companyCredit(companyId, db) : null
   const [{ data: l1 }, { data: l2 }, { data: l3 }, { data: com }, { data: used }, balances] = await Promise.all([
-    db.from('referrals').select('id, referred_user_id, referred_company_id, referred_kind, status, created_at').eq('referrer_code_id', code.id).order('created_at', { ascending: false }),
+    db
+      .from('referrals')
+      .select('id, referred_user_id, referred_company_id, referred_kind, status, created_at')
+      .eq('referrer_code_id', code.id)
+      .order('created_at', { ascending: false }),
     db.from('referrals').select('id, referred_kind').eq('level2_code_id', code.id).eq('status', 'active'),
     db.from('referrals').select('id, referred_kind').eq('level3_code_id', code.id).eq('status', 'active'),
-    db.from('referral_commissions').select('referral_id, level, amount, source_month, currency').eq('beneficiary_code_id', code.id).eq('status', 'accrued'),
+    db
+      .from('referral_commissions')
+      .select('referral_id, level, amount, source_month, currency')
+      .eq('beneficiary_code_id', code.id)
+      .eq('status', 'accrued'),
     // Odliczenia linków firmy są wspólne dla firmy – w historii osoby pokazujemy je tylko przy linku prywatnym
     code.company_id
       ? Promise.resolve({ data: [] as { amount_net: number; created_at: string; invoice: unknown }[] })
-      : db.from('referral_invoice_lines').select('amount_net, created_at, invoice:sales_invoices(status)').eq('kind', 'credit').eq('code_id', code.id),
+      : db
+          .from('referral_invoice_lines')
+          .select('amount_net, created_at, invoice:sales_invoices(status)')
+          .eq('kind', 'credit')
+          .eq('code_id', code.id),
     balancesFor([code.id], db),
   ])
 
   const companyIds = (l1 ?? []).map(r => r.referred_company_id).filter(Boolean) as string[]
   const userIds = (l1 ?? []).map(r => r.referred_user_id).filter(Boolean) as string[]
   const [{ data: comps }, { data: users }] = await Promise.all([
-    companyIds.length ? db.from('companies').select('id, name').in('id', companyIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-    userIds.length ? db.from('users').select('id, name').in('id', userIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    companyIds.length
+      ? db.from('companies').select('id, name').in('id', companyIds)
+      : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    userIds.length
+      ? db.from('users').select('id, name').in('id', userIds)
+      : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ])
   const compName = new Map((comps ?? []).map(c => [String(c.id), String(c.name ?? '')]))
   const userName = new Map((users ?? []).map(u => [String(u.id), String(u.name ?? '')]))
@@ -632,7 +770,9 @@ export async function referralSummary(userId: string, companyId: string | null) 
   }))
   // Poziom 2 i 3: bez identyfikatorów, nazw, dat i bez wskazania, kto kogo przyprowadził
   const anon = (rows: { id: string; referred_kind: string }[] | null) =>
-    anonymizeLevelTwo((rows ?? []).map(r => ({ kind: String(r.referred_kind), amount: byRef.get(String(r.id))?.total ?? 0 })))
+    anonymizeLevelTwo(
+      (rows ?? []).map(r => ({ kind: String(r.referred_kind), amount: byRef.get(String(r.id))?.total ?? 0 })),
+    )
 
   return {
     settings: {
@@ -649,7 +789,7 @@ export async function referralSummary(userId: string, companyId: string | null) 
     // Link firmy: odliczenia idą od faktury firmy (wspólnie dla wszystkich osób), więc osoba widzi tylko swoje naliczenia
     balance: code.company_id
       ? { earned: balances.get(code.id)?.earned ?? 0, used: 0, balance: 0 }
-      : balances.get(code.id) ?? { earned: 0, used: 0, balance: 0 },
+      : (balances.get(code.id) ?? { earned: 0, used: 0, balance: 0 }),
     companyCredit: company ? { earned: company.earned, used: company.used, balance: company.balance } : null,
     currency: String(com?.[0]?.currency ?? ''),
     level1,
@@ -664,11 +804,22 @@ export async function referralSummary(userId: string, companyId: string | null) 
 /** Panel superadmina: linki (osoby i firmy), polecenia z łańcuchem, salda. */
 export async function referralAdminOverview() {
   const db = createServiceRoleClient()
-  const [settings, { data: codes }, { data: refs }, { data: com }] = await Promise.all([
+  // Całe tabele stronami (PostgREST oddaje najwyżej 1000 wierszy naraz)
+  const [settings, codes, refs, com] = await Promise.all([
     getReferralSettings(db),
-    db.from('referral_codes').select('*').order('created_at', { ascending: false }),
-    db.from('referrals').select('*').order('created_at', { ascending: false }),
-    db.from('referral_commissions').select('referral_id, level, amount, status'),
+    fetchAll((a, b) =>
+      db.from('referral_codes').select('*').order('created_at', { ascending: false }).order('id').range(a, b),
+    ),
+    fetchAll((a, b) =>
+      db.from('referrals').select('*').order('created_at', { ascending: false }).order('id').range(a, b),
+    ),
+    fetchAll((a, b) =>
+      db
+        .from('referral_commissions')
+        .select('referral_id, beneficiary_code_id, level, amount, status')
+        .order('id')
+        .range(a, b),
+    ),
   ])
   const codeRows = (codes ?? []) as CodeRow[]
   const refRows = (refs ?? []) as ReferralRow[]
@@ -683,9 +834,22 @@ export async function referralAdminOverview() {
     if (r.referred_company_id) companyIds.add(String(r.referred_company_id))
   }
   const [{ data: users }, { data: comps }, balances] = await Promise.all([
-    userIds.size ? db.from('users').select('id, name, email').in('id', [...userIds]) : Promise.resolve({ data: [] as { id: string; name: string; email: string }[] }),
-    companyIds.size ? db.from('companies').select('id, name, nip').in('id', [...companyIds]) : Promise.resolve({ data: [] as { id: string; name: string; nip: string }[] }),
-    balancesFor(codeRows.map(c => c.id), db),
+    userIds.size
+      ? db
+          .from('users')
+          .select('id, name, email')
+          .in('id', [...userIds])
+      : Promise.resolve({ data: [] as { id: string; name: string; email: string }[] }),
+    companyIds.size
+      ? db
+          .from('companies')
+          .select('id, name, nip')
+          .in('id', [...companyIds])
+      : Promise.resolve({ data: [] as { id: string; name: string; nip: string }[] }),
+    balancesFor(
+      codeRows.map(c => c.id),
+      db,
+    ),
   ])
   const u = new Map((users ?? []).map(x => [String(x.id), { name: x.name as string, email: x.email as string }]))
   const c = new Map((comps ?? []).map(x => [String(x.id), { name: x.name as string, nip: x.nip as string | null }]))
@@ -702,7 +866,11 @@ export async function referralAdminOverview() {
     if (code.company_id) {
       const comp = c.get(String(code.company_id))
       const person = code.user_id ? u.get(String(code.user_id)) : undefined
-      return { kind: 'company' as const, name: comp?.name ?? '—', detail: [comp?.nip, person?.name].filter(Boolean).join(' · ') || null }
+      return {
+        kind: 'company' as const,
+        name: comp?.name ?? '—',
+        detail: [comp?.nip, person?.name].filter(Boolean).join(' · ') || null,
+      }
     }
     const person = code.user_id ? u.get(String(code.user_id)) : undefined
     return { kind: 'private' as const, name: person?.name ?? '—', detail: person?.email ?? null }
@@ -719,10 +887,38 @@ export async function referralAdminOverview() {
     perRef.set(String(x.referral_id), e)
   }
   const refCount = new Map<string, number>()
-  for (const r of refRows) if (r.referrer_code_id) refCount.set(String(r.referrer_code_id), (refCount.get(String(r.referrer_code_id)) ?? 0) + 1)
+  for (const r of refRows)
+    if (r.referrer_code_id)
+      refCount.set(String(r.referrer_code_id), (refCount.get(String(r.referrer_code_id)) ?? 0) + 1)
+  const downline = downlineCounts(refRows)
+  const earnedByLevel = commissionsByLevel(
+    (com ?? []) as { beneficiary_code_id: string | null; level: number; amount: number; status: string }[],
+  )
+
+  // Podsumowanie całego programu (odliczenia z wierszy faktur linków – bez podwójnego liczenia salda firmy)
+  const activeRefs = refRows.filter(r => r.status === 'active')
+  const summary = {
+    referrers: [...downline.values()].filter(d => d.l1 > 0).length,
+    referredCompanies: activeRefs.filter(r => r.referred_company_id).length,
+    referredPeople: new Set(activeRefs.map(r => r.referred_user_id).filter(Boolean)).size,
+    withLevel2: activeRefs.filter(r => r.level2_code_id).length,
+    blocked: refRows.length - activeRefs.length,
+    earned: { l1: 0, l2: 0, l3: 0 },
+    used: 0,
+    balance: 0,
+    currency: HOME_CURRENCY,
+  }
+  for (const e of earnedByLevel.values()) {
+    summary.earned.l1 = round2(summary.earned.l1 + e.l1)
+    summary.earned.l2 = round2(summary.earned.l2 + e.l2)
+    summary.earned.l3 = round2(summary.earned.l3 + e.l3)
+  }
+  for (const b of balances.values()) summary.used = round2(summary.used + b.used)
+  summary.balance = round2(summary.earned.l1 + summary.earned.l2 + summary.earned.l3 - summary.used)
 
   return {
     settings,
+    summary,
     codes: codeRows.map(x => ({
       id: x.id,
       owner: ownerOf(x.id),
@@ -736,18 +932,21 @@ export async function referralAdminOverview() {
       partnerMonths: x.partner_months === null || x.partner_months === undefined ? null : Number(x.partner_months),
       partnerSince: x.partner_since ? String(x.partner_since).slice(0, 10) : null,
       referrals: refCount.get(x.id) ?? 0,
+      downline: downline.get(String(x.id)) ?? { l1: 0, l1Companies: 0, l1People: 0, l2: 0, l3: 0, total: 0 },
+      earnedByLevel: earnedByLevel.get(String(x.id)) ?? { l1: 0, l2: 0, l3: 0 },
       ...(balances.get(x.id) ?? { earned: 0, used: 0, balance: 0 }),
-      ...(x.company_id ? companyBal.get(String(x.company_id)) ?? {} : {}),
+      ...(x.company_id ? (companyBal.get(String(x.company_id)) ?? {}) : {}),
     })),
     referrals: refRows.map(r => ({
       id: String(r.id),
       createdAt: String(r.created_at),
       source: r.source === 'admin' ? 'admin' : 'link',
       referrer: ownerOf(r.referrer_code_id),
+      codeIds: [r.referrer_code_id, r.level2_code_id, r.level3_code_id].filter(Boolean).map(String),
       level2: ownerOf(r.level2_code_id),
       level3: ownerOf(r.level3_code_id),
-      referredUser: r.referred_user_id ? u.get(String(r.referred_user_id)) ?? null : null,
-      referredCompany: r.referred_company_id ? c.get(String(r.referred_company_id)) ?? null : null,
+      referredUser: r.referred_user_id ? (u.get(String(r.referred_user_id)) ?? null) : null,
+      referredCompany: r.referred_company_id ? (c.get(String(r.referred_company_id)) ?? null) : null,
       nip: r.referred_nip ?? null,
       kind: r.referred_kind,
       discountPct: Number(r.discount_pct),
@@ -799,11 +998,19 @@ export async function adminSetReferralStatus(id: string, status: 'active' | 'blo
   const db = createServiceRoleClient()
   const { error } = await db
     .from('referrals')
-    .update({ status, block_reason: status === 'blocked' ? reason || 'admin' : null, updated_at: new Date().toISOString() })
+    .update({
+      status,
+      block_reason: status === 'blocked' ? reason || 'admin' : null,
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', id)
   if (error) return error.message
   if (status === 'blocked') {
-    await db.from('referral_commissions').update({ status: 'reversed', updated_at: new Date().toISOString() }).eq('referral_id', id).eq('status', 'accrued')
+    await db
+      .from('referral_commissions')
+      .update({ status: 'reversed', updated_at: new Date().toISOString() })
+      .eq('referral_id', id)
+      .eq('status', 'accrued')
   }
   return null
 }

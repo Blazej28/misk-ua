@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, FileSignature, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
@@ -8,7 +9,7 @@ import { useApp } from '@/lib/context'
 import { LeaseList, type LeaseView } from '@/components/leases/lease-list'
 import { InfoTip } from '@/components/personal/info-tip'
 
-const money = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Leasingi: wszystkie umowy leasingu firmy — auta, maszyny, drukarki i inny sprzęt. */
 export default function LeasesPage() {
@@ -53,7 +54,11 @@ export default function LeasesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <FileSignature className="h-6 w-6" /> Leasingi
-           <InfoTip icon="help" label="Co tu widać?">Umowy leasingu firmy: auta, maszyny, drukarki i inny sprzęt. Leasing auta widać też w jego karcie w „Pojazdy”.</InfoTip></h1>
+            <InfoTip icon="help" label="Co tu widać?">
+              Umowy leasingu firmy: auta, maszyny, drukarki i inny sprzęt. Leasing auta widać też w jego karcie w
+              „Pojazdy”.
+            </InfoTip>
+          </h1>
         </div>
         <Select value={year} onValueChange={setYear}>
           <SelectTrigger className="w-44">
@@ -72,7 +77,7 @@ export default function LeasesPage() {
       {message && (
         <Card className="border-amber-500/40">
           <CardContent className="flex gap-2 p-4 text-sm">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" /> {message}
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" /> {message}
           </CardContent>
         </Card>
       )}

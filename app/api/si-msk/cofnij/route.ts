@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/http/api-errors'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
@@ -17,7 +19,7 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
-  if (!user || user.previewBy) return jsonError(401, 'Zaloguj się')
+  if (!user || user.previewBy) return apiError(401, 'login')
   const body = (await request.json().catch(() => ({}))) as { op?: string; arg?: string; companyId?: string }
   const arg = typeof body.arg === 'string' ? body.arg.slice(0, 200) : ''
   const db = createServiceRoleClient()
@@ -33,19 +35,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true })
     }
     if (body.op === 'anomaly') {
-      const g = await requireCompanyAccess(body.companyId)
+      // Przywrócenie ukrytej anomalii zmienia dane firmy: moduł MiSKa i prawo zapisu (przegląd 15.12, F-20)
+      const g = await requireCompanyAccess(body.companyId, { module: 'si_msk', write: true })
       if (g.error) return g.error
       await restoreAnomaly(db, body.companyId!, arg)
       return NextResponse.json({ ok: true })
     }
     if (body.op === 'dunning-pause') {
-      const g = await requireCompanyAccess(body.companyId, { permission: 'invoices' })
+      const g = await requireCompanyAccess(body.companyId, { permission: 'invoices', write: true })
       if (g.error) return g.error
       await resumeDunning(db, body.companyId!, arg.split(','))
       return NextResponse.json({ ok: true })
     }
     if (body.op === 'suggestion') {
-      return (await withdrawSuggestion(db, user.id, arg)) ? NextResponse.json({ ok: true }) : jsonError(404, 'Sugestia jest już rozpatrywana')
+      return (await withdrawSuggestion(db, user.id, arg))
+        ? NextResponse.json({ ok: true })
+        : jsonError(404, 'Sugestia jest już rozpatrywana')
     }
     if (body.op === 'ask-first') {
       await setMemory(db, user.id, { ask_first: arg === '1' })
@@ -57,8 +62,8 @@ export async function POST(request: NextRequest) {
       await setMemory(db, user.id, { memory: items })
       return NextResponse.json({ ok: true })
     }
-    return jsonError(400, 'Nieznana akcja')
+    return apiError(400, 'unknown_action')
   } catch (e) {
-    return jsonError(500, (e as Error).message)
+    return jsonError(safeErrorStatus((e as Error).message), safeErrorText((e as Error).message))
   }
 }

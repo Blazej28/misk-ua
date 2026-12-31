@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { FileSignature, Loader2, Undo2 } from 'lucide-react'
@@ -34,7 +35,8 @@ const KIND_SHORT: Record<Kind, string> = {
   other: 'inne',
 }
 
-const fmt = (n: number, cur: string) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
+const fmt = (n: number, cur: string) =>
+  new Intl.NumberFormat('uk-UA', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
 
 /**
  * Rozpisanie niedopłaty faktury wg umowy projektu: kaucja krótko- i długoterminowa oraz koszty budowy.
@@ -107,7 +109,7 @@ export function InvoiceDeductions({
       <div className="space-y-2 rounded-md border border-sky-500/30 bg-sky-500/5 p-3 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 font-medium">
-            <FileSignature className="h-4 w-4 text-sky-600" /> Potrącenia rozpisane wg umowy
+            <FileSignature className="h-4 w-4 text-sky-700 dark:text-sky-400" /> Potrącenia rozpisane wg umowy
           </p>
           {canEdit && (
             <Button
@@ -116,7 +118,10 @@ export function InvoiceDeductions({
               disabled={busy}
               onClick={() => {
                 if (!window.confirm('Cofnąć rozpisanie? Potrącenia kosztów zostaną usunięte z wpłat.')) return
-                run(() => api(`/api/invoicing/deductions?source=${source}&id=${id}`, { method: 'DELETE' }), 'Cofnięto rozpisanie')
+                run(
+                  () => api(`/api/invoicing/deductions?source=${source}&id=${id}`, { method: 'DELETE' }),
+                  'Cofnięto rozpisanie',
+                )
               }}
             >
               <Undo2 className="mr-1 h-4 w-4" /> Cofnij
@@ -138,12 +143,18 @@ export function InvoiceDeductions({
             <span className="tabular-nums">{fmt(st.appliedTotal, cur)}</span>
           </li>
         </ul>
-        <p className="text-xs text-muted-foreground">Kaucje są w kaucji faktury (zwrot przez „Zwrot kaucji”), koszty budowy zaksięgowano jako potrącenie (kompensata).</p>
+        <p className="text-xs text-muted-foreground">
+          Kaucje są w kaucji faktury (zwrot przez „Zwrot kaucji”), koszty budowy zaksięgowano jako potrącenie
+          (kompensata).
+        </p>
       </div>
     )
   }
 
-  const lines: Line[] = st.expected.map((l, i) => ({ ...l, amount: Number(String(amounts[i] ?? '').replace(',', '.')) || 0 }))
+  const lines: Line[] = st.expected.map((l, i) => ({
+    ...l,
+    amount: Number(String(amounts[i] ?? '').replace(',', '.')) || 0,
+  }))
   const total = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100
   const shortfall = st.comparison.shortfall
   const rest = Math.round((shortfall - total) * 100) / 100
@@ -155,10 +166,14 @@ export function InvoiceDeductions({
         <p className="flex items-center gap-1.5 font-medium">
           <FileSignature className="h-4 w-4 text-primary" />
           {paidLess ? `Wpłacono mniej o ${fmt(shortfall, cur)} — rozpisanie wg umowy` : 'Potrącenia wg umowy'}
-          {st.contract?.contract_number && <span className="font-normal text-muted-foreground">({st.contract.contract_number})</span>}
+          {st.contract?.contract_number && (
+            <span className="font-normal text-muted-foreground">({st.contract.contract_number})</span>
+          )}
         </p>
         {st.contract?.status !== 'confirmed' && (
-          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">umowa niezatwierdzona</span>
+          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            umowa niezatwierdzona
+          </span>
         )}
       </div>
       {st.expected.length === 0 ? (
@@ -204,7 +219,8 @@ export function InvoiceDeductions({
             )
           ) : (
             <p className="text-xs text-muted-foreground">
-              Spodziewany przelew od kontrahenta: <span className="font-medium text-foreground">{fmt(st.expectedTransfer, cur)}</span>. Gdy wpłynie z
+              Spodziewany przelew od kontrahenta:{' '}
+              <span className="font-medium text-foreground">{fmt(st.expectedTransfer, cur)}</span>. Gdy wpłynie z
               wyciągu, rozpisanie zrobi się samo.
             </p>
           )}
@@ -214,7 +230,11 @@ export function InvoiceDeductions({
               disabled={busy || total <= 0}
               onClick={() =>
                 run(
-                  () => api('/api/invoicing/deductions', { method: 'POST', body: JSON.stringify({ source, id, lines: lines.filter(l => l.amount > 0) }) }),
+                  () =>
+                    api('/api/invoicing/deductions', {
+                      method: 'POST',
+                      body: JSON.stringify({ source, id, lines: lines.filter(l => l.amount > 0) }),
+                    }),
                   'Rozpisano potrącenia',
                 )
               }

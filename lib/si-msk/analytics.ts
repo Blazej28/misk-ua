@@ -1,5 +1,5 @@
 /**
- * Statystyki ekranu „FAQ / AI Analytics” (/nimda/ai-analytics) liczone z prawdziwych rozmów z MiSKĄ
+ * Statystyki ekranu „FAQ / AI Analytics” (/nimda/ai-analytics) liczone z prawdziwych rozmów z MiSKą
  * (tabela ai_assistant_answers z migracji 036: kto, w jakiej firmie, o co pytał, co dostał, ocena i komentarz).
  * Czyste funkcje – bez bazy, żeby dało się je testować.
  */
@@ -48,7 +48,7 @@ export function rangeStart(range: string | null | undefined, now = new Date()): 
   }
 }
 
-/** Odpowiedź do poprawy: użytkownik dał łapkę w dół / komentarz albo MiSKA sama oznaczyła problem – i nikt jeszcze nie sprawdził. */
+/** Odpowiedź do poprawy: użytkownik dał łapkę w dół / komentarz albo MiSKa sama oznaczyła problem – i nikt jeszcze nie sprawdził. */
 export function needsReview(r: Pick<MiskaRow, 'flagged' | 'rating' | 'comment' | 'reviewed_at'>): boolean {
   return (r.flagged || r.rating === -1 || !!r.comment) && !r.reviewed_at
 }
@@ -71,7 +71,7 @@ export interface MiskaDashboardStats {
   aiSuccessRate: number
   topIntent: string
   unknownIntentCount: number
-  // MiSKA
+  // MiSKa
   source: 'miska'
   ratedCount: number
   goodCount: number
@@ -96,12 +96,14 @@ export function miskaDashboardStats(rows: MiskaRow[], intents: Map<string, Inten
     intentCounts[hit.intentKey] = (intentCounts[hit.intentKey] || 0) + 1
     confs.push(hit.confidence)
   }
-  const known = Object.entries(intentCounts).filter(([k]) => k !== 'unknown_intent').sort((a, b) => b[1] - a[1])
+  const known = Object.entries(intentCounts)
+    .filter(([k]) => k !== 'unknown_intent')
+    .sort((a, b) => b[1] - a[1])
   const okCount = rows.filter(isOk).length
   return {
     totalMessages: total,
     aiResponses: answered,
-    // MiSKA odpowiada sama – „księgowa” = pytania, które MiSKA odesłała do księgowej (nie wiedziała)
+    // MiSKa odpowiada sama – „księgowa” = pytania, które MiSKa odesłała do księgowej (nie wiedziała)
     accountantResponses: rows.filter(r => r.flag_reason === 'unknown').length,
     autoSentResponses: answered,
     pendingApproval: rows.filter(needsReview).length,
@@ -142,10 +144,18 @@ export function personLabel(r: Pick<MiskaRow, 'users' | 'role'>): string {
   return r.role === 'super_admin' ? `${base} (superadmin)` : base
 }
 
-export function miskaFrequentQuestions(rows: MiskaRow[], intents: Map<string, IntentHit>, limit: number): MiskaFrequentQuestion[] {
+export function miskaFrequentQuestions(
+  rows: MiskaRow[],
+  intents: Map<string, IntentHit>,
+  limit: number,
+): MiskaFrequentQuestion[] {
   const map = new Map<string, { display: string; rows: MiskaRow[] }>()
   for (const r of rows) {
-    const key = r.question.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim()
+    const key = r.question
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/[?!.\s]+$/, '')
+      .trim()
     if (!key) continue
     const g = map.get(key) ?? { display: r.question.trim(), rows: [] }
     g.rows.push(r)
@@ -174,10 +184,70 @@ export function miskaFrequentQuestions(rows: MiskaRow[], intents: Map<string, In
 }
 
 const STOP_WORDS = new Set([
-  'i', 'że', 'czy', 'mam', 'jest', 'do', 'na', 'w', 'się', 'mi', 'ale', 'to', 'nie', 'co', 'jak', 'tak', 'jeszcze', 'już',
-  'tylko', 'bo', 'z', 'za', 'od', 'po', 'przy', 'bez', 'dla', 'przez', 'o', 'ile', 'jaki', 'jaka', 'jakie', 'mój', 'moja',
-  'moje', 'moich', 'mnie', 'jestem', 'są', 'był', 'była', 'było', 'być', 'może', 'można', 'proszę', 'gdzie', 'kiedy',
-  'które', 'który', 'która', 'oraz', 'lub', 'albo', 'też', 'także', 'ten', 'tego', 'tym', 'tej', 'ta', 'te', 'mamy',
+  'i',
+  'że',
+  'czy',
+  'mam',
+  'jest',
+  'do',
+  'na',
+  'w',
+  'się',
+  'mi',
+  'ale',
+  'to',
+  'nie',
+  'co',
+  'jak',
+  'tak',
+  'jeszcze',
+  'już',
+  'tylko',
+  'bo',
+  'z',
+  'za',
+  'od',
+  'po',
+  'przy',
+  'bez',
+  'dla',
+  'przez',
+  'o',
+  'ile',
+  'jaki',
+  'jaka',
+  'jakie',
+  'mój',
+  'moja',
+  'moje',
+  'moich',
+  'mnie',
+  'jestem',
+  'są',
+  'był',
+  'była',
+  'było',
+  'być',
+  'może',
+  'można',
+  'proszę',
+  'gdzie',
+  'kiedy',
+  'które',
+  'który',
+  'która',
+  'oraz',
+  'lub',
+  'albo',
+  'też',
+  'także',
+  'ten',
+  'tego',
+  'tym',
+  'tej',
+  'ta',
+  'te',
+  'mamy',
 ])
 
 export interface MiskaPhrase {
@@ -190,9 +260,17 @@ export interface MiskaPhrase {
 }
 
 /** Najczęstsze słowa z pytań (bez słów pomocniczych) z liczbą firm i osób, które ich użyły. */
-export function miskaPhraseStats(rows: MiskaRow[], intents: Map<string, IntentHit>, limit: number, now = new Date()): MiskaPhrase[] {
+export function miskaPhraseStats(
+  rows: MiskaRow[],
+  intents: Map<string, IntentHit>,
+  limit: number,
+  now = new Date(),
+): MiskaPhrase[] {
   const mid = now.getTime() - 7 * 86_400_000
-  const map = new Map<string, { count: number; recent: number; companies: Set<string>; users: Set<string>; intents: Set<string> }>()
+  const map = new Map<
+    string,
+    { count: number; recent: number; companies: Set<string>; users: Set<string>; intents: Set<string> }
+  >()
   for (const r of rows) {
     const words = new Set(
       r.question
@@ -231,7 +309,10 @@ export function miskaPhraseStats(rows: MiskaRow[], intents: Map<string, IntentHi
 
 /** Liczba użyć i śr. pewność każdej intencji – nadpisuje statyczne liczniki z ai_intent_patterns. */
 export function intentUsage(rows: MiskaRow[], intents: Map<string, IntentHit>) {
-  const out: Record<string, { usage_count: number; avg_confidence: number; success_rate: number; wrong_classification_count: number }> = {}
+  const out: Record<
+    string,
+    { usage_count: number; avg_confidence: number; success_rate: number; wrong_classification_count: number }
+  > = {}
   const acc: Record<string, { n: number; conf: number; ok: number; wrong: number }> = {}
   for (const r of rows) {
     const hit = intents.get(r.id)
@@ -276,12 +357,19 @@ export interface MiskaResponseToImprove {
 
 export const FLAG_LABELS: Record<string, string> = {
   no_data: 'Nie pobrano danych',
-  unknown: 'MiSKA nie wiedziała',
-  error: 'Błąd MiSKI',
+  unknown: 'MiSKa nie wiedziała',
+  error: 'Błąd MiSKi',
 }
 
 export function toResponseToImprove(r: MiskaRow, hit?: IntentHit): MiskaResponseToImprove {
-  const feedback = r.rating === -1 ? 'Oznaczona jako błędna' : r.comment ? 'Komentarz użytkownika' : r.flag_reason ? FLAG_LABELS[r.flag_reason] : undefined
+  const feedback =
+    r.rating === -1
+      ? 'Oznaczona jako błędna'
+      : r.comment
+        ? 'Komentarz użytkownika'
+        : r.flag_reason
+          ? FLAG_LABELS[r.flag_reason]
+          : undefined
   return {
     id: r.id,
     date: r.created_at,

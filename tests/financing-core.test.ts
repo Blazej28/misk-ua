@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { balanceOf, guessKind, normName, suggestFor, txMatchesFinancing, type Financing, type FinTx } from '@/lib/financing/core'
+import {
+  balanceOf,
+  guessKind,
+  normName,
+  suggestFor,
+  txMatchesFinancing,
+  type Financing,
+  type FinTx,
+} from '@/lib/financing/core'
 
 const fin = (over: Partial<Financing>): Financing => ({
   id: 'f1',
@@ -16,7 +24,14 @@ const fin = (over: Partial<Financing>): Financing => ({
   notes: null,
   ...over,
 })
-const tx = (amount: number, title: string | null, counterparty_name: string | null): FinTx => ({ id: 't', booking_date: '2026-01-01', amount, currency: 'UAH', title, counterparty_name })
+const tx = (amount: number, title: string | null, counterparty_name: string | null): FinTx => ({
+  id: 't',
+  booking_date: '2026-01-01',
+  amount,
+  currency: 'UAH',
+  title,
+  counterparty_name,
+})
 
 describe('позики та фінансування', () => {
   it('розпізнає вид із призначення платежу', () => {
@@ -51,6 +66,10 @@ describe('позики та фінансування', () => {
     expect(suggestFor(tx(9000, 'Безвідсоткова позика засновника', 'ІВАНЕНКО ІВАН'), [m])?.confident).toBe(true)
   })
   it('рахує залишок до повернення', () => {
-    expect(balanceOf([{ amount: 9000 }, { amount: -1000 }, { amount: -8000 }])).toEqual({ received: 9000, repaid: 9000, outstanding: 0 })
+    expect(balanceOf([{ amount: 9000 }, { amount: -1000 }, { amount: -8000 }])).toEqual({
+      received: 9000,
+      repaid: 9000,
+      outstanding: 0,
+    })
   })
 })

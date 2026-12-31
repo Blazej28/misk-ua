@@ -7,7 +7,14 @@ import { expenseFields, expenseTotals, projectFields } from '@/lib/invoicing/pro
 
 describe('wydatki projektów poza księgami', () => {
   it('czyta kwotę z przecinkiem i spacjami, formę płatności i datę', () => {
-    expect(expenseFields({ title: 'Zakup nieruchomości', amount: '400 000,00', payment_method: 'cash', expense_date: '2026-12-03' })).toEqual({
+    expect(
+      expenseFields({
+        title: 'Zakup nieruchomości',
+        amount: '400 000,00',
+        payment_method: 'cash',
+        expense_date: '2026-12-03',
+      }),
+    ).toEqual({
       title: 'Zakup nieruchomości',
       amount: 400000,
       expense_date: '2026-12-03',

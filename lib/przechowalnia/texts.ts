@@ -1,7 +1,17 @@
 /**
- * Przechowalnia opon – wszystkie napisy modułu (UA: po ukraińsku). Kod modułu jest wspólny z PL i SK.
+ * Przechowalnia opon – wszystkie napisy modułu (PL). W SK i UA ten plik jest przetłumaczony,
+ * reszta kodu modułu jest wspólna.
  */
-import type { AppointmentKind, AppointmentStatus, ChargeStatus, Channel, Condition, Rims, Season, SetStatus } from './core'
+import type {
+  AppointmentKind,
+  AppointmentStatus,
+  ChargeStatus,
+  Channel,
+  Condition,
+  Rims,
+  Season,
+  SetStatus,
+} from './core'
 
 export const T = {
   module: 'Зберігання шин',
@@ -39,12 +49,25 @@ export const T = {
   season: { summer: 'Літні', winter: 'Зимові', all_season: 'Всесезонні' } as Record<Season, string>,
   seasonShort: { summer: 'літо', winter: 'зима', all_season: 'всесезонні' } as Record<Season, string>,
   status: { stored: 'На зберіганні', released: 'Видано', disposed: 'Утилізовано' } as Record<SetStatus, string>,
-  condition: { new: 'Нові', good: 'Добрий', fair: 'Середній', worn: 'Зношені', damaged: 'Пошкоджені' } as Record<Condition, string>,
+  condition: { new: 'Нові', good: 'Добрий', fair: 'Середній', worn: 'Зношені', damaged: 'Пошкоджені' } as Record<
+    Condition,
+    string
+  >,
   rims: { none: 'Без дисків (лише шини)', steel: 'Сталеві диски', alloy: 'Легкосплавні диски' } as Record<Rims, string>,
   channel: { sms: 'SMS', email: 'E-mail', whatsapp: 'WhatsApp' } as Record<Channel, string>,
   chargeStatus: { unpaid: 'До сплати', paid: 'Сплачено', cancelled: 'Скасовано' } as Record<ChargeStatus, string>,
-  apptStatus: { requested: 'Запит клієнта', confirmed: 'Підтверджено', done: 'Виконано', cancelled: 'Скасовано' } as Record<AppointmentStatus, string>,
-  apptKind: { swap: 'Заміна шин', storage: 'Прийом на зберігання', release: 'Видача комплекту', other: 'Інша послуга' } as Record<AppointmentKind, string>,
+  apptStatus: {
+    requested: 'Запит клієнта',
+    confirmed: 'Підтверджено',
+    done: 'Виконано',
+    cancelled: 'Скасовано',
+  } as Record<AppointmentStatus, string>,
+  apptKind: {
+    swap: 'Заміна шин',
+    storage: 'Прийом на зберігання',
+    release: 'Видача комплекту',
+    other: 'Інша послуга',
+  } as Record<AppointmentKind, string>,
   weekdays: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
 
   panel: {
@@ -56,7 +79,8 @@ export const T = {
     activeCustomers: 'Активні клієнти',
     activeCustomersHint: 'з комплектом на зберіганні',
     freePlaces: 'Вільні місця',
-    freePlacesHint: (cap: number, without: number) => `з ${cap} на складі${without ? `, ${without} компл. без місця` : ''}`,
+    freePlacesHint: (cap: number, without: number) =>
+      `з ${cap} на складі${without ? `, ${without} компл. без місця` : ''}`,
     revenue: 'Дохід від зберігання',
     revenueHint: (month: string) => `цього місяця ${month}`,
     overdue: 'Прострочені оплати',
@@ -67,7 +91,8 @@ export const T = {
     toReplace: 'Потрібна заміна на нові',
     toReplaceHint: 'протектор нижче порогу або зношені шини',
     outbox: 'Повідомлення WhatsApp до надсилання',
-    outboxHint: 'WhatsApp не дозволяє компанії писати першою з номера MiSKA – натисніть, щоб надіслати зі свого телефону.',
+    outboxHint:
+      'WhatsApp не дозволяє компанії писати першою з номера MiSKA – натисніть, щоб надіслати зі свого телефону.',
     send: 'Надіслати',
     markSent: 'Позначити як надіслане',
     endingSoon: 'Закінчується термін зберігання',
@@ -130,7 +155,8 @@ export const T = {
     notes: 'Внутрішні нотатки',
     photos: 'Фото',
     receive: 'Прийняти комплект',
-    replaceWarn: (min: number) => `Протектор менше ${min} мм – клієнт отримає повідомлення про потребу купити нові шини.`,
+    replaceWarn: (min: number) =>
+      `Протектор менше ${min} мм – клієнт отримає повідомлення про потребу купити нові шини.`,
     dotAge: (y: number) => `шинам близько ${y} р.`,
     monthsHint: (n: number) => `порожньо = ${n} міс. від сьогодні`,
   },
@@ -218,7 +244,8 @@ export const T = {
 
   warehouse: {
     title: 'Склад',
-    subtitle: 'Місця на складі (сектор, стелаж, полиця) та їх заповненість. На одному місці може бути кілька комплектів (місткість).',
+    subtitle:
+      'Місця на складі (сектор, стелаж, полиця) та їх заповненість. На одному місці може бути кілька комплектів (місткість).',
     addBulk: 'Додати місця',
     sector: 'Сектор',
     racks: 'Стелажі від–до',
@@ -259,7 +286,8 @@ export const T = {
     filterOverdue: 'Прострочені',
     filterPaid: 'Сплачені',
     filterAll: 'Усі',
-    storageDesc: (num: string, season: string, period: string) => `Зберігання шин (${season}) – комплект ${num}, сезон ${period}`,
+    storageDesc: (num: string, season: string, period: string) =>
+      `Зберігання шин (${season}) – комплект ${num}, сезон ${period}`,
     totalUnpaid: 'Разом до сплати',
     totalPaidYear: 'Надходження цього року',
     empty: 'Оплат немає.',
@@ -309,8 +337,10 @@ export const T = {
     autoSms: 'Надсилати нагадування SMS автоматично (потрібен SMS-шлюз на сервері)',
     smsMissing: 'SMS-шлюз не налаштовано – SMS підготуємо для надсилання з телефону.',
     prefix: 'Префікс номера комплекту',
-    legalNote: (min: number) => `Мінімальна допустима глибина протектора – ${min} мм; вищі пороги – рекомендації для клієнта.`,
-    whatsappNote: 'WhatsApp: повідомлення готуємо для надсилання одним кліком з вашого телефону (правила Meta не дозволяють писати першими з номера MiSKA).',
+    legalNote: (min: number) =>
+      `Мінімальна допустима глибина протектора – ${min} мм; вищі пороги – рекомендації для клієнта.`,
+    whatsappNote:
+      'WhatsApp: повідомлення готуємо для надсилання одним кліком з вашого телефону (правила Meta не дозволяють писати першими з номера MiSKA).',
   },
 
   print: {
@@ -323,7 +353,8 @@ export const T = {
     signCompany: 'Підпис того, хто прийняв',
     signCompanyOut: 'Підпис того, хто видав',
     signCustomer: 'Підпис клієнта',
-    clause: 'Клієнт підтверджує відповідність опису комплекту та його технічного стану. Комплект видається за цим підтвердженням або після перевірки даних клієнта.',
+    clause:
+      'Клієнт підтверджує відповідність опису комплекту та його технічного стану. Комплект видається за цим підтвердженням або після перевірки даних клієнта.',
     clauseOut: 'Клієнт підтверджує отримання комплекту в описаному вище стані.',
     pieces: 'шт.',
   },
@@ -379,11 +410,13 @@ export const T = {
         .join('\n'),
     release: (o: { company: string; set: string; desc: string; date: string }) =>
       `Добрий день, ${o.company} підтверджує видачу комплекту ${o.set} (${o.desc}) ${o.date}. Дякуємо і чекаємо вас наступного сезону!`,
-    bookingConfirmed: (o: { company: string; when: string }) => `Добрий день, ${o.company} підтверджує час заміни шин: ${o.when}. До зустрічі!`,
+    bookingConfirmed: (o: { company: string; when: string }) =>
+      `Добрий день, ${o.company} підтверджує час заміни шин: ${o.when}. До зустрічі!`,
     subject: (company: string) => `Зберігання шин – ${company}`,
     button: 'Переглянути та записатися',
     ownerBookingTitle: (name: string) => `Запит на заміну шин: ${name}`,
-    ownerBookingBody: (when: string, plate: string) => `Клієнт просить час ${when}${plate ? ` (${plate})` : ''}. Підтвердіть у Зберігання шин → Календар.`,
+    ownerBookingBody: (when: string, plate: string) =>
+      `Клієнт просить час ${when}${plate ? ` (${plate})` : ''}. Підтвердіть у Зберігання шин → Календар.`,
   },
 
   ev: {
@@ -411,7 +444,7 @@ export const T = {
     manual: 'повідомлення',
   } as Record<string, string>,
 
-  /** Розпізнавання шин з фото (форма прийому і WhatsApp) */
+  /** Rozpoznawanie opon ze zdjęcia (formularz przyjęcia i WhatsApp) */
   photo: {
     recognize: 'Розпізнати з фото',
     recognizeHint: 'Фото боковини шини (написи, розмір, DOT) – MiSKA заповнить поля. Перевірте їх перед прийомом.',
@@ -430,7 +463,7 @@ export const T = {
     draftPhotos: (n: number) => `Фото з WhatsApp: ${n}`,
     lang: 'українською',
     // WhatsApp
-    /** Слова в підписі фото, за якими MiSKA вважає фото шинами для зберігання. */
+    /** Słowa w podpisie zdjęcia, po których MiSKa traktuje zdjęcie jako opony do przechowalni. */
     waHint: new RegExp('(?<!\\p{L})(шин|гума|гуми|колес|зберіган|шиномонтаж|резин)', 'iu'),
     waReading: '🛞 Читаю шини з фото, за хвилину відповім з описом.',
     waNotTires: 'На фото не розпізнала шин. Надішліть фото боковини шини з написами (розмір, DOT) і допишіть „шини”.',
@@ -438,7 +471,11 @@ export const T = {
     waDraft: (o: { desc: string; customer: string | null; plate: string | null; link: string }) =>
       [
         `🛞 Шини з фото: ${o.desc}`,
-        o.customer ? `Клієнт: ${o.customer}${o.plate ? `, ${o.plate}` : ''}` : o.plate ? `Держномер: ${o.plate} (клієнта виберіть у панелі)` : 'Клієнта виберіть у панелі.',
+        o.customer
+          ? `Клієнт: ${o.customer}${o.plate ? `, ${o.plate}` : ''}`
+          : o.plate
+            ? `Держномер: ${o.plate} (клієнта виберіть у панелі)`
+            : 'Клієнта виберіть у панелі.',
         `Чернетка прийому чекає в Зберіганні шин (Огляд). Завершіть прийом: ${o.link}`,
       ].join('\n'),
     descUnknown: 'без читабельних написів',

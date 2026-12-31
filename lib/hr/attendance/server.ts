@@ -1,5 +1,6 @@
 import { CONTRACT_TYPES } from '@/lib/hr/contract-types'
 import { z } from 'zod'
+import { minHourlyRate } from '@/lib/hr/attendance/bill'
 
 const date = z
   .string()
@@ -38,7 +39,11 @@ export const workerSchema = z.object({
   contract_date: date,
   contract_start: date,
   contract_end: date,
-  hourly_rate: z.coerce.number().min(0).max(10000).default(31.4),
+  hourly_rate: z.coerce
+    .number()
+    .min(0)
+    .max(10000)
+    .default(() => minHourlyRate()),
   pit2: z.boolean().default(true),
   sickness_insurance: z.boolean().default(false),
   student: z.boolean().default(false),
@@ -57,12 +62,28 @@ export const workerSchema = z.object({
   stay_valid_until: date,
   work_basis: text(40),
   work_valid_until: date,
-  zus_pension_right: z.enum(['1', '2']).nullable().optional().or(z.literal('').transform(() => null)),
-  zus_disability: z.enum(['1', '2', '3']).nullable().optional().or(z.literal('').transform(() => null)),
-  fp_relief: z.enum(['unemployed_50', 'after_parental', 'under_30']).nullable().optional().or(z.literal('').transform(() => null)),
+  zus_pension_right: z
+    .enum(['1', '2'])
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  zus_disability: z
+    .enum(['1', '2', '3'])
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  fp_relief: z
+    .enum(['unemployed_50', 'after_parental', 'under_30'])
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
   fp_relief_until: date,
   other_title: z.boolean().default(false),
-  id_doc_type: z.enum(['1', '2']).nullable().optional().or(z.literal('').transform(() => null)),
+  id_doc_type: z
+    .enum(['1', '2'])
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
   id_doc_number: text(20),
   nip: text(20),
   bank_account: text(40),

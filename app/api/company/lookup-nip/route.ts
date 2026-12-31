@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { WL_API } from '@/lib/registry/wl-api'
+import { getSessionUser } from '@/lib/session'
+import { keyRateLimited } from '@/lib/security/ip-rate-limit'
+import { todayInCountry } from '@/lib/today'
 
 const BIR_URL = 'https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc'
 const BIR_NS = 'http://CIS/BIR/PUBL/2014/07'
@@ -33,9 +37,10 @@ async function soapCall(envelope: string, soapAction: string): Promise<string> {
     method: 'POST',
     headers: {
       'Content-Type': 'application/soap+xml;charset=UTF-8',
-      'SOAPAction': soapAction,
+      SOAPAction: soapAction,
     },
     body: envelope,
+    signal: AbortSignal.timeout(15_000),
   })
 
   if (!response.ok) {
@@ -57,7 +62,7 @@ function parseDaneSzukajResponse(xmlText: string): CompanyData | null {
     if (!dataMatch) return null
 
     const dataXml = dataMatch[1]
-    
+
     // Funkcja do ekstrakcji wartości z XML
     const getValue = (tag: string): string => {
       const match = dataXml.match(new RegExp(`<${tag}>([^<]*)<\/${tag}>`))
@@ -105,10 +110,10 @@ async function loginToBir(): Promise<string | null> {
   try {
     const body = `<ns:ZalogujAction xmlns:ns="${BIR_NS}"><ns:pKluczUzytkownika>${apiKey}</ns:pKluczUzytkownika></ns:ZalogujAction>`
     const envelope = soapEnvelope('Zaloguj', body)
-    
+
     const response = await soapCall(envelope, `${BIR_NS}/Zaloguj`)
     const sid = extractSid(response)
-    
+
     if (!sid) {
       console.error('GUS login failed - invalid response')
       return null
@@ -127,10 +132,10 @@ async function searchCompanyInBir(nip: string, sid: string): Promise<CompanyData
     const body = `<ns:DaneSzukajPodmiotyAction xmlns:ns="${BIR_NS}">
       <ns:pNip>${nip}</ns:pNip>
     </ns:DaneSzukajPodmiotyAction>`
-    
+
     const envelope = soapEnvelope('DaneSzukajPodmioty', body, sid)
     const response = await soapCall(envelope, `${BIR_NS}/DaneSzukajPodmioty`)
-    
+
     return parseDaneSzukajResponse(response)
   } catch (error) {
     console.error('GUS search error:', error)
@@ -143,7 +148,7 @@ async function logoutFromBir(sid: string): Promise<void> {
   try {
     const body = `<ns:WylogujAction xmlns:ns="${BIR_NS}"/>`
     const envelope = soapEnvelope('Wyloguj', body, sid)
-    
+
     await soapCall(envelope, `${BIR_NS}/Wyloguj`)
   } catch (error) {
     console.error('GUS logout error:', error)
@@ -154,22 +159,24 @@ async function logoutFromBir(sid: string): Promise<void> {
 // Fallback: Biała Lista VAT
 async function fetchFromWhiteListVat(nip: string): Promise<CompanyData | null> {
   try {
-    const today = new Date().toISOString().split('T')[0]
-    const response = await fetch(
-      `https://wl-api.mf.gov.pl/api/search/nip/${nip}?date=${today}`,
-      { headers: { 'Accept': 'application/json' } }
-    )
+    const today = todayInCountry()
+    const response = await fetch(`${WL_API}/api/search/nip/${nip}?date=${today}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    })
 
     if (!response.ok) return null
 
     const data = await response.json()
     const subject = data?.result?.subject || data?.result?.subjects?.[0]
-    
+
     if (!subject) return null
 
     const address = subject.workingAddress || subject.residenceAddress || ''
-    let street = '', city = '', postalCode = ''
-    
+    let street = '',
+      city = '',
+      postalCode = ''
+
     if (address) {
       const parts = address.split(',')
       if (parts.length >= 2) {
@@ -204,6 +211,11 @@ async function fetchFromWhiteListVat(nip: string): Promise<CompanyData | null> {
 }
 
 export async function GET(request: NextRequest) {
+  // Sesja sprawdzona w bazie (wylogowanie, zmiana hasła), nie tylko podpis tokenu w proxy; limit zapytań do GUS
+  const user = await getSessionUser()
+  if (!user) return NextResponse.json({ error: 'Zaloguj się' }, { status: 401 })
+  if (await keyRateLimited('lookup-nip', user.id, 60, 3_600_000))
+    return NextResponse.json({ error: 'Za dużo zapytań. Spróbuj za godzinę.' }, { status: 429 })
   const searchParams = request.nextUrl.searchParams
   const nip = searchParams.get('nip')
 
@@ -221,22 +233,22 @@ export async function GET(request: NextRequest) {
 
   try {
     // Źródło 1: Oficjalne API GUS REGON/BIR1.1 SOAP
-    
+
     sid = await loginToBir()
     if (sid) {
       const companyData = await searchCompanyInBir(cleanNip, sid)
-      
+
       if (companyData) {
         await logoutFromBir(sid)
         return NextResponse.json(companyData)
       }
-      
+
       await logoutFromBir(sid)
     }
 
     // Fallback: Biała Lista VAT
     const wlData = await fetchFromWhiteListVat(cleanNip)
-    
+
     if (wlData) {
       return NextResponse.json(wlData)
     }
@@ -244,16 +256,17 @@ export async function GET(request: NextRequest) {
     // Nie znaleziono firmy
     return NextResponse.json(
       {
-        error: 'Nie znaleziono firmy w rejestrach. Firma może korzystać ze zwolnienia z VAT lub nie być zarejestrowana.',
+        error:
+          'Nie znaleziono firmy w rejestrach. Firma może korzystać ze zwolnienia z VAT lub nie być zarejestrowana.',
         suggestion: 'Wyszukaj firmę ręcznie w CEIDG lub wprowadź dane ręcznie.',
         ceidgUrl: 'https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx',
         nip: cleanNip,
       },
-      { status: 404 }
+      { status: 404 },
     )
   } catch (error) {
     console.error('Error fetching company data:', error)
-    
+
     // Zawsze wyloguj się jeśli mamy SID
     if (sid) {
       try {
@@ -266,7 +279,7 @@ export async function GET(request: NextRequest) {
         error: 'Błąd podczas pobierania danych z rejestrów. Sprawdź połączenie i spróbuj ponownie.',
         nip: cleanNip,
       },
-      { status: 500 }
+      { status: 500 },
     )
   }
 }

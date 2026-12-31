@@ -18,7 +18,8 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
   const { isAuthenticated, isLoading, currentUser, logout } = useAuth()
   const router = useRouter()
   const pathname = usePathname() ?? ''
-  const isInvite = pathname.startsWith('/protokolant/zaproszenie/') || pathname.startsWith('/protokolant/zaproszenie-firmy/')
+  const isInvite =
+    pathname.startsWith('/protokolant/zaproszenie/') || pathname.startsWith('/protokolant/zaproszenie-firmy/')
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !isInvite) router.replace(`/login?next=${encodeURIComponent(pathname)}`)
@@ -34,7 +35,11 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
   }
   const ownApp = ownAppPath(currentUser)
   // Konto z firmą / księgowa / superadmin: przełącznik trybów zamiast samego linku „Moja księgowość”
-  const multiMode = !!(currentUser?.has_companies || currentUser?.role === 'super_admin' || currentUser?.company_accountant)
+  const multiMode = !!(
+    currentUser?.has_companies ||
+    currentUser?.role === 'super_admin' ||
+    currentUser?.company_accountant
+  )
   return (
     <div className="min-h-screen bg-muted/30 print:bg-white">
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">
@@ -58,7 +63,12 @@ export default function ProtocolistLayout({ children }: { children: React.ReactN
               </div>
             )}
             {!multiMode && (
-              <Button variant="ghost" size="sm" asChild title="Twoja własna firma, księgowość albo PIT – osobno od protokołów">
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                title="Twoja własna firma, księgowość albo PIT – osobno od protokołów"
+              >
                 <Link href={ownApp}>
                   <Building2 className="mr-1.5 h-4 w-4" /> Moja księgowość
                 </Link>

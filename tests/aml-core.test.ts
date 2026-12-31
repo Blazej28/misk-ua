@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, cardStatus, counterpartyKey, detectCashFlags, nextReviewDate, retentionUntil, riskScore, type AmlCashMove, type CardLike } from '@/lib/aml/core'
+import {
+  addMonths,
+  cardStatus,
+  counterpartyKey,
+  detectCashFlags,
+  nextReviewDate,
+  retentionUntil,
+  riskScore,
+  sigiifStage,
+  type AmlCashMove,
+  type CardLike,
+} from '@/lib/aml/core'
 
 const rules = { threshold: 43_000, paymentLimit: 15_000, linkedDays: 30 }
-const mv = (o: Partial<AmlCashMove>): AmlCashMove => ({ key: 'k', date: '2026-11-01', amount: 1000, source: 'sale', label: 'FV', counterparty: 'Klient', ...o })
+const mv = (o: Partial<AmlCashMove>): AmlCashMove => ({
+  key: 'k',
+  date: '2026-11-01',
+  amount: 1000,
+  source: 'sale',
+  label: 'FV',
+  counterparty: 'Klient',
+  ...o,
+})
 const card = (o: Partial<CardLike> = {}): CardLike => ({
   identified_at: '2026-01-10',
   registry_checked_at: '2026-01-10',
@@ -13,6 +32,12 @@ const card = (o: Partial<CardLike> = {}): CardLike => ({
   next_review_at: '2028-01-10',
   relationship_end: null,
   ...o,
+})
+
+it('wniosek o dostęp do SIGIIF: okna z art. 9 (Dz.U. 2026 poz. 1801)', () => {
+  expect(['2026-12-31', '2027-02-16', '2027-03-02', '2027-03-03', '2027-05-31', '2027-06-01'].map(sigiifStage)).toEqual(
+    ['before', 'registered', 'registered', 'others', 'others', null],
+  )
 })
 
 describe('AML – ocena ryzyka', () => {
@@ -46,7 +71,14 @@ describe('AML – ocena ryzyka', () => {
 
 describe('AML – transakcje gotówkowe', () => {
   it('pojedyncza od progu i ponad limit płatności między firmami', () => {
-    const flags = detectCashFlags([mv({ key: 'a', amount: 50_000 }), mv({ key: 'b', amount: -20_000, source: 'purchase', counterparty: 'Hurtownia' }), mv({ key: 'c', amount: 20_000, source: 'bank' })], rules)
+    const flags = detectCashFlags(
+      [
+        mv({ key: 'a', amount: 50_000 }),
+        mv({ key: 'b', amount: -20_000, source: 'purchase', counterparty: 'Hurtownia' }),
+        mv({ key: 'c', amount: 20_000, source: 'bank' }),
+      ],
+      rules,
+    )
     expect(flags.map(f => `${f.kind}:${f.key}`).sort()).toEqual(['cash_limit:lim:b', 'cash_threshold:th:a'])
   })
   it('powiązane: ten sam kontrahent i kierunek w 30 dni, razem od progu', () => {
@@ -67,7 +99,10 @@ describe('AML – transakcje gotówkowe', () => {
   })
   it('wpłaty do wpłatomatu (bank) nie łączą się w powiązane', () => {
     const flags = detectCashFlags(
-      [mv({ key: 'a', amount: 30_000, source: 'bank', counterparty: 'WPŁATA GOTÓWKI' }), mv({ key: 'b', date: '2026-11-02', amount: 30_000, source: 'bank', counterparty: 'WPŁATA GOTÓWKI' })],
+      [
+        mv({ key: 'a', amount: 30_000, source: 'bank', counterparty: 'WPŁATA GOTÓWKI' }),
+        mv({ key: 'b', date: '2026-11-02', amount: 30_000, source: 'bank', counterparty: 'WPŁATA GOTÓWKI' }),
+      ],
       rules,
     )
     expect(flags).toEqual([])

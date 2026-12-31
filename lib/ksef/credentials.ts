@@ -19,13 +19,18 @@
  * Sekrety są tylko zaszyfrowane (AES-256-GCM). Klucz: MISK_DATA_KEY (zalecany), inaczej KSEF_CREDENTIALS_KEY /
  * KSEF_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY; odczyt próbuje wszystkich (lib/security/data-key.ts).
  */
+import { readChecked, readLogged } from '@/lib/supabase/checked'
 import { makeSealer } from '@/lib/security/data-key'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 export type CredentialKind = 'company_token' | 'accountant_cert' | 'user_token'
 
 export type StoredSecret =
-  | { type: 'token'; token: string; /** numer tokena w KSeF (gdy wygenerował go „Połącz z KSeF”) – do unieważnienia */ ref?: string }
+  | {
+      type: 'token'
+      token: string
+      /** numer tokena w KSeF (gdy wygenerował go „Połącz z KSeF”) – do unieważnienia */ ref?: string
+    }
   | { type: 'certificate'; certPem: string; keyPem: string; password: string }
 
 export interface StoredCredential {
@@ -74,48 +79,59 @@ function toCred(r: Row): StoredCredential | null {
 
 /** Id osób z rolą Księgowa w firmie */
 export async function accountantIds(supabase: Supa, companyId: string): Promise<string[]> {
-  const { data } = await supabase.from('company_users').select('user_id').eq('company_id', companyId).eq('role', 'accountant')
+  const { data } = await readChecked(
+    supabase.from('company_users').select('user_id').eq('company_id', companyId).eq('role', 'accountant'),
+  )
   return Array.from(new Set((data ?? []).map((r: { user_id: string }) => String(r.user_id))))
 }
 
 /** Poświadczenia do POBIERANIA faktur firmy (wspólne dla wszystkich w firmie): token firmy, tokeny osób z prawem przeglądania, certyfikaty księgowych (ze zgodą). */
-export async function downloadCredentials(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<StoredCredential[]> {
+export async function downloadCredentials(
+  companyId: string,
+  supabase: Supa = createServiceRoleClient(),
+): Promise<StoredCredential[]> {
   const out: StoredCredential[] = []
-  const { data: tokens } = await supabase
-    .from('ksef_credentials')
-    .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'company_token')
-    .eq('company_id', companyId)
-    .eq('can_read', true)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const { data: tokens } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'company_token')
+      .eq('company_id', companyId)
+      .eq('can_read', true)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+  )
   for (const r of (tokens ?? []) as Row[]) {
     const c = toCred(r)
     if (c) out.push(c)
   }
   // Tokeny osób z prawem przeglądania – pobieranie jest wspólne dla całej firmy
-  const { data: personal } = await supabase
-    .from('ksef_credentials')
-    .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'user_token')
-    .eq('company_id', companyId)
-    .eq('can_read', true)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const { data: personal } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'user_token')
+      .eq('company_id', companyId)
+      .eq('can_read', true)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+  )
   for (const r of (personal ?? []) as Row[]) {
     const c = toCred(r)
     if (c) out.push(c)
   }
   const ids = await accountantIds(supabase, companyId)
   if (ids.length) {
-    const { data: certs } = await supabase
-      .from('ksef_credentials')
-      .select('id, kind, user_id, user_name, encrypted')
-      .eq('kind', 'accountant_cert')
-      .in('user_id', ids)
-      .not('consent_at', 'is', null)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false })
+    const { data: certs } = await readChecked(
+      supabase
+        .from('ksef_credentials')
+        .select('id, kind, user_id, user_name, encrypted')
+        .eq('kind', 'accountant_cert')
+        .in('user_id', ids)
+        .not('consent_at', 'is', null)
+        .is('revoked_at', null)
+        .order('created_at', { ascending: false }),
+    )
     for (const r of (certs ?? []) as Row[]) {
       const c = toCred(r)
       if (c) out.push(c)
@@ -125,13 +141,18 @@ export async function downloadCredentials(companyId: string, supabase: Supa = cr
 }
 
 /** Wszystkie aktywne tokeny osób w firmie (do sprawdzania w KSeF) */
-export async function userTokenCredentials(companyId: string, supabase: Supa = createServiceRoleClient()): Promise<StoredCredential[]> {
-  const { data } = await supabase
-    .from('ksef_credentials')
-    .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'user_token')
-    .eq('company_id', companyId)
-    .is('revoked_at', null)
+export async function userTokenCredentials(
+  companyId: string,
+  supabase: Supa = createServiceRoleClient(),
+): Promise<StoredCredential[]> {
+  const { data } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'user_token')
+      .eq('company_id', companyId)
+      .is('revoked_at', null),
+  )
   return ((data ?? []) as Row[]).map(toCred).filter((c): c is StoredCredential => !!c)
 }
 
@@ -164,35 +185,41 @@ export async function sendCredentials(
       if (c) out.push(c)
     }
   }
-  const { data: mine } = await supabase
-    .from('ksef_credentials')
-    .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'user_token')
-    .eq('company_id', companyId)
-    .eq('user_id', String(actorUserId))
-    .eq('can_write', true)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
-  push(mine as Row[])
-  if ((await accountantIds(supabase, companyId)).includes(String(actorUserId))) {
-    const { data: certs } = await supabase
+  const { data: mine } = await readChecked(
+    supabase
       .from('ksef_credentials')
       .select('id, kind, user_id, user_name, encrypted')
-      .eq('kind', 'accountant_cert')
+      .eq('kind', 'user_token')
+      .eq('company_id', companyId)
       .eq('user_id', String(actorUserId))
+      .eq('can_write', true)
       .is('revoked_at', null)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }),
+  )
+  push(mine as Row[])
+  if ((await accountantIds(supabase, companyId)).includes(String(actorUserId))) {
+    const { data: certs } = await readChecked(
+      supabase
+        .from('ksef_credentials')
+        .select('id, kind, user_id, user_name, encrypted')
+        .eq('kind', 'accountant_cert')
+        .eq('user_id', String(actorUserId))
+        .is('revoked_at', null)
+        .order('created_at', { ascending: false }),
+    )
     push(certs as Row[])
   }
-  const { data: authored } = await supabase
-    .from('ksef_credentials')
-    .select('id, kind, user_id, user_name, encrypted')
-    .eq('kind', 'company_token')
-    .eq('company_id', companyId)
-    .eq('user_id', String(actorUserId))
-    .eq('can_write', true)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const { data: authored } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select('id, kind, user_id, user_name, encrypted')
+      .eq('kind', 'company_token')
+      .eq('company_id', companyId)
+      .eq('user_id', String(actorUserId))
+      .eq('can_write', true)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+  )
   push(authored as Row[])
   return out
 }
@@ -212,11 +239,17 @@ export async function markCredentialUsed(
 ) {
   const supabase = createServiceRoleClient()
   const now = new Date().toISOString()
-  const { data: row } = await supabase.from('ksef_credentials').select('company_checks').eq('id', id).maybeSingle()
+  const { data: row } = await readLogged(
+    supabase.from('ksef_credentials').select('company_checks').eq('id', id).maybeSingle(),
+  )
   const checks = { ...((row?.company_checks as Record<string, CredentialCheck>) ?? {}) }
   if (r.companyId) {
     checks[r.companyId] = r.error
-      ? { ...(checks[r.companyId] ?? { read: false, write: false, permissions: [] }), at: now, error: r.error.slice(0, 300) }
+      ? {
+          ...(checks[r.companyId] ?? { read: false, write: false, permissions: [] }),
+          at: now,
+          error: r.error.slice(0, 300),
+        }
       : { read: !!r.read, write: !!r.write, permissions: r.permissions ?? [], at: now }
   }
   const upd: Record<string, unknown> = { company_checks: checks }

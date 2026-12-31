@@ -1,6 +1,6 @@
 /**
- * Dane firmy, która tworzy i prowadzi MiSKA. Używane na publicznej stronie /o-nas
- * i w wiedzy czatu MiSKA dla gości (lib/visitor-chat/knowledge.ts).
+ * Dane firmy, która tworzy i prowadzi MiSKa. Używane na publicznej stronie /o-nas
+ * i w wiedzy czatu MiSKa dla gości (lib/visitor-chat/knowledge.ts).
  *
  * Dane rejestrowe według KRS (wpis z 23.01.2026). Pole z wartością null nie jest pokazywane.
  */
@@ -14,6 +14,10 @@ export const COMPANY = {
   phoneHref: 'tel:+48731282923',
   /** Czat WhatsApp z tym samym numerem. */
   whatsappHref: 'https://wa.me/48731282923',
+  /** Publiczna strona główna MiSK w Polsce (przycisk „Strona główna” na logowaniu i rejestracji). */
+  homeUrl: 'https://mojasuperksiegowa.pl/',
+  /** Fanpage MiSK na Facebooku (link na publicznych stronach PL). */
+  facebookUrl: 'https://www.facebook.com/mojasuperksiegowa',
   appUrl: 'https://vtask.app',
   appLabel: 'vtask.app',
   address: 'ul. Wiosny Ludów 46, 40-373 Katowice' as string | null,

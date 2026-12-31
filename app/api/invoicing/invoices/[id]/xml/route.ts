@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { getInvoiceXml } from '@/lib/invoicing/invoice-xml'
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const inv = await loadInvoice(id)
-  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
+  if (!inv) return apiError(404, 'invoice_not_found')
   const g = await guardCompany(inv.company_id)
   if (g.error) return g.error
 

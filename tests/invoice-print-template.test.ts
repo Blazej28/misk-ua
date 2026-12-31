@@ -14,7 +14,8 @@ import { logoHash } from '@/lib/invoicing/print-snapshot'
 import { InvoicePreview } from '@/components/invoicing/invoice-preview'
 import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
 
-const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const LOGO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 const invoice = (over: Partial<SalesInvoice> = {}): SalesInvoice =>
   ({
@@ -44,7 +45,19 @@ const invoice = (over: Partial<SalesInvoice> = {}): SalesInvoice =>
   }) as unknown as SalesInvoice
 
 const items: SalesInvoiceItem[] = [
-  { id: 'a', position: 1, is_before: false, name: 'Usługa', unit: 'szt.', quantity: 1, unit_price: 100, vat_rate: '23', net: 100, vat: 23, gross: 123 } as unknown as SalesInvoiceItem,
+  {
+    id: 'a',
+    position: 1,
+    is_before: false,
+    name: 'Usługa',
+    unit: 'szt.',
+    quantity: 1,
+    unit_price: 100,
+    vat_rate: '23',
+    net: 100,
+    vat: 23,
+    gross: 123,
+  } as unknown as SalesInvoiceItem,
 ]
 
 const render = (inv: SalesInvoice) => renderToStaticMarkup(createElement(InvoicePreview, { invoice: inv, items }))
@@ -97,7 +110,11 @@ describe('każdy dostępny szablon rysuje pełną fakturę', () => {
 
   it('kody QR rysowane po chwili są oznaczone, żeby PDF na nie poczekał', () => {
     const html = render(
-      invoice({ ksef_status: 'accepted', ksef_number: '5260250274-20261201-ABCDEF-12', ksef_qr_url: 'https://qr-test.ksef.mf.gov.pl/x' } as Partial<SalesInvoice>),
+      invoice({
+        ksef_status: 'accepted',
+        ksef_number: '5260250274-20261201-ABCDEF-12',
+        ksef_qr_url: 'https://qr-test.ksef.mf.gov.pl/x',
+      } as Partial<SalesInvoice>),
     )
     expect(html).toContain('data-render-pending')
   })
@@ -106,7 +123,11 @@ describe('każdy dostępny szablon rysuje pełną fakturę', () => {
 describe('podgląd, PDF i link dla klienta używają tego samego mechanizmu', () => {
   const src = (p: string) => readFileSync(p, 'utf8')
   it('strona faktury, link /f/… i widok protokolanta rysują InvoicePreview i PDF z tego samego elementu', () => {
-    for (const p of ['app/(dashboard)/invoices/sales/[id]/page.tsx', 'app/f/[token]/page.tsx', 'app/protokolant/[id]/faktura/page.tsx']) {
+    for (const p of [
+      'app/(dashboard)/invoices/sales/[id]/page.tsx',
+      'app/f/[token]/page.tsx',
+      'app/protokolant/[id]/faktura/page.tsx',
+    ]) {
       expect(src(p)).toContain('<InvoicePreview')
       expect(src(p)).toMatch(/downloadElementPdf|PrintPdfButtons/)
     }

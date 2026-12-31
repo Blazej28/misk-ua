@@ -1,25 +1,20 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
  * GET /api/ksef/auth/session/[sessionId]
- * 
+ *
  * Loads session data for the authentication page
  * Public endpoint - no authentication required
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ sessionId: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params
   const supabase = createServiceRoleClient()
 
   try {
     if (!sessionId) {
-      return NextResponse.json(
-        { error: 'Brak identyfikatora sesji' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'Brak identyfikatora sesji' }, { status: 400 })
     }
 
     // Get session from DB
@@ -30,20 +25,14 @@ export async function GET(
       .single()
 
     if (sessionError || !session) {
-      return NextResponse.json(
-        { error: 'Sesja nie znaleziona' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'Sesja nie znaleziona' }, { status: 404 })
     }
 
     // Check if expired
     const now = new Date()
     const expiresAt = new Date(session.expires_at)
     if (now > expiresAt) {
-      return NextResponse.json(
-        { error: 'Sesja wygasła' },
-        { status: 410 }
-      )
+      return NextResponse.json({ error: 'Sesja wygasła' }, { status: 410 })
     }
 
     // Get company details
@@ -54,10 +43,7 @@ export async function GET(
       .single()
 
     if (companyError || !company) {
-      return NextResponse.json(
-        { error: 'Firma nie znaleziona' },
-        { status: 404 }
-      )
+      return apiError(404, 'company_not_found')
     }
 
     return NextResponse.json({
@@ -71,9 +57,6 @@ export async function GET(
     })
   } catch (error) {
     console.error('Error loading session:', error)
-    return NextResponse.json(
-      { error: 'Błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

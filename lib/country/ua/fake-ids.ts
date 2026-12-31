@@ -20,4 +20,3 @@ export function fakeRnokpp(seed: number, female = false): string {
   const first9 = String(days).padStart(5, '0') + String(serial).padStart(3, '0') + String(sexDigit)
   return first9 + rnokppCheckDigit(first9)
 }
-

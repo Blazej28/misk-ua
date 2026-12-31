@@ -13,6 +13,9 @@ export async function POST(request: NextRequest) {
   if (g.error) return g.error
   const r = await receiveNewSet(companyId!, body, g.actor)
   if ('error' in r) return errorJson(r.error)
-  if (typeof body.draft_id === 'string') await consumeDraft(companyId!, body.draft_id, r.id, g.actor.id).catch(e => console.error('[przechowalnia/draft]', (e as Error).message))
+  if (typeof body.draft_id === 'string')
+    await consumeDraft(companyId!, body.draft_id, r.id, g.actor.id).catch(e =>
+      console.error('[przechowalnia/draft]', (e as Error).message),
+    )
   return NextResponse.json(r)
 }

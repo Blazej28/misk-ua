@@ -3,6 +3,10 @@
  * Wyliczenie różnicy i opis możliwych rozwiązań. Decyzję podatkową podejmuje księgowa: tu tylko alarm i opcje.
  */
 
+import { hasCompanyCodeLength, hasTaxIdLength, isValidUaTaxId } from '@/lib/country/ua/ids'
+import { APP_LOCALE } from '@/lib/country'
+import { round2 } from '@/lib/utils'
+
 export type LateKind = 'sale' | 'purchase'
 
 export interface SettledReason {
@@ -24,7 +28,6 @@ export interface LateDeltas {
   taxLabel: string
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
 export const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 
 /** Miesiąc następny po podanym (RRRR-MM) */
@@ -34,19 +37,22 @@ export function nextMonth(m: string): string {
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`
 }
 
-/** Termin deklaracji z ПДВ za miesiąc: 20. dzień następnego miesiąca (RRRR-MM-DD) */
+/** Termin JPK_V7 za miesiąc: 25. dzień następnego miesiąca (RRRR-MM-DD) */
 export function vatDeadline(month: string): string {
   return `${nextMonth(month)}-20`
 }
 
-/** Czy termin deklaracji z ПДВ za miesiąc już minął */
+/** Czy termin JPK_V7 (i zaliczki PIT/CIT, 20.) za miesiąc już minął */
 export function deadlinePassed(month: string, today: string): boolean {
   return today > vatDeadline(month)
 }
 
 /** Miesiąc, do którego trafia dokument po zatwierdzeniu: sprzedaż wg daty sprzedaży (albo wystawienia), zakup wg daty wystawienia */
-export function documentMonth(dates: { saleDate?: string | null; issueDate?: string | null }, basis: 'sale' | 'issue' = 'sale'): string | null {
-  const d = basis === 'issue' ? dates.issueDate ?? dates.saleDate : dates.saleDate ?? dates.issueDate
+export function documentMonth(
+  dates: { saleDate?: string | null; issueDate?: string | null },
+  basis: 'sale' | 'issue' = 'sale',
+): string | null {
+  const d = basis === 'issue' ? (dates.issueDate ?? dates.saleDate) : (dates.saleDate ?? dates.issueDate)
   return d && /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : null
 }
 
@@ -63,26 +69,27 @@ export function lateDeltas(
 ): LateDeltas {
   const vatPayer = amounts.vatPayer !== false
   if (kind === 'sale') {
-    const revenue = r2(vatPayer ? amounts.net : amounts.net + amounts.vat)
-    const vat = vatPayer ? r2(amounts.vat) : 0
-    const tax = rule.base === 'none' ? 0 : r2(revenue * rule.rate)
+    const revenue = round2(vatPayer ? amounts.net : amounts.net + amounts.vat)
+    const vat = vatPayer ? round2(amounts.vat) : 0
+    const tax = rule.base === 'none' ? 0 : round2(revenue * rule.rate)
     return { vat, revenue, cost: 0, tax, taxLabel: rule.label }
   }
   const deduction = amounts.vatDeduction ?? 1
-  const deducted = vatPayer ? r2(amounts.vat * deduction) : 0
-  const cost = r2(amounts.net + (amounts.vat - deducted))
-  const tax = rule.base === 'income' ? r2(-cost * rule.rate) : 0
+  const deducted = vatPayer ? round2(amounts.vat * deduction) : 0
+  const cost = round2(amounts.net + (amounts.vat - deducted))
+  const tax = rule.base === 'income' ? round2(-cost * rule.rate) : 0
   return { vat: -deducted, revenue: 0, cost, tax, taxLabel: rule.label }
 }
 
-const zl = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const zl = (n: number) =>
+  `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 
 /** Krótki opis wpływu na rozliczenie, np. „VAT +230,00 zł, PIT +228,00 zł (szacunek)” */
 export function deltaSummary(d: LateDeltas): string {
-  const parts = [`VAT ${zl(d.vat)}`]
-  if (d.revenue) parts.push(`przychód ${zl(d.revenue)}`)
-  if (d.cost) parts.push(`koszty ${zl(d.cost)}`)
-  parts.push(`${d.taxLabel} ${zl(d.tax)} (szacunek)`)
+  const parts = [`ПДВ ${zl(d.vat)}`]
+  if (d.revenue) parts.push(`дохід ${zl(d.revenue)}`)
+  if (d.cost) parts.push(`витрати ${zl(d.cost)}`)
+  parts.push(`${d.taxLabel} ${zl(d.tax)} (оцінка)`)
   return parts.join(', ')
 }
 
@@ -90,68 +97,98 @@ export function deltaSummary(d: LateDeltas): string {
  * Możliwe rozwiązania dla księgowej. Nie wybieramy za nią: to opis opcji z podstawą.
  * receivedMonth: miesiąc otrzymania dokumentu (dodania zdjęcia) – dla zakupu decyduje o prawie do odliczenia VAT.
  */
-export function lateOptions(kind: LateKind, opts: { month: string; receivedMonth: string; deltas: LateDeltas; deadlinePassed: boolean }): LateOption[] {
+export function lateOptions(
+  kind: LateKind,
+  opts: { month: string; receivedMonth: string; deltas: LateDeltas; deadlinePassed: boolean },
+): LateOption[] {
   const { month, receivedMonth, deltas, deadlinePassed: late } = opts
   const m = monthLabel(month)
   const t = deltas.taxLabel
-  if (kind === 'sale') {
+  const none = (text: string): LateOption => ({ key: 'none', title: 'Інше рішення / без змін', text })
+  if (kind === 'sale')
     return [
       {
         key: 'correction',
-        title: `Korekta JPK_V7 za ${m}`,
+        title: `Уточнення ПДВ за ${m}`,
         text:
-          `Sprzedaż wykazuje się w okresie, w którym powstał obowiązek podatkowy (${m}) – nie można jej przenieść na bieżący miesiąc. ` +
-          `Trzeba złożyć korektę JPK_V7 (ewidencja i deklaracja) za ${m} i dopłacić różnicę VAT z odsetkami.` +
-          (late ? ' Termin za ten okres minął: razem z korektą warto złożyć czynny żal (art. 16 KKS), zanim urząd sam wykryje zaległość.' : ''),
+          `Продаж показують у періоді, в якому виникли податкові зобов’язання (${m}), перенести його на поточний місяць не можна. ` +
+          (opts.deadlinePassed
+            ? `Строк уже минув: подайте уточнюючий розрахунок до декларації з ПДВ за ${m} і доплатіть різницю (ст. 50 ПКУ). Перевірте також реєстрацію податкової накладної.`
+            : `Строк ще не минув: включіть продаж до декларації за ${m} або подайте звітну нову декларацію.`),
       },
       {
         key: 'declaration',
-        title: `Zaliczka ${t} za ${m}`,
-        text:
-          t === 'Ryczałt'
-            ? `Ryczałt za ${m} był za niski: dopłata różnicy z odsetkami za zwłokę (zaliczki ryczałtu nie narastają).`
-            : `Przychód należy do ${m}. Zaliczki ${t} liczone są narastająco, więc różnica wyjdzie w najbliższej zaliczce, ale za ${m} powstała zaległość – dopłata z odsetkami. Gdy rok jest już rozliczony zeznaniem rocznym, potrzebna jest korekta zeznania.`,
+        title: `${t}: дохід за ${m}`,
+        text: `Дохід належить до ${m}. Якщо звітність за цей період уже подано, потрібна уточнююча декларація і доплата різниці.`,
       },
-      { key: 'none', title: 'Inna decyzja / bez zmian', text: 'Np. faktura była już ujęta w rozliczeniu inną drogą. Zapisz krótko powód.' },
+      none('Наприклад, рахунок уже враховано іншим способом. Коротко запишіть причину.'),
     ]
-  }
-  const gap = monthsBetween(month, receivedMonth)
   return [
     {
       key: 'current_period',
-      title: 'Odliczenie VAT w bieżącym okresie',
+      title: 'Податковий кредит у поточному періоді',
       text:
-        `VAT naliczony można odliczyć w okresie otrzymania faktury albo w jednym z 3 kolejnych (art. 86 ust. 10, 10b i 11 ustawy o VAT). ` +
-        (gap <= 3
-          ? `Faktura z ${m} dotarła w ${monthLabel(receivedMonth)}, więc zwykle można ją ująć w bieżącym rozliczeniu bez korekty za ${m}.`
-          : `Faktura z ${m} dotarła dopiero w ${monthLabel(receivedMonth)}: jeśli wcześniej jej nie było, odliczenie w bieżącym okresie jest możliwe; jeśli była otrzymana dawno – potrzebna korekta.`) +
-        ' Wybranie tej opcji przenosi zakup do bieżącego miesiąca.',
+        `Податковий кредит дає зареєстрована податкова накладна. Якщо її не включили в періоді складання, кредит можна показати пізніше, у межах строку з п. 198.6 ПКУ. ` +
+        `Рахунок за ${m} надійшов у ${monthLabel(receivedMonth)}, тому зазвичай уточнення за ${m} не потрібне. ` +
+        'Цей варіант переносить закупівлю на поточний місяць.',
     },
     {
       key: 'correction',
-      title: `Korekta JPK_V7 za ${m}`,
-      text: `Zwiększa VAT naliczony za ${m} (różnica na korzyść firmy: nadpłata albo mniejsza kwota do zapłaty). Czynny żal nie jest potrzebny, bo nie powstaje zaległość. Korektę można złożyć do 5 lat.`,
+      title: `Уточнюючий розрахунок з ПДВ за ${m}`,
+      text: `Збільшує податковий кредит за ${m} (різниця на користь компанії).`,
     },
     {
       key: 'declaration',
-      title: `Koszt w ${t}`,
-      text:
-        t === 'Ryczałt'
-          ? 'Na ryczałcie koszty nie zmniejszają podatku – zmienia się tylko VAT.'
-          : `W KPiR koszt ujmuje się zwykle wg daty wystawienia (${m}): korekta zapisu i zaliczki za ${m} daje nadpłatę. Niektóre koszty (np. pośrednie w CIT) można ująć w dacie poniesienia, czyli w bieżącym okresie – decyduje księgowa.`,
+      title: `Витрати: ${t}`,
+      text: `У бухгалтерському обліку витрати належать до періоду, якого стосуються (${m}). На єдиному податку витрати не зменшують податок. Рішення приймає бухгалтер.`,
     },
-    { key: 'none', title: 'Inna decyzja / bez zmian', text: 'Np. dokument nie jest kosztem albo był już ujęty. Zapisz krótko powód.' },
+    none('Наприклад, документ не є витратою або вже врахований. Коротко запишіть причину.'),
   ]
 }
 
-// ---------- Pewny odczyt = od razu dokument, wątpliwy = szkic do sprawdzenia ----------
+// Pewny odczyt = od razu dokument, wątpliwy = szkic do sprawdzenia
 
-const validNip = (s: string | null | undefined) => {
-  const d = (s ?? '').replace(/\D/g, '')
-  if (d.length !== 10) return false
-  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7]
-  const sum = w.reduce((t, x, i) => t + x * Number(d[i]), 0)
-  return sum % 11 === Number(d[9])
+const validNip = isValidUaTaxId
+
+/** Plik wgrany przez osobę bez prawa wystawiania faktur (np. Pracownik) */
+export const UPLOADER_CANNOT_INVOICE = 'Файл додала особа без права виставляти рахунки – перевірте й затвердьте'
+/** Komunikat dla faktury z maila na adres firmy, której nikt jeszcze nie sprawdził. */
+export const EMAIL_SOURCE_DOUBT =
+  'Рахунок із листа на адресу компанії – відправника не можна підтвердити, перевірте, чи це справжня закупівля'
+
+/** Bez NIP-u firmy na fakturze nie ma pewności, że to jej zakup – VAT nie odlicza się sam. */
+export const MISSING_BUYER_NIP_DOUBT =
+  'У рахунку немає коду компанії – перевірте, чи це закупівля компанії, а не приватної особи'
+
+/**
+ * PL: paragon z NIP od 2027 r. wymaga faktury w KSeF, a paragon bez NIP od 2026 r. nie jest dowodem w KPiR.
+ * W Ukrainie takich zasad nie ma: фіскальний чек jest dokumentem zakupu także bez kodu nabywcy.
+ */
+export function receiptNeedsKsefInvoice(_r: unknown): boolean {
+  return false
+}
+
+/**
+ * Wątpliwości ze źródła dokumentu (S-02): plik z maila na adres firmy (nadawca niepotwierdzony)
+ * i faktura wystawiona na inny NIP nabywcy niż NIP firmy albo bez NIP-u nabywcy (np. na osobę prywatną). Każda zatrzymuje automatyczne księgowanie.
+ */
+export function purchaseSourceDoubts(o: {
+  fromEmail?: boolean
+  buyerNip?: string | null
+  companyNip?: string | null
+  kind?: 'invoice' | 'simplified' | 'receipt'
+  /** Faktura zagraniczna: nabywcę poznajemy po numerze VAT albo nazwie, nie po NIP-ie */
+  foreign?: boolean
+}): string[] {
+  const out: string[] = []
+  if (o.fromEmail) out.push(EMAIL_SOURCE_DOUBT)
+  const buyer = String(o.buyerNip ?? '').replace(/\D/g, '')
+  const ours = String(o.companyNip ?? '').replace(/\D/g, '')
+  if (hasCompanyCodeLength(buyer) && hasCompanyCodeLength(ours) && buyer !== ours)
+    out.push(`Код покупця в рахунку (${buyer}) – це не код компанії, перевірте, чи рахунок для цієї компанії`)
+  if (!hasTaxIdLength(buyer) && hasCompanyCodeLength(ours) && (o.kind ?? 'invoice') === 'invoice' && !o.foreign)
+    out.push(MISSING_BUYER_NIP_DOUBT)
+  return out
 }
 
 /**
@@ -165,46 +202,64 @@ export function purchaseDoubts(
     issueDate: string | null
     sellerNip: string | null
     sellerName: string | null
-    lines: { gross: number }[]
+    lines: { gross: number; name?: string | null }[]
     net: number
     vat: number
     gross: number
     currency: string
     confidence: number
     note: string | null
+    /** Faktura zagraniczna: zamiast polskiego NIP-u sprawdzamy numer VAT sprzedawcy */
+    foreign?: boolean
+    sellerVatId?: string | null
+    summary?: string | null
   },
   opts: { today: string; isPdf?: boolean },
 ): string[] {
   const out: string[] = []
   const minConf = opts.isPdf ? 0.8 : 0.9
-  if (r.confidence < minConf) out.push(r.kind === 'receipt' ? 'Paragon słabo czytelny – sprawdź kwoty' : 'Odczyt niepewny – sprawdź dane i kwoty')
+  if (r.confidence < minConf)
+    out.push(
+      r.kind === 'receipt' ? 'Чек погано читається – перевірте суми' : 'Розпізнано невпевнено – перевірте дані та суми',
+    )
   if (r.note) out.push(r.note)
-  if (!r.issueDate) out.push('Brak daty wystawienia')
-  else if (r.issueDate > opts.today) out.push('Data wystawienia w przyszłości')
+  if (!r.issueDate) out.push('Немає дати виставлення')
+  else if (r.issueDate > opts.today) out.push('Дата виставлення в майбутньому')
   if (r.kind === 'invoice') {
-    if (!r.number) out.push('Brak numeru faktury')
-    if (!validNip(r.sellerNip)) out.push('Brak albo błędny NIP sprzedawcy')
+    if (!r.number) out.push('Немає номера рахунку')
+    if (r.foreign) {
+      if (!r.sellerVatId) out.push('Немає податкового номера іноземного продавця')
+    } else if (!validNip(r.sellerNip)) out.push('Немає коду продавця або він неправильний')
   }
-  if (!r.sellerName) out.push('Brak nazwy sprzedawcy')
-  if (Math.abs(r.net + r.vat - r.gross) > 0.02) out.push('Netto + VAT nie zgadza się z kwotą brutto')
+  if (!r.sellerName) out.push('Немає назви продавця')
+  if (Math.abs(r.net + r.vat - r.gross) > 0.02) out.push('Сума без ПДВ + ПДВ не збігається із загальною сумою')
   const linesGross = r.lines.reduce((t, l) => t + l.gross, 0)
-  if (r.lines.length && Math.abs(linesGross - r.gross) > 0.05) out.push('Suma pozycji różni się od kwoty dokumentu')
-  if ((r.currency || 'UAH') !== 'UAH') out.push(`Waluta ${r.currency} – sprawdź kurs`)
+  if (r.lines.length && Math.abs(linesGross - r.gross) > 0.05) out.push('Сума позицій відрізняється від суми документа')
+  if ((r.currency || 'UAH') !== 'UAH') out.push(`Валюта ${r.currency} – перевірте курс`)
   return out
 }
 
 /** Wątpliwości co do odczytu sprzedaży (oprócz ostrzeżeń z odczytu zdjęcia) */
 export function saleDoubts(
-  p: { number: string | null; issueDate: string | null; buyerNip: string | null; buyerName: string | null; confidence: number; note: string | null; currency: string },
+  p: {
+    number: string | null
+    issueDate: string | null
+    buyerNip: string | null
+    buyerName: string | null
+    confidence: number
+    note: string | null
+    currency: string
+  },
   warnings: string[],
   opts: { today: string; isPdf?: boolean },
 ): string[] {
   const out = [...warnings]
-  if (p.confidence < (opts.isPdf ? 0.8 : 0.9) && !out.some(w => /niepewny/.test(w))) out.push('Odczyt niepewny – sprawdź pozycje i kwoty')
-  if (!p.issueDate) out.push('Brak daty wystawienia')
-  else if (p.issueDate > opts.today) out.push('Data wystawienia w przyszłości')
-  if (p.buyerNip && !validNip(p.buyerNip)) out.push('Błędny NIP nabywcy')
-  if (!p.buyerName) out.push('Brak nazwy nabywcy')
-  if ((p.currency || 'UAH') !== 'UAH') out.push(`Waluta ${p.currency} – sprawdź kurs`)
+  if (p.confidence < (opts.isPdf ? 0.8 : 0.9) && !out.some(w => /niepewny/.test(w)))
+    out.push('Розпізнано невпевнено – перевірте позиції та суми')
+  if (!p.issueDate) out.push('Немає дати виставлення')
+  else if (p.issueDate > opts.today) out.push('Дата виставлення в майбутньому')
+  if (p.buyerNip && !validNip(p.buyerNip)) out.push('Неправильний код покупця')
+  if (!p.buyerName) out.push('Немає назви покупця')
+  if ((p.currency || 'UAH') !== 'UAH') out.push(`Валюта ${p.currency} – перевірте курс`)
   return out
 }

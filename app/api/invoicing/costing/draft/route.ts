@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -6,6 +7,7 @@ import { MATERIALS_SQL_HINT, loadMaterialsData, materialsMissing } from '@/lib/i
 import { materialUnitPrice } from '@/lib/invoicing/materials'
 import { loadDepartments } from '@/lib/invoicing/product-departments-server'
 import { proposeItemDraft, similarExamples } from '@/lib/invoicing/item-draft-ai'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 90
@@ -20,7 +22,7 @@ export async function POST(request: NextRequest) {
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
   const g = await guardCompany(companyId, 'invoices', undefined, 'offers', false)
   if (g.error) return g.error
-  if (!(await loadCostingSettings(companyId!))) return NextResponse.json({ error: 'Kalkulacja cen nie jest włączona w tej firmie' }, { status: 403 })
+  if (!(await loadCostingSettings(companyId!))) return apiError(403, 'pricing_disabled')
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name) return NextResponse.json({ error: 'Brak nazwy pozycji' }, { status: 400 })
   const unit = typeof body.unit === 'string' ? body.unit.trim().slice(0, 20) : ''
@@ -35,12 +37,27 @@ export async function POST(request: NextRequest) {
   }
   const supabase = createServiceRoleClient()
   const [{ data: products }, departments] = await Promise.all([
-    supabase.from('invoice_products').select('name, unit, cost_labor, cost_aux_material, department_id').eq('company_id', companyId!).eq('active', true).limit(1000),
+    allRows(
+      supabase
+        .from('invoice_products')
+        .select('name, unit, cost_labor, cost_aux_material, department_id')
+        .eq('company_id', companyId!)
+        .eq('active', true),
+    ),
     loadDepartments(companyId!),
   ])
   const deptName = new Map(departments.map(d => [d.id, d.name]))
   const matName = new Map(data.materials.map(m => [m.id, m.name]))
-  const examples = similarExamples(name, (products ?? []) as { name: string; unit: string; cost_labor: number | null; cost_aux_material: number | null; department_id: string | null }[]).map(p => ({
+  const examples = similarExamples(
+    name,
+    (products ?? []) as {
+      name: string
+      unit: string
+      cost_labor: number | null
+      cost_aux_material: number | null
+      department_id: string | null
+    }[],
+  ).map(p => ({
     name: p.name,
     unit: p.unit,
     labor: p.cost_labor == null ? null : Number(p.cost_labor),
@@ -52,7 +69,13 @@ export async function POST(request: NextRequest) {
     g.user.id,
     { name, unit, description },
     {
-      materials: data.materials.map(m => ({ id: m.id, name: [m.name, m.brand].filter(Boolean).join(' '), unit: m.unit, unit_price: materialUnitPrice(m), category: m.category })),
+      materials: data.materials.map(m => ({
+        id: m.id,
+        name: [m.name, m.brand].filter(Boolean).join(' '),
+        unit: m.unit,
+        unit_price: materialUnitPrice(m),
+        category: m.category,
+      })),
       kits: data.kits.map(k => ({
         id: k.id,
         name: k.name,

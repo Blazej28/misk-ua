@@ -26,6 +26,6 @@ describe('pytania do administracji', () => {
     const src = readFileSync('app/api/nimda/si-msk/route.ts', 'utf8')
     expect(src.match(/requireSuperAdminUser\(\)/g)?.length).toBe(4)
     expect(src).toContain('deliverAdminReply(row, reply)')
-    expect(src).toContain("export async function DELETE")
+    expect(src).toContain('export async function DELETE')
   })
 })

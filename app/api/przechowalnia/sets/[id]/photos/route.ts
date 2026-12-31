@@ -13,7 +13,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const g = await guardCompanyTires(companyId, true)
   if (g.error) return g.error
   const form = await request.formData().catch(() => null)
-  const files = (form?.getAll('file') ?? []).filter((f): f is File => typeof f === 'object' && f !== null && 'arrayBuffer' in f)
+  const files = (form?.getAll('file') ?? []).filter(
+    (f): f is File => typeof f === 'object' && f !== null && 'arrayBuffer' in f,
+  )
   const ids: string[] = []
   for (const f of files.slice(0, 10)) {
     const r = await savePhoto(companyId, id, f, g.actor.id)

@@ -2,6 +2,8 @@
  * Pojazdy: czyste funkcje (bez bazy) — numer rejestracyjny, spalanie, olej, przegląd, dopasowanie auta.
  */
 
+import { round2 } from '@/lib/utils'
+
 export const FUEL_TYPES = ['diesel', 'petrol', 'lpg', 'hybrid', 'electric', 'other'] as const
 export type FuelType = (typeof FUEL_TYPES)[number]
 export const FUEL_LABEL: Record<FuelType, string> = {
@@ -95,11 +97,16 @@ export function formatRegistration(s: string): string {
 }
 
 /** Numery rejestracyjne znalezione w tekście (np. przedmiot polisy, uwagi na fakturze), które są w kartotece. */
-export function findRegistrationInText<T extends { registration: string }>(text: string | null | undefined, vehicles: T[]): T | null {
+export function findRegistrationInText<T extends { registration: string }>(
+  text: string | null | undefined,
+  vehicles: T[],
+): T | null {
   const hay = normalizeRegistration(text)
   if (!hay) return null
   // Dłuższe numery najpierw, żeby „WX1234” nie dopasował się w „WX12345”
-  const sorted = [...vehicles].sort((a, b) => normalizeRegistration(b.registration).length - normalizeRegistration(a.registration).length)
+  const sorted = [...vehicles].sort(
+    (a, b) => normalizeRegistration(b.registration).length - normalizeRegistration(a.registration).length,
+  )
   for (const v of sorted) {
     const reg = normalizeRegistration(v.registration)
     if (reg.length >= 4 && hay.includes(reg)) return v
@@ -114,7 +121,10 @@ const num = (v: number | string | null | undefined): number | null => {
 }
 
 /** Ostatni znany przebieg auta (z tankowań i serwisów, a bez nich przebieg startowy). */
-export function lastOdometer(vehicle: Pick<Vehicle, 'initial_odometer' | 'last_oil_change_km'>, events: Pick<VehicleEvent, 'odometer' | 'status'>[]): number {
+export function lastOdometer(
+  vehicle: Pick<Vehicle, 'initial_odometer' | 'last_oil_change_km'>,
+  events: Pick<VehicleEvent, 'odometer' | 'status'>[],
+): number {
   let max = Math.max(vehicle.initial_odometer ?? 0, vehicle.last_oil_change_km ?? 0)
   for (const e of events) if (e.status !== 'draft' && e.odometer !== null && e.odometer > max) max = e.odometer
   return max
@@ -135,7 +145,9 @@ export interface ConsumptionPoint {
  * a litry to suma tankowań po pierwszym z nich (z częściowymi włącznie).
  * Tankowania bez przebiegu albo bez litrów pomijamy.
  */
-export function consumption(events: Pick<VehicleEvent, 'id' | 'kind' | 'status' | 'event_date' | 'odometer' | 'liters' | 'full_tank'>[]): {
+export function consumption(
+  events: Pick<VehicleEvent, 'id' | 'kind' | 'status' | 'event_date' | 'odometer' | 'liters' | 'full_tank'>[],
+): {
   points: ConsumptionPoint[]
   average: number | null
   distance: number
@@ -157,7 +169,14 @@ export function consumption(events: Pick<VehicleEvent, 'id' | 'kind' | 'status' 
     if (!f.full_tank) continue
     const distance = f.odometer! - start
     if (distance > 0 && distance < 5000) {
-      points.push({ eventId: f.id, date: f.event_date, odometer: f.odometer!, distance, liters: round2(acc), per100: round2((acc / distance) * 100) })
+      points.push({
+        eventId: f.id,
+        date: f.event_date,
+        odometer: f.odometer!,
+        distance,
+        liters: round2(acc),
+        per100: round2((acc / distance) * 100),
+      })
     }
     start = f.odometer!
     acc = 0
@@ -165,10 +184,6 @@ export function consumption(events: Pick<VehicleEvent, 'id' | 'kind' | 'status' 
   const distance = points.reduce((s, p) => s + p.distance, 0)
   const liters = round2(points.reduce((s, p) => s + p.liters, 0))
   return { points, average: distance > 0 ? round2((liters / distance) * 100) : null, distance, liters }
-}
-
-export function round2(n: number) {
-  return Math.round(n * 100) / 100
 }
 
 function addMonths(iso: string, months: number): string {
@@ -194,20 +209,29 @@ export interface OilStatus {
 export const OIL_SOON_KM = 1000
 export const OIL_SOON_DAYS = 30
 
-export function oilStatus(v: Pick<Vehicle, 'last_oil_change_km' | 'last_oil_change_date' | 'oil_interval_km' | 'oil_interval_months'>, odometer: number, today: string): OilStatus {
-  if (v.last_oil_change_km === null && !v.last_oil_change_date) return { dueKm: null, kmLeft: null, dueDate: null, daysLeft: null, state: 'unknown' }
+export function oilStatus(
+  v: Pick<Vehicle, 'last_oil_change_km' | 'last_oil_change_date' | 'oil_interval_km' | 'oil_interval_months'>,
+  odometer: number,
+  today: string,
+): OilStatus {
+  if (v.last_oil_change_km === null && !v.last_oil_change_date)
+    return { dueKm: null, kmLeft: null, dueDate: null, daysLeft: null, state: 'unknown' }
   const dueKm = v.last_oil_change_km !== null ? v.last_oil_change_km + v.oil_interval_km : null
   const kmLeft = dueKm !== null ? dueKm - odometer : null
   const dueDate = v.last_oil_change_date ? addMonths(v.last_oil_change_date, v.oil_interval_months) : null
   const daysLeft = dueDate ? daysBetween(today, dueDate) : null
   let state: OilStatus['state'] = 'ok'
   if ((kmLeft !== null && kmLeft <= 0) || (daysLeft !== null && daysLeft <= 0)) state = 'overdue'
-  else if ((kmLeft !== null && kmLeft <= OIL_SOON_KM) || (daysLeft !== null && daysLeft <= OIL_SOON_DAYS)) state = 'soon'
+  else if ((kmLeft !== null && kmLeft <= OIL_SOON_KM) || (daysLeft !== null && daysLeft <= OIL_SOON_DAYS))
+    state = 'soon'
   return { dueKm, kmLeft, dueDate, daysLeft, state }
 }
 
 /** Przegląd: ok | soon (≤30 dni) | overdue | unknown */
-export function inspectionState(due: string | null, today: string): { state: 'ok' | 'soon' | 'overdue' | 'unknown'; daysLeft: number | null } {
+export function inspectionState(
+  due: string | null,
+  today: string,
+): { state: 'ok' | 'soon' | 'overdue' | 'unknown'; daysLeft: number | null } {
   if (!due) return { state: 'unknown', daysLeft: null }
   const d = daysBetween(today, due)
   return { state: d < 0 ? 'overdue' : d <= 30 ? 'soon' : 'ok', daysLeft: d }
@@ -237,7 +261,8 @@ export function matchVehicle<T extends { id: string; registration: string; lastO
       .map(v => ({ v, diff: hint.odometer! - v.lastOdometer }))
       .filter(c => c.diff >= 0 && c.diff <= 3000)
       .sort((a, b) => a.diff - b.diff)
-    if (cands.length === 1 || (cands.length > 1 && cands[1].diff - cands[0].diff > 1000)) return { vehicle: cands[0].v, how: 'odometer' }
+    if (cands.length === 1 || (cands.length > 1 && cands[1].diff - cands[0].diff > 1000))
+      return { vehicle: cands[0].v, how: 'odometer' }
   }
   return { vehicle: null, how: null }
 }

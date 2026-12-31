@@ -1,7 +1,8 @@
 /**
- * Komunikacja z klientami – wszystkie napisy (UA, po ukraińsku). Jedyny plik z tekstami modułu; w PL i SK ten sam plik
- * jest po polsku / słowacku, a reszta kodu (lib/client-comm/*, components/client-comm/*) jest identyczna.
+ * Komunikacja z klientami – wszystkie napisy (PL). Jedyny plik z tekstami modułu; w SK i UA ten sam plik
+ * jest po słowacku / ukraińsku, a reszta kodu (lib/client-comm/*, components/client-comm/*) jest identyczna.
  */
+import { APP_LOCALE } from '@/lib/country'
 import type { CommChannel, CommEvent, MsgStatus, RefType, SenderMode, TemplateVar } from './core'
 
 export const CC_T = {
@@ -11,7 +12,8 @@ export const CC_T = {
     desc: 'Підключіть номер WhatsApp Business своєї компанії (або відключіть його), номер від MiSK чи ручне надсилання з телефону. Клієнти бачать вашу компанію, а їхні відповіді потрапляють у картку клієнта. Окремо від номера МіСКИ.',
     open: 'Налаштування',
   },
-  settingsCardDesc: 'Номер компанії для WhatsApp і SMS, шаблони сповіщень для клієнтів, погодження та витрати. Окремо від розмов з МіСКОЮ та бухгалтером.',
+  settingsCardDesc:
+    'Номер компанії для WhatsApp і SMS, шаблони сповіщень для клієнтів, погодження та витрати. Окремо від розмов з МіСКОЮ та бухгалтером.',
   intro:
     'Тут ви налаштовуєте, з якого номера ваша компанія пише СВОЇМ клієнтам. Це окремий канал від розмов з МіСКОЮ та бухгалтером: клієнт бачить назву й номер вашої компанії, а його відповіді отримує лише ваша компанія.',
   chooseCompany: 'Виберіть компанію вгорі.',
@@ -22,7 +24,12 @@ export const CC_T = {
   error: 'Не вдалося',
   migrationMissing: 'У базі немає таблиць комунікації – запустіть міграцію «комунікація з клієнтами».',
 
-  tabs: { sender: 'Відправник', templates: 'Шаблони сповіщень', pending: 'На погодження', history: 'Історія та витрати' },
+  tabs: {
+    sender: 'Відправник',
+    templates: 'Шаблони сповіщень',
+    pending: 'На погодження',
+    history: 'Історія та витрати',
+  },
 
   channel: { whatsapp: 'WhatsApp', sms: 'SMS', email: 'E-mail' } as Record<CommChannel, string>,
   mode: {
@@ -33,7 +40,8 @@ export const CC_T = {
   modeHint: {
     own: 'Ви підключаєте номер, яким компанія вже користується. Клієнт бачить вашу компанію, відповіді надходять у MiSK (і в застосунок WhatsApp Business на телефоні, якщо оберете спільне використання).',
     misk: 'Ви отримуєте окремий номер лише для цієї компанії (ніколи не спільний з іншими компаніями чи з МіСКОЮ). Номер призначає адміністратор MiSK; доти повідомлення надсилаються вручну.',
-    manual: 'MiSK підготує текст, а кнопка відкриє WhatsApp або SMS на вашому телефоні. Без витрат. Відповіді клієнта залишаються у вашому телефоні, і MiSK не знає, чи повідомлення дійшло.',
+    manual:
+      'MiSK підготує текст, а кнопка відкриє WhatsApp або SMS на вашому телефоні. Без витрат. Відповіді клієнта залишаються у вашому телефоні, і MiSK не знає, чи повідомлення дійшло.',
   } as Record<SenderMode, string>,
   status: { active: 'Активний', pending: 'Очікує номер', off: 'Вимкнено', none: 'Не налаштовано – вручну' },
   senderNumber: 'Номер відправника',
@@ -41,32 +49,85 @@ export const CC_T = {
   lastError: 'Увага',
   waOwn: {
     metaButton: 'Підключити через Meta',
-    metaButtonHint: 'Ви входите в Meta і вибираєте номер компанії. Номер може залишитися також у застосунку WhatsApp Business на телефоні (спільне використання).',
+    metaButtonHint:
+      'Ви входите в Meta і вибираєте номер компанії. Номер може залишитися також у застосунку WhatsApp Business на телефоні (спільне використання).',
     coexistence: 'Залишити номер також у застосунку WhatsApp Business на телефоні (спільне використання)',
-    signupOff: '«Підключити через Meta» запрацює після схвалення застосунку MiSK компанією Meta. Доти можна ввести дані номера вручну або писати вручну з телефону.',
+    signupOff:
+      '«Підключити через Meta» запрацює після схвалення застосунку MiSK компанією Meta. Доти можна ввести дані номера вручну або писати вручну з телефону.',
     manualEntry: 'Я вже маю доступ до WhatsApp API (ввести дані вручну)',
     phoneNumberId: 'Phone Number ID',
     wabaId: 'WhatsApp Business Account ID (WABA ID)',
     token: 'Постійний токен доступу (System User)',
     tokenHint: 'Токен зберігається зашифрованим і ніколи не повертається в браузер.',
     pin: 'PIN двоетапної перевірки (6 цифр, необов’язково)',
-    pinHint: 'Вкажіть, якщо ви додали номер у WhatsApp Manager і він ще не зареєстрований в API (статус «Очікує»). MiSK зареєструє його цим PIN-кодом. Увага: реєстрація вимикає номер у застосунку WhatsApp на телефоні.',
+    pinHint:
+      'Вкажіть, якщо ви додали номер у WhatsApp Manager і він ще не зареєстрований в API (статус «Очікує»). MiSK зареєструє його цим PIN-кодом. Увага: реєстрація вимикає номер у застосунку WhatsApp на телефоні.',
     check: 'Перевірити й зберегти',
+    phoneNumberIdHint:
+      'developers.facebook.com → Twoja aplikacja → WhatsApp → Konfiguracja API → „Identyfikator numeru telefonu”',
+    wabaIdHint: 'Ta sama strona → „Identyfikator konta WhatsApp Business”',
     connected: (n: string) => `Підключено номер ${n}`,
+  },
+  waGuide: {
+    simpleTitle: 'WhatsApp Business лише на телефоні?',
+    simpleText:
+      'Найпростіше вибрати «Вручну з мого телефону»: MiSK підготує текст, а ви надішлете його одним натисканням зі свого номера, який і далі працює на телефоні. Без акаунтів у Meta і без оплат.',
+    simpleButton: 'Вибрати «Вручну з мого телефону»',
+    open: 'Не знаєте, де взяти ці дані? Покрокова інструкція',
+    intro:
+      'Ручне підключення займає приблизно 30–60 хвилин і робиться один раз. Потрібні акаунт у Facebook, телефон із номером компанії та платіжна картка.',
+    warnTitle: 'Zanim zaczniesz',
+    warn: [
+      'Номер, підключений вручну, перестає працювати в застосунку WhatsApp (і WhatsApp Business) на телефоні – повідомлення надсилає вже лише MiSK. Спочатку зробіть у застосунку експорт важливих чатів.',
+      'Відповіді клієнтів на номер, підключений вручну, поки що не повертаються до MiSK. Якщо хочете залишити номер на телефоні й бачити відповіді, зачекайте на кнопку «Підключити через Meta» (спільне використання) або виберіть «Вручну з мого телефону».',
+      'За повідомлення за шаблоном (напр. «Готово до видачі») ви платите безпосередньо Meta карткою, доданою у WhatsApp Manager. Відповіді протягом 24 годин від повідомлення клієнта: перші 1000 на місяць безкоштовно, наступні платні як сповіщення (тарифи Meta з 1.10.2026).',
+    ],
+    steps: [
+      {
+        title: 'Створіть акаунт компанії в Meta',
+        text: 'Зайдіть на business.facebook.com, увійдіть через Facebook і створіть «портфоліо компанії» (назва компанії, ваше ім’я та прізвище, робочий e-mail). Якщо у вас уже є сторінка компанії у Facebook, портфоліо, ймовірно, вже існує.',
+        link: 'https://business.facebook.com/',
+      },
+      {
+        title: 'Звільніть номер із застосунку на телефоні',
+        text: 'У застосунку WhatsApp Business: зробіть експорт важливих чатів, потім Налаштування → Акаунт → «Видалити акаунт». Без цього Meta не дозволить додати номер до API. Телефон із SIM-карткою має й далі приймати SMS або дзвінки.',
+      },
+      {
+        title: 'Створіть застосунок WhatsApp',
+        text: 'Зайдіть на developers.facebook.com → «Мої застосунки» → «Створити застосунок» → виберіть сценарій «Спілкування з клієнтами через WhatsApp» (Connect with customers through WhatsApp) → вкажіть портфоліо компанії з кроку 1.',
+        link: 'https://developers.facebook.com/apps/',
+      },
+      {
+        title: 'Dodaj swój numer',
+        text: 'У застосунку: WhatsApp → «Налаштування API» (API Setup) → «Додати номер телефону». Введіть назву для показу (назва компанії, яку побачать клієнти), категорію та номер, потім код із SMS або дзвінка.',
+      },
+      {
+        title: 'Skopiuj dwa identyfikatory',
+        text: 'На тій самій сторінці виберіть свій номер і скопіюйте «Ідентифікатор номера телефону» (Phone Number ID) та «Ідентифікатор акаунта WhatsApp Business» (WABA ID). Тимчасовий токен із цієї сторінки діє 24 години – не використовуйте його.',
+      },
+      {
+        title: 'Згенеруйте постійний токен',
+        text: 'business.facebook.com → Налаштування компанії → Користувачі → «Системні користувачі» → «Додати» (назва напр. MiSK, роль Адміністратор). Потім «Призначити ресурси»: ваш застосунок і ваш акаунт WhatsApp, обидва з повним контролем. Натисніть «Згенерувати новий токен» → виберіть застосунок → термін дії «Ніколи» → позначте дозволи whatsapp_business_messaging і whatsapp_business_management → «Згенерувати». Скопіюйте токен одразу – Meta покаже його лише один раз.',
+        link: 'https://business.facebook.com/settings/system-users',
+      },
+      {
+        title: 'Додайте платіжну картку',
+        text: 'У WhatsApp Manager: Налаштування → «Спосіб оплати» → додайте картку. Без неї повідомлення за шаблоном не надсилатимуться.',
+        link: 'https://business.facebook.com/wa/manage/home/',
+      },
+      {
+        title: 'Wklej dane w MiSK',
+        text: 'Нижче позначте «Я вже маю доступ до API WhatsApp», вставте Phone Number ID, WABA ID і токен. Якщо номер має статус «Очікує», придумайте і введіть 6-значний PIN. Натисніть «Перевірити і зберегти» – MiSK перевірить номер у Meta і покаже «Підключено номер …».',
+      },
+    ] as { title: string; text: string; link?: string }[],
+    openLink: 'Otwórz',
+    help: 'Застрягли? Напишіть MiSCі «допоможи підключити номер WhatsApp компанії» або виберіть поки що «Вручну з мого телефону» – змінити це можна будь-коли.',
   },
   smsOwn: {
     provider: 'SMS-шлюз',
     smsapi: 'SMSAPI (обліковий запис компанії)',
-    twilio: 'Twilio (обліковий запис компанії)',
     token: 'API-токен (OAuth)',
     senderName: 'Ім’я відправника (зареєстроване в шлюзі, макс. 11 символів)',
-  },
-  twilio: {
-    sid: 'Account SID (AC…)',
-    token: 'Auth Token',
-    from: 'Номер відправника в Twilio (+…)',
-    msid: 'Messaging Service SID (необов’язково, MG…)',
-    webhook: (url: string) => `У Twilio вкажіть адресу для вхідних повідомлень і статусів: ${url}`,
   },
   misk: {
     request: 'Запросити номер від MiSK',
@@ -141,30 +202,44 @@ export const CC_T = {
     date_changed: 'Зміна строку виконання',
     review_request: 'Прохання про відгук',
   } as Record<CommEvent, string>,
-  eventAutoHint: { invoice_issued: 'автоматично: після виставлення рахунку', payment_due: 'автоматично: за 3 дні до строку, якщо рахунок не оплачено' } as Partial<Record<CommEvent, string>>,
+  eventAutoHint: {
+    invoice_issued: 'автоматично: після виставлення рахунку',
+    payment_due: 'автоматично: за 3 дні до строку, якщо рахунок не оплачено',
+  } as Partial<Record<CommEvent, string>>,
   defaultTemplates: {
-    order_received: 'Добрий день, {{name}}! Ми прийняли замовлення {{order}} {{vehicle}}. Повідомимо, коли буде готово. {{company}}',
+    order_received:
+      'Добрий день, {{name}}! Ми прийняли замовлення {{order}} {{vehicle}}. Повідомимо, коли буде готово. {{company}}',
     work_started: 'Добрий день, {{name}}! Ми розпочали виконання замовлення {{order}} {{vehicle}}. {{company}}',
     work_finished: 'Добрий день, {{name}}! Ми завершили замовлення {{order}} {{vehicle}}. {{company}}',
-    ready_for_pickup: 'Добрий день, {{name}}! {{vehicle}} готовий до отримання. Чекаємо на вас: {{address}}. {{company}}',
-    extra_cost_approval: 'Добрий день, {{name}}! Для замовлення {{order}} потрібні додаткові роботи на {{amount}}. Чи погоджуєте ви? Будь ласка, дайте відповідь ТАК або НІ. {{company}}',
-    invoice_issued: 'Добрий день, {{name}}! Ми виставили рахунок {{order}} на {{amount}}, строк оплати {{date}}. Рахунок: {{link}} {{company}}',
-    payment_due: 'Добрий день, {{name}}! Нагадуємо про оплату рахунку {{order}} ({{amount}}) – строк {{date}}. Рахунок: {{link}} {{company}}',
-    repair_finished: 'Добрий день, {{name}}! Ремонт {{vehicle}} завершено. Запрошуємо забрати: {{address}}. {{company}}',
-    date_changed: 'Добрий день, {{name}}! Строк виконання замовлення {{order}} змінився на {{date}}. Перепрошуємо за зміну. {{company}}',
-    review_request: 'Добрий день, {{name}}! Дякуємо, що скористалися нашими послугами! Будемо раді вашому відгуку: {{link}} {{company}}',
+    ready_for_pickup:
+      'Добрий день, {{name}}! {{vehicle}} готовий до отримання. Чекаємо на вас: {{address}}. {{company}}',
+    extra_cost_approval:
+      'Добрий день, {{name}}! Для замовлення {{order}} потрібні додаткові роботи на {{amount}}. Чи погоджуєте ви? Будь ласка, дайте відповідь ТАК або НІ. {{company}}',
+    invoice_issued:
+      'Добрий день, {{name}}! Ми виставили рахунок {{order}} на {{amount}}, строк оплати {{date}}. Рахунок: {{link}} {{company}}',
+    payment_due:
+      'Добрий день, {{name}}! Нагадуємо про оплату рахунку {{order}} ({{amount}}) – строк {{date}}. Рахунок: {{link}} {{company}}',
+    repair_finished:
+      'Добрий день, {{name}}! Ремонт {{vehicle}} завершено. Запрошуємо забрати: {{address}}. {{company}}',
+    date_changed:
+      'Добрий день, {{name}}! Строк виконання замовлення {{order}} змінився на {{date}}. Перепрошуємо за зміну. {{company}}',
+    review_request:
+      'Добрий день, {{name}}! Дякуємо, що скористалися нашими послугами! Будемо раді вашому відгуку: {{link}} {{company}}',
   } as Record<CommEvent, string>,
 
-  pendingIntro: 'Автоматично підготовлені повідомлення, що чекають на вашу згоду, і повідомлення для ручного надсилання з телефону.',
+  pendingIntro:
+    'Автоматично підготовлені повідомлення, що чекають на вашу згоду, і повідомлення для ручного надсилання з телефону.',
   pendingEmpty: 'Нічого не чекає.',
   approve: 'Погодити й надіслати',
   reject: 'Відхилити',
-  historyIntro: 'Усі повідомлення компанії клієнтам і від клієнтів. Повідомлення з номерів поза карткою можна прив’язати до контрагента.',
+  historyIntro:
+    'Усі повідомлення компанії клієнтам і від клієнтів. Повідомлення з номерів поза карткою можна прив’язати до контрагента.',
   unassigned: 'З номерів поза карткою',
   assign: 'Прив’язати до контрагента',
   assignPick: 'Виберіть контрагента…',
   openCard: 'Картка',
 
+  // Kartoteka kontrahenta
   card: {
     back: 'Контрагенти',
     tabData: 'Дані',
@@ -188,7 +263,8 @@ export const CC_T = {
     consentWhen: (when: string, source: string | null) => `зафіксовано ${when}${source ? ` · ${source}` : ''}`,
     notes: 'Примітка',
     saveContact: 'Зберегти контакт',
-    noRole: 'У вас немає дозволу писати клієнтам цієї компанії. Власник може надати його в Налаштування → Комунікація з клієнтами.',
+    noRole:
+      'У вас немає дозволу писати клієнтам цієї компанії. Власник може надати його в Налаштування → Комунікація з клієнтами.',
   },
   compose: {
     title: 'Нове повідомлення',
@@ -197,7 +273,8 @@ export const CC_T = {
     subject: 'Тема листа',
     placeholder: 'Напишіть повідомлення клієнту…',
     attach: 'Додати фото або документ',
-    attachHint: 'Клієнт отримує безпечне посилання, дійсне 30 днів (у SMS завжди посилання; у WhatsApp фото також як зображення).',
+    attachHint:
+      'Клієнт отримує безпечне посилання, дійсне 30 днів (у SMS завжди посилання; у WhatsApp фото також як зображення).',
     camera: 'Зробити фото',
     ref: 'Стосується',
     refNone: 'нічого конкретного',
@@ -216,11 +293,15 @@ export const CC_T = {
     sent: 'Надіслано',
     pending: 'Повідомлення чекає на погодження',
     manualTitle: 'Надіслати з телефону',
-    manualOpen: { whatsapp: 'Відкрити WhatsApp', sms: 'Відкрити SMS', email: 'Відкрити пошту' } as Record<CommChannel, string>,
+    manualOpen: { whatsapp: 'Відкрити WhatsApp', sms: 'Відкрити SMS', email: 'Відкрити пошту' } as Record<
+      CommChannel,
+      string
+    >,
     manualConfirm: 'Я надіслав(ла)',
     manualWhy: {
       mode: 'Компанія надсилає цим каналом вручну з телефону.',
-      window: 'Клієнт не писав понад 24 год, а для цього повідомлення немає схваленого шаблону WhatsApp – надішліть його з телефону.',
+      window:
+        'Клієнт не писав понад 24 год, а для цього повідомлення немає схваленого шаблону WhatsApp – надішліть його з телефону.',
       inactive: 'Номер компанії ще не активний.',
       no_sender: 'Компанія не має підключеного номера для цього каналу.',
       consent: 'Клієнт відкликав згоду на повідомлення – писати можна лише вручну.',
@@ -277,7 +358,14 @@ export const CC_T = {
     system: (company: string, channel: CommChannel) =>
       `Ти пишеш повідомлення від компанії «${company}» її клієнту українською мовою. Канал: ${channel === 'sms' ? 'SMS (коротко, до 300 символів, без емодзі)' : channel === 'email' ? 'e-mail (ввічливо, з привітанням і підписом компанії)' : 'WhatsApp (коротко, ввічливо, щонайбільше 1 емодзі)'}. Не вигадуй сум, дат чи номерів, яких не вказано – залиш тоді місце у квадратних дужках. Поверни лише текст повідомлення.`,
     prompt: (o: { customer: string; instruction: string; history: string; draft: string }) =>
-      [o.customer ? `Клієнт: ${o.customer}` : '', o.history ? `Останні повідомлення:\n${o.history}` : '', o.draft ? `Поточна чернетка:\n${o.draft}` : '', `Завдання: ${o.instruction}`].filter(Boolean).join('\n\n'),
+      [
+        o.customer ? `Клієнт: ${o.customer}` : '',
+        o.history ? `Останні повідомлення:\n${o.history}` : '',
+        o.draft ? `Поточна чернетка:\n${o.draft}` : '',
+        `Завдання: ${o.instruction}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
   },
 
   err: {
@@ -302,10 +390,10 @@ export const CC_T = {
     metaFields: 'Вкажіть Phone Number ID і токен.',
     metaCheck: 'Meta не підтвердила номер:',
     metaRegister: 'Meta не зареєструвала номер в API:',
-    webhookNotSubscribed: 'Не вдалося підключити отримання відповідей (webhook). Надсилання працює, відповіді клієнтів можуть не надходити.',
+    webhookNotSubscribed:
+      'Не вдалося підключити отримання відповідей (webhook). Надсилання працює, відповіді клієнтів можуть не надходити.',
     signupOff: 'Підключення через Meta ще не ввімкнено.',
     smsapiFields: 'Вкажіть токен SMSAPI.',
-    twilioFields: 'Вкажіть Account SID, Auth Token і номер відправника.',
     aiNoInstruction: 'Напишіть, про що має бути повідомлення.',
     aiFailed: 'AI не підготував текст. Спробуйте ще раз.',
     noFile: 'Немає файлу.',
@@ -314,5 +402,14 @@ export const CC_T = {
 }
 
 export const fmtDateTime = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-export const fmtMoney = (n: number) => `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+  iso
+    ? new Date(iso).toLocaleString('uk-UA', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : ''
+export const fmtMoney = (n: number) =>
+  `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`

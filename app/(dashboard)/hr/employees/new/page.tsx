@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { newRequestKey } from '@/lib/http/request-key'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
@@ -13,6 +14,8 @@ export default function NewEmployeePage() {
   const router = useRouter()
   const { activeCompany } = useApp()
   const [saving, setSaving] = useState(false)
+  // Ten sam klucz przy ponowieniu: kartoteka powstanie raz
+  const requestKey = useRef(newRequestKey())
 
   const handleSubmit = async (values: EmployeeFormValues) => {
     if (!activeCompany) {
@@ -21,12 +24,22 @@ export default function NewEmployeePage() {
     }
     setSaving(true)
     try {
-      const res = await fetch('/api/hr/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, company_id: activeCompany.id }),
-      })
-      const data = await res.json().catch(() => ({}))
+      const send = async (confirmDuplicate: boolean) => {
+        const res = await fetch('/api/hr/employees', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...values,
+            company_id: activeCompany.id,
+            request_key: requestKey.current,
+            confirm_duplicate: confirmDuplicate,
+          }),
+        })
+        return { res, data: await res.json().catch(() => ({})) }
+      }
+      let { res, data } = await send(false)
+      if (data?.duplicate && window.confirm(`${data.error}.\n\nDodać mimo to drugą kartotekę tej osoby?`))
+        ({ res, data } = await send(true))
       if (!res.ok) throw new Error(data?.error || 'Nie udało się dodać pracownika')
       toast.success('Pracownik dodany')
       router.push('/hr/employees')

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { proposalLabel, type Proposal } from '@/lib/onboarding/rules'
@@ -18,7 +19,8 @@ export interface ProfileRow {
   module_wishes?: { keys: string[]; other: string | null } | null
 }
 
-const dt = (v: string | null) => (v ? new Date(v).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' }) : '–')
+const dt = (v: string | null) =>
+  v ? new Date(v).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' }) : '–'
 
 function Line({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null
@@ -30,7 +32,7 @@ function Line({ label, value }: { label: string; value: string | null | undefine
   )
 }
 
-/** Wynik onboardingu: analiza MiSKI, rozmowa i moduły (proponowane i aktualnie wybrane). */
+/** Wynik onboardingu: analiza MiSKi, rozmowa i moduły (proponowane i aktualnie wybrane). */
 export function BusinessProfileCard({ row, showConversation = true }: { row: ProfileRow; showConversation?: boolean }) {
   const a = row.analysis
   const proposal = row.suggested_modules
@@ -42,7 +44,9 @@ export function BusinessProfileCard({ row, showConversation = true }: { row: Pro
           {a && <Badge>{a.industryLabel}</Badge>}
           <Badge variant="outline">{row.status === 'completed' ? `завершено ${dt(row.completed_at)}` : 'триває'}</Badge>
           {a?.source === 'rules' && <Badge variant="outline">аналіз без AI</Badge>}
-          {row.modules_changed_at && <span className="text-xs text-muted-foreground">модулі змінено {dt(row.modules_changed_at)}</span>}
+          {row.modules_changed_at && (
+            <span className="text-xs text-muted-foreground">модулі змінено {dt(row.modules_changed_at)}</span>
+          )}
         </div>
         {a && (
           <div className="space-y-1.5">
@@ -63,7 +67,10 @@ export function BusinessProfileCard({ row, showConversation = true }: { row: Pro
             <Line label="Потреби" value={a.needs.join('; ')} />
             <Line label="Проблеми" value={a.problems.join('; ')} />
             <Line label="Бракує в програмі" value={a.missing.join('; ')} />
-            <Line label="Хоче модулі «незабаром»" value={(row.module_wishes?.keys ?? []).map(upcomingLabel).join(', ')} />
+            <Line
+              label="Хоче модулі «незабаром»"
+              value={(row.module_wishes?.keys ?? []).map(upcomingLabel).join(', ')}
+            />
             <Line label="Потреби своїми словами" value={row.module_wishes?.other} />
           </div>
         )}

@@ -1,0 +1,17 @@
+# Audyt nocny 17.12.2026 (C-05): tylko poprawki bezpieczeństwa zależności, bez zwykłych aktualizacji wersji
+# (open-pull-requests-limit: 0 wyłącza PR-y z nowymi wersjami; PR-y bezpieczeństwa Dependabot otwiera i tak,
+# gdy w Settings → Code security są włączone „Dependabot alerts” i „Dependabot security updates”).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [zaleznosci]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [zaleznosci]

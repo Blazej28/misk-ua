@@ -1,4 +1,11 @@
-import { createOfferFromInquiry, inquiryDraftSummary, inquiryMime, loadCatalog, looksLikeOfferRequest, readInquiry } from '@/lib/invoicing/offer-ai'
+import {
+  createOfferFromInquiry,
+  inquiryDraftSummary,
+  inquiryMime,
+  loadCatalog,
+  looksLikeOfferRequest,
+  readInquiry,
+} from '@/lib/invoicing/offer-ai'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { personModuleBlocked } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -17,23 +24,28 @@ export const offerAction: WhatsAppAction = {
   handle: async ctx => {
     if (!ctx.user || !ctx.company) return null
     if (!ctx.permissions.includes('invoices')) {
-      return { intent: 'offer', reply: `Nie masz uprawnień do ofert i faktur w firmie ${ctx.company.name}. Poproś właściciela o dostęp.` }
+      return {
+        intent: 'offer',
+        reply: `У вас немає прав на пропозиції та рахунки в компанії ${ctx.company.name}. Попросіть власника надати доступ.`,
+      }
     }
-    const off = (await moduleDisabledMessage(ctx.company.id, 'offers')) ?? (await personModuleBlocked(ctx.company.id, ctx.user.id, 'offers'))
+    const off =
+      (await moduleDisabledMessage(ctx.company.id, 'offers')) ??
+      (await personModuleBlocked(ctx.company.id, ctx.user.id, 'offers'))
     if (off) return { intent: 'offer', reply: off }
     const media = ctx.media.find(m => m.bytes && inquiryMime(m.contentType, m.fileName))
     if (!media && ctx.text.length < 60) {
       return {
         intent: 'offer',
         reply:
-          'Wyślij zapytanie klienta: wklej treść e-maila albo dołącz plik (PDF, zdjęcie, Word, Excel, e-mail .msg) z dopiskiem „przygotuj ofertę”. Przygotuję szkic oferty z Twojego cennika.',
+          'Надішліть запит клієнта: вставте текст листа або додайте файл (PDF, фото, Word, Excel, лист .msg) з припискою «підготуй пропозицію». Підготую чернетку пропозиції з вашого прайсу.',
       }
     }
     const company = ctx.company
     const user = ctx.user
     return {
       intent: 'offer',
-      reply: `📝 Mam zapytanie dla firmy ${company.name}. Przygotowuję szkic oferty z cennika, za chwilę wyślę link.`,
+      reply: `📝 Маю запит для компанії ${company.name}. Готую чернетку пропозиції з прайсу, за мить надішлю посилання.`,
       background: async () => {
         try {
           const supabase = createServiceRoleClient()
@@ -43,17 +55,26 @@ export const offerAction: WhatsAppAction = {
             .slice(0, 10)
             .map(m => ({ bytes: m.bytes!, mime: inquiryMime(m.contentType, m.fileName)!, name: m.fileName }))
           const reading = await readInquiry({ text: ctx.text, files, company, companyId: company.id, catalog })
-          if ('error' in reading) return `❌ ${reading.error}. Możesz też przygotować ofertę w aplikacji: Oferty → „Oferta z zapytania (AI)”.`
-          if (!reading.items.length) return '❓ Nie znalazłem w zapytaniu prac do wyceny. Sprawdź treść albo załącznik.'
+          if ('error' in reading)
+            return `❌ ${reading.error}. Можна також підготувати пропозицію в застосунку: Пропозиції → «Пропозиція із запиту (AI)».`
+          if (!reading.items.length) return '❓ Не знайшла в запиті робіт для оцінки. Перевірте текст або вкладення.'
           const draft = await createOfferFromInquiry({ companyId: company.id, userId: user.id, reading })
-          if ('error' in draft) return `❌ Nie udało się zapisać szkicu oferty: ${draft.error}`
+          if ('error' in draft) return `❌ Не вдалося зберегти чернетку пропозиції: ${draft.error}`
           if (ctx.messageId) {
-            await supabase.from('whatsapp_messages').update({ processed: true, processed_at: new Date().toISOString() }).eq('id', ctx.messageId)
+            await supabase
+              .from('whatsapp_messages')
+              .update({ processed: true, processed_at: new Date().toISOString() })
+              .eq('id', ctx.messageId)
           }
-          return inquiryDraftSummary(draft) + (catalog.length ? '' : '\n\nℹ️ Cennik usług jest pusty, więc wszystkie pozycje są do wyceny. Uzupełnij go w aplikacji.')
+          return (
+            inquiryDraftSummary(draft) +
+            (catalog.length
+              ? ''
+              : '\n\nℹ️ Прайс послуг порожній, тож усі позиції треба оцінити. Заповніть його в застосунку.')
+          )
         } catch (e) {
           console.error('[whatsapp/offer]', (e as Error).message)
-          return '❌ Nie udało się przygotować oferty. Spróbuj ponownie albo użyj aplikacji (Oferty → „Oferta z zapytania (AI)”).'
+          return '❌ Не вдалося підготувати пропозицію. Спробуйте ще раз або скористайтеся застосунком (Пропозиції → «Пропозиція із запиту (AI)»).'
         }
       },
     }

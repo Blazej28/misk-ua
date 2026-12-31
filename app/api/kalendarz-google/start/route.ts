@@ -11,12 +11,15 @@ const PAGE = '/integrations/kalendarz-google'
 
 /** GET /api/kalendarz-google/start — przejście do logowania Google (zgoda na Kalendarz). */
 export async function GET(request: NextRequest) {
-  const back = (error: string) => NextResponse.redirect(new URL(`${PAGE}?error=${encodeURIComponent(error)}`, request.nextUrl.origin))
+  const back = (error: string) =>
+    NextResponse.redirect(new URL(`${PAGE}?error=${encodeURIComponent(error)}`, request.nextUrl.origin))
   const g = await requireUser()
   if (g.error) return NextResponse.redirect(new URL('/login', request.nextUrl.origin))
   if (g.user.previewBy) return back(GT.errPreview)
   if (await isDemoRequest()) return back(GT.errDemo)
   if (!googleConfigured()) return back(GT.notConfigured)
   const state = signOAuthState({ uid: g.user.id, acc: 'gcal' })
-  return NextResponse.redirect(googleAuthorizeUrl(googleRedirectUri(request.nextUrl.origin), state, request.nextUrl.searchParams.get('email')))
+  return NextResponse.redirect(
+    googleAuthorizeUrl(googleRedirectUri(request.nextUrl.origin), state, request.nextUrl.searchParams.get('email')),
+  )
 }

@@ -21,7 +21,12 @@ describe('MiSKa etap 2 – szukanie faktur i kontrahentów', () => {
   })
 
   it('nazwa, NIP i kwota', () => {
-    const r = { number: 'FV 1/2026', name: 'Łódzka Spółka Budowlana sp. z o.o.', ids: ['725-000-11-22'], amount: -368.49 }
+    const r = {
+      number: 'FV 1/2026',
+      name: 'Łódzka Spółka Budowlana sp. z o.o.',
+      ids: ['725-000-11-22'],
+      amount: -368.49,
+    }
     expect(recordMatches('lodzka', r)).toBe(true)
     expect(recordMatches('łódzka budowlana', r)).toBe(true)
     expect(recordMatches('7250001122', r)).toBe(true)

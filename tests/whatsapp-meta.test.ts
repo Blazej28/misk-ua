@@ -9,7 +9,8 @@ import {
   verifyMetaChallenge,
 } from '@/lib/whatsapp/meta'
 
-const sign = (body: string, secret: string) => 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex')
+const sign = (body: string, secret: string) =>
+  'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex')
 
 describe('Meta WhatsApp – podpis webhooka', () => {
   const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [] })
@@ -56,11 +57,22 @@ describe('Meta WhatsApp – parsowanie', () => {
                   type: 'document',
                   document: { id: '999', mime_type: 'application/pdf', filename: 'fv.pdf', caption: 'faktura' },
                 },
-                { from: '48600100200', id: 'wamid.C', timestamp: '3', type: 'image', image: { id: '1000', mime_type: 'image/jpeg' } },
+                {
+                  from: '48600100200',
+                  id: 'wamid.C',
+                  timestamp: '3',
+                  type: 'image',
+                  image: { id: '1000', mime_type: 'image/jpeg' },
+                },
               ],
               statuses: [
                 { id: 'wamid.OUT', status: 'delivered', recipient_id: '48600100200' },
-                { id: 'wamid.T', status: 'sent', recipient_id: '48600100200', pricing: { billable: true, pricing_model: 'PMP', category: 'utility', type: 'regular' } },
+                {
+                  id: 'wamid.T',
+                  status: 'sent',
+                  recipient_id: '48600100200',
+                  pricing: { billable: true, pricing_model: 'PMP', category: 'utility', type: 'regular' },
+                },
               ],
             },
           },
@@ -71,13 +83,25 @@ describe('Meta WhatsApp – parsowanie', () => {
   it('wyciąga tekst, załączniki, nadawcę i statusy', () => {
     const { messages, statuses } = parseMetaWebhook(payload)
     expect(messages).toHaveLength(3)
-    expect(messages[0]).toMatchObject({ id: 'wamid.A', text: 'ile VAT?', contactName: 'Jan', displayNumber: '15551713451', media: [] })
+    expect(messages[0]).toMatchObject({
+      id: 'wamid.A',
+      text: 'ile VAT?',
+      contactName: 'Jan',
+      displayNumber: '15551713451',
+      media: [],
+    })
     expect(messages[1].text).toBe('faktura')
     expect(messages[1].media).toEqual([{ id: '999', mimeType: 'application/pdf', fileName: 'fv.pdf' }])
     expect(messages[2].media[0]).toMatchObject({ id: '1000', mimeType: 'image/jpeg', fileName: null })
     expect(statuses).toEqual([
       { id: 'wamid.OUT', status: 'delivered', recipient: '48600100200', errors: null, pricing: null },
-      { id: 'wamid.T', status: 'sent', recipient: '48600100200', errors: null, pricing: { billable: true, category: 'utility', type: 'regular' } },
+      {
+        id: 'wamid.T',
+        status: 'sent',
+        recipient: '48600100200',
+        errors: null,
+        pricing: { billable: true, category: 'utility', type: 'regular' },
+      },
     ])
   })
   it('ignoruje obce obiekty i śmieci', () => {

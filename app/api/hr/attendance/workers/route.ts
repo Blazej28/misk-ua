@@ -1,9 +1,11 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { jsonError } from '@/lib/auth/company-access'
 import { checkContractPeriod } from '@/lib/hr/contract-period'
 import { WORKER_COLUMNS, birthDateFromPesel, workerSchema } from '@/lib/hr/attendance/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const auth = await requireHrAccess(body?.company_id)
+  const auth = await requireHrAccess(body?.company_id, { write: true })
   if (auth.error) return auth.error
   const parsed = workerSchema.safeParse(body)
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
@@ -49,11 +51,15 @@ export async function POST(request: NextRequest) {
 }
 
 async function guardRow(id: string | null) {
-  if (!id) return { error: jsonError(400, 'Brak osoby') }
+  if (!id) return { error: apiError(400, 'person_missing') }
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('attendance_workers').select('company_id, contract_end, medical_exam_valid_until, stay_valid_until, work_valid_until').eq('id', id).maybeSingle()
-  if (!data) return { error: jsonError(404, 'Nie znaleziono osoby') }
-  const auth = await requireHrAccess(data.company_id as string)
+  const { data } = await supabase
+    .from('attendance_workers')
+    .select('company_id, contract_end, medical_exam_valid_until, stay_valid_until, work_valid_until')
+    .eq('id', id)
+    .maybeSingle()
+  if (!data) return { error: apiError(404, 'person_not_found') }
+  const auth = await requireHrAccess(data.company_id as string, { write: true })
   if (auth.error) return { error: auth.error }
   return {
     companyId: data.company_id as string,
@@ -81,9 +87,17 @@ export async function PATCH(request: NextRequest) {
       birth_date: w.birth_date || birthDateFromPesel(w.pesel),
       contract_start: w.contract_start || w.contract_date || null,
       // nowa data końca umowy = przypomnienia przyjdą od nowa
-      ...((w.contract_end ?? null) !== g.contractEnd ? { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null } : {}),
+      ...((w.contract_end ?? null) !== g.contractEnd
+        ? { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null }
+        : {}),
       // nowa ważność badań = przypomnienia o badaniach od nowa
-      ...((w.medical_exam_valid_until ?? null) !== g.medicalUntil ? { medical_reminder_month_sent_at: null, medical_reminder_2w_sent_at: null, medical_reminder_week_sent_at: null } : {}),
+      ...((w.medical_exam_valid_until ?? null) !== g.medicalUntil
+        ? {
+            medical_reminder_month_sent_at: null,
+            medical_reminder_2w_sent_at: null,
+            medical_reminder_week_sent_at: null,
+          }
+        : {}),
       // nowa data końca pobytu lub prawa do pracy cudzoziemca = przypomnienia od nowa
       ...((w.stay_valid_until ?? null) !== g.stayUntil || (w.work_valid_until ?? null) !== g.workUntil
         ? { legal_reminder_month_sent_at: null, legal_reminder_2w_sent_at: null, legal_reminder_week_sent_at: null }
@@ -97,7 +111,10 @@ export async function PATCH(request: NextRequest) {
     .select(WORKER_COLUMNS)
     .single()
   // „Ktoś zmienił to w międzyczasie” – przeglądarka pokaże wybór (lib/edit-conflict.ts)
-  if (error) return error.message.includes('MISK_CONFLICT|') ? jsonError(409, error.message) : jsonError(500, 'Nie udało się zapisać zmian')
+  if (error)
+    return error.message.includes('MISK_CONFLICT|')
+      ? jsonError(409, safeErrorText(error.message))
+      : apiError(500, 'save_changes_failed')
   return NextResponse.json({ worker: data })
 }
 
@@ -108,11 +125,17 @@ export async function DELETE(request: NextRequest) {
   const supabase = createServiceRoleClient()
   // Osoba z dokumentami albo z listą obecności / rachunkiem trafia do archiwum (nieaktywna, z kompletem plików):
   // dokumentację pracowniczą przechowujemy 10 lat. Na stałe usuwamy tylko osobę wpisaną przez pomyłkę.
-  const [{ count: docs }, { count: months }] = await Promise.all([
+  const [{ count: docs }, { count: months }, { count: placements }] = await Promise.all([
     supabase.from('attendance_worker_documents').select('id', { count: 'exact', head: true }).eq('worker_id', id!),
-    supabase.from('attendance_months').select('period', { count: 'exact', head: true }).eq('company_id', g.companyId).contains('rows', [{ worker_id: id }]),
+    supabase
+      .from('attendance_months')
+      .select('period', { count: 'exact', head: true })
+      .eq('company_id', g.companyId)
+      .contains('rows', [{ worker_id: id }]),
+    // Agencja pracy: okresy u klientów są potrzebne do limitu 18 miesięcy i informacji rocznej
+    supabase.from('agency_placements').select('id', { count: 'exact', head: true }).eq('worker_id', id!),
   ])
-  if ((docs ?? 0) > 0 || (months ?? 0) > 0) {
+  if ((docs ?? 0) > 0 || (months ?? 0) > 0 || (placements ?? 0) > 0) {
     const now = new Date().toISOString()
     const { error } = await supabase
       .from('attendance_workers')

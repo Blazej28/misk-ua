@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { Copy, Loader2, ShieldCheck, ShieldOff } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,14 +18,18 @@ interface Status {
 }
 
 async function call(body: Record<string, unknown>) {
-  const res = await fetch('/api/auth/two-factor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch('/api/auth/two-factor', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(j.error || TFA_T.failed)
   return j
 }
 
 /** Ustawienia → Zmiana hasła → „Weryfikacja dwuetapowa (2FA)”: włączanie kodem z aplikacji, kody zapasowe, wyłączanie. */
-export function TwoFactorCard({ locale = 'pl-PL' }: { locale?: string }) {
+export function TwoFactorCard({ locale = APP_LOCALE }: { locale?: string }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [setup, setSetup] = useState<{ qr: string; secret: string } | null>(null)
   const [recovery, setRecovery] = useState<string[] | null>(null)
@@ -64,7 +69,7 @@ export function TwoFactorCard({ locale = 'pl-PL' }: { locale?: string }) {
 
   const enable = () =>
     run(async () => {
-      const j = await call({ action: 'enable', code })
+      const j = await call({ action: 'enable', code, password })
       setSetup(null)
       setCode('')
       setRecovery(j.recovery_codes)
@@ -143,13 +148,35 @@ export function TwoFactorCard({ locale = 'pl-PL' }: { locale?: string }) {
               <img src={setup.qr} alt="QR" width={220} height={220} className="rounded-md border bg-white p-1" />
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">{TFA_T.manualKey}</p>
-                <code className="block break-all rounded bg-muted px-2 py-1 text-xs">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+                <code className="block break-all rounded bg-muted px-2 py-1 text-xs">
+                  {setup.secret.replace(/(.{4})/g, '$1 ').trim()}
+                </code>
               </div>
               <p className="text-sm">{TFA_T.step2}</p>
-              <Input inputMode="numeric" autoComplete="one-time-code" placeholder={TFA_T.codePlaceholder} value={code} onChange={e => setCode(e.target.value)}
-                className="text-center font-mono tracking-widest" />
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder={TFA_T.codePlaceholder}
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                className="text-center font-mono tracking-widest"
+              />
+              <div className="space-y-1">
+                <Label htmlFor="tfa-enable-pass">{TFA_T.disablePassword}</Label>
+                <Input
+                  id="tfa-enable-pass"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+              </div>
               <div className="flex gap-2">
-                <Button type="button" onClick={enable} disabled={busy || code.replace(/\s/g, '').length < 6}>
+                <Button
+                  type="button"
+                  onClick={enable}
+                  disabled={busy || code.replace(/\s/g, '').length < 6 || !password}
+                >
                   {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {TFA_T.confirm}
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setSetup(null)} disabled={busy}>
@@ -159,7 +186,8 @@ export function TwoFactorCard({ locale = 'pl-PL' }: { locale?: string }) {
             </div>
           ) : (
             <Button type="button" onClick={start} disabled={busy} className="w-full">
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />} {TFA_T.enable}
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}{' '}
+              {TFA_T.enable}
             </Button>
           )
         ) : (
@@ -167,23 +195,48 @@ export function TwoFactorCard({ locale = 'pl-PL' }: { locale?: string }) {
             <p className="text-xs text-muted-foreground">{TFA_T.recoveryLeft(status.recovery_left)}</p>
             <div className="space-y-2">
               <Label htmlFor="tfa-code">{TFA_T.disableCode}</Label>
-              <Input id="tfa-code" autoComplete="one-time-code" placeholder={TFA_T.codePlaceholder} value={code} onChange={e => setCode(e.target.value)}
-                className="font-mono" />
+              <Input
+                id="tfa-code"
+                autoComplete="one-time-code"
+                placeholder={TFA_T.codePlaceholder}
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                className="font-mono"
+              />
             </div>
             {disabling && (
               <div className="space-y-2">
                 <Label htmlFor="tfa-pass">{TFA_T.disablePassword}</Label>
-                <Input id="tfa-pass" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
+                <Input
+                  id="tfa-pass"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={newRecovery} disabled={busy || !code.trim() || disabling}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={newRecovery}
+                disabled={busy || !code.trim() || disabling}
+              >
                 {TFA_T.recoveryNew}
               </Button>
               {disabling ? (
                 <>
-                  <Button type="button" variant="destructive" size="sm" onClick={disable} disabled={busy || !code.trim() || !password}>
-                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <ShieldOff className="mr-1 h-4 w-4" /> {TFA_T.disable}
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={disable}
+                    disabled={busy || !code.trim() || !password}
+                  >
+                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} <ShieldOff className="mr-1 h-4 w-4" />{' '}
+                    {TFA_T.disable}
                   </Button>
                   <Button type="button" variant="ghost" size="sm" onClick={() => setDisabling(false)} disabled={busy}>
                     {TFA_T.cancel}

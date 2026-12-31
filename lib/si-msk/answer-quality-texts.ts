@@ -1,7 +1,8 @@
 /**
- * Skuteczność odpowiedzi MiSKI – teksty i słowa kluczowe kraju (UA, po ukraińsku).
+ * Skuteczność odpowiedzi MiSKi – teksty i słowa kluczowe kraju (PL).
  * Jedyny plik różny w PL/SK/UA; logika w answer-quality-core.ts jest identyczna we wszystkich repo.
  */
+import { APP_LOCALE } from '@/lib/country'
 import type { AnswerCategory, AnswerSource, ErrorReason, VerificationStatus } from './answer-quality-core'
 
 export const AQ_LOCALE = 'uk-UA'
@@ -43,7 +44,7 @@ export const SOURCE_LABELS: Record<AnswerSource, string> = {
   model: 'Модель ШІ',
 }
 
-/** Слова (малі літери, без наголосів; й → и після нормалізації) – перший збіг перемагає. */
+/** Słowa (bez polskich znaków, małe litery) – pierwsze dopasowanie wygrywa, w kolejności kategorii poniżej. */
 export const CATEGORY_KEYWORDS: Partial<Record<AnswerCategory, string[]>> = {
   taxes: ['пдв', 'податк', 'податок', 'єсв', 'єдин', 'внес', 'пдфо', 'військов', 'декларац', 'податков', 'звіт'],
   invoices: ['рахунок', 'рахунк', 'рахунок-фактур', 'продаж', 'виставит', 'покупц', 'накладн', 'чек'],
@@ -51,7 +52,20 @@ export const CATEGORY_KEYWORDS: Partial<Record<AnswerCategory, string[]>> = {
   hr: ['працівник', 'співробітн', 'договір', 'договор', 'зарплат', 'відпуст', 'кадр', 'охорон праці', 'медогляд'],
   bank: ['банк', 'переказ', 'виписк', 'платіж', 'оплат', 'сплат', 'каса', 'готівк', 'позик'],
   documents: ['документ', 'скан', 'фото', 'вкладен', 'файл', 'pdf', 'завантаж', 'надісл'],
-  app: ['як ', 'де ', 'кнопк', 'меню', 'екран', 'увійти', 'пароль', 'налаштуван', 'застосун', 'програм', 'не працює', 'помилк'],
+  app: [
+    'як ',
+    'де ',
+    'кнопк',
+    'меню',
+    'екран',
+    'увійти',
+    'пароль',
+    'налаштуван',
+    'застосун',
+    'програм',
+    'не працює',
+    'помилк',
+  ],
 }
 
 /** Komunikaty walidacji weryfikacji i wiedzy (serwer). */
@@ -82,9 +96,10 @@ export const PERSONAL_DATA_LABELS: Record<string, string> = {
   id_number: 'код ЄДРПОУ/РНОКПП або інший ідентифікатор',
   doc_number: 'номер документа',
   name: 'назва фірми або ім’я та прізвище',
+  amount: 'kwota w pytaniu (konkretna sprawa firmy)',
 }
 
-/** Teksty ekranów: Centrum AI → Перевірка відповідей MiSKA i panel superadmina „Ефективність MiSKA”. */
+/** Teksty ekranów: Centrum AI → Weryfikacja odpowiedzi MiSKi i panel superadmina „Skuteczność MiSKi”. */
 export const AQ_UI = {
   // Centrum AI
   reviewTitle: 'Перевірка відповідей MiSKA',
@@ -167,7 +182,7 @@ export const AQ_UI = {
   knowledgeNote:
     'Затверджені виправлення потрапляють до бази знань MiSKA лише після перевірки та знеособлення адміністрацією. Це оновлення бази знань, з якої MiSKA читає під час відповіді, – мовна модель не навчається.',
   reviewInCenter: 'Перевіряти в Центрі ШІ',
-  // База знань – пропозиції
+  // Baza wiedzy – propozycje
   proposalsTitle: 'Пропозиції з виправлень бухгалтерів',
   proposalsIntro:
     'Виправлені відповіді, запропоновані бухгалтерами. MiSKA їх не використовує, доки ви їх не опублікуєте. Перед публікацією для всіх фірм видаліть назви, номери та суми конкретного клієнта.',
@@ -181,12 +196,13 @@ export const AQ_UI = {
 
 /** Panel skuteczności: sekcja uczenia z decyzji (kategorie kosztów). */
 export const LEARNING_UI = {
-  title: "Навчання MiSKA на рішеннях – категорії витрат",
-  intro: "MiSKA пропонує категорію вхідного рахунку (AI або правило постачальника: 2 останні рішення фірми для цього постачальника були однакові). Кожне виправлення людини навчає її далі. Точність = пропозиції, які ніхто не виправив.",
-  accuracy: "Точність пропозицій",
-  proposed: "Пропозиції MiSKA",
-  byRule: "з правил постачальників",
-  confirmed: "Підтверджено вручну",
-  corrected: "Виправлено людиною",
-  manual: "Ручні рішення (матеріал для навчання)",
+  title: 'Навчання MiSKA на рішеннях – категорії витрат',
+  intro:
+    'MiSKA пропонує категорію вхідного рахунку (AI або правило постачальника: 2 останні рішення фірми для цього постачальника були однакові). Кожне виправлення людини навчає її далі. Точність = пропозиції, які ніхто не виправив.',
+  accuracy: 'Точність пропозицій',
+  proposed: 'Пропозиції MiSKA',
+  byRule: 'з правил постачальників',
+  confirmed: 'Підтверджено вручну',
+  corrected: 'Виправлено людиною',
+  manual: 'Ручні рішення (матеріал для навчання)',
 }

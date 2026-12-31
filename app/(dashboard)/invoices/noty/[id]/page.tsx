@@ -1,14 +1,17 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Loader2, Undo2, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Undo2, XCircle } from 'lucide-react'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { safeFilePart } from '@/lib/invoicing/print-name'
 import { amountInWords, NOTE_KINDS, NOTE_REASONS, type NoteItem, type NoteKind } from '@/lib/notes/core'
 
@@ -41,19 +44,25 @@ interface Issuer {
   city: string
 }
 
-const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '')
 
 export default function NotePage() {
   const { id } = useParams<{ id: string }>()
   const docRef = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<{ note: Note; issuer: Issuer } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(data?.note), '/invoices/noty')
 
   const load = useCallback(() => {
     api<{ note: Note; issuer: Issuer }>(`/api/notes/${id}`)
       .then(setData)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        toast.error((e as Error).message)
+        setLoadError((e as Error).message)
+      })
   }, [id])
   useEffect(load, [load])
 
@@ -70,12 +79,8 @@ export default function NotePage() {
     }
   }
 
-  if (!data)
-    return (
-      <div className="flex justify-center p-10">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-    )
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (!data) return <RecordLoading error={loadError} backHref="/invoices/noty" />
   const { note, issuer } = data
   const cur = note.currency === 'UAH' ? 'грн' : note.currency
   const reason = NOTE_REASONS.find(r => r.key === note.reason)?.label
@@ -85,7 +90,7 @@ export default function NotePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/invoices/noty">
+            <Link aria-label="Wstecz" href="/invoices/noty">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -201,8 +206,8 @@ export default function NotePage() {
             </div>
           ) : (
             <div>
-              Kwotę {fmt(Number(note.total))} {cur} zwrócimy{note.due_date ? ` do dnia ${pl(note.due_date)}` : ''} albo potrącimy z najbliższą
-              płatnością.
+              Kwotę {fmt(Number(note.total))} {cur} zwrócimy{note.due_date ? ` do dnia ${pl(note.due_date)}` : ''} albo
+              potrącimy z najbliższą płatnością.
             </div>
           )}
           <div className="text-neutral-500">Nota księgowa nie jest fakturą VAT i nie podlega wysłaniu do KSeF.</div>

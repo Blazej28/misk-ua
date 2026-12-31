@@ -3,6 +3,8 @@
  * Czysta logika (bez bazy), żeby dało się ją testować.
  */
 import { noInvoiceReason } from '@/lib/bank/purchase-rank'
+import { round2 } from '@/lib/utils'
+import { todayInCountry } from '@/lib/today'
 
 export type ObligationTaxType = 'VAT' | 'PIT' | 'PIT4' | 'CIT' | 'ZUS' | 'ZUS_SPOLKA' | 'PPK' | 'OTHER'
 
@@ -26,8 +28,6 @@ export interface ObligationLike {
 }
 
 export type PaymentState = 'unpaid' | 'partial' | 'paid' | 'overpaid'
-
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Czy operacja to przelew do urzędu skarbowego albo ZUS (wydatek bez faktury). */
 export function taxTxKind(tx: Pick<TaxTxLike, 'amount' | 'title' | 'counterparty_name'>): 'ZUS' | 'podatek' | null {
@@ -80,14 +80,18 @@ export function taxPeriod(tx: Pick<TaxTxLike, 'title' | 'booking_date'>): { mont
   return { month: prevMonth(tx.booking_date), guessed: true }
 }
 
-/** Typy zobowiązań, których może dotyczyć przelew, od najbardziej prawdopodobnego. */
-export function taxTypesFor(tx: Pick<TaxTxLike, 'amount' | 'title' | 'counterparty_name'>): ObligationTaxType[] {
-  const kind = taxTxKind(tx)
-  if (!kind) return []
-  if (kind === 'ZUS') return ['ZUS', 'ZUS_SPOLKA', 'PPK']
-  const t = `${tx.title ?? ''}`.toUpperCase()
-  const hits: { type: ObligationTaxType; at: number }[] = []
-  const find = (re: RegExp, type: ObligationTaxType) => {
+/**
+ * Typy podatku wprost z tytułu przelewu, w kolejności wystąpienia („VAT-7” → VAT, „PIT-4R” → PIT4…).
+ * Pusta lista, gdy tytuł nie mówi, jaki to podatek. Rozpoznaje też symbole sklejone z nazwą
+ * urzędu („…ROZLICZENIOWEVAT-7 US-TRANSFER”), ale tylko z numerem formularza.
+ */
+export function titleTaxTypes(
+  title: string | null | undefined,
+): Exclude<ObligationTaxType, 'ZUS' | 'ZUS_SPOLKA' | 'PPK' | 'OTHER'>[] {
+  const t = `${title ?? ''}`.toUpperCase()
+  type T = ReturnType<typeof titleTaxTypes>[number]
+  const hits: { type: T; at: number }[] = []
+  const find = (re: RegExp, type: T) => {
     const i = t.search(re)
     if (i >= 0) hits.push({ type, at: i })
   }
@@ -96,8 +100,17 @@ export function taxTypesFor(tx: Pick<TaxTxLike, 'amount' | 'title' | 'counterpar
   find(/\bPIT[- ]?4R?\b|\bPIT[- ]?8AR\b/, 'PIT4')
   find(/\bPIT[- ]?(5L?|36L?|28|PPE)\b|\bPPE\b|\bPIT\b(?![- ]?4|[- ]?8)/, 'PIT')
   hits.sort((a, b) => a.at - b.at)
-  const out: ObligationTaxType[] = []
+  const out: T[] = []
   for (const h of hits) if (!out.includes(h.type)) out.push(h.type)
+  return out
+}
+
+/** Typy zobowiązań, których może dotyczyć przelew, od najbardziej prawdopodobnego. */
+export function taxTypesFor(tx: Pick<TaxTxLike, 'amount' | 'title' | 'counterparty_name'>): ObligationTaxType[] {
+  const kind = taxTxKind(tx)
+  if (!kind) return []
+  if (kind === 'ZUS') return ['ZUS', 'ZUS_SPOLKA', 'PPK']
+  const out: ObligationTaxType[] = titleTaxTypes(tx.title)
   // PIT-4R płacą też osoby, którym księgowa wpisała po prostu „PIT”
   if (out.includes('PIT4') && !out.includes('PIT')) out.push('PIT')
   if (out.length === 0) out.push('VAT', 'PIT', 'CIT', 'PIT4', 'OTHER')
@@ -116,17 +129,15 @@ export function pickObligation(tx: TaxTxLike, obligations: ObligationLike[]): Ob
   const types = taxTypesFor(tx)
   if (!types.length) return null
   const { month } = taxPeriod(tx)
-  const pool = obligations.filter(o => o.sent_at && o.month === month && types.includes(o.tax_type as ObligationTaxType))
+  const pool = obligations.filter(
+    o => o.sent_at && o.month === month && types.includes(o.tax_type as ObligationTaxType),
+  )
   if (!pool.length) return null
   const rank = (o: ObligationLike) => types.indexOf(o.tax_type as ObligationTaxType)
   pool.sort((a, b) => rank(a) - rank(b))
   const amount = round2(Math.abs(tx.amount))
   const left = (o: ObligationLike) => round2(Number(o.amount) - Number(o.paid_amount || 0))
-  return (
-    pool.find(o => Math.abs(left(o) - amount) < 0.01) ??
-    pool.find(o => left(o) > 0.005) ??
-    pool[0]
-  )
+  return pool.find(o => Math.abs(left(o) - amount) < 0.01) ?? pool.find(o => left(o) > 0.005) ?? pool[0]
 }
 
 /**
@@ -171,7 +182,7 @@ export const PAYMENT_STATE_LABELS: Record<PaymentState, string> = {
 }
 
 /** Status w tax_obligations po zmianie zapłaconej kwoty. */
-export function obligationStatus(amount: number, paid: number, dueDate: string | null, today = new Date().toISOString().slice(0, 10)) {
+export function obligationStatus(amount: number, paid: number, dueDate: string | null, today = todayInCountry()) {
   const s = paymentState(amount, paid)
   if (s === 'paid' || s === 'overpaid') return 'paid'
   if (dueDate && dueDate < today) return 'overdue'

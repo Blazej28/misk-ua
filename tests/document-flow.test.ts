@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { canSetFlowStatus, countByStatus, docFlowStatus, flowSourceOf, isFlowReviewer, ksefFlowStatus, ksefReviewFor } from '@/lib/documents/flow'
+import {
+  canSetFlowStatus,
+  countByStatus,
+  docFlowStatus,
+  flowSourceOf,
+  isFlowReviewer,
+  ksefFlowStatus,
+  ksefReviewFor,
+} from '@/lib/documents/flow'
 
 describe('przepływ dokumentów klient → księgowa', () => {
   it('status faktury z KSeF: księgowanie wygrywa, potem przegląd', () => {
     expect(ksefFlowStatus({ review_status: 'new', booking_type: 'none' })).toBe('received')
-    expect(ksefFlowStatus({ review_status: 'new', booking_type: 'none', photo_review_status: 'pending' })).toBe('to_verify')
+    expect(ksefFlowStatus({ review_status: 'new', booking_type: 'none', photo_review_status: 'pending' })).toBe(
+      'to_verify',
+    )
     expect(ksefFlowStatus({ review_status: 'accepted', booking_type: 'none' })).toBe('approved')
     expect(ksefFlowStatus({ review_status: 'accepted', booking_type: 'cost' })).toBe('booked')
     expect(ksefFlowStatus({ review_status: 'to_clarify', booking_type: 'none' })).toBe('to_clarify')
     expect(ksefFlowStatus({ review_status: 'rejected', booking_type: 'cost' })).toBe('rejected')
-    expect(ksefFlowStatus({ review_status: 'accepted', booking_type: 'none', booked_at: '2026-12-07T10:00:00Z' })).toBe('booked')
+    expect(ksefFlowStatus({ review_status: 'accepted', booking_type: 'none', booked_at: '2026-12-07T10:00:00Z' })).toBe(
+      'booked',
+    )
   })
 
   it('dokument z panelu / WhatsApp: stare statusy i ostrzeżenie AI', () => {
@@ -43,17 +55,37 @@ describe('przepływ dokumentów klient → księgowa', () => {
     expect(isFlowReviewer(null, true)).toBe(true)
     // księgowa
     expect(canSetFlowStatus({ reviewer: true, current: 'received', next: 'approved', kind: 'document' }).ok).toBe(true)
-    expect(canSetFlowStatus({ reviewer: true, current: 'approved', next: 'booked', kind: 'ksef' })).toEqual({ ok: false, reason: 'booked_in_books' })
-    expect(canSetFlowStatus({ reviewer: true, current: 'booked', next: 'approved', kind: 'ksef' })).toEqual({ ok: false, reason: 'booked_in_books' })
+    expect(canSetFlowStatus({ reviewer: true, current: 'approved', next: 'booked', kind: 'ksef' })).toEqual({
+      ok: false,
+      reason: 'booked_in_books',
+    })
+    expect(canSetFlowStatus({ reviewer: true, current: 'booked', next: 'approved', kind: 'ksef' })).toEqual({
+      ok: false,
+      reason: 'booked_in_books',
+    })
     // SK / UA: bez księgowania na karcie faktury – księgowa ustawia „Zaksięgowany” ręcznie
-    expect(canSetFlowStatus({ reviewer: true, current: 'approved', next: 'booked', kind: 'ksef', manualKsefBooking: true }).ok).toBe(true)
-    expect(canSetFlowStatus({ reviewer: false, current: 'approved', next: 'booked', kind: 'ksef', manualKsefBooking: true }).ok).toBe(false)
+    expect(
+      canSetFlowStatus({ reviewer: true, current: 'approved', next: 'booked', kind: 'ksef', manualKsefBooking: true })
+        .ok,
+    ).toBe(true)
+    expect(
+      canSetFlowStatus({ reviewer: false, current: 'approved', next: 'booked', kind: 'ksef', manualKsefBooking: true })
+        .ok,
+    ).toBe(false)
     // klient: tylko odpowiedź na pytanie i odrzucenie własnego dokumentu
-    expect(canSetFlowStatus({ reviewer: false, current: 'to_clarify', next: 'to_verify', kind: 'document' }).ok).toBe(true)
-    expect(canSetFlowStatus({ reviewer: false, current: 'received', next: 'approved', kind: 'document' })).toEqual({ ok: false, reason: 'only_accountant' })
+    expect(canSetFlowStatus({ reviewer: false, current: 'to_clarify', next: 'to_verify', kind: 'document' }).ok).toBe(
+      true,
+    )
+    expect(canSetFlowStatus({ reviewer: false, current: 'received', next: 'approved', kind: 'document' })).toEqual({
+      ok: false,
+      reason: 'only_accountant',
+    })
     expect(canSetFlowStatus({ reviewer: false, current: 'received', next: 'rejected', kind: 'document' }).ok).toBe(true)
     expect(canSetFlowStatus({ reviewer: false, current: 'received', next: 'rejected', kind: 'ksef' }).ok).toBe(false)
-    expect(canSetFlowStatus({ reviewer: true, current: 'approved', next: 'approved', kind: 'document' })).toEqual({ ok: false, reason: 'same' })
+    expect(canSetFlowStatus({ reviewer: true, current: 'approved', next: 'approved', kind: 'document' })).toEqual({
+      ok: false,
+      reason: 'same',
+    })
   })
 
   it('źródła i liczniki', () => {

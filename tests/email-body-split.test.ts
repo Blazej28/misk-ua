@@ -35,7 +35,9 @@ describe('podgląd maila – nowa wiadomość bez cytatów i stopki', () => {
     expect(r.main).toBe('Dzień dobry,\nfaktura w załączniku.\nPozdrawiam')
   })
   it('cytat Gmaila i sam przekazany mail', () => {
-    expect(splitEmailBody('Ok, dzięki.\n\nW dniu 1.12.2026 o 10:00 Jan <j@x.pl> napisał:\n> treść').main).toBe('Ok, dzięki.')
+    expect(splitEmailBody('Ok, dzięki.\n\nW dniu 1.12.2026 o 10:00 Jan <j@x.pl> napisał:\n> treść').main).toBe(
+      'Ok, dzięki.',
+    )
     const fwd = '---------- Forwarded message ---------\nOd: X <x@y.pl>\nDate: Mon\nFaktura'
     expect(splitEmailBody(fwd)).toEqual({ main: fwd, rest: '' })
   })

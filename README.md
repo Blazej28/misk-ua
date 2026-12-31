@@ -22,8 +22,8 @@ Wersja krajowa: **UA** · https://ua.misk.work · interfejs: ukraiński. Pozosta
 | Aplikacja | Next.js 16 (App Router, React 19, TypeScript), Tailwind CSS, Radix UI |
 | Hosting | Vercel (funkcje serverless, cron), pliki w prywatnym Vercel Blob |
 | Baza | Supabase (Postgres, Frankfurt), dostęp wyłącznie z serwera; RLS na każdej tabeli |
-| AI | Vercel AI Gateway (modele wybierane zmiennymi `*_MODEL`) |
-| Testy | Vitest (testy jednostkowe w `tests/`) |
+| AI | Claude wprost z API Anthropic (`ANTHROPIC_API_KEY`), pozostałe modele i zapas przez Vercel AI Gateway (modele wybierane zmiennymi `*_MODEL`) |
+| Testy | Vitest (jednostkowe i bezpieczeństwa w `tests/`, bazy w `tests/db/`), Playwright (e2e w `e2e/`) |
 
 ## Struktura repozytorium
 
@@ -31,11 +31,19 @@ Wersja krajowa: **UA** · https://ua.misk.work · interfejs: ukraiński. Pozosta
 app/            strony i trasy API (app/api/*) – każda trasa sprawdza sesję i uprawnienia w firmie
 components/     komponenty interfejsu
 lib/            logika domenowa (bank, faktury, podatki, kadry, AI, bezpieczeństwo: lib/auth, lib/security)
-scripts/        migracje bazy (scripts/NNN-nazwa.sql + plik -ROLLBACK), uruchamiane automatycznie po scaleniu
-tests/          testy Vitest
+scripts/        migracje bazy (scripts/NNN-nazwa.sql + plik -ROLLBACK), uruchamiane automatycznie po scaleniu;
+                skrypty i18n-*.mjs do katalogu tłumaczeń
+tests/          testy Vitest (tests/fixtures – dane testowe, klucze samopodpisane)
+.github/        CI: testy, e2e, testy bazy i migracji, migracje po scaleniu, wiedza MiSKi
 proxy.ts        weryfikacja podpisanej sesji przed każdym żądaniem
 .env.example    lista zmiennych środowiskowych (bez wartości)
 ```
+
+## Bezpieczeństwo
+
+Mechanizmy ochrony danych, testy bezpieczeństwa, znane ograniczenia i zgłaszanie podatności: [`SECURITY.md`](SECURITY.md).
+Procedury: rotacja kluczy (`docs/bezpieczenstwo/rotacja-kluczy.md`), etapy CSP (`docs/bezpieczenstwo/csp-etapy.md`),
+kopie i odtwarzanie (`docs/kopie/README.md`).
 
 ## Uruchomienie lokalne
 
@@ -61,6 +69,14 @@ pnpm audit --prod
 - Zmiana widoczna dla użytkownika aktualizuje w tym samym PR wiedzę MiSKI (`lib/si-msk/app-guide.ts`)
   i listę nowości (`lib/marketing/features.ts`).
 - Sekrety nigdy nie trafiają do repozytorium – są tylko w Vercel (typ Sensitive) i w sekretach GitHub Actions.
+- `scripts/` to dziennik wszystkich migracji od początku projektu, w kolejności numerów. Starsze pliki z uprawnieniami
+  dla `anon`/`authenticated` albo politykami RLS zostały cofnięte późniejszymi migracjami (m.in. 301 – funkcje tylko
+  dla `service_role`, 324 – usunięte stare polityki). Obowiązuje stan po ostatniej migracji: RLS włączony,
+  0 uprawnień dla `anon`/`authenticated`, dostęp do danych wyłącznie przez serwer (`service_role`) po sprawdzeniu
+  sesji i uprawnień w firmie.
+- Filtry `.or()` Supabase: tekst od użytkownika jest wcześniej czyszczony ze znaków składni filtra (`, ( ) % " \`),
+  identyfikatory sprawdzane jako UUID, a całość zawsze łączona przez AND z warunkiem `company_id` firmy,
+  do której osoba ma dostęp – filtr nie może wyjść poza tę firmę.
 
 ## Kontakt
 

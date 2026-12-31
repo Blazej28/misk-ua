@@ -1,6 +1,9 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { runBudgetAlerts } from '@/lib/construction/server'
 import { cronAuthorized } from '@/lib/security/cron-auth'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { withCronRun } from '@/lib/cron/run'
 
 /**
  * GET /api/cron/budzet-ostrzezenia — raz dziennie (uruchamia /api/cron/daily): aktywne projekty z budżetem,
@@ -10,13 +13,15 @@ import { cronAuthorized } from '@/lib/security/cron-auth'
 export const maxDuration = 120
 export const dynamic = 'force-dynamic'
 
-export async function GET(request: NextRequest) {
+async function handler(request: NextRequest) {
   if (!cronAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return apiError(401, 'login')
   }
   try {
     return NextResponse.json(await runBudgetAlerts(Date.now() + 105_000))
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message })
+    return NextResponse.json({ error: safeErrorText(e) })
   }
 }
+
+export const GET = withCronRun('budzet-ostrzezenia', handler)

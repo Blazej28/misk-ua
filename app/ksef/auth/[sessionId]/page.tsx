@@ -25,7 +25,8 @@ export default function KsefClientLinkPage() {
     fetch(`/api/ksef/auth/session/${encodeURIComponent(sessionId)}`)
       .then(async r => {
         const data = await r.json().catch(() => ({}))
-        if (!r.ok || data.error) throw new Error(r.status === 410 ? 'Link wygasł – poproś biuro o nowy.' : data.error || 'Link nie istnieje')
+        if (!r.ok || data.error)
+          throw new Error(r.status === 410 ? 'Link wygasł – poproś biuro o nowy.' : data.error || 'Link nie istnieje')
         setSession(data.session)
       })
       .catch(e => setError((e as Error).message))
@@ -36,7 +37,9 @@ export default function KsefClientLinkPage() {
       <Card className="w-full max-w-xl">
         <CardHeader>
           <CardTitle>Połącz firmę z KSeF</CardTitle>
-          <CardDescription>Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy. Zajmie to kilka minut.</CardDescription>
+          <CardDescription>
+            Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy. Zajmie to kilka minut.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {error ? (
@@ -50,7 +53,7 @@ export default function KsefClientLinkPage() {
             </div>
           ) : session.status === 'authorized' ? (
             <div className="text-center space-y-2 py-4">
-              <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" />
+              <CheckCircle2 className="h-12 w-12 text-green-700 dark:text-green-400 mx-auto" />
               <p className="font-semibold">Firma jest już połączona z KSeF</p>
               <p className="text-sm text-muted-foreground">Możesz zamknąć tę stronę.</p>
             </div>

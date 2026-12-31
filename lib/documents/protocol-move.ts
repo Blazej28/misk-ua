@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { moduleDisabledMessage } from '@/lib/modules/server'
 import { documentFileBytes } from '@/lib/documents/photo-purchase'
-import { mimeFromName } from '@/lib/files/mime'
+import { contentMime } from '@/lib/files/mime'
 import { readProtocol, PROTOCOL_FILE_TYPES } from '@/lib/invoicing/protocol-ai'
 import { cleanItem, protocolNet, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
 import {
@@ -17,11 +17,19 @@ import {
 } from '@/lib/invoicing/site-protocols-server'
 import { DP_T } from '@/lib/documents/protocol-texts'
 import { projectForReading } from '@/lib/invoicing/protocol-draft'
+import { todayInCountry } from '@/lib/today'
 
 const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null)
 
 export type MoveResult =
-  | { protocolId: string; number: string; existing?: boolean; needsWriter?: boolean; writerAssigned?: boolean; invoiceNumber?: string | null }
+  | {
+      protocolId: string
+      number: string
+      existing?: boolean
+      needsWriter?: boolean
+      writerAssigned?: boolean
+      invoiceNumber?: string | null
+    }
   | { error: string; status: number }
 
 /**
@@ -57,10 +65,13 @@ export async function moveDocumentToProtocols(opts: {
   if (!doc.file_path && !doc.file_url) return { error: DP_T.noFile, status: 400 }
   const file = await documentFileBytes(doc as never)
   if (!file) return { error: DP_T.downloadFailed, status: 502 }
-  const name = String(doc.original_file_name || doc.file_name || 'protokol').slice(0, 200)
-  const norm = (m: unknown) => String(m ?? '').toLowerCase().split(';')[0].trim().replace('image/jpg', 'image/jpeg')
-  const mime = [doc.mime_type, file.mime, mimeFromName(name)].map(norm).find(m => PROTOCOL_FILE_TYPES.includes(m)) ?? ''
+  const mime = contentMime(
+    PROTOCOL_FILE_TYPES.includes(String(doc.mime_type ?? '')) ? (doc.mime_type as string) : file.mime,
+    file.bytes,
+    PROTOCOL_FILE_TYPES,
+  )
   if (!PROTOCOL_FILE_TYPES.includes(mime)) return { error: DP_T.badType, status: 400 }
+  const name = String(doc.original_file_name || doc.file_name || 'protokol').slice(0, 200)
 
   const company = await companyBasics(companyId)
   const reading = await readProtocol({ file: { bytes: file.bytes, mime }, company, companyId })
@@ -73,7 +84,7 @@ export async function moveDocumentToProtocols(opts: {
   const clientNip = reading.buyer_nip || client?.nip || null
 
   const now = new Date().toISOString()
-  const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date as string | null) ?? now.slice(0, 10)
+  const protocolDate = isoDate(reading.protocol_date) ?? isoDate(doc.doc_date as string | null) ?? todayInCountry()
   const items = reading.items.map(i => cleanItem(i)).filter((i): i is SiteProtocolItem => !!i)
   const hasWork = items.some(i => i.net > 0)
   if (!hasWork && !writerId) return { error: DP_T.noItemsMove, status: 422 }
@@ -86,16 +97,21 @@ export async function moveDocumentToProtocols(opts: {
       .eq('protocol_date', protocolDate)
       .eq('net_total', protocolNet(items))
       .limit(10)
-    const dup = (same ?? []).find(x => String(x.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === clientNip.replace(/[^0-9A-Za-z]/g, ''))
+    const dup = (same ?? []).find(
+      x => String(x.client_nip ?? '').replace(/[^0-9A-Za-z]/g, '') === clientNip.replace(/[^0-9A-Za-z]/g, ''),
+    )
     if (dup) return { protocolId: dup.id as string, number: dup.number as string, existing: true }
   }
   const path = `${companyId}/site-protocols/from-documents/${crypto.randomUUID().slice(0, 8)}/${safeFileName(name)}`
-  const { error: upErr } = await supabase.storage.from(SIGNED_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })
+  const { error: upErr } = await supabase.storage
+    .from(SIGNED_BUCKET)
+    .upload(path, file.bytes, { contentType: mime, upsert: false })
   if (upErr) return { error: DP_T.uploadFailed, status: 500 }
   // Nazwa zleceniodawcy z kartoteki (ta sama co na fakturach), gdy NIP się zgadza
   const known = await contractorByNip(companyId, clientNip)
   // Projekt: z dokumentu, a gdy go nie ma – po umowie / nazwie budowy (np. „Budowa KOMPAS”) / historii nabywcy
-  const projectId = (doc.project_id as string | null) ?? (hasWork ? await projectForReading(companyId, reading, clientNip) : null)
+  const projectId =
+    (doc.project_id as string | null) ?? (hasWork ? await projectForReading(companyId, reading, clientNip) : null)
   const approved = hasWork && !!opts.approved
   const made = await insertSiteProtocol({
     company_id: companyId,
@@ -106,7 +122,9 @@ export async function moveDocumentToProtocols(opts: {
     // podpisany przez obie strony – od razu zatwierdzony
     status: hasWork ? (approved ? 'approved' : 'submitted') : 'rejected',
     ...(approved ? { approved_at: now, approved_by: userId } : {}),
-    ...(hasWork && opts.invoiceId ? { invoice_id: opts.invoiceId, status: 'approved', approved_at: now, approved_by: userId } : {}),
+    ...(hasWork && opts.invoiceId
+      ? { invoice_id: opts.invoiceId, status: 'approved', approved_at: now, approved_by: userId }
+      : {}),
     reject_reason: hasWork ? null : DP_T.fillFromScan,
     submitted_at: hasWork ? now : null,
     protocol_date: protocolDate,
@@ -129,7 +147,10 @@ export async function moveDocumentToProtocols(opts: {
     signed_file: { path, name, mime, size: file.bytes.length, document_id: id },
   })
   if ('error' in made) {
-    await supabase.storage.from(SIGNED_BUCKET).remove([path]).catch(() => undefined)
+    await supabase.storage
+      .from(SIGNED_BUCKET)
+      .remove([path])
+      .catch(() => undefined)
     return { error: made.error, status: 500 }
   }
   // Rodzaj „Protokół” (gdy AI wcześniej dało „Inny dokument”)
@@ -141,7 +162,9 @@ export async function moveDocumentToProtocols(opts: {
   if (hasWork) {
     await autoLinkProtocolInvoices(companyId).catch(() => 0)
     const { data: after } = await supabase.from('site_protocols').select('invoice_id').eq('id', made.id).maybeSingle()
-    if (after?.invoice_id) invoiceNumber = (await invoiceStatusFor([after.invoice_id as string])).get(after.invoice_id as string)?.number ?? null
+    if (after?.invoice_id)
+      invoiceNumber =
+        (await invoiceStatusFor([after.invoice_id as string])).get(after.invoice_id as string)?.number ?? null
   }
   return { protocolId: made.id, number: made.number, needsWriter: !hasWork, writerAssigned: !!writerId, invoiceNumber }
 }
@@ -153,7 +176,11 @@ export async function moveDocumentToProtocols(opts: {
 export async function autoMoveProtocolDocuments(companyId: string, onlyIds?: string[]): Promise<number> {
   const supabase = createServiceRoleClient()
   if (await moduleDisabledMessage(companyId, 'site_protocols')) return 0
-  const { count } = await supabase.from('protocol_writers').select('id', { count: 'exact', head: true }).eq('company_id', companyId).neq('status', 'revoked')
+  const { count } = await supabase
+    .from('protocol_writers')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+    .neq('status', 'revoked')
   if (!count) return 0
   let q = supabase
     .from('documents')
@@ -173,7 +200,13 @@ export async function autoMoveProtocolDocuments(companyId: string, onlyIds?: str
     const created = Date.parse(String(doc.created_at))
     const updated = Date.parse(String(doc.updated_at ?? doc.created_at))
     if (!onlyIds && updated - created > 5 * 60_000) continue
-    const { data: done } = await supabase.from('site_protocols').select('id').eq('company_id', companyId).eq('signed_file->>document_id', String(doc.id)).limit(1).maybeSingle()
+    const { data: done } = await supabase
+      .from('site_protocols')
+      .select('id')
+      .eq('company_id', companyId)
+      .eq('signed_file->>document_id', String(doc.id))
+      .limit(1)
+      .maybeSingle()
     if (done) continue
     // Rezerwacja dokumentu (dwie listy otwarte naraz nie mogą przenieść go dwa razy): zmiana updated_at tylko, gdy nikt go nie ruszył
     const { data: claimed } = await supabase
@@ -183,7 +216,12 @@ export async function autoMoveProtocolDocuments(companyId: string, onlyIds?: str
       .match(doc.updated_at ? { updated_at: doc.updated_at as string } : {})
       .select('id')
     if (!claimed?.length) continue
-    const r = await moveDocumentToProtocols({ companyId, doc, userId: (doc.uploaded_by as string | null) ?? null, writerId: null }).catch(e => ({ error: String(e), status: 500 }))
+    const r = await moveDocumentToProtocols({
+      companyId,
+      doc,
+      userId: (doc.uploaded_by as string | null) ?? null,
+      writerId: null,
+    }).catch(e => ({ error: String(e), status: 500 }))
     if ('error' in r) {
       console.warn('[protocol-move] auto move failed', doc.id, r.error)
       continue

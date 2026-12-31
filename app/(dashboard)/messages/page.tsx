@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -25,7 +26,14 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
 import { isSendEnter } from '@/lib/send-on-enter'
 import { refreshUnreadMessages } from '@/lib/messages/unread-store'
@@ -109,9 +117,9 @@ const MAX_FILE = 4 * 1024 * 1024
 function formatDate(iso: string) {
   const d = new Date(iso)
   const today = new Date()
-  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+  const time = d.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit' })
   if (d.toDateString() === today.toDateString()) return `dziś ${time}`
-  return `${d.toLocaleDateString('pl-PL')} ${time}`
+  return `${d.toLocaleDateString(APP_LOCALE)} ${time}`
 }
 
 function formatSize(n: number | null) {
@@ -141,7 +149,12 @@ function FileChips({ files, onRemove }: { files: File[]; onRemove: (i: number) =
           <Paperclip className="h-3 w-3" />
           <span className="max-w-[180px] truncate">{f.name}</span>
           <span className="text-muted-foreground">{formatSize(f.size)}</span>
-          <button type="button" onClick={() => onRemove(i)} aria-label={`Usuń ${f.name}`} className="ml-1 text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={() => onRemove(i)}
+            aria-label={`Usuń ${f.name}`}
+            className="ml-1 text-muted-foreground hover:text-foreground"
+          >
             <X className="h-3 w-3" />
           </button>
         </span>
@@ -160,6 +173,10 @@ export default function MessagesPage() {
   const [detail, setDetail] = useState<ThreadDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
+  // Szkic należy do rozmowy: po otwarciu innej nie może trafić do innej osoby (audyt SEC-19), a po powrocie wraca
+  const drafts = useRef(new Map<string, string>())
+  const openThread = useRef<string | null>(null)
+  openThread.current = selected
   // rozmowa z linku w powiadomieniu (/messages?rozmowa=<id>) – otwieramy ją od razu
   const [wantedThread, setWantedThread] = useState<string | null>(null)
 
@@ -182,29 +199,36 @@ export default function MessagesPage() {
     [companyId],
   )
 
-  const loadDetail = useCallback(async (id: string, silent = false) => {
-    if (!silent) setDetailLoading(true)
-    try {
-      // rozmowy z MiSKA na WhatsApp potrzebują firmy w adresie
-      const r = await fetch(`/api/messages/threads/${id}?companyId=${encodeURIComponent(companyId ?? '')}`, { cache: 'no-store' })
-      const d = await r.json()
-      if (!r.ok) throw new Error(d.error || 'Błąd')
-      setDetail(d)
-      setThreads(prev => prev.map(t => (t.id === id ? { ...t, unread: 0 } : t)))
-      // otwarcie rozmowy oznacza ją jako przeczytaną – od razu zdejmujemy czerwoną kropkę
-      refreshUnreadMessages()
-    } catch (e) {
-      if (silent) return
-      toast.error((e as Error).message)
-      setSelected(null)
-    } finally {
-      if (!silent) setDetailLoading(false)
-    }
-  }, [companyId])
+  const loadDetail = useCallback(
+    async (id: string, silent = false) => {
+      if (!silent) setDetailLoading(true)
+      try {
+        // rozmowy z MiSKa na WhatsApp potrzebują firmy w adresie
+        const r = await fetch(`/api/messages/threads/${id}?companyId=${encodeURIComponent(companyId ?? '')}`, {
+          cache: 'no-store',
+        })
+        const d = await r.json()
+        if (openThread.current !== id) return
+        if (!r.ok) throw new Error(d.error || 'Błąd')
+        setDetail(d)
+        setThreads(prev => prev.map(t => (t.id === id ? { ...t, unread: 0 } : t)))
+        // otwarcie rozmowy oznacza ją jako przeczytaną – od razu zdejmujemy czerwoną kropkę
+        refreshUnreadMessages()
+      } catch (e) {
+        if (silent || openThread.current !== id) return
+        toast.error((e as Error).message)
+        setSelected(null)
+      } finally {
+        if (!silent && openThread.current === id) setDetailLoading(false)
+      }
+    },
+    [companyId],
+  )
 
   useEffect(() => {
     setSelected(null)
     setDetail(null)
+    drafts.current.clear()
     loadThreads()
   }, [loadThreads])
 
@@ -229,6 +253,7 @@ export default function MessagesPage() {
   }, [wantedThread, companyId])
 
   useEffect(() => {
+    setDetail(null)
     if (selected) loadDetail(selected)
   }, [selected, loadDetail])
 
@@ -266,7 +291,10 @@ export default function MessagesPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Mail className="h-6 w-6" />
             Wiadomości
-           <InfoTip icon="help" label="Co tu widać?">Wiadomości i pliki między osobami z firmy, także z księgową. Widzą je tylko uczestnicy rozmowy.</InfoTip></h1>
+            <InfoTip icon="help" label="Co tu widać?">
+              Wiadomości i pliki między osobami z firmy, także z księgową. Widzą je tylko uczestnicy rozmowy.
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => (selected ? loadDetail(selected) : loadThreads())}>
@@ -283,8 +311,10 @@ export default function MessagesPage() {
       {totalToSign > 0 && !selected && (
         <Card className="border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10">
           <CardContent className="flex items-center gap-3 py-3 text-sm">
-            <FileSignature className="h-5 w-5 text-amber-600" />
-            {totalToSign === 1 ? '1 dokument czeka na Twój podpis.' : `${totalToSign} dokumenty czekają na Twój podpis.`}
+            <FileSignature className="h-5 w-5 text-amber-700 dark:text-amber-400" />
+            {totalToSign === 1
+              ? '1 dokument czeka na Twój podpis.'
+              : `${totalToSign} dokumenty czekają na Twój podpis.`}
           </CardContent>
         </Card>
       )}
@@ -296,6 +326,9 @@ export default function MessagesPage() {
         <div className={selected ? '' : 'hidden lg:block'}>
           {selected ? (
             <ThreadView
+              key={selected}
+              draft={drafts.current.get(selected) ?? ''}
+              onDraft={text => drafts.current.set(selected, text)}
               detail={detail}
               loading={detailLoading}
               onBack={() => setSelected(null)}
@@ -355,7 +388,9 @@ function ThreadList(props: {
   if (!props.threads.length) {
     return (
       <Card>
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">Nie masz jeszcze żadnych rozmów.</CardContent>
+        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+          Nie masz jeszcze żadnych rozmów.
+        </CardContent>
       </Card>
     )
   }
@@ -370,7 +405,9 @@ function FilteredThreadList(props: { threads: ThreadItem[]; selected: string | n
   const shown = onlyOpen
     ? props.threads
         .filter(t => t.case && isWaiting(t.case.status))
-        .sort((a, b) => (a.case?.waiting_since ?? a.last_message_at).localeCompare(b.case?.waiting_since ?? b.last_message_at))
+        .sort((a, b) =>
+          (a.case?.waiting_since ?? a.last_message_at).localeCompare(b.case?.waiting_since ?? b.last_message_at),
+        )
     : props.threads
   return (
     <Card className="overflow-hidden">
@@ -381,7 +418,7 @@ function FilteredThreadList(props: { threads: ThreadItem[]; selected: string | n
           </Button>
           <Button size="sm" variant={onlyOpen ? 'secondary' : 'ghost'} onClick={() => setOnlyOpen(true)}>
             {CASE_UI.filterOpen}
-            {openCount > 0 && <Badge className="ml-1.5 bg-amber-500 text-white">{openCount}</Badge>}
+            {openCount > 0 && <Badge className="ml-1.5 bg-amber-700 text-white">{openCount}</Badge>}
           </Button>
         </div>
       )}
@@ -397,10 +434,12 @@ function FilteredThreadList(props: { threads: ThreadItem[]; selected: string | n
                 <span className={`truncate ${t.unread ? 'font-semibold' : 'font-medium'}`}>{t.subject}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{formatDate(t.last_message_at)}</span>
               </div>
-              <div className="mt-0.5 truncate text-xs text-muted-foreground">{t.participants.join(', ') || 'Tylko Ty'}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                {t.participants.join(', ') || 'Tylko Ty'}
+              </div>
               {t.last_message && (
                 <div className="mt-1 truncate text-sm text-muted-foreground">
-                  {t.last_message.author_kind === 'ai' ? 'MiSKA' : t.last_message.sender}
+                  {t.last_message.author_kind === 'ai' ? 'MiSKa' : t.last_message.sender}
                   {t.last_message.sender || t.last_message.author_kind === 'ai' ? ': ' : ''}
                   {t.last_message.body || 'załącznik'}
                 </div>
@@ -423,9 +462,20 @@ function FilteredThreadList(props: { threads: ThreadItem[]; selected: string | n
   )
 }
 
-function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBack: () => void; onChanged: () => void }) {
+function ThreadView(props: {
+  detail: ThreadDetail | null
+  draft: string
+  onDraft: (text: string) => void
+  loading: boolean
+  onBack: () => void
+  onChanged: () => void
+}) {
   const { detail } = props
-  const [body, setBody] = useState('')
+  const [body, setBodyState] = useState(props.draft)
+  const setBody = (text: string) => {
+    setBodyState(text)
+    props.onDraft(text)
+  }
   const [files, setFiles] = useState<File[]>([])
   const [needsSignature, setNeedsSignature] = useState(false)
   const [sending, setSending] = useState(false)
@@ -471,7 +521,11 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
   if (!detail) return null
 
   const meId = detail.participants.find(p => p.me)?.id ?? null
-  const lockedByOther = !!detail.case?.can_manage && !detail.case.is_client && !!detail.case.taken_over_by && detail.case.taken_over_by.id !== meId
+  const lockedByOther =
+    !!detail.case?.can_manage &&
+    !detail.case.is_client &&
+    !!detail.case.taken_over_by &&
+    detail.case.taken_over_by.id !== meId
 
   const send = async (force = false) => {
     if (!body.trim() && !files.length) return
@@ -518,7 +572,9 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
         <div className="min-w-0">
           <h2 className="truncate font-semibold">{detail.thread.subject}</h2>
           <p className="text-xs text-muted-foreground">
-            {detail.participants.map(p => `${p.me ? 'Ty' : p.name}${p.roles.length ? ` (${p.roles.join(', ')})` : ''}`).join(' · ')}
+            {detail.participants
+              .map(p => `${p.me ? 'Ty' : p.name}${p.roles.length ? ` (${p.roles.join(', ')})` : ''}`)
+              .join(' · ')}
           </p>
         </div>
       </div>
@@ -533,59 +589,64 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
               </div>
             </div>
           ) : (
-          <div
-            key={m.id}
-            id={`msg-${m.id}`}
-            className={`group flex items-center gap-1 ${m.mine ? 'flex-row-reverse' : ''}`}
-          >
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${bubbleClass(m.author_kind, m.mine, !!m.internal)} ${
-                flash === m.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
-              }`}
-              onDoubleClick={() => !detail.thread.whatsapp && startReply(m)}
+              key={m.id}
+              id={`msg-${m.id}`}
+              className={`group flex items-center gap-1 ${m.mine ? 'flex-row-reverse' : ''}`}
             >
-              {m.internal && <InternalNote />}
-              <div className={`mb-0.5 text-xs ${m.mine && !m.internal ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
-                {m.author_kind === 'ai' && <AiIcon />}
-                {detail.case ? authorLabel(m.author_kind, m.sender, m.mine) : m.mine ? 'Ty' : m.sender} · {formatDate(m.created_at)}
+              <div
+                className={`max-w-[85%] rounded-2xl px-4 py-2.5 transition-shadow ${bubbleClass(m.author_kind, m.mine, !!m.internal)} ${
+                  flash === m.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
+                }`}
+                onDoubleClick={() => !detail.thread.whatsapp && startReply(m)}
+              >
+                {m.internal && <InternalNote />}
+                <div
+                  className={`mb-0.5 text-xs ${m.mine && !m.internal ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}
+                >
+                  {m.author_kind === 'ai' && <AiIcon />}
+                  {detail.case ? authorLabel(m.author_kind, m.sender, m.mine) : m.mine ? 'Ty' : m.sender} ·{' '}
+                  {formatDate(m.created_at)}
+                </div>
+                {m.reply_to && (
+                  <button
+                    type="button"
+                    onClick={() => jumpTo(m.reply_to!.id)}
+                    className={`mb-1.5 block w-full rounded-md border-l-4 px-2 py-1 text-left text-xs ${
+                      m.mine
+                        ? 'border-primary-foreground/60 bg-primary-foreground/15 hover:bg-primary-foreground/25'
+                        : 'border-primary/60 bg-background/70 hover:bg-background'
+                    }`}
+                    title="Pokaż cytowaną wiadomość"
+                  >
+                    <span className="block font-semibold">{m.reply_to.sender}</span>
+                    <span className="line-clamp-2 whitespace-pre-wrap break-words opacity-90">
+                      {m.reply_to.body || (m.reply_to.files.length ? `📎 ${m.reply_to.files.join(', ')}` : 'wiadomość')}
+                    </span>
+                  </button>
+                )}
+                {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
+                {m.attachments.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {m.attachments.map(a => (
+                      <AttachmentCard key={a.id} a={a} mine={m.mine} onSign={() => setSigning(a)} />
+                    ))}
+                  </div>
+                )}
+                {detail.case?.can_manage && !detail.case.is_client && <DeliveryNote delivery={m.delivery ?? null} />}
               </div>
-              {m.reply_to && (
+              {!detail.thread.whatsapp && (
                 <button
                   type="button"
-                  onClick={() => jumpTo(m.reply_to!.id)}
-                  className={`mb-1.5 block w-full rounded-md border-l-4 px-2 py-1 text-left text-xs ${
-                    m.mine ? 'border-primary-foreground/60 bg-primary-foreground/15 hover:bg-primary-foreground/25' : 'border-primary/60 bg-background/70 hover:bg-background'
-                  }`}
-                  title="Pokaż cytowaną wiadomość"
+                  onClick={() => startReply(m)}
+                  className="shrink-0 rounded-full p-1.5 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  aria-label="Odpowiedz z cytatem"
+                  title="Odpowiedz"
                 >
-                  <span className="block font-semibold">{m.reply_to.sender}</span>
-                  <span className="line-clamp-2 whitespace-pre-wrap break-words opacity-90">
-                    {m.reply_to.body || (m.reply_to.files.length ? `📎 ${m.reply_to.files.join(', ')}` : 'wiadomość')}
-                  </span>
+                  <CornerUpLeft className="h-4 w-4" />
                 </button>
               )}
-              {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
-              {m.attachments.length > 0 && (
-                <div className="mt-2 space-y-2">
-                  {m.attachments.map(a => (
-                    <AttachmentCard key={a.id} a={a} mine={m.mine} onSign={() => setSigning(a)} />
-                  ))}
-                </div>
-              )}
-              {detail.case?.can_manage && !detail.case.is_client && <DeliveryNote delivery={m.delivery ?? null} />}
             </div>
-            {!detail.thread.whatsapp && (
-            <button
-              type="button"
-              onClick={() => startReply(m)}
-              className="shrink-0 rounded-full p-1.5 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-              aria-label="Odpowiedz z cytatem"
-              title="Odpowiedz"
-            >
-              <CornerUpLeft className="h-4 w-4" />
-            </button>
-            )}
-          </div>
           ),
         )}
         <div ref={endRef} />
@@ -593,77 +654,91 @@ function ThreadView(props: { detail: ThreadDetail | null; loading: boolean; onBa
 
       {detail.thread.whatsapp ? (
         <div className="border-t px-4 py-3 text-sm text-muted-foreground">
-          To rozmowa z MiSKA na WhatsApp. Pisz do MiSKI w WhatsApp, a wiadomości i wysłane pliki pojawią się tutaj.
+          To rozmowa z MiSKa na WhatsApp. Pisz do MiSKi w WhatsApp, a wiadomości i wysłane pliki pojawią się tutaj.
         </div>
       ) : lockedByOther ? (
-        <div className="border-t px-4 py-3 text-sm text-muted-foreground">{CASE_UI.takenOverByOther(detail.case!.taken_over_by!.name)}</div>
-      ) : (
-      <div className="space-y-2 border-t px-4 py-3">
-        {detail.case && <ReplyChannelHint c={detail.case} />}
-        {replyTo && (
-          <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
-            <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <button type="button" className="min-w-0 flex-1 rounded text-left hover:underline" onClick={() => jumpTo(replyTo.id)}>
-              <span className="block font-semibold">Odpowiedź do: {replyTo.mine ? 'Ty' : replyTo.sender}</span>
-              <span className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">
-                {replyTo.body || (replyTo.attachments.length ? `📎 ${replyTo.attachments.map(a => a.file_name).join(', ')}` : 'wiadomość')}
-              </span>
-            </button>
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Anuluj cytat" className="text-muted-foreground hover:text-foreground">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-        <Textarea
-          ref={inputRef}
-          value={body}
-          onChange={e => setBody(e.target.value)}
-          placeholder="Napisz odpowiedź… (Enter – wyślij, Shift+Enter – nowa linia)"
-          rows={2}
-          maxLength={10000}
-          onKeyDown={e => {
-            if (e.key === 'Escape' && replyTo) {
-              e.preventDefault()
-              setReplyTo(null)
-              return
-            }
-            if (isSendEnter(e)) {
-              e.preventDefault()
-              if (!sending) send()
-            }
-          }}
-        />
-        <FileChips files={files} onRemove={i => setFiles(files.filter((_, j) => j !== i))} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              ref={fileRef}
-              type="file"
-              multiple
-              accept={ACCEPT}
-              className="hidden"
-              onChange={e => {
-                setFiles(pickFiles(e.target.files, files))
-                e.target.value = ''
-              }}
-            />
-            <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
-              <Paperclip className="mr-2 h-4 w-4" />
-              Dołącz plik
-            </Button>
-            {files.length > 0 && (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={needsSignature} onCheckedChange={v => setNeedsSignature(v === true)} />
-                Do podpisu
-              </label>
-            )}
-          </div>
-          <Button size="sm" onClick={() => send()} disabled={sending || (!body.trim() && !files.length)}>
-            {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            Wyślij
-          </Button>
+        <div className="border-t px-4 py-3 text-sm text-muted-foreground">
+          {CASE_UI.takenOverByOther(detail.case!.taken_over_by!.name)}
         </div>
-      </div>
+      ) : (
+        <div className="space-y-2 border-t px-4 py-3">
+          {detail.case && <ReplyChannelHint c={detail.case} />}
+          {replyTo && (
+            <div className="flex items-start gap-2 rounded-md border-l-4 border-primary bg-muted/60 px-3 py-2 text-xs">
+              <CornerUpLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <button
+                type="button"
+                className="min-w-0 flex-1 rounded text-left hover:underline"
+                onClick={() => jumpTo(replyTo.id)}
+              >
+                <span className="block font-semibold">Odpowiedź do: {replyTo.mine ? 'Ty' : replyTo.sender}</span>
+                <span className="line-clamp-2 whitespace-pre-wrap break-words text-muted-foreground">
+                  {replyTo.body ||
+                    (replyTo.attachments.length
+                      ? `📎 ${replyTo.attachments.map(a => a.file_name).join(', ')}`
+                      : 'wiadomość')}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReplyTo(null)}
+                aria-label="Anuluj cytat"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          <Textarea
+            ref={inputRef}
+            value={body}
+            onChange={e => setBody(e.target.value)}
+            placeholder="Napisz odpowiedź… (Enter – wyślij, Shift+Enter – nowa linia)"
+            rows={2}
+            maxLength={10000}
+            onKeyDown={e => {
+              if (e.key === 'Escape' && replyTo) {
+                e.preventDefault()
+                setReplyTo(null)
+                return
+              }
+              if (isSendEnter(e)) {
+                e.preventDefault()
+                if (!sending) send()
+              }
+            }}
+          />
+          <FileChips files={files} onRemove={i => setFiles(files.filter((_, j) => j !== i))} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                accept={ACCEPT}
+                className="hidden"
+                onChange={e => {
+                  setFiles(pickFiles(e.target.files, files))
+                  e.target.value = ''
+                }}
+              />
+              <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+                <Paperclip className="mr-2 h-4 w-4" />
+                Dołącz plik
+              </Button>
+              {files.length > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={needsSignature} onCheckedChange={v => setNeedsSignature(v === true)} />
+                  Do podpisu
+                </label>
+              )}
+            </div>
+            <Button size="sm" onClick={() => send()} disabled={sending || (!body.trim() && !files.length)}>
+              {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              Wyślij
+            </Button>
+          </div>
+        </div>
       )}
 
       <SignDialog attachment={signing} onClose={() => setSigning(null)} onDone={props.onChanged} />
@@ -679,7 +754,12 @@ function AttachmentCard({ a, mine, onSign }: { a: Attachment; mine: boolean; onS
       <div className="flex items-center gap-2">
         <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
         {a.url ? (
-          <a href={a.url} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-medium underline-offset-2 hover:underline">
+          <a
+            href={a.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="truncate text-sm font-medium underline-offset-2 hover:underline"
+          >
             {a.file_name}
           </a>
         ) : (
@@ -691,20 +771,26 @@ function AttachmentCard({ a, mine, onSign }: { a: Attachment; mine: boolean; onS
         <div className="mt-2 space-y-1.5 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             {rejected ? (
-              <Badge variant="outline" className="border-red-300 text-red-700 dark:text-red-400">Odrzucony</Badge>
+              <Badge variant="outline" className="border-red-300 text-red-700 dark:text-red-400">
+                Odrzucony
+              </Badge>
             ) : a.waiting_for.length === 0 ? (
-              <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-400">Podpisany</Badge>
+              <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-400">
+                Podpisany
+              </Badge>
             ) : (
               <Badge variant="outline" className="border-amber-300 text-amber-700 dark:text-amber-400">
                 Do podpisu ({signedCount}/{signedCount + a.waiting_for.length})
               </Badge>
             )}
-            {a.waiting_for.length > 0 && <span className="text-muted-foreground">czeka na: {a.waiting_for.join(', ')}</span>}
+            {a.waiting_for.length > 0 && (
+              <span className="text-muted-foreground">czeka na: {a.waiting_for.join(', ')}</span>
+            )}
           </div>
           {a.signatures.map((s, i) => (
             <div key={i} className="flex items-start gap-1.5">
               {s.status === 'signed' ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <XCircle className="mt-0.5 h-3.5 w-3.5 text-red-600" />
               )}
@@ -814,7 +900,12 @@ function SignDialog(props: { attachment: Attachment | null; onClose: () => void;
   )
 }
 
-function ComposeDialog(props: { open: boolean; onOpenChange: (o: boolean) => void; companyId: string; onSent: (threadId: string) => void }) {
+function ComposeDialog(props: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  companyId: string
+  onSent: (threadId: string) => void
+}) {
   const [recipients, setRecipients] = useState<Recipient[]>([])
   const [chosen, setChosen] = useState<string[]>([])
   const [subject, setSubject] = useState('')
@@ -874,11 +965,16 @@ function ComposeDialog(props: { open: boolean; onOpenChange: (o: boolean) => voi
           <div className="space-y-1.5">
             <Label>Do</Label>
             {recipients.length === 0 ? (
-              <p className="text-sm text-muted-foreground">W tej firmie nie ma jeszcze innych osób. Zaproś je w „Dostępy firmy”.</p>
+              <p className="text-sm text-muted-foreground">
+                W tej firmie nie ma jeszcze innych osób. Zaproś je w „Dostępy firmy”.
+              </p>
             ) : (
               <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border p-2">
                 {recipients.map(r => (
-                  <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                  <label
+                    key={r.id}
+                    className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted"
+                  >
                     <Checkbox
                       checked={chosen.includes(r.id)}
                       onCheckedChange={v => setChosen(v === true ? [...chosen, r.id] : chosen.filter(x => x !== r.id))}
@@ -892,7 +988,13 @@ function ComposeDialog(props: { open: boolean; onOpenChange: (o: boolean) => voi
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="msg-subject">Temat</Label>
-            <Input id="msg-subject" value={subject} onChange={e => setSubject(e.target.value)} maxLength={200} placeholder="np. Umowa do podpisu" />
+            <Input
+              id="msg-subject"
+              value={subject}
+              onChange={e => setSubject(e.target.value)}
+              maxLength={200}
+              placeholder="np. Umowa do podpisu"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="msg-body">Wiadomość</Label>
@@ -921,14 +1023,19 @@ function ComposeDialog(props: { open: boolean; onOpenChange: (o: boolean) => voi
                 Dokument do podpisu (odbiorcy zobaczą przycisk „Podpisz lub odrzuć”)
               </label>
             )}
-            <p className="text-xs text-muted-foreground">PDF, zdjęcia, Word, Excel, CSV, TXT, XML. Do 4 MB na plik, najwyżej 5 plików.</p>
+            <p className="text-xs text-muted-foreground">
+              PDF, zdjęcia, Word, Excel, CSV, TXT, XML. Do 4 MB na plik, najwyżej 5 plików.
+            </p>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => props.onOpenChange(false)}>
             Anuluj
           </Button>
-          <Button onClick={send} disabled={sending || !chosen.length || !subject.trim() || (!body.trim() && !files.length)}>
+          <Button
+            onClick={send}
+            disabled={sending || !chosen.length || !subject.trim() || (!body.trim() && !files.length)}
+          >
             {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             Wyślij
           </Button>

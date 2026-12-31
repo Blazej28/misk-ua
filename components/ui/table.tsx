@@ -4,17 +4,45 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-function Table({ className, containerClassName, ...props }: React.ComponentProps<'table'> & { /** np. stała wysokość z przewijaniem w środku */ containerClassName?: string }) {
+function Table({
+  className,
+  containerClassName,
+  ...props
+}: React.ComponentProps<'table'> & { /** np. stała wysokość z przewijaniem w środku */ containerClassName?: string }) {
+  const box = React.useRef<HTMLDivElement | null>(null)
+  // Tabela szersza niż ekran przewija się w poziomie: wtedy kontener dostaje fokus z klawiatury
+  // (strzałki przewijają), inaczej nie dokłada zbędnego przystanku tabulatora (WCAG 2.1.1, axe scrollable-region-focusable).
+  React.useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const sync = () => {
+      const scrolls = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+      if (scrolls) {
+        el.tabIndex = 0
+        el.setAttribute('role', 'region')
+        if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', 'Tabela – przewiń, aby zobaczyć więcej')
+      } else if (el.getAttribute('role') === 'region') {
+        el.removeAttribute('tabindex')
+        el.removeAttribute('role')
+        el.removeAttribute('aria-label')
+      }
+    }
+    sync()
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div
+      ref={box}
       data-slot="table-container"
-      className={cn('relative w-full overflow-x-auto', containerClassName)}
+      className={cn(
+        'relative w-full overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        containerClassName,
+      )}
     >
-      <table
-        data-slot="table"
-        className={cn('w-full caption-bottom text-sm', className)}
-        {...props}
-      />
+      <table data-slot="table" className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )
 }
@@ -30,13 +58,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
-  return (
-    <tbody
-      data-slot="table-body"
-      className={cn('[&_tr:last-child]:border-0', className)}
-      {...props}
-    />
-  )
+  return <tbody data-slot="table-body" className={cn('[&_tr:last-child]:border-0', className)} {...props} />
 }
 
 function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
@@ -97,26 +119,10 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
   )
 }
 
-function TableCaption({
-  className,
-  ...props
-}: React.ComponentProps<'caption'>) {
+function TableCaption({ className, ...props }: React.ComponentProps<'caption'>) {
   return (
-    <caption
-      data-slot="table-caption"
-      className={cn('text-muted-foreground mt-4 text-sm', className)}
-      {...props}
-    />
+    <caption data-slot="table-caption" className={cn('text-muted-foreground mt-4 text-sm', className)} {...props} />
   )
 }
 
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableCaption,
-}
+export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption }

@@ -1,15 +1,29 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, ChevronDown, Download, FileSignature, FileText, Files, Loader2, PenLine, Plus, Send, Stamp, Trash2, Upload } from 'lucide-react'
-import { StampPdfDialog, type StampSource } from '@/components/stamps/stamp-pdf-dialog'
+import {
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  FileSignature,
+  FileText,
+  Files,
+  Loader2,
+  PenLine,
+  Plus,
+  Send,
+  Stamp,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import type { StampSource } from '@/components/stamps/stamp-pdf-dialog'
 import { ST } from '@/lib/stamps/texts'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import type { EmploymentContract, Employee } from '@/lib/types'
 import type { Worker } from '@/lib/hr/attendance/types'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { ContractEnd } from '@/components/hr/contract-end'
 import { downloadWorkerFile, openWorkerFile, uploadWorkerFile } from '@/components/hr/worker-documents'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,15 +37,20 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { contractLabel } from '@/lib/hr/contract-types'
 import { Checkbox } from '@/components/ui/checkbox'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { DocumentsBulkUpload } from '@/components/hr/documents-bulk-upload'
-import { ContractGenerator } from '@/components/hr/contract-generator'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ContractRegister } from '@/components/hr/contract-register'
+import { EmploymentContracts } from '@/components/hr/employment-contracts'
 import { SignReminders } from '@/components/hr/sign-reminders'
 import { SIGN_LABELS, isSignPending, type SignStatus } from '@/lib/hr/contracts/sign'
 import { InfoTip } from '@/components/personal/info-tip'
 import { ContractEsignDialog, type EsignFile, type EsignMode } from '@/components/hr/contract-esign-dialog'
-import { signaturesLabel } from '@/lib/hr/contracts/esign'
+import { needsSignatureReview, signaturesLabel } from '@/lib/hr/contracts/esign'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,6 +62,20 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
+// Okna otwierane kliknięciem: kod pobiera się dopiero przy otwarciu
+const StampPdfDialog = dynamic(
+  () => import('@/components/stamps/stamp-pdf-dialog').then(m => ({ default: m.StampPdfDialog })),
+  { ssr: false },
+)
+const DocumentsBulkUpload = dynamic(
+  () => import('@/components/hr/documents-bulk-upload').then(m => ({ default: m.DocumentsBulkUpload })),
+  { ssr: false },
+)
+const ContractGenerator = dynamic(
+  () => import('@/components/hr/contract-generator').then(m => ({ default: m.ContractGenerator })),
+  { ssr: false },
+)
+
 type ContractFile = EsignFile
 
 const SIGN_TONE: Record<SignStatus, string> = {
@@ -51,16 +84,17 @@ const SIGN_TONE: Record<SignStatus, string> = {
   scanned: 'border-green-400 bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-300',
 }
 
-const sinceDays = (iso: string | null | undefined) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000)) : null)
+const sinceDays = (iso: string | null | undefined) =>
+  iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000)) : null
 
-const isPdfFile = (f: { name: string; mime_type?: string | null }) => f.mime_type === 'application/pdf' || /\.pdf$/i.test(f.name)
+const isPdfFile = (f: { name: string; mime_type?: string | null }) =>
+  f.mime_type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 const d = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '-')
 
 export default function ContractsPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
-  const [employment, setEmployment] = useState<(EmploymentContract & { employee?: Employee })[]>([])
   const [workers, setWorkers] = useState<Worker[]>([])
   const [files, setFiles] = useState<ContractFile[]>([])
   const [loading, setLoading] = useState(true)
@@ -80,12 +114,10 @@ export default function ContractsPage() {
   const load = useCallback(async () => {
     if (!companyId) return
     const q = encodeURIComponent(companyId)
-    const [emp, ws, fs] = await Promise.allSettled([
-      fetch(`/api/hr/contracts?companyId=${q}`).then(r => (r.ok ? r.json() : [])),
+    const [ws, fs] = await Promise.allSettled([
       api<{ workers: Worker[] }>(`/api/hr/attendance/workers?companyId=${q}`),
       api<{ files: ContractFile[] }>(`/api/hr/attendance/documents?companyId=${q}&kind=contract`),
     ])
-    if (emp.status === 'fulfilled' && Array.isArray(emp.value)) setEmployment(emp.value)
     if (ws.status === 'fulfilled') setWorkers(ws.value.workers)
     else toast.error((ws.reason as Error).message)
     if (fs.status === 'fulfilled') setFiles(fs.value.files)
@@ -108,7 +140,12 @@ export default function ContractsPage() {
     () =>
       workers
         .filter(w => w.contract_number || w.contract_start || w.contract_date || w.contract_end || filesBy.has(w.id))
-        .sort((a, b) => Number(b.active) - Number(a.active) || a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl')),
+        .sort(
+          (a, b) =>
+            Number(b.active) - Number(a.active) ||
+            a.last_name.localeCompare(b.last_name, 'pl') ||
+            a.first_name.localeCompare(b.first_name, 'pl'),
+        ),
     [workers, filesBy],
   )
 
@@ -117,8 +154,15 @@ export default function ContractsPage() {
 
   const setSign = async (workerId: string, status: SignStatus | null) => {
     try {
-      await api('/api/hr/contracts/signature', { method: 'PATCH', body: JSON.stringify({ worker_id: workerId, status }) })
-      setWorkers(ws => ws.map(w => (w.id === workerId ? { ...w, contract_sign_status: status, contract_sign_since: new Date().toISOString() } : w)))
+      await api('/api/hr/contracts/signature', {
+        method: 'PATCH',
+        body: JSON.stringify({ worker_id: workerId, status }),
+      })
+      setWorkers(ws =>
+        ws.map(w =>
+          w.id === workerId ? { ...w, contract_sign_status: status, contract_sign_since: new Date().toISOString() } : w,
+        ),
+      )
       toast.success(status ? `Stan umowy: ${SIGN_LABELS[status].toLowerCase()}` : 'Nie pilnujemy podpisu tej umowy')
     } catch (e) {
       toast.error((e as Error).message)
@@ -142,6 +186,20 @@ export default function ContractsPage() {
     return w ? `${w.first_name} ${w.last_name}` : ''
   }
 
+  const acceptSigned = async (id: string) => {
+    try {
+      await api('/api/hr/contracts/esign', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'accept', id }),
+      })
+      toast.success('Umowa zatwierdzona jako podpisana')
+      load()
+      setRegisterKey(k => k + 1)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   const open = async (id: string) => {
     try {
       await openWorkerFile(id)
@@ -154,7 +212,13 @@ export default function ContractsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Umowy <InfoTip icon="help" label="Co tu widać?">Umowy z kartoteki z plikami i stanem podpisu, oraz umowy o pracę</InfoTip></h1>
+          <h1 className="text-3xl font-bold">
+            Umowy{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              Umowy z kartoteki z plikami i stanem podpisu, oraz umowy o pracę z wynagrodzeniem brutto (z nich liczy się
+              lista płac)
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setGenerate('')} disabled={!companyId}>
@@ -175,13 +239,17 @@ export default function ContractsPage() {
       {companyId && pending.length > 0 && (
         <SignReminders
           companyId={companyId}
-          reloadKey={registerKey * 1000 + pending.length + pending.filter(w => w.contract_sign_status === 'signed').length * 100}
+          reloadKey={
+            registerKey * 1000 + pending.length + pending.filter(w => w.contract_sign_status === 'signed').length * 100
+          }
           onlyPending={onlyPending}
           onTogglePending={() => setOnlyPending(v => !v)}
         />
       )}
 
       {companyId && <ContractRegister companyId={companyId} reloadKey={registerKey} onChanged={load} />}
+
+      {companyId && <EmploymentContracts companyId={companyId} />}
 
       <Card>
         <CardHeader>
@@ -239,9 +307,14 @@ export default function ContractsPage() {
                             <DropdownMenuTrigger asChild>
                               <button className="inline-flex items-center gap-1 rounded-md transition-opacity hover:opacity-75">
                                 {w.contract_sign_status ? (
-                                  <Badge variant="outline" className={`whitespace-nowrap ${SIGN_TONE[w.contract_sign_status]}`}>
+                                  <Badge
+                                    variant="outline"
+                                    className={`whitespace-nowrap ${SIGN_TONE[w.contract_sign_status]}`}
+                                  >
                                     {SIGN_LABELS[w.contract_sign_status]}
-                                    {isSignPending(w.contract_sign_status) && (sinceDays(w.contract_sign_since) ?? 0) > 0 && ` · ${sinceDays(w.contract_sign_since)} dni`}
+                                    {isSignPending(w.contract_sign_status) &&
+                                      (sinceDays(w.contract_sign_since) ?? 0) > 0 &&
+                                      ` · ${sinceDays(w.contract_sign_since)} dni`}
                                   </Badge>
                                 ) : (
                                   <span className="whitespace-nowrap text-sm text-muted-foreground">nie śledzimy</span>
@@ -265,7 +338,9 @@ export default function ContractsPage() {
                                 <CheckCircle2 className="mr-2 h-4 w-4" /> Skan już jest w programie
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => setSign(w.id, null)}>Nie pilnuj podpisu</DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => setSign(w.id, null)}>
+                                Nie pilnuj podpisu
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -274,16 +349,30 @@ export default function ContractsPage() {
                             <div className="flex flex-col gap-1">
                               {fs.map(f => (
                                 <div key={f.id} className="flex max-w-72 items-center gap-1">
-                                  <button className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline" onClick={() => open(f.id)}>
-                                    <FileText className={`h-4 w-4 shrink-0 ${f.signed ? 'text-green-600' : f.e_signatures ? 'text-amber-600' : 'text-blue-600'}`} />
+                                  <button
+                                    className="flex min-w-0 items-center gap-1.5 text-left text-sm hover:underline"
+                                    onClick={() => open(f.id)}
+                                  >
+                                    <FileText
+                                      className={`h-4 w-4 shrink-0 ${f.signed ? 'text-green-700 dark:text-green-400' : f.e_signatures ? 'text-amber-700 dark:text-amber-400' : 'text-blue-600'}`}
+                                    />
                                     <span className="truncate">{f.name}</span>
                                   </button>
                                   {f.e_signatures ? (
-                                    <Badge variant="outline" className={`shrink-0 whitespace-nowrap text-[11px] ${f.e_signatures >= 2 ? SIGN_TONE.scanned : SIGN_TONE.to_sign}`}>
-                                      {signaturesLabel(f.e_signatures)}
+                                    <Badge
+                                      variant="outline"
+                                      className={`shrink-0 whitespace-nowrap text-[11px] ${f.e_signatures >= 2 && !needsSignatureReview(f) ? SIGN_TONE.scanned : SIGN_TONE.to_sign}`}
+                                    >
+                                      {needsSignatureReview(f)
+                                        ? 'Podpisy do sprawdzenia'
+                                        : signaturesLabel(f.e_signatures)}
                                     </Badge>
                                   ) : (
-                                    f.signed && <span className="shrink-0 text-xs text-green-700 dark:text-green-400">podpisana</span>
+                                    f.signed && (
+                                      <span className="shrink-0 text-xs text-green-700 dark:text-green-400">
+                                        podpisana
+                                      </span>
+                                    )
                                   )}
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
@@ -311,7 +400,11 @@ export default function ContractsPage() {
                                       <DropdownMenuItem onClick={() => open(f.id)}>
                                         <FileText className="mr-2 h-4 w-4" /> Otwórz
                                       </DropdownMenuItem>
-                                      <DropdownMenuItem onClick={() => downloadWorkerFile(f.id).catch(e => toast.error((e as Error).message))}>
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          downloadWorkerFile(f.id).catch(e => toast.error((e as Error).message))
+                                        }
+                                      >
                                         <Download className="mr-2 h-4 w-4" /> Pobierz
                                       </DropdownMenuItem>
                                       {!f.e_signatures && !f.signed && (
@@ -320,8 +413,17 @@ export default function ContractsPage() {
                                         </DropdownMenuItem>
                                       )}
                                       {!f.e_signatures && isPdfFile(f) && (
-                                        <DropdownMenuItem onClick={() => setStampSource({ kind: 'hr_document', id: f.id, name: f.name })}>
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            setStampSource({ kind: 'hr_document', id: f.id, name: f.name })
+                                          }
+                                        >
                                           <Stamp className="mr-2 h-4 w-4" /> {ST.menuItem}
+                                        </DropdownMenuItem>
+                                      )}
+                                      {needsSignatureReview(f) && (
+                                        <DropdownMenuItem onClick={() => acceptSigned(f.id)}>
+                                          <CheckCircle2 className="mr-2 h-4 w-4" /> Zatwierdź jako podpisaną
                                         </DropdownMenuItem>
                                       )}
                                       {f.e_signatures === 1 && (
@@ -335,7 +437,10 @@ export default function ContractsPage() {
                                         </>
                                       )}
                                       <DropdownMenuSeparator />
-                                      <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => setRemoving(f)}>
+                                      <DropdownMenuItem
+                                        className="text-red-600 focus:text-red-600"
+                                        onClick={() => setRemoving(f)}
+                                      >
                                         <Trash2 className="mr-2 h-4 w-4" /> Usuń plik
                                       </DropdownMenuItem>
                                     </DropdownMenuContent>
@@ -349,8 +454,15 @@ export default function ContractsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => setEditing({ workerId: w.id, signed: isSignPending(w.contract_sign_status) })}>
-                              <Upload className="mr-1 h-4 w-4" /> {isSignPending(w.contract_sign_status) ? 'Wgraj skan' : fs.length ? 'Zmień' : 'Wgraj'}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setEditing({ workerId: w.id, signed: isSignPending(w.contract_sign_status) })
+                              }
+                            >
+                              <Upload className="mr-1 h-4 w-4" />{' '}
+                              {isSignPending(w.contract_sign_status) ? 'Wgraj skan' : fs.length ? 'Zmień' : 'Wgraj'}
                             </Button>
                             <Link href={`/hr/attendance?tab=workers&edit=${w.id}`}>
                               <Button variant="ghost" size="sm">
@@ -369,30 +481,6 @@ export default function ContractsPage() {
         </CardContent>
       </Card>
 
-      {employment.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Umowy o pracę ({employment.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {employment.map(c => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-                <div>
-                  <p className="font-medium">
-                    {c.employee?.first_name} {c.employee?.last_name}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {contractLabel(c.contract_type)} · od {d(c.start_date)} do{' '}
-                    {c.is_permanent || !c.end_date ? 'czasu nieokreślonego' : d(c.end_date)}
-                  </p>
-                </div>
-                <Badge variant={c.is_active ? 'default' : 'outline'}>{c.is_active ? 'Aktywna' : 'Nieaktywna'}</Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
       {generate !== null && companyId && (
         <ContractGenerator
           companyId={companyId}
@@ -410,7 +498,12 @@ export default function ContractsPage() {
                   label: 'Podpisz Profilem Zaufanym',
                   onClick: () =>
                     setEsign({
-                      file: { id: documentId, worker_id: generate ?? '', name: 'umowa.pdf', created_at: new Date().toISOString() },
+                      file: {
+                        id: documentId,
+                        worker_id: generate ?? '',
+                        name: 'umowa.pdf',
+                        created_at: new Date().toISOString(),
+                      },
                       mode: 'sign',
                     }),
                 },
@@ -420,7 +513,12 @@ export default function ContractsPage() {
       )}
 
       {stampSource && companyId && (
-        <StampPdfDialog companyId={companyId} source={stampSource} onClose={() => setStampSource(null)} onDone={() => load()} />
+        <StampPdfDialog
+          companyId={companyId}
+          source={stampSource}
+          onClose={() => setStampSource(null)}
+          onDone={() => load()}
+        />
       )}
 
       {esign && (
@@ -438,13 +536,16 @@ export default function ContractsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Usunąć ten plik umowy?</AlertDialogTitle>
             <AlertDialogDescription>
-              „{removing?.name}”{removing?.e_signatures ? ` (${signaturesLabel(removing.e_signatures)})` : ''} zniknie z kartoteki na stałe. Inne wersje tej umowy
-              zostają. Tego nie da się cofnąć.
+              „{removing?.name}”{removing?.e_signatures ? ` (${signaturesLabel(removing.e_signatures)})` : ''} zniknie z
+              kartoteki na stałe. Inne wersje tej umowy zostają. Tego nie da się cofnąć.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Anuluj</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" onClick={() => removing && remove(removing)}>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => removing && remove(removing)}
+            >
               Usuń
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -516,18 +617,28 @@ function ContractDialog({
   }, [w])
 
   const sorted = useMemo(
-    () => [...workers].filter(x => x.active || x.id === workerId).sort((a, b) => a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl')),
+    () =>
+      [...workers]
+        .filter(x => x.active || x.id === workerId)
+        .sort((a, b) => a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl')),
     [workers, workerId],
   )
 
   const save = async () => {
     if (!w) return toast.error('Wybierz osobę')
-    if (form.contract_end && form.contract_start && form.contract_end < form.contract_start) return toast.error('Koniec umowy jest przed jej początkiem')
+    if (form.contract_end && form.contract_start && form.contract_end < form.contract_start)
+      return toast.error('Koniec umowy jest przed jej początkiem')
     setSaving(true)
     try {
       await api('/api/hr/attendance/workers', { method: 'PATCH', body: JSON.stringify({ ...w, ...form }) })
       if (file) await uploadWorkerFile(w.id, file, 'contract', signed)
-      toast.success(file ? (signed ? 'Zapisano skan podpisanej umowy' : 'Zapisano umowę do podpisu, przypomnimy o skanie') : 'Zapisano umowę')
+      toast.success(
+        file
+          ? signed
+            ? 'Zapisano skan podpisanej umowy'
+            : 'Zapisano umowę do podpisu, przypomnimy o skanie'
+          : 'Zapisano umowę',
+      )
       onSaved()
     } catch (e) {
       toast.error((e as Error).message)
@@ -536,7 +647,8 @@ function ContractDialog({
     }
   }
 
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }))
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -547,7 +659,9 @@ function ContractDialog({
         <div className="space-y-4">
           {!defaultSigned && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3 text-sm">
-              <span className="text-muted-foreground">Nie masz jeszcze pliku umowy? Przygotuj ją z szablonu (zlecenie albo o pracę) i wpisz własną treść.</span>
+              <span className="text-muted-foreground">
+                Nie masz jeszcze pliku umowy? Przygotuj ją z szablonu (zlecenie albo o pracę) i wpisz własną treść.
+              </span>
               <Button type="button" variant="outline" size="sm" onClick={() => onGenerate(id)}>
                 <FileSignature className="mr-1 h-4 w-4" /> Umowa z szablonu
               </Button>
@@ -576,24 +690,45 @@ function ContractDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Numer umowy</Label>
-              <Input value={form.contract_number} onChange={set('contract_number')} placeholder="np. UZ/12/2026" />
+              <Input
+                aria-label="Numer umowy"
+                value={form.contract_number}
+                onChange={set('contract_number')}
+                placeholder="np. UZ/12/2026"
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Data zawarcia</Label>
-              <Input type="date" value={form.contract_date} onChange={set('contract_date')} />
+              <Input
+                aria-label="Data zawarcia"
+                type="date"
+                value={form.contract_date}
+                onChange={set('contract_date')}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Obowiązuje od</Label>
-              <Input type="date" value={form.contract_start} onChange={set('contract_start')} />
+              <Input
+                aria-label="Obowiązuje od"
+                type="date"
+                value={form.contract_start}
+                onChange={set('contract_start')}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Obowiązuje do (puste = bezterminowo)</Label>
-              <Input type="date" value={form.contract_end} onChange={set('contract_end')} />
+              <Input
+                aria-label="Obowiązuje do (puste = bezterminowo)"
+                type="date"
+                value={form.contract_end}
+                onChange={set('contract_end')}
+              />
             </div>
           </div>
           <div className="space-y-1.5">
             <Label>Plik umowy (PDF, skan lub zdjęcie, do 20 MB)</Label>
             <input
+              aria-label="Plik umowy (PDF, skan lub zdjęcie, do 20 MB)"
               ref={input}
               type="file"
               accept=".pdf,image/*,.doc,.docx"
@@ -612,7 +747,9 @@ function ContractDialog({
                 <span>
                   To skan umowy podpisanej przez pracownika i właściciela
                   <span className="block text-xs text-muted-foreground">
-                    {signed ? 'Pilnowanie podpisu tej umowy się kończy.' : 'Umowa dostanie stan „do podpisu” i przypomnienie co 7 dni, dopóki nie wgrasz skanu podpisanej.'}
+                    {signed
+                      ? 'Pilnowanie podpisu tej umowy się kończy.'
+                      : 'Umowa dostanie stan „do podpisu” i przypomnienie co 7 dni, dopóki nie wgrasz skanu podpisanej.'}
                   </span>
                 </span>
               </label>

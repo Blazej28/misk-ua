@@ -3,7 +3,9 @@ import { normalizeActionLabel, normalizeActivityPath, normalizeTabLabel } from '
 
 describe('statystyki aktywności: ścieżki i zakładki', () => {
   it('zamienia identyfikatory na :id', () => {
-    expect(normalizeActivityPath('/invoices/sales/3f2b1c4d-1111-2222-3333-444455556666/edit')).toBe('/invoices/sales/:id/edit')
+    expect(normalizeActivityPath('/invoices/sales/3f2b1c4d-1111-2222-3333-444455556666/edit')).toBe(
+      '/invoices/sales/:id/edit',
+    )
     expect(normalizeActivityPath('/hr/payroll/12')).toBe('/hr/payroll/:id')
     expect(normalizeActivityPath('/companies/comp_1700000000?tab=x')).toBe('/companies/:id')
     expect(normalizeActivityPath('/')).toBe('/')

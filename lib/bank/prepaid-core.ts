@@ -1,11 +1,16 @@
-import { round2 } from './text'
-import { UA_NOT_TOPUP, UA_TOPUP_TITLE, sameUaSupplier, uaCodesInText, uaCompact, uaWords } from '@/lib/country/ua/prepaid'
+import {
+  UA_NOT_TOPUP,
+  UA_TOPUP_TITLE,
+  sameUaSupplier,
+  uaCodesInText,
+  uaCompact,
+  uaWords,
+} from '@/lib/country/ua/prepaid'
+import { round2 } from '@/lib/utils'
 
 /**
- * Konta przedpłatowe u dostawców (ОККО / WOG i karty paliwowe, Київстар i inni operatorzy, reklamy…): firma zasila
- * konto przelewem, a kolejne faktury od tego dostawcy schodzą z salda. Same obliczenia, bez bazy (lib/bank/prepaid.ts zapisuje).
- * MiSK Україна: dostawcę rozpoznajemy po ЄДРПОУ / РНОКПП / ІПН (pole seller_nip), słowa w tytułach są ukraińskie
- * (lib/country/ua/prepaid.ts), a nazwy porównujemy z cyrylicą.
+ * Konta przedpłatowe u dostawców (Orlen, karty paliwowe, operatorzy, reklamy…): firma zasila konto przelewem (ОККО, WOG, Київстар),
+ * a kolejne faktury od tego dostawcy schodzą z salda. Same obliczenia, bez bazy (lib/bank/prepaid.ts zapisuje).
  */
 
 export interface PrepaidAccount {
@@ -33,7 +38,7 @@ export interface PrepaidTxLike {
 /** Tytuł przelewu, który wygląda na zasilenie konta u dostawcy (a nie zapłatę faktury) – słowa ukraińskie, rosyjskie i angielskie. */
 export const TOPUP_TITLE = UA_TOPUP_TITLE
 
-/** Wydatek z tytułem typu „поповнення рахунку”, „передоплата”, „аванс” (bez rozpoznanego konta przedpłatowego). */
+/** Wydatek z tytułem typu „zasilenie konta”, „doładowanie”, „przedpłata” (bez rozpoznanego konta przedpłatowego). */
 export function looksLikeTopUp(tx: Pick<PrepaidTxLike, 'amount' | 'title' | 'counterparty_name'>): boolean {
   if (tx.amount >= 0) return false
   const text = `${tx.title ?? ''} ${tx.counterparty_name ?? ''}`
@@ -44,7 +49,7 @@ export function looksLikeTopUp(tx: Pick<PrepaidTxLike, 'amount' | 'title' | 'cou
 
 const accDigits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').slice(-26)
 
-/** Czy nazwa kontrahenta z wyciągu pasuje do nazwy dostawcy (wspólne znaczące słowo, np. „ОККО”; formy prawne ТОВ, ФОП, ПП się nie liczą). */
+/** Czy nazwa kontrahenta z wyciągu pasuje do nazwy dostawcy (wspólne znaczące słowo, np. „ОККО”; formy prawne się nie liczą). */
 export function nameMatches(sellerName: string | null | undefined, text: string | null | undefined): boolean {
   const a = [...uaWords(sellerName)].filter(w => w.length >= 4)
   if (!a.length) return false
@@ -53,11 +58,14 @@ export function nameMatches(sellerName: string | null | undefined, text: string 
 }
 
 /**
- * Konto przedpłatowe, którego dotyczy wydatek: ten sam rachunek odbiorcy (IBAN), ЄДРПОУ / РНОКПП dostawcy w tytule,
+ * Konto przedpłatowe, którego dotyczy wydatek: ten sam rachunek odbiorcy, NIP dostawcy w tytule,
  * słowo z pola „słowa w tytule” albo nazwa dostawcy w nazwie odbiorcy. Tylko aktywne konta.
  * Zwraca też, po czym rozpoznano (do podpowiedzi na ekranie).
  */
-export function accountForTx(tx: PrepaidTxLike, accounts: PrepaidAccount[]): { account: PrepaidAccount; reason: string } | null {
+export function accountForTx(
+  tx: PrepaidTxLike,
+  accounts: PrepaidAccount[],
+): { account: PrepaidAccount; reason: string } | null {
   if (tx.amount >= 0) return null
   const active = accounts.filter(a => a.active)
   if (!active.length) return null
@@ -85,7 +93,10 @@ export function accountForTx(tx: PrepaidTxLike, accounts: PrepaidAccount[]): { a
 }
 
 /** Dostawca z faktur zakupowych, który najlepiej pasuje do nazwy odbiorcy przelewu (podpowiedź w oknie). */
-export function guessSeller<T extends { seller_name: string | null; seller_nip: string | null }>(tx: Pick<PrepaidTxLike, 'title' | 'counterparty_name'>, sellers: T[]): T | null {
+export function guessSeller<T extends { seller_name: string | null; seller_nip: string | null }>(
+  tx: Pick<PrepaidTxLike, 'title' | 'counterparty_name'>,
+  sellers: T[],
+): T | null {
   const text = `${tx.counterparty_name ?? ''} ${tx.title ?? ''}`
   const codes = uaCodesInText(text)
   const byNip = sellers.find(s => [...codes].some(c => sameUaSupplier(s.seller_nip, c)))
@@ -105,13 +116,13 @@ export function guessSeller<T extends { seller_name: string | null; seller_nip: 
   }
   return best
 }
-
 /** Początek notatki konta założonego automatycznie (znaczek na zakładce przedpłat). */
 export const AUTO_NOTE = 'Розпізнано автоматично'
 
 /**
- * Dostawca przedpłatowy do założenia automatycznie: wydatek wygląda na zasilenie konta,
- * a nazwa odbiorcy ma wspólne znaczące słowo z dostawcą z faktur zakupowych. Bez zgodnej nazwy nic nie zakładamy.
+ * Dostawca przedpłatowy do założenia automatycznie: wydatek wygląda na zasilenie konta („ZASILENIE”, „doładowanie”…),
+ * a nazwa odbiorcy ma wspólne znaczące słowo z dostawcą z faktur zakupowych (np. „ORLEN FLOTA” → „ORLEN S.A.”).
+ * Bez zgodnej nazwy nic nie zakładamy (sam tytuł nie wystarcza).
  */
 export function supplierForTopUp<T extends { seller_name: string | null; seller_nip: string | null }>(
   tx: Pick<PrepaidTxLike, 'amount' | 'title' | 'counterparty_name'>,
@@ -124,7 +135,10 @@ export function supplierForTopUp<T extends { seller_name: string | null; seller_
 }
 
 /** Faktury do zamknięcia przy starcie przedpłat: wystawione przed datą „Liczymy od”. */
-export function closedAtStart<T extends { issue_date: string | null }>(invoices: T[], start: string | null | undefined): T[] {
+export function closedAtStart<T extends { issue_date: string | null }>(
+  invoices: T[],
+  start: string | null | undefined,
+): T[] {
   if (!start) return []
   return invoices.filter(i => !!i.issue_date && i.issue_date < start)
 }
@@ -155,7 +169,10 @@ export interface Allocation {
  * Gdy saldo się kończy, faktura zostaje rozliczona częściowo; resztę pokryje następne zasilenie.
  */
 export function allocatePrepaid(topUps: TopUpSlot[], invoices: OpenCharge[], since: string | null): Allocation[] {
-  const slots = [...topUps].filter(t => t.free > 0.005).sort((a, b) => a.booking_date.localeCompare(b.booking_date) || a.id.localeCompare(b.id)).map(t => ({ ...t }))
+  const slots = [...topUps]
+    .filter(t => t.free > 0.005)
+    .sort((a, b) => a.booking_date.localeCompare(b.booking_date) || a.id.localeCompare(b.id))
+    .map(t => ({ ...t }))
   const queue = [...invoices]
     .filter(i => i.remaining > 0.005 && (!since || !i.issue_date || i.issue_date >= since))
     .sort((a, b) => (a.issue_date ?? '').localeCompare(b.issue_date ?? '') || a.id.localeCompare(b.id))

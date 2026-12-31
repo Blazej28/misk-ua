@@ -1,11 +1,13 @@
 'use client'
 
 import { COMPANY_REGISTRY_LOOKUP, TAX_ID_T, isValidUaCompanyCode } from '@/lib/country/ua/ids'
+import { PL_TAX_ANALYSIS_ENABLED } from '@/lib/country/ua/pl-only'
+
 import { createEditGuard, handleEditConflict, serverNowIso } from '@/lib/edit-conflict'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { 
+import {
   Building2,
   Plus,
   Search,
@@ -37,14 +39,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,13 +61,7 @@ import { DeleteCompanyButton } from '@/components/company/delete-company-button'
 import { TeamManager } from '@/components/team/team-manager'
 import { AccountantShare } from '@/components/team/accountant-share'
 import { ServiceFeeDialog } from '@/components/invoicing/service-fee-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useApp } from '@/lib/context'
@@ -81,8 +70,8 @@ import { toast } from 'sonner'
 import type { Company, CompanyUserRole } from '@/lib/types'
 import { COMPANY_USER_ROLE_LABELS } from '@/lib/types'
 import { ASSIGNABLE_ROLES, TEAM_ROLES } from '@/lib/team'
+import { VatPayerChoice } from '@/components/companies/vat-payer-choice'
 import { TaxFormFields } from '@/components/company/tax-form-fields'
-import { PL_TAX_ANALYSIS_ENABLED } from '@/lib/country/ua/pl-only'
 import { TaxFormAnalysisDialog } from '@/components/company/tax-form-analysis'
 import { PkdPanel } from '@/components/company/pkd-panel'
 import {
@@ -91,18 +80,21 @@ import {
   isAccountingRecords,
   isLegalForm,
   normalizeTaxForm,
-  noKrs,
   taxFieldsFromRegistry,
   type AccountingRecords,
   type CompanyTaxForm,
   type LegalForm,
 } from '@/lib/tax-forms'
 import { InfoTip } from '@/components/personal/info-tip'
-import { writeViewMode } from '@/lib/view-mode'
+import { needsClientModeFor, writeViewMode } from '@/lib/view-mode'
+import { ClientsPageTabs } from '@/components/nav/page-tabs'
 
 /** Ustawia rozpoznaną formę prawną, gdy jeszcze jej nie ma, i zeruje formę opodatkowania, jeśli do niej nie pasuje. */
 interface CompanyWithRole extends Company {
   user_role: CompanyUserRole
+  /** Klient biura bez konta właściciela w MiSK (GET /api/companies) */
+  no_owner?: boolean
+  can_delete?: boolean
 }
 
 interface NipLookupResult {
@@ -148,9 +140,16 @@ const roleColors: Record<CompanyUserRole, string> = {
 
 export default function CompaniesPage() {
   const router = useRouter()
-  const { viewMode, setViewMode, setActiveCompany, activeCompany, refreshCompanies, userCompanies: contextCompanies } = useApp()
+  const {
+    viewMode,
+    setViewMode,
+    setActiveCompany,
+    activeCompany,
+    refreshCompanies,
+    userCompanies: contextCompanies,
+  } = useApp()
   const { currentUser } = useAuth()
-  
+
   // State
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null)
@@ -158,6 +157,9 @@ export default function CompaniesPage() {
   // „Dodaj własną firmę” (Tryb księgowej): firma księgowej jako Właściciel, nie tylko klient biura
   const [ownCompanyMode, setOwnCompanyMode] = useState(false)
   const [alsoAccountant, setAlsoAccountant] = useState(true)
+  // Klient biura: księgowa jest w nim Księgową, a właścicielem jest klient (można go od razu zaprosić)
+  const addingClient = viewMode === 'accountant' && !ownCompanyMode
+  const [clientOwner, setClientOwner] = useState({ owner_name: '', email: '', phone: '' })
   // /companies?add=1 (np. „Dodaj firmę” w przełączniku firm w nagłówku): od razu okno dodawania
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -179,7 +181,7 @@ export default function CompaniesPage() {
   const [nipSuccess, setNipSuccess] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [userCompanies, setUserCompanies] = useState<CompanyWithRole[]>([])
-  
+
   // NIP ostatnio pobranej firmy w „Dodaj firmę”: inna firma = czyścimy formę opodatkowania
   const lastNewLookupNip = useRef<string | null>(null)
   const [newCompany, setNewCompany] = useState({
@@ -198,9 +200,9 @@ export default function CompaniesPage() {
     accounting_records: null as AccountingRecords | null,
     pkd_main: null as string | null,
     ip_box: false,
-    vat_payer: true,
+    vat_payer: true as boolean | null,
   })
-  
+
   const [analysisOpen, setAnalysisOpen] = useState(false)
   // State dla edycji firmy
   const [editingCompany, setEditingCompany] = useState({
@@ -225,12 +227,12 @@ export default function CompaniesPage() {
   useEffect(() => {
     const loadCompanies = async () => {
       if (!currentUser?.id) return
-      
+
       setIsLoadingCompanies(true)
       try {
         const response = await fetch(`/api/companies?userId=${currentUser.id}`)
         const data = await response.json()
-        
+
         if (data.success) {
           setUserCompanies(data.companies)
         } else {
@@ -242,7 +244,7 @@ export default function CompaniesPage() {
         setIsLoadingCompanies(false)
       }
     }
-    
+
     loadCompanies()
   }, [currentUser?.id])
 
@@ -251,10 +253,23 @@ export default function CompaniesPage() {
   // Firma spoza listy w nagłówku (np. właśnie dodana) byłaby od razu cofnięta przez kontekst,
   // więc najpierw odświeżamy listę firm z bazy, a dopiero potem przełączamy.
   const selectCompany = async (company: CompanyWithRole) => {
-    if (activeCompany?.id === company.id) return
+    const home = (mode: 'accountant' | 'client') => (mode === 'client' ? '/client' : '/')
+    // Kliknięcie już wybranej firmy: wejście do jej panelu
+    if (activeCompany?.id === company.id) {
+      router.push(home(viewMode))
+      return
+    }
+    // Własna firma (Właściciel) w Trybie księgowej: lista w nagłówku ma tylko klientów biura, więc kontekst
+    // od razu cofnąłby wybór. Przechodzimy do Trybu użytkownika, gdzie ta firma jest na liście.
+    const toClient = needsClientModeFor(company.id, viewMode, contextCompanies, currentUser)
     if (!contextCompanies.some(c => c.id === company.id)) await refreshCompanies()
+    if (toClient) setViewMode('client')
     setActiveCompany(contextCompanies.find(c => c.id === company.id) ?? company)
-    toast.success(`Pracujesz teraz na firmie ${company.name}`)
+    const mode = toClient ? 'client' : viewMode
+    toast.success(`Pracujesz teraz na firmie ${company.name}`, {
+      description: toClient ? 'To Twoja firma, więc program przeszedł do Trybu użytkownika.' : undefined,
+      action: { label: 'Otwórz panel firmy', onClick: () => router.push(home(mode)) },
+    })
   }
 
   // Po usunięciu firmy: zdejmij ją z kart od razu i odśwież przełącznik firm w nagłówku z bazy.
@@ -266,7 +281,7 @@ export default function CompaniesPage() {
   }
 
   const hasOneCompany = userCompanies.length === 1
-  
+
   // Widok szczegółów pokazuje firmę wybraną w przełączniku w nagłówku. Wcześniej przy jednej „własnej”
   // firmie strona brała zawsze ją (np. superadmin w firmie klienta widział swoją firmę testową).
   // Synchronizujemy tylko przy zmianie firmy w nagłówku, żeby „Powrót do listy firm” działał.
@@ -288,8 +303,9 @@ export default function CompaniesPage() {
   }, [hasOneCompany, userCompanies, selectedCompany, activeCompany])
 
   // Sprawdź uprawnienia - na podstawie globalnej roli użytkownika
-  const canManageCompanies = currentUser?.role === 'accountant' || 
-    currentUser?.role === 'accountant_admin' || 
+  const canManageCompanies =
+    currentUser?.role === 'accountant' ||
+    currentUser?.role === 'accountant_admin' ||
     currentUser?.role === 'super_admin' ||
     currentUser?.role === 'company_owner' ||
     currentUser?.role === 'company_admin' ||
@@ -297,13 +313,15 @@ export default function CompaniesPage() {
 
   // Rola w wybranej firmie (z bazy). Superadmin zarządza każdą firmą.
   const currentUserCompanyRole = (selectedCompany as { user_role?: string } | null)?.user_role ?? null
-  const canManageRoles = currentUserCompanyRole === 'company_owner' || currentUserCompanyRole === 'company_admin' ||
+  const canManageRoles =
+    currentUserCompanyRole === 'company_owner' ||
+    currentUserCompanyRole === 'company_admin' ||
     currentUser?.role === 'super_admin'
 
   // Filtruj firmy
-  const filteredCompanies = userCompanies.filter(company =>
-    company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    company.nip.includes(searchQuery)
+  const filteredCompanies = userCompanies.filter(
+    company =>
+      company.name.toLowerCase().includes(searchQuery.toLowerCase()) || (company.nip || '').includes(searchQuery),
   )
 
   // Reset błędów przy otwieraniu dialogu
@@ -342,23 +360,26 @@ export default function CompaniesPage() {
           city: data.city || '',
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
-          vat_payer: data.isVatPayer ?? false,
+          // Wykaz VAT nie odpowiedział: nie zgadujemy, użytkownik wybiera sam
+          vat_payer: data.isVatPayer ?? null,
           // Forma prawna i PKD z rejestru; opodatkowanie czyszczone, gdy to inna firma niż poprzednio pobrana
           ...taxFieldsFromRegistry(prev, data, { sameEntity: lastNewLookupNip.current === nipDigits }),
         }))
         lastNewLookupNip.current = nipDigits
-        
+
         const sourceLabels: Record<string, string> = {
-          'CEIDG': 'CEIDG',
-          'GUS': 'GUS REGON',
-          'VAT_WHITELIST': 'rejestru VAT',
+          CEIDG: 'CEIDG',
+          GUS: 'GUS REGON',
+          VAT_WHITELIST: 'rejestru VAT',
         }
         const sourceLabel = sourceLabels[data.source] || data.source
-        
-        const vatInfo = data.isVatPayer 
-          ? ' (czynny płatnik VAT)' 
-          : ' (nie jest czynnym płatnikiem VAT)'
-        
+
+        const vatInfo = data.isVatPayer
+          ? ' (czynny płatnik VAT)'
+          : data.isVatPayer === false
+            ? ' (nie jest czynnym płatnikiem VAT)'
+            : ' (statusu VAT nie udało się sprawdzić – wybierz go sam)'
+
         // Brak PKD z rejestru (np. przerwa techniczna KRS): firma dostanie je automatycznie w ciągu godziny po dodaniu
         const pkdInfo =
           !data.pkd && data.pkdError
@@ -379,7 +400,7 @@ export default function CompaniesPage() {
           city: '',
           postal_code: '',
           voivodeship: '',
-          vat_payer: false,
+          vat_payer: null,
           legal_form: null,
           tax_form: 'not_set' as CompanyTaxForm,
           ryczalt_rate: null,
@@ -388,16 +409,13 @@ export default function CompaniesPage() {
           ip_box: false,
         }))
         lastNewLookupNip.current = null
-        toast.error(
-          'Firma nie znaleziona. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.',
-          {
-            duration: 8000,
-            action: {
-              label: 'Otwórz CEIDG',
-              onClick: () => window.open('https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx', '_blank'),
-            },
-          }
-        )
+        toast.error('Firma nie znaleziona. Wyszukaj na CEIDG.gov.pl i wpisz dane ręcznie.', {
+          duration: 8000,
+          action: {
+            label: 'Otwórz CEIDG',
+            onClick: () => window.open('https://aplikacja.ceidg.gov.pl/CEIDG/CEIDG.Public.UI/Search.aspx', '_blank'),
+          },
+        })
       }
     } catch (error) {
       setNipError('Błąd podczas pobierania danych. Wprowadź dane ręcznie.')
@@ -414,7 +432,7 @@ export default function CompaniesPage() {
       return
     }
     if (!currentUser) {
-      setSaveError('Musisz być zalogowany, aby dodać firmę')
+      setSaveError('Zaloguj się, aby dodać firmę')
       return
     }
 
@@ -445,6 +463,7 @@ export default function CompaniesPage() {
           userId: currentUser.id,
           role: 'company_owner',
           alsoAccountant: ownCompanyMode && alsoAccountant,
+          asClient: addingClient,
         }),
       })
 
@@ -486,16 +505,32 @@ export default function CompaniesPage() {
             ...newCompany,
             id: data.company.id,
             status: 'active',
-            user_role: 'company_owner',
+            user_role: addingClient ? 'accountant' : 'company_owner',
+            no_owner: addingClient,
+            can_delete: addingClient,
             users: [],
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
-          } as unknown as typeof userCompanies[0]
+          } as unknown as (typeof userCompanies)[0],
         ])
 
         setNewCompany({
-          name: '', nip: '', regon: '', krs: '', address: '', street: '',
-          city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
+          name: '',
+          nip: '',
+          regon: '',
+          krs: '',
+          address: '',
+          street: '',
+          city: '',
+          postal_code: '',
+          voivodeship: '',
+          legal_form: null,
+          tax_form: 'not_set',
+          ryczalt_rate: null,
+          accounting_records: null,
+          pkd_main: null,
+          ip_box: false,
+          vat_payer: true,
         })
         setIsAddDialogOpen(false)
         // Nowa firma od razu w rozwijanym menu firm w nagłówku
@@ -515,6 +550,36 @@ export default function CompaniesPage() {
               },
             },
           })
+        } else if (addingClient) {
+          const contact = clientOwner.email.trim() || clientOwner.phone.trim()
+          const inv = contact
+            ? await fetch('/api/przeniesienie/zaproszenia', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ company_id: data.company.id, ...clientOwner }),
+              })
+                .then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }))
+                .catch(() => ({ ok: false, error: '' }))
+            : null
+          setClientOwner({ owner_name: '', email: '', phone: '' })
+          const card = {
+            label: 'Karta klienta',
+            onClick: () => router.push(`/companies/${data.company.id}#wlasciciel`),
+          }
+          if (inv?.ok && (inv.emailSent || inv.whatsappSent))
+            toast.success('Klient dodany, zaproszenie dla właściciela wysłane', { duration: 12000, action: card })
+          else if (inv)
+            toast.warning('Klient dodany, ale zaproszenie nie zostało wysłane', {
+              description: inv.error || 'Wyślij je z karty klienta.',
+              duration: 15000,
+              action: card,
+            })
+          else
+            toast.success('Klient dodany', {
+              description: 'Jesteś w tej firmie Księgową. Właściciela zaprosisz z karty klienta.',
+              duration: 12000,
+              action: card,
+            })
         } else {
           toast.success('Firma została dodana')
         }
@@ -532,7 +597,7 @@ export default function CompaniesPage() {
   const openEditCompanyDialog = (company?: typeof selectedCompany) => {
     const companyToEdit = company || selectedCompany
     if (!companyToEdit) return
-    
+
     setSelectedCompany(companyToEdit)
     setEditingCompany({
       name: companyToEdit.name,
@@ -548,7 +613,9 @@ export default function CompaniesPage() {
       ryczalt_rate: companyToEdit.ryczalt_rate != null ? Number(companyToEdit.ryczalt_rate) : null,
       accounting_records: isAccountingRecords(companyToEdit.accounting_records)
         ? companyToEdit.accounting_records
-        : companyToEdit.tax_form === 'kpir' ? 'kpir' : null,
+        : companyToEdit.tax_form === 'kpir'
+          ? 'kpir'
+          : null,
       pkd_main: companyToEdit.pkd_main ?? null,
       ip_box: companyToEdit.ip_box === true,
       vat_payer: companyToEdit.vat_payer ?? true,
@@ -556,7 +623,7 @@ export default function CompaniesPage() {
     setIsEditCompanyDialogOpen(true)
     setSaveError(null)
   }
-  
+
   const handleUpdateLookupNip = async () => {
     if (!selectedCompany || !isValidUaCompanyCode(selectedCompany.nip)) {
       setSaveError('Brak numeru NIP do pobrania danych')
@@ -581,11 +648,13 @@ export default function CompaniesPage() {
           city: data.city || '',
           postal_code: data.postalCode || '',
           voivodeship: data.voivodeship || '',
-          vat_payer: data.isVatPayer ?? false,
+          vat_payer: data.isVatPayer ?? prev.vat_payer,
           // Ten sam podmiot: forma prawna i PKD z rejestru, opodatkowanie zostaje, jeśli pasuje do formy prawnej
           ...taxFieldsFromRegistry(prev, data, { sameEntity: true }),
         }))
         toast.success('Dane zostały pobrane z rejestru')
+        if (typeof data.isVatPayer !== 'boolean')
+          toast.warning('Nie udało się sprawdzić statusu VAT w wykazie MF. Został dotychczasowy – sprawdź go sam.')
         // Pełna lista PKD do panelu „Kody PKD” (zapis w tle)
         if (Array.isArray(data.pkdCodes) && data.pkdCodes.length) {
           fetch(`/api/company/${selectedCompany.id}/pkd`, {
@@ -607,10 +676,10 @@ export default function CompaniesPage() {
   const companiesLoadedAt = useRef(serverNowIso())
   const handleSaveCompanyUpdate = async (force = false) => {
     if (!selectedCompany || !editingCompany.name) return
-    
+
     setIsSaving(true)
     setSaveError(null)
-    
+
     try {
       const response = await fetch(`/api/company/${selectedCompany.id}`, {
         method: 'PUT',
@@ -621,18 +690,21 @@ export default function CompaniesPage() {
         },
         body: JSON.stringify(editingCompany),
       })
-      
+
       const data = await response.json()
-      if (handleEditConflict(new Error(String(data?.error ?? '')), { onForce: () => void handleSaveCompanyUpdate(true) })) return
-      
+      if (
+        handleEditConflict(new Error(String(data?.error ?? '')), { onForce: () => void handleSaveCompanyUpdate(true) })
+      )
+        return
+
       if (response.ok && data.success) {
         companiesLoadedAt.current = serverNowIso()
         // Aktualizuj lokalny stan
         setSelectedCompany({ ...selectedCompany, ...editingCompany })
-        setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, ...editingCompany } : c))
+        setUserCompanies(userCompanies.map(c => (c.id === selectedCompany.id ? { ...c, ...editingCompany } : c)))
         // Menu i kafelki księgowości zależą od formy prawnej i opodatkowania – odśwież firmy w aplikacji
         refreshCompanies?.().catch(() => {})
-        
+
         setIsEditCompanyDialogOpen(false)
         toast.success('Dane firmy zostały zaktualizowane')
       } else {
@@ -653,15 +725,33 @@ export default function CompaniesPage() {
   }
 
   const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase()
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .toUpperCase()
   }
 
   const openAddCompanyDialog = (own?: unknown) => {
     setOwnCompanyMode(own === true)
     setAlsoAccountant(true)
     setNewCompany({
-      name: '', nip: '', regon: '', krs: '', address: '', street: '',
-      city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
+      name: '',
+      nip: '',
+      regon: '',
+      krs: '',
+      address: '',
+      street: '',
+      city: '',
+      postal_code: '',
+      voivodeship: '',
+      legal_form: null,
+      tax_form: 'not_set',
+      ryczalt_rate: null,
+      accounting_records: null,
+      pkd_main: null,
+      ip_box: false,
+      vat_payer: true,
     })
     setNipError(null)
     setSaveError(null)
@@ -670,130 +760,188 @@ export default function CompaniesPage() {
 
   // Okno „Dodaj firmę”: w widoku listy i w widoku jednej firmy (klient z jedną firmą trafia od razu do jej szczegółów)
   const addCompanyDialog = (
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
-          <DialogHeader>
-            <DialogTitle>{ownCompanyMode ? 'Dodaj własną firmę' : 'Dodaj nową firmę'}</DialogTitle>
-            <DialogDescription>
-              {ownCompanyMode
-                ? 'Twoja firma (nie klient biura): będziesz w niej Właścicielem i przełączysz się do niej w Trybie użytkownika na tym samym koncie.'
-                : TAX_ID_T.manualHint}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            {/* NIP z przyciskiem */}
-            <div className="space-y-2">
-              <Label htmlFor="nip">Код ЄДРПОУ або РНОКПП *</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="nip"
-                  value={newCompany.nip}
-                  onChange={(e) => handleNipChange(e.target.value)}
-                  inputMode="numeric"
-                  placeholder="8 або 10 цифр"
-                  className="font-mono"
-                  maxLength={10}
-                />
-                {COMPANY_REGISTRY_LOOKUP && (
-                <Button 
-                  type="button" 
+    <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
+        <DialogHeader>
+          <DialogTitle>
+            {ownCompanyMode ? 'Dodaj własną firmę' : addingClient ? 'Dodaj firmę klienta' : 'Dodaj nową firmę'}
+          </DialogTitle>
+          <DialogDescription>
+            {ownCompanyMode
+              ? 'Twoja firma (nie klient biura): będziesz w niej Właścicielem i przełączysz się do niej w Trybie użytkownika na tym samym koncie.'
+              : TAX_ID_T.manualHint}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Firma dopiero powstaje (bez NIP): kreator „Załóż ze mną firmę” */}
+          <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              Firmy jeszcze nie ma i nie ma NIP? Załóż nową spółkę z o.o. albo działalność krok po kroku – z listą
+              wszystkiego, co potrzebne.
+            </span>
+            <Button asChild size="sm" variant="outline" className="shrink-0">
+              <Link href="/zaloz-firme">Załóż nową firmę</Link>
+            </Button>
+          </div>
+          {/* NIP z przyciskiem */}
+          <div className="space-y-2">
+            <Label htmlFor="nip">Код ЄДРПОУ або РНОКПП *</Label>
+            <div className="flex gap-2">
+              <Input
+                id="nip"
+                value={newCompany.nip}
+                onChange={e => handleNipChange(e.target.value)}
+                inputMode="numeric"
+                placeholder="8 або 10 цифр"
+                className="font-mono"
+                maxLength={10}
+              />
+              {COMPANY_REGISTRY_LOOKUP && (
+                <Button
+                  type="button"
                   variant="outline"
                   onClick={handleLookupNip}
                   disabled={isLoadingNip || !isValidUaCompanyCode(newCompany.nip)}
                 >
-                  {isLoadingNip ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="h-4 w-4" />
-                  )}
+                  {isLoadingNip ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                   <span className="ml-2">Pobierz dane</span>
                 </Button>
-                )}
-              </div>
-              {nipError && <p className="text-sm text-red-500">{nipError}</p>}
-              {nipSuccess && <p className="text-sm text-emerald-600">{nipSuccess}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="name">Nazwa firmy *</Label>
-              <Input
-                id="name"
-                value={newCompany.name}
-                onChange={(e) => setNewCompany({ ...newCompany, name: e.target.value })}
-              />
-            </div>
-
-            <div className={noKrs(newCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
-              <div className="space-y-2">
-                <Label>REGON</Label>
-                <Input value={newCompany.regon} onChange={(e) => setNewCompany({ ...newCompany, regon: e.target.value })} />
-              </div>
-              {!noKrs(newCompany.legal_form) && (
-                <div className="space-y-2">
-                  <Label>KRS (dla spółek)</Label>
-                  <Input value={newCompany.krs} onChange={(e) => setNewCompany({ ...newCompany, krs: e.target.value })} />
-                </div>
               )}
             </div>
-
-            <div className="space-y-2">
-              <Label>Ulica</Label>
-              <Input value={newCompany.street} onChange={(e) => setNewCompany({ ...newCompany, street: e.target.value })} />
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>Kod pocztowy</Label>
-                <Input value={newCompany.postal_code} onChange={(e) => setNewCompany({ ...newCompany, postal_code: e.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Miasto</Label>
-                <Input value={newCompany.city} onChange={(e) => setNewCompany({ ...newCompany, city: e.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>Województwo</Label>
-                <Input value={newCompany.voivodeship} onChange={(e) => setNewCompany({ ...newCompany, voivodeship: e.target.value })} />
-              </div>
-            </div>
-
-            <TaxFormFields
-              idPrefix="new-tax"
-              value={newCompany}
-              onChange={(v) => setNewCompany({ ...newCompany, ...v })}
-            />
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Płatnik VAT</Label>
-                <div className="flex items-center h-10 gap-2">
-                  <input type="checkbox" id="vat_payer" checked={newCompany.vat_payer} onChange={(e) => setNewCompany({ ...newCompany, vat_payer: e.target.checked })} className="rounded" />
-                  <Label htmlFor="vat_payer" className="font-normal">Tak</Label>
-                </div>
-              </div>
-            </div>
-
-            {ownCompanyMode && (
-              <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
-                <input type="checkbox" id="own_also_accountant" checked={alsoAccountant} onChange={(e) => setAlsoAccountant(e.target.checked)} className="mt-1 rounded" />
-                <Label htmlFor="own_also_accountant" className="font-normal leading-snug">
-                  Sam(a) prowadzę księgowość tej firmy – pokaż ją też w Trybie księgowej
-                </Label>
-              </div>
-            )}
-
-            {saveError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{saveError}</AlertDescription></Alert>}
+            {nipError && <p className="text-sm text-red-500">{nipError}</p>}
+            {nipSuccess && <p className="text-sm text-emerald-700 dark:text-emerald-400">{nipSuccess}</p>}
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>Anuluj</Button>
-            <Button onClick={handleAddCompany} disabled={!newCompany.name || !newCompany.nip || isSaving}>
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
-              Dodaj firmę
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <div className="space-y-2">
+            <Label htmlFor="name">Nazwa firmy *</Label>
+            <Input
+              id="name"
+              value={newCompany.name}
+              onChange={e => setNewCompany({ ...newCompany, name: e.target.value })}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label>REGON</Label>
+            <Input
+              aria-label="REGON"
+              value={newCompany.regon}
+              onChange={e => setNewCompany({ ...newCompany, regon: e.target.value })}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Ulica</Label>
+            <Input
+              aria-label="Ulica"
+              value={newCompany.street}
+              onChange={e => setNewCompany({ ...newCompany, street: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <Label>Kod pocztowy</Label>
+              <Input
+                aria-label="Kod pocztowy"
+                value={newCompany.postal_code}
+                onChange={e => setNewCompany({ ...newCompany, postal_code: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Miasto</Label>
+              <Input
+                aria-label="Miasto"
+                value={newCompany.city}
+                onChange={e => setNewCompany({ ...newCompany, city: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Województwo</Label>
+              <Input
+                aria-label="Województwo"
+                value={newCompany.voivodeship}
+                onChange={e => setNewCompany({ ...newCompany, voivodeship: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <TaxFormFields idPrefix="new-tax" value={newCompany} onChange={v => setNewCompany({ ...newCompany, ...v })} />
+
+          <div className="grid grid-cols-2 gap-4">
+            <VatPayerChoice
+              id="new-company-vat"
+              value={newCompany.vat_payer}
+              onChange={v => setNewCompany({ ...newCompany, vat_payer: v })}
+            />
+          </div>
+
+          {ownCompanyMode && (
+            <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
+              <input
+                type="checkbox"
+                id="own_also_accountant"
+                checked={alsoAccountant}
+                onChange={e => setAlsoAccountant(e.target.checked)}
+                className="mt-1 rounded"
+              />
+              <Label htmlFor="own_also_accountant" className="font-normal leading-snug">
+                Sam(a) prowadzę księgowość tej firmy – pokaż ją też w Trybie księgowej
+              </Label>
+            </div>
+          )}
+
+          {addingClient && (
+            <div className="space-y-3 rounded-lg border bg-muted/40 p-3">
+              <p className="text-sm">
+                <strong>Zaproś właściciela</strong> (nieobowiązkowe, możesz też później z karty klienta). Dostanie link
+                do założenia konta w MiSK.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Input
+                  aria-label="Imię i nazwisko właściciela"
+                  placeholder="Imię i nazwisko"
+                  value={clientOwner.owner_name}
+                  onChange={e => setClientOwner({ ...clientOwner, owner_name: e.target.value })}
+                />
+                <Input
+                  type="email"
+                  aria-label="E-mail właściciela"
+                  placeholder="E-mail"
+                  value={clientOwner.email}
+                  onChange={e => setClientOwner({ ...clientOwner, email: e.target.value })}
+                />
+                <Input
+                  type="tel"
+                  aria-label="Telefon właściciela"
+                  placeholder="Telefon (WhatsApp)"
+                  value={clientOwner.phone}
+                  onChange={e => setClientOwner({ ...clientOwner, phone: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+
+          {saveError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>{saveError}</AlertDescription>
+            </Alert>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+            Anuluj
+          </Button>
+          <Button onClick={handleAddCompany} disabled={!newCompany.name || !newCompany.nip || isSaving}>
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
+            Dodaj firmę
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 
   if (!currentUser || !canManageCompanies) {
@@ -829,27 +977,44 @@ export default function CompaniesPage() {
                 <p className="text-muted-foreground">
                   {[
                     selectedCompany.nip ? `NIP: ${selectedCompany.nip}` : null,
-                    [selectedCompany.street || selectedCompany.address, [selectedCompany.postal_code, selectedCompany.city].filter(Boolean).join(' ')]
-                      .filter(Boolean).join(', ') || null,
-                  ].filter(Boolean).join(' • ')}
+                    [
+                      selectedCompany.street || selectedCompany.address,
+                      [selectedCompany.postal_code, selectedCompany.city].filter(Boolean).join(' '),
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
                 </p>
               </div>
             </div>
           </div>
-          
+
           {viewMode === 'accountant' && !canManageRoles && (
-            <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
-              <Home className="h-4 w-4 mr-2" />
-              Dodaj własną firmę
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
+                <Home className="h-4 w-4 mr-2" />
+                Dodaj własną firmę
+              </Button>
+              <Button variant="outline" onClick={openAddCompanyDialog}>
+                <Plus className="h-4 w-4 mr-2" />
+                Dodaj firmę
+              </Button>
+            </div>
           )}
           {canManageRoles && (
             <div className="flex flex-wrap items-center gap-2">
               {viewMode === 'accountant' && (
-                <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
-                  <Home className="h-4 w-4 mr-2" />
-                  Dodaj własną firmę
-                </Button>
+                <>
+                  <Button asChild>
+                    <Link href="/my-link">Zaproś klienta</Link>
+                  </Button>
+                  <Button variant="outline" onClick={() => openAddCompanyDialog(true)}>
+                    <Home className="h-4 w-4 mr-2" />
+                    Dodaj własną firmę
+                  </Button>
+                </>
               )}
               {/* Kolejna firma, np. własna JDG obok spółki */}
               <Button variant="outline" onClick={openAddCompanyDialog}>
@@ -858,8 +1023,8 @@ export default function CompaniesPage() {
               </Button>
               {/* Przycisk przełączenia firmy */}
               {activeCompany?.id !== selectedCompany.id && (
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   onClick={() => {
                     setActiveCompany(selectedCompany)
                     toast.success(`Przełączono na firmę: ${selectedCompany.name}`)
@@ -885,7 +1050,10 @@ export default function CompaniesPage() {
                   Forma opodatkowania: analiza AI
                 </Button>
               )}
-              {(['company_owner', 'company_admin'].includes((selectedCompany as { user_role?: string }).user_role ?? '') || currentUser?.role === 'super_admin') && (
+              {(['company_owner', 'company_admin'].includes(
+                (selectedCompany as { user_role?: string }).user_role ?? '',
+              ) ||
+                currentUser?.role === 'super_admin') && (
                 <DeleteCompanyButton
                   company={selectedCompany}
                   variant="full"
@@ -896,16 +1064,18 @@ export default function CompaniesPage() {
           )}
         </div>
 
-        <PkdPanel
-          key={selectedCompany.id}
-          companyId={selectedCompany.id}
-          onMainChange={(pkd) => {
-            if (!pkd) return
-            setSelectedCompany({ ...selectedCompany, pkd_main: pkd })
-            setUserCompanies(userCompanies.map(c => c.id === selectedCompany.id ? { ...c, pkd_main: pkd } : c))
-            refreshCompanies?.().catch(() => {})
-          }}
-        />
+        {COMPANY_REGISTRY_LOOKUP && (
+          <PkdPanel
+            key={selectedCompany.id}
+            companyId={selectedCompany.id}
+            onMainChange={pkd => {
+              if (!pkd) return
+              setSelectedCompany({ ...selectedCompany, pkd_main: pkd })
+              setUserCompanies(userCompanies.map(c => (c.id === selectedCompany.id ? { ...c, pkd_main: pkd } : c)))
+              refreshCompanies?.().catch(() => {})
+            }}
+          />
+        )}
 
         {/* Użytkownicy wybranej firmy z bazy (zapraszanie, role, usuwanie) */}
         {/* Księgowa tej firmy: „Udostępnij innej księgowej” (tylko główna księgowa, zaproszona przez właściciela) */}
@@ -917,98 +1087,113 @@ export default function CompaniesPage() {
           <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
             <DialogHeader>
               <DialogTitle>Uaktualnij firmę</DialogTitle>
-              <DialogDescription>
-                Zmień informacje o {selectedCompany?.name}
-              </DialogDescription>
+              <DialogDescription>Zmień informacje o {selectedCompany?.name}</DialogDescription>
             </DialogHeader>
-            
+
             {saveError && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>{saveError}</AlertDescription>
               </Alert>
             )}
-            
+
             {/* Section: Update data from NIP */}
             {COMPANY_REGISTRY_LOOKUP && (
-            <div className="bg-muted p-4 rounded-lg space-y-3">
-              <p className="text-sm font-medium">Zaktualizuj dane z rejestru</p>
-              <p className="text-xs text-muted-foreground">
-                NIP firmy: <span className="font-mono font-semibold">{selectedCompany?.nip}</span>
-              </p>
-              <Button 
-                variant="outline" 
-                className="w-full"
-                onClick={handleUpdateLookupNip}
-                disabled={isLoadingNip || !selectedCompany?.nip}
-              >
-                {isLoadingNip ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Pobieranie danych...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4 mr-2" />
-                    Pobierz dane po NIP
-                  </>
-                )}
-              </Button>
-            </div>
+              <div className="bg-muted p-4 rounded-lg space-y-3">
+                <p className="text-sm font-medium">Zaktualizuj dane z rejestru</p>
+                <p className="text-xs text-muted-foreground">
+                  NIP firmy: <span className="font-mono font-semibold">{selectedCompany?.nip}</span>
+                </p>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleUpdateLookupNip}
+                  disabled={isLoadingNip || !selectedCompany?.nip}
+                >
+                  {isLoadingNip ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Pobieranie danych...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4 mr-2" />
+                      Pobierz dane po NIP
+                    </>
+                  )}
+                </Button>
+              </div>
             )}
-            
+
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="edit_name">Nazwa firmy *</Label>
                 <Input
                   id="edit_name"
                   value={editingCompany.name}
-                  onChange={(e) => setEditingCompany({ ...editingCompany, name: e.target.value })}
+                  onChange={e => setEditingCompany({ ...editingCompany, name: e.target.value })}
                 />
               </div>
 
-              <div className={noKrs(editingCompany.legal_form) ? 'grid gap-4' : 'grid grid-cols-2 gap-4'}>
-                <div className="space-y-2">
-                  <Label>REGON</Label>
-                  <Input value={editingCompany.regon} onChange={(e) => setEditingCompany({ ...editingCompany, regon: e.target.value })} />
-                </div>
-                {!noKrs(editingCompany.legal_form) && (
-                  <div className="space-y-2">
-                    <Label>KRS (dla spółek)</Label>
-                    <Input value={editingCompany.krs} onChange={(e) => setEditingCompany({ ...editingCompany, krs: e.target.value })} />
-                  </div>
-                )}
+              <div className="space-y-2">
+                <Label>REGON</Label>
+                <Input
+                  aria-label="REGON"
+                  value={editingCompany.regon}
+                  onChange={e => setEditingCompany({ ...editingCompany, regon: e.target.value })}
+                />
               </div>
 
               <div className="space-y-2">
                 <Label>Ulica</Label>
-                <Input value={editingCompany.street} onChange={(e) => setEditingCompany({ ...editingCompany, street: e.target.value })} />
+                <Input
+                  aria-label="Ulica"
+                  value={editingCompany.street}
+                  onChange={e => setEditingCompany({ ...editingCompany, street: e.target.value })}
+                />
               </div>
 
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <Label>Kod pocztowy</Label>
-                  <Input value={editingCompany.postal_code} onChange={(e) => setEditingCompany({ ...editingCompany, postal_code: e.target.value })} />
+                  <Input
+                    aria-label="Kod pocztowy"
+                    value={editingCompany.postal_code}
+                    onChange={e => setEditingCompany({ ...editingCompany, postal_code: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Miasto</Label>
-                  <Input value={editingCompany.city} onChange={(e) => setEditingCompany({ ...editingCompany, city: e.target.value })} />
+                  <Input
+                    aria-label="Miasto"
+                    value={editingCompany.city}
+                    onChange={e => setEditingCompany({ ...editingCompany, city: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Województwo</Label>
-                  <Input value={editingCompany.voivodeship} onChange={(e) => setEditingCompany({ ...editingCompany, voivodeship: e.target.value })} />
+                  <Input
+                    aria-label="Województwo"
+                    value={editingCompany.voivodeship}
+                    onChange={e => setEditingCompany({ ...editingCompany, voivodeship: e.target.value })}
+                  />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label>Pełny adres</Label>
-                <Input value={editingCompany.address} onChange={(e) => setEditingCompany({ ...editingCompany, address: e.target.value })} />
+                <Input
+                  aria-label="Pełny adres"
+                  value={editingCompany.address}
+                  onChange={e => setEditingCompany({ ...editingCompany, address: e.target.value })}
+                />
               </div>
 
               <TaxFormFields
                 idPrefix="edit-tax"
+                companyId={selectedCompany?.id}
                 value={editingCompany}
-                onChange={(v) => setEditingCompany({ ...editingCompany, ...v })}
+                onChange={v => setEditingCompany({ ...editingCompany, ...v })}
               />
 
               {PL_TAX_ANALYSIS_ENABLED && (
@@ -1030,7 +1215,7 @@ export default function CompaniesPage() {
                     <input
                       type="checkbox"
                       checked={editingCompany.vat_payer}
-                      onChange={(e) => setEditingCompany({ ...editingCompany, vat_payer: e.target.checked })}
+                      onChange={e => setEditingCompany({ ...editingCompany, vat_payer: e.target.checked })}
                       className="rounded"
                     />
                     Czynny płatnik VAT
@@ -1038,7 +1223,7 @@ export default function CompaniesPage() {
                 </div>
               </div>
             </div>
-            
+
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsEditCompanyDialogOpen(false)}>
                 Anuluj
@@ -1060,12 +1245,14 @@ export default function CompaniesPage() {
           </DialogContent>
         </Dialog>
 
-        {PL_TAX_ANALYSIS_ENABLED && <TaxFormAnalysisDialog
-          companyId={selectedCompany.id}
-          companyName={selectedCompany.name}
-          open={analysisOpen}
-          onOpenChange={setAnalysisOpen}
-        />}
+        {PL_TAX_ANALYSIS_ENABLED && (
+          <TaxFormAnalysisDialog
+            companyId={selectedCompany.id}
+            companyName={selectedCompany.name}
+            open={analysisOpen}
+            onOpenChange={setAnalysisOpen}
+          />
+        )}
         {addCompanyDialog}
       </div>
     )
@@ -1074,13 +1261,24 @@ export default function CompaniesPage() {
   // WIDOK LISTY FIRM (gdy użytkownik ma więcej niż 1 firmę)
   return (
     <div className="space-y-6">
+      <ClientsPageTabs />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{viewMode === 'accountant' ? 'Moi klienci' : 'Moje firmy'} <InfoTip icon="help" label="Co tu widać?">{viewMode === 'accountant' ? 'Firmy obsługiwane przez biuro i osoby z dostępem' : 'Zarządzaj firmami i użytkownikami'}</InfoTip></h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {viewMode === 'accountant' ? 'Moi klienci' : 'Moje firmy'}{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              {viewMode === 'accountant'
+                ? 'Firmy obsługiwane przez biuro i osoby z dostępem'
+                : 'Zarządzaj firmami i użytkownikami'}
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {viewMode === 'accountant' && (
             <>
+              <Button variant="outline" asChild>
+                <Link href="/my-link">Zaproś klienta</Link>
+              </Button>
               <Button variant="outline" asChild>
                 <Link href="/companies/statusy">Tablica statusów</Link>
               </Button>
@@ -1109,7 +1307,7 @@ export default function CompaniesPage() {
               <Input
                 placeholder="Szukaj firmy..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={e => setSearchQuery(e.target.value)}
                 className="pl-9"
               />
             </div>
@@ -1117,19 +1315,23 @@ export default function CompaniesPage() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredCompanies.map((company) => {
+            {filteredCompanies.map(company => {
               const userRole = company.user_role
               const RoleIcon = roleIcons[userRole] || Users
-              
+
               return (
-                <Card 
-                  key={company.id} 
+                <Card
+                  key={company.id}
                   role="button"
                   tabIndex={0}
                   aria-pressed={activeCompany?.id === company.id}
-                  title={activeCompany?.id === company.id ? 'Ta firma jest wybrana' : 'Kliknij, aby pracować na tej firmie'}
+                  title={
+                    activeCompany?.id === company.id
+                      ? 'Ta firma jest wybrana – kliknij, aby otworzyć jej panel'
+                      : 'Kliknij, aby pracować na tej firmie'
+                  }
                   onClick={() => selectCompany(company)}
-                  onKeyDown={(e) => {
+                  onKeyDown={e => {
                     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault()
                       selectCompany(company)
@@ -1145,11 +1347,20 @@ export default function CompaniesPage() {
                           <Building2 className="h-5 w-5 text-primary" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold truncate">{company.name}</h3>
+                          <h3
+                            className="line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]"
+                            title={company.name}
+                          >
+                            {company.name}
+                          </h3>
                           <p className="text-xs text-muted-foreground">NIP: {company.nip}</p>
                         </div>
                       </div>
-                      <div className="flex items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      <div
+                        className="flex items-center"
+                        onClick={e => e.stopPropagation()}
+                        onKeyDown={e => e.stopPropagation()}
+                      >
                         {viewMode === 'accountant' && (
                           <Button
                             variant="ghost"
@@ -1171,11 +1382,11 @@ export default function CompaniesPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        {(userRole === 'company_owner' || userRole === 'company_admin' || currentUser?.role === 'super_admin') && (
-                          <DeleteCompanyButton
-                            company={company}
-                            onDeleted={() => handleCompanyDeleted(company.id)}
-                          />
+                        {(userRole === 'company_owner' ||
+                          userRole === 'company_admin' ||
+                          company.can_delete ||
+                          currentUser?.role === 'super_admin') && (
+                          <DeleteCompanyButton company={company} onDeleted={() => handleCompanyDeleted(company.id)} />
                         )}
                       </div>
                     </div>
@@ -1183,7 +1394,7 @@ export default function CompaniesPage() {
                     {/* Dane firmy */}
                     <div className="space-y-2 text-sm">
                       {company.regon && (
-                        <div className="flex justify-between">
+                        <div className="flex justify-between gap-3">
                           <span className="text-muted-foreground">REGON:</span>
                           <span className="font-medium">{company.regon}</span>
                         </div>
@@ -1194,25 +1405,22 @@ export default function CompaniesPage() {
                           <span className="font-medium">{company.krs}</span>
                         </div>
                       )}
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Miasto:</span>
-                        <span className="font-medium">{company.city || '-'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Kod:</span>
-                        <span className="font-medium">{company.postal_code || '-'}</span>
-                      </div>
-                      {company.address && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Adres:</span>
-                          <span className="font-medium text-right truncate">{company.address}</span>
-                        </div>
-                      )}
+                      {(() => {
+                        const street = streetOnly(company.address, company.city, company.postal_code)
+                        const place = [company.postal_code, company.city].filter(Boolean).join(' ')
+                        return (
+                          <div className="flex justify-between gap-3">
+                            <span className="shrink-0 text-muted-foreground">Adres:</span>
+                            <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">
+                              {street && <span className="block">{street}</span>}
+                              <span className="block">{place || (street ? '' : '-')}</span>
+                            </span>
+                          </div>
+                        )
+                      })()}
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Forma:</span>
-                        <span className="font-medium">
-                          {companyFormSummary(company)}
-                        </span>
+                        <span className="font-medium">{companyFormSummary(company)}</span>
                       </div>
                     </div>
 
@@ -1233,19 +1441,44 @@ export default function CompaniesPage() {
                           Czynny VAT
                         </Badge>
                       )}
+                      {viewMode === 'accountant' && company.no_owner && (
+                        <Link
+                          href={`/companies/${company.id}#wlasciciel`}
+                          onClick={e => e.stopPropagation()}
+                          onKeyDown={e => e.stopPropagation()}
+                        >
+                          <Badge variant="outline" className="text-xs text-muted-foreground">
+                            Klient bez konta
+                          </Badge>
+                        </Link>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
               )
             })}
-            
+
             {/* Add Company Card */}
-            <Card 
+            <Card
               className="cursor-pointer border-dashed hover:border-primary hover:bg-muted/50 transition-colors"
               onClick={() => {
                 setNewCompany({
-                  name: '', nip: '', regon: '', krs: '', address: '', street: '',
-                  city: '', postal_code: '', voivodeship: '', legal_form: null, tax_form: 'not_set', ryczalt_rate: null, accounting_records: null, pkd_main: null, ip_box: false, vat_payer: true,
+                  name: '',
+                  nip: '',
+                  regon: '',
+                  krs: '',
+                  address: '',
+                  street: '',
+                  city: '',
+                  postal_code: '',
+                  voivodeship: '',
+                  legal_form: null,
+                  tax_form: 'not_set',
+                  ryczalt_rate: null,
+                  accounting_records: null,
+                  pkd_main: null,
+                  ip_box: false,
+                  vat_payer: true,
                 })
                 setNipError(null)
                 setSaveError(null)
@@ -1267,9 +1500,26 @@ export default function CompaniesPage() {
         <ServiceFeeDialog
           client={serviceFeeCompany}
           open={!!serviceFeeCompany}
-          onOpenChange={(o) => !o && setServiceFeeCompany(null)}
+          onOpenChange={o => !o && setServiceFeeCompany(null)}
         />
       )}
     </div>
   )
+}
+
+/** Ulica z adresu firmy bez powtórzonego miasta i kodu (te są w drugiej linii karty). */
+function streetOnly(address?: string | null, city?: string | null, postal?: string | null): string {
+  if (!address) return ''
+  const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ')
+  const drop = new Set(
+    [city, postal, postal && city ? `${postal} ${city}` : null, postal && city ? `${city} ${postal}` : null]
+      .filter((v): v is string => !!v && !!v.trim())
+      .map(norm),
+  )
+  const parts = address
+    .split(',')
+    .map(p => p.trim())
+    .filter(Boolean)
+  const kept = parts.filter((p, i) => i === 0 || !drop.has(norm(p)))
+  return kept.join(', ')
 }

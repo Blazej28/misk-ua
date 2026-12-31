@@ -43,7 +43,11 @@ export function buildSupplierRules(decisions: ManualDecision[], min = RULE_MIN_A
   return rules
 }
 
-export function ruleFor(rules: Map<string, string>, nip: string | null | undefined, name: string | null | undefined): string | null {
+export function ruleFor(
+  rules: Map<string, string>,
+  nip: string | null | undefined,
+  name: string | null | undefined,
+): string | null {
   const key = supplierKey(nip, name)
   return key ? (rules.get(key) ?? null) : null
 }

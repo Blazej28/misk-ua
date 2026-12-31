@@ -33,7 +33,14 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }))
 
-import { EMAIL_MAX, IP_MAX, clearLoginFailures, loginBlocked, recordLoginFailure } from '@/lib/auth/login-throttle'
+import {
+  EMAIL_GLOBAL_MAX,
+  EMAIL_MAX,
+  IP_MAX,
+  clearLoginFailures,
+  loginBlocked,
+  recordLoginFailure,
+} from '@/lib/auth/login-throttle'
 import { isSafeInlineType } from '@/lib/storage/safe-inline'
 
 beforeEach(() => {
@@ -42,8 +49,14 @@ beforeEach(() => {
 })
 
 describe('limit nieudanych logowań w bazie', () => {
-  it('blokuje konto po EMAIL_MAX nieudanych próbach, także z różnych adresów IP', async () => {
-    for (let i = 0; i < EMAIL_MAX; i++) await recordLoginFailure('Jan@Firma.pl', `10.0.0.${i}`)
+  it('obcy z jednego adresu blokuje tylko siebie, nie właściciela konta (D1-04)', async () => {
+    for (let i = 0; i < EMAIL_MAX; i++) await recordLoginFailure('Jan@Firma.pl', '6.6.6.6')
+    expect(await loginBlocked('jan@firma.pl', '6.6.6.6')).toBe(true)
+    expect(await loginBlocked('jan@firma.pl', '10.9.9.9')).toBe(false)
+  })
+
+  it('blokuje konto po EMAIL_GLOBAL_MAX próbach z wielu adresów IP', async () => {
+    for (let i = 0; i < EMAIL_GLOBAL_MAX; i++) await recordLoginFailure('Jan@Firma.pl', `10.0.${i >> 8}.${i & 255}`)
     expect(await loginBlocked('jan@firma.pl', '10.9.9.9')).toBe(true)
     expect(await loginBlocked('inna@firma.pl', '10.9.9.9')).toBe(false)
   })
@@ -57,7 +70,7 @@ describe('limit nieudanych logowań w bazie', () => {
   it('udane logowanie zeruje licznik konta', async () => {
     for (let i = 0; i < EMAIL_MAX; i++) await recordLoginFailure('jan@firma.pl', '1.1.1.1')
     await clearLoginFailures('jan@firma.pl')
-    expect(await loginBlocked('jan@firma.pl', '2.2.2.2')).toBe(false)
+    expect(await loginBlocked('jan@firma.pl', '1.1.1.1')).toBe(false)
   })
 
   it('nie zapisuje e-maila ani IP wprost', async () => {
@@ -75,7 +88,16 @@ describe('limit nieudanych logowań w bazie', () => {
 
 describe('pliki pokazywane w przeglądarce (/api/files)', () => {
   it('zdjęcia i PDF tak, SVG/HTML/XML nie', () => {
-    for (const t of ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'IMAGE/JPEG; charset=binary']) expect(isSafeInlineType(t)).toBe(true)
-    for (const t of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/xml', 'application/octet-stream', 'text/javascript']) expect(isSafeInlineType(t)).toBe(false)
+    for (const t of ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'IMAGE/JPEG; charset=binary'])
+      expect(isSafeInlineType(t)).toBe(true)
+    for (const t of [
+      'image/svg+xml',
+      'text/html',
+      'application/xhtml+xml',
+      'text/xml',
+      'application/octet-stream',
+      'text/javascript',
+    ])
+      expect(isSafeInlineType(t)).toBe(false)
   })
 })

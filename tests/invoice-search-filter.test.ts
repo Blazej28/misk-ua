@@ -10,7 +10,9 @@ describe('invoiceSearchOr', () => {
     expect(invoiceSearchOr('(),%', F, N)).toBeNull()
   })
   it('jedno słowo: szuka we wszystkich polach', () => {
-    expect(invoiceSearchOr('Castorama', F, N)).toBe('invoice_number.ilike.*Castorama*,seller_name.ilike.*Castorama*,seller_nip.ilike.*Castorama*')
+    expect(invoiceSearchOr('Castorama', F, N)).toBe(
+      'invoice_number.ilike.*Castorama*,seller_name.ilike.*Castorama*,seller_nip.ilike.*Castorama*',
+    )
   })
   it('kilka słów: każde musi wystąpić', () => {
     expect(invoiceSearchOr('castorama polska', F, N)).toBe(
@@ -18,9 +20,13 @@ describe('invoiceSearchOr', () => {
     )
   })
   it('NIP z kreskami i PL: same cyfry', () => {
-    expect(invoiceSearchOr('PL 526-104-08-28', F, N)).toBe('invoice_number.ilike.*5261040828*,seller_name.ilike.*5261040828*,seller_nip.ilike.*5261040828*')
+    expect(invoiceSearchOr('PL 526-104-08-28', F, N)).toBe(
+      'invoice_number.ilike.*5261040828*,seller_name.ilike.*5261040828*,seller_nip.ilike.*5261040828*',
+    )
   })
   it('znaki psujące filtr są pomijane', () => {
-    expect(invoiceSearchOr('Budmat (Sp, z o.o.)', ['seller_name'], [])).toBe('and(or(seller_name.ilike.*Budmat*),or(seller_name.ilike.*Sp*),or(seller_name.ilike.*z*),or(seller_name.ilike.*o.o.*))')
+    expect(invoiceSearchOr('Budmat (Sp, z o.o.)', ['seller_name'], [])).toBe(
+      'and(or(seller_name.ilike.*Budmat*),or(seller_name.ilike.*Sp*),or(seller_name.ilike.*z*),or(seller_name.ilike.*o.o.*))',
+    )
   })
 })

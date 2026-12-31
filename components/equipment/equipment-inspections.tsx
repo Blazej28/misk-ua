@@ -326,7 +326,12 @@ function InspectionDialog({
           {!fixedSubject && (
             <div className="space-y-1">
               <Label>{ET.subject}</Label>
-              <select className={selectCls} value={form.subject} onChange={e => set('subject', e.target.value)}>
+              <select
+                aria-label={ET.subject}
+                className={selectCls}
+                value={form.subject}
+                onChange={e => set('subject', e.target.value)}
+              >
                 <option value="">{ET.subjectPick}</option>
                 {groups.map(g => {
                   const items = pickable.filter(s => s.kind === g)
@@ -348,6 +353,7 @@ function InspectionDialog({
             <div className="space-y-1">
               <Label>{ET.subjectName}</Label>
               <Input
+                aria-label={ET.subjectName}
                 value={form.subjectName}
                 maxLength={200}
                 placeholder={ET.subjectNamePlaceholder}
@@ -358,6 +364,7 @@ function InspectionDialog({
           <div className="space-y-1">
             <Label>{ET.kind}</Label>
             <select
+              aria-label={ET.kind}
               className={selectCls}
               value={form.kind}
               onChange={e => set('kind', e.target.value as InspectionKind)}
@@ -373,6 +380,7 @@ function InspectionDialog({
             <div className="space-y-1">
               <Label>{ET.deviceCategory}</Label>
               <select
+                aria-label={ET.deviceCategory}
                 className={selectCls}
                 value={form.deviceCategory}
                 onChange={e => set('deviceCategory', e.target.value as DeviceCategory | '')}
@@ -389,11 +397,17 @@ function InspectionDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>{ET.registryNumber}</Label>
-              <Input value={form.registryNumber} maxLength={60} onChange={e => set('registryNumber', e.target.value)} />
+              <Input
+                aria-label={ET.registryNumber}
+                value={form.registryNumber}
+                maxLength={60}
+                onChange={e => set('registryNumber', e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>{ET.inspector}</Label>
               <Input
+                aria-label={ET.inspector}
                 value={form.inspector}
                 maxLength={200}
                 placeholder={ET.inspectorPlaceholder}
@@ -402,11 +416,21 @@ function InspectionDialog({
             </div>
             <div className="space-y-1">
               <Label>{ET.lastDate}</Label>
-              <Input type="date" value={form.lastDate} onChange={e => set('lastDate', e.target.value)} />
+              <Input
+                aria-label={ET.lastDate}
+                type="date"
+                value={form.lastDate}
+                onChange={e => set('lastDate', e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>{ET.dueDate}</Label>
-              <Input type="date" value={form.dueDate} onChange={e => set('dueDate', e.target.value)} />
+              <Input
+                aria-label={ET.dueDate}
+                type="date"
+                value={form.dueDate}
+                onChange={e => set('dueDate', e.target.value)}
+              />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{ET.dueHint}</p>
@@ -426,6 +450,7 @@ function InspectionDialog({
           <div className="space-y-1">
             <Label>{ET.notes}</Label>
             <Textarea
+              aria-label={ET.notes}
               rows={2}
               value={form.notes}
               maxLength={1000}
@@ -564,9 +589,16 @@ export function EquipmentInspectionsPage() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" value={q} placeholder={ET.search} onChange={e => setQ(e.target.value)} />
+          <Input
+            aria-label={ET.search}
+            className="pl-8"
+            value={q}
+            placeholder={ET.search}
+            onChange={e => setQ(e.target.value)}
+          />
         </div>
         <select
+          aria-label="Pokaż"
           className={`${selectCls} w-auto`}
           value={only}
           onChange={e => setOnly(e.target.value as 'all' | 'soon')}

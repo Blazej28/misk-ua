@@ -1,8 +1,16 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/company-access'
 import { activityPaths, companyIndustry, surveyParticipant } from '@/lib/value-survey/server'
-import { clampPingSeconds, isSurveyDue, parseSurveyAnswers, snoozedNextShow, usedModules, type SurveyState } from '@/lib/value-survey/core'
+import {
+  clampPingSeconds,
+  isSurveyDue,
+  parseSurveyAnswers,
+  snoozedNextShow,
+  usedModules,
+  type SurveyState,
+} from '@/lib/value-survey/core'
 import { SURVEY_TEXTS } from '@/lib/value-survey/texts'
 
 export const dynamic = 'force-dynamic'
@@ -43,7 +51,13 @@ export async function GET(request: NextRequest) {
     extra = { industryKnown: !!industry, usedModules: usedModules(paths) }
   }
   return NextResponse.json(
-    { enabled: !row?.completed_at, completed: !!row?.completed_at, due, activeSeconds: row?.active_seconds ?? 0, ...extra },
+    {
+      enabled: !row?.completed_at,
+      completed: !!row?.completed_at,
+      due,
+      activeSeconds: row?.active_seconds ?? 0,
+      ...extra,
+    },
     { headers: NO_STORE },
   )
 }
@@ -67,21 +81,41 @@ export async function POST(request: NextRequest) {
   if (action === 'ping') {
     if (row?.completed_at) return NextResponse.json({ enabled: false, completed: true }, { headers: NO_STORE })
     const seconds = clampPingSeconds(body?.seconds, row?.last_ping_at)
-    const { data, error } = await supabase.rpc('value_survey_add_seconds', { p_user: p.userId, p_company: p.companyId, p_mode: p.mode, p_seconds: seconds })
+    const { data, error } = await supabase.rpc('value_survey_add_seconds', {
+      p_user: p.userId,
+      p_company: p.companyId,
+      p_mode: p.mode,
+      p_seconds: seconds,
+    })
     if (error) {
       console.error('[ankieta-wartosci] ping', error.message)
       return NextResponse.json({ enabled: true, due: false }, { headers: NO_STORE })
     }
     const s = (Array.isArray(data) ? data[0] : data) as SurveyState | null
-    return NextResponse.json({ enabled: true, due: isSurveyDue(s), activeSeconds: s?.active_seconds ?? 0 }, { headers: NO_STORE })
+    return NextResponse.json(
+      { enabled: true, due: isSurveyDue(s), activeSeconds: s?.active_seconds ?? 0 },
+      { headers: NO_STORE },
+    )
   }
 
-  if (!row) return NextResponse.json({ success: false, error: SURVEY_TEXTS.errors.notAvailable }, { status: 400, headers: NO_STORE })
-  if (row.completed_at) return NextResponse.json({ success: false, error: SURVEY_TEXTS.errors.already, completed: true }, { status: 409, headers: NO_STORE })
+  if (!row)
+    return NextResponse.json(
+      { success: false, error: SURVEY_TEXTS.errors.notAvailable },
+      { status: 400, headers: NO_STORE },
+    )
+  if (row.completed_at)
+    return NextResponse.json(
+      { success: false, error: SURVEY_TEXTS.errors.already, completed: true },
+      { status: 409, headers: NO_STORE },
+    )
 
   if (action === 'shown') {
     if (!row.first_shown_at) {
-      await supabase.from('value_survey').update({ first_shown_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('user_id', p.userId).is('first_shown_at', null)
+      await supabase
+        .from('value_survey')
+        .update({ first_shown_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('user_id', p.userId)
+        .is('first_shown_at', null)
     }
     return NextResponse.json({ success: true }, { headers: NO_STORE })
   }
@@ -89,16 +123,25 @@ export async function POST(request: NextRequest) {
   if (action === 'later') {
     await supabase
       .from('value_survey')
-      .update({ next_show_seconds: snoozedNextShow(row.active_seconds), dismiss_count: (row.dismiss_count ?? 0) + 1, updated_at: new Date().toISOString() })
+      .update({
+        next_show_seconds: snoozedNextShow(row.active_seconds),
+        dismiss_count: (row.dismiss_count ?? 0) + 1,
+        updated_at: new Date().toISOString(),
+      })
       .eq('user_id', p.userId)
       .is('completed_at', null)
     return NextResponse.json({ success: true }, { headers: NO_STORE })
   }
 
   if (action === 'submit') {
-    if (!isSurveyDue(row)) return NextResponse.json({ success: false, error: SURVEY_TEXTS.errors.notAvailable }, { status: 400, headers: NO_STORE })
+    if (!isSurveyDue(row))
+      return NextResponse.json(
+        { success: false, error: SURVEY_TEXTS.errors.notAvailable },
+        { status: 400, headers: NO_STORE },
+      )
     const parsed = parseSurveyAnswers(body?.answers)
-    if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400, headers: NO_STORE })
+    if (!parsed.ok)
+      return NextResponse.json({ success: false, error: parsed.error }, { status: 400, headers: NO_STORE })
     const a = parsed.answers
     const fromPkd = await companyIndustry(p.companyId)
     const now = new Date().toISOString()
@@ -126,11 +169,18 @@ export async function POST(request: NextRequest) {
       .select('user_id')
     if (error) {
       console.error('[ankieta-wartosci] submit', error.message)
-      return NextResponse.json({ success: false, error: SURVEY_TEXTS.errors.generic }, { status: 500, headers: NO_STORE })
+      return NextResponse.json(
+        { success: false, error: SURVEY_TEXTS.errors.generic },
+        { status: 500, headers: NO_STORE },
+      )
     }
-    if (!data?.length) return NextResponse.json({ success: false, error: SURVEY_TEXTS.errors.already, completed: true }, { status: 409, headers: NO_STORE })
+    if (!data?.length)
+      return NextResponse.json(
+        { success: false, error: SURVEY_TEXTS.errors.already, completed: true },
+        { status: 409, headers: NO_STORE },
+      )
     return NextResponse.json({ success: true }, { headers: NO_STORE })
   }
 
-  return NextResponse.json({ success: false, error: 'Nieznana akcja' }, { status: 400, headers: NO_STORE })
+  return apiError(400, 'unknown_action')
 }

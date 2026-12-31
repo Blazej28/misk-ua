@@ -3,6 +3,7 @@ import type { NextResponse } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
+import { hiddenHrDocumentIds } from '@/lib/documents/hr-only'
 import { requireHrAccess } from '@/lib/hr/access'
 import type { SessionUser } from '@/lib/session'
 import { fileRouteUrl, isSafeBlobPath } from '@/lib/storage/private-blob'
@@ -37,7 +38,7 @@ export interface StampRow {
 
 /** Brak tabeli (migracja nieuruchomiona) → czytelny komunikat zamiast błędu 500. */
 export const missingTable = (e: { code?: string; message?: string } | null | undefined) =>
-  !!e && (e.code === '42P01' || e.code === 'PGRST205' || /company_stamp/.test(e.message ?? ''))
+  e?.code === '42P01' || e?.code === 'PGRST205'
 
 /**
  * Dostęp do pieczątek firmy. Zarządza (dodaje, udostępnia, usuwa) tylko Właściciel albo Administrator –
@@ -49,17 +50,27 @@ export async function stampAccess(companyId: string | null | undefined) {
   if (g.error) return { error: g.error }
   const user = g.access.user
   const db = createServiceRoleClient()
-  const { data: rows } = await db.from('company_users').select('role').eq('company_id', companyId!).eq('user_id', user.id)
+  const { data: rows } = await db
+    .from('company_users')
+    .select('role')
+    .eq('company_id', companyId!)
+    .eq('user_id', user.id)
   const roles = (rows ?? []).map(r => r.role as string)
   const canManage = !g.access.previewBy && roles.some(r => r === 'company_owner' || r === 'company_admin')
   return { access: { user, companyId: companyId!, canManage, preview: !!g.access.previewBy, db } }
 }
 
-export const canUseStamp = (s: Pick<StampRow, 'allowed_user_ids'>, userId: string) => (s.allowed_user_ids ?? []).includes(userId)
+export const canUseStamp = (s: Pick<StampRow, 'allowed_user_ids'>, userId: string) =>
+  (s.allowed_user_ids ?? []).includes(userId)
 
 export async function loadStamp(db: Db, id: string): Promise<StampRow | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null
-  const { data } = await db.from('company_stamps').select(`${STAMP_COLUMNS}, storage_path`).eq('id', id).is('deleted_at', null).maybeSingle()
+  const { data } = await db
+    .from('company_stamps')
+    .select(`${STAMP_COLUMNS}, storage_path`)
+    .eq('id', id)
+    .is('deleted_at', null)
+    .maybeSingle()
   return (data as StampRow | null) ?? null
 }
 
@@ -77,7 +88,14 @@ export const sha256 = (bytes: Uint8Array) => crypto.createHash('sha256').update(
 /** Dokument źródłowy do podpisania pieczątką: plik PDF + dane do zapisania wyniku. */
 export type Source =
   | { kind: 'document'; id: string; companyId: string; name: string; bytes: Uint8Array; row: Record<string, unknown> }
-  | { kind: 'hr_document'; id: string; companyId: string; name: string; bytes: Uint8Array; row: Record<string, unknown> }
+  | {
+      kind: 'hr_document'
+      id: string
+      companyId: string
+      name: string
+      bytes: Uint8Array
+      row: Record<string, unknown>
+    }
 
 type Err = { error: NextResponse }
 type SourceResult = { source: Source; user: SessionUser } | Err
@@ -85,7 +103,11 @@ type SourceResult = { source: Source; user: SessionUser } | Err
 /** Wczytuje PDF z „Moje dokumenty” (documents) albo z kartoteki pracownika (attendance_worker_documents), sprawdzając dostęp. */
 export async function loadSource(kind: string, id: string): Promise<SourceResult>
 export async function loadSource(kind: string, id: string, opts: { urlOnly: true }): Promise<{ url: string } | Err>
-export async function loadSource(kind: string, id: string, opts?: { urlOnly: true }): Promise<SourceResult | { url: string } | Err> {
+export async function loadSource(
+  kind: string,
+  id: string,
+  opts?: { urlOnly: true },
+): Promise<SourceResult | { url: string } | Err> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return { error: jsonError(404, ST.errNoFile) }
   const db = createServiceRoleClient()
   if (kind === 'document') {
@@ -94,6 +116,8 @@ export async function loadSource(kind: string, id: string, opts?: { urlOnly: tru
     const g = await requireCompanyAccess(row.company_id as string, { view: 'documents', ownOnly: true })
     if (g.error) return { error: g.error }
     if (g.access.ownOnly && row.uploaded_by !== g.access.user.id) return { error: jsonError(404, ST.errNoFile) }
+    if ((await hiddenHrDocumentIds(g.access, row.company_id as string)).has(id))
+      return { error: jsonError(404, ST.errNoFile) }
     const path = blobPathOf(row)
     if (!path) return { error: jsonError(404, ST.errNoFile) }
     if (opts?.urlOnly) return { url: fileRouteUrl(path) }
@@ -101,7 +125,14 @@ export async function loadSource(kind: string, id: string, opts?: { urlOnly: tru
     if (!bytes) return { error: jsonError(404, ST.errNoFile) }
     return {
       user: g.access.user,
-      source: { kind, id, companyId: row.company_id as string, name: String(row.file_name || row.original_file_name || 'dokument.pdf'), bytes, row },
+      source: {
+        kind,
+        id,
+        companyId: row.company_id as string,
+        name: String(row.file_name || row.original_file_name || 'dokument.pdf'),
+        bytes,
+        row,
+      },
     }
   }
   if (kind === 'hr_document') {
@@ -117,7 +148,14 @@ export async function loadSource(kind: string, id: string, opts?: { urlOnly: tru
     if (!blob) return { error: jsonError(404, ST.errNoFile) }
     return {
       user: g.access.user,
-      source: { kind, id, companyId: row.company_id as string, name: String(row.name || 'umowa.pdf'), bytes: new Uint8Array(await blob.arrayBuffer()), row },
+      source: {
+        kind,
+        id,
+        companyId: row.company_id as string,
+        name: String(row.name || 'umowa.pdf'),
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        row,
+      },
     }
   }
   return { error: jsonError(400, ST.errNoFile) }
@@ -149,13 +187,22 @@ export function stampedName(name: string) {
 }
 
 export function nowLabel(d = new Date()) {
-  return d.toLocaleString(ST.locale, { timeZone: ST.timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleString(ST.locale, {
+    timeZone: ST.timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 export function parseIds(raw: unknown): string[] {
   try {
     const v = typeof raw === 'string' ? JSON.parse(raw) : raw
-    return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))].slice(0, 50) : []
+    return Array.isArray(v)
+      ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))].slice(0, 50)
+      : []
   } catch {
     return []
   }

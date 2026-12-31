@@ -6,7 +6,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
 import { CATEGORY_DOT_CLASS, CategoryBadge, type CategoryRow } from './category-ui'
@@ -109,7 +116,9 @@ export function CategoriesSettingsTab({
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ categories: CategoryRow[]; industry?: string | null; ai_categorize?: boolean }>(`${T.base}?company_id=${companyId}`)
+      const r = await api<{ categories: CategoryRow[]; industry?: string | null; ai_categorize?: boolean }>(
+        `${T.base}?company_id=${companyId}`,
+      )
       setRows(r.categories)
       if (isCat) setFit({ industry: r.industry ?? null, ai: !!r.ai_categorize })
     } catch (e) {
@@ -193,7 +202,10 @@ export function CategoriesSettingsTab({
   const setSpread = async (c: CategoryRow, mode: SpreadMode | null, months: number | null) => {
     setRows(rs => rs?.map(r => (r.id === c.id ? { ...r, cost_spread: mode, spread_months: months } : r)) ?? rs)
     try {
-      await api(`${T.base}/${c.id}`, { method: 'PUT', body: JSON.stringify({ cost_spread: mode, spread_months: months }) })
+      await api(`${T.base}/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ cost_spread: mode, spread_months: months }),
+      })
       toast.success('Zapisano sposób rozłożenia kosztu')
     } catch (e) {
       toast.error((e as Error).message)
@@ -232,25 +244,28 @@ export function CategoriesSettingsTab({
           {isCat ? <Tags className="h-4 w-4" /> : <Layers className="h-4 w-4" />} {T.title}
         </CardTitle>
         {isCat ? (
-        <CardDescription>
-          Każda firma ma własną listę. Kategorię wybierasz na fakturze zakupowej, a lista zakupów filtruje się po kategorii. Kategorii
-          przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo archiwizujesz. Faktury nigdy nie są usuwane.
-          Przy każdej kategorii ustawisz, jak liczyć koszt w zestawieniu kosztów ogólnych: jednorazowo, jako stały koszt miesięczny
-          albo rozłożony na kilka miesięcy (np. polisa roczna na 12).
-          {fit.industry && (
-            <span className="mt-2 flex items-start gap-1.5 text-foreground">
-              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" />
-              <span>
-                Lista dobrana do branży firmy: {fit.industry} (wg PKD).
-                {fit.ai && ' AI samo przypisuje kategorie nowym fakturom zakupowym z KSeF – takie faktury mają znaczek ✦. Gdy poprawisz kategorię, AI weźmie to pod uwagę przy kolejnych.'}
+          <CardDescription>
+            Każda firma ma własną listę. Kategorię wybierasz na fakturze zakupowej, a lista zakupów filtruje się po
+            kategorii. Kategorii przypisanej do faktur nie da się po prostu skasować: zamieniasz ją na inną albo
+            archiwizujesz. Faktury nigdy nie są usuwane. Przy każdej kategorii ustawisz, jak liczyć koszt w zestawieniu
+            kosztów ogólnych: jednorazowo, jako stały koszt miesięczny albo rozłożony na kilka miesięcy (np. polisa
+            roczna na 12).
+            {fit.industry && (
+              <span className="mt-2 flex items-start gap-1.5 text-foreground">
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" />
+                <span>
+                  Lista dobrana do branży firmy: {fit.industry} (wg PKD).
+                  {fit.ai &&
+                    ' AI samo przypisuje kategorie nowym fakturom zakupowym z KSeF – takie faktury mają znaczek ✦. Gdy poprawisz kategorię, AI weźmie to pod uwagę przy kolejnych.'}
+                </span>
               </span>
-            </span>
-          )}
-        </CardDescription>
+            )}
+          </CardDescription>
         ) : (
           <CardDescription>
-            Zakres prac to trzecia lista przy fakturze zakupowej, obok kategorii i projektu (też przy pozycjach faktury „KILKA”). Każda firma
-            ma własną listę. Zakresu przypisanego do faktur nie da się po prostu skasować: zamieniasz go na inny albo archiwizujesz.
+            Zakres prac to trzecia lista przy fakturze zakupowej, obok kategorii i projektu (też przy pozycjach faktury
+            „KILKA”). Każda firma ma własną listę. Zakresu przypisanego do faktur nie da się po prostu skasować:
+            zamieniasz go na inny albo archiwizujesz.
           </CardDescription>
         )}
       </CardHeader>
@@ -260,7 +275,10 @@ export function CategoriesSettingsTab({
             <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
           </p>
         ) : active.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{T.empty}{!readOnly && ' Dodaj pierwszą poniżej.'}</p>
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            {T.empty}
+            {!readOnly && ' Dodaj pierwszą poniżej.'}
+          </p>
         ) : (
           <ul className="divide-y rounded-lg border">
             {active.map((c, i) => (
@@ -279,63 +297,117 @@ export function CategoriesSettingsTab({
                     />
                     <ColorPicker value={editColor} onChange={setEditColor} />
                     <div className="ml-auto flex gap-1">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Zapisz" disabled={busy} onClick={() => save(c.id)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title="Zapisz"
+                        disabled={busy}
+                        onClick={() => save(c.id)}
+                      >
                         <Check className="h-4 w-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Anuluj" onClick={() => setEditId(null)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title="Anuluj"
+                        onClick={() => setEditId(null)}
+                      >
                         <X className="h-4 w-4" />
                       </Button>
                     </div>
                   </>
                 ) : (
                   <>
-                    {!readOnly && <div className="flex flex-col">
-                      <button type="button" className="text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label="W górę">
-                        ▲
-                      </button>
-                      <button type="button" className="text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === active.length - 1} onClick={() => move(i, 1)} aria-label="W dół">
-                        ▼
-                      </button>
-                    </div>}
+                    {!readOnly && (
+                      <div className="flex">
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          disabled={i === 0}
+                          onClick={() => move(i, -1)}
+                          aria-label="W górę"
+                        >
+                          ▲
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-xs leading-none text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          disabled={i === active.length - 1}
+                          onClick={() => move(i, 1)}
+                          aria-label="W dół"
+                        >
+                          ▼
+                        </button>
+                      </div>
+                    )}
                     <CategoryBadge category={c} />
-                    <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
-                    {isCat ? <div className="ml-auto flex items-center gap-2" title="Jak liczyć koszt w zestawieniu kosztów ogólnych">
-                      {readOnly ? (
-                        <span className="text-xs text-muted-foreground">
-                          {c.cost_spread ? spreadText(c.cost_spread, c.spread_months) : spreadText(suggestSpread(c.name).mode, suggestSpread(c.name).months)}
-                        </span>
-                      ) : (
-                        <CostSpreadSelect
-                          compact
-                          mode={c.cost_spread ?? null}
-                          months={c.spread_months ?? null}
-                          autoLabel={categoryDefaultLabel(c.name)}
-                          disabled={busy}
-                          onChange={(m, n) => setSpread(c, m, n)}
-                        />
-                      )}
-                    </div> : <div className="ml-auto" />}
-                    {!readOnly && <div className="flex gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        title="Edytuj"
-                        onClick={() => {
-                          setEditId(c.id)
-                          setEditName(c.name)
-                          setEditColor(c.color)
-                        }}
+                    <span className="text-xs text-muted-foreground">
+                      {c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}
+                    </span>
+                    {isCat ? (
+                      <div
+                        className="ml-auto flex items-center gap-2"
+                        title="Jak liczyć koszt w zestawieniu kosztów ogólnych"
                       >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title="Archiwizuj" disabled={busy} onClick={() => setArchived(c, true)}>
-                        <Archive className="h-4 w-4" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Usuń" disabled={busy} onClick={() => remove(c)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>}
+                        {readOnly ? (
+                          <span className="text-xs text-muted-foreground">
+                            {c.cost_spread
+                              ? spreadText(c.cost_spread, c.spread_months)
+                              : spreadText(suggestSpread(c.name).mode, suggestSpread(c.name).months)}
+                          </span>
+                        ) : (
+                          <CostSpreadSelect
+                            compact
+                            mode={c.cost_spread ?? null}
+                            months={c.spread_months ?? null}
+                            autoLabel={categoryDefaultLabel(c.name)}
+                            disabled={busy}
+                            onChange={(m, n) => setSpread(c, m, n)}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="ml-auto" />
+                    )}
+                    {!readOnly && (
+                      <div className="flex gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          title="Edytuj"
+                          onClick={() => {
+                            setEditId(c.id)
+                            setEditName(c.name)
+                            setEditColor(c.color)
+                          }}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          title="Archiwizuj"
+                          disabled={busy}
+                          onClick={() => setArchived(c, true)}
+                        >
+                          <Archive className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-destructive"
+                          title="Usuń"
+                          disabled={busy}
+                          onClick={() => remove(c)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
                   </>
                 )}
               </li>
@@ -350,13 +422,28 @@ export function CategoriesSettingsTab({
               {archived.map(c => (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2 opacity-75">
                   <CategoryBadge category={c} />
-                  <span className="text-xs text-muted-foreground">{c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {c.invoice_count ? `${c.invoice_count} faktur` : 'nieużywana'}
+                  </span>
                   {!readOnly && (
                     <div className="ml-auto flex gap-1">
-                      <Button size="sm" variant="ghost" className="h-8" disabled={busy} onClick={() => setArchived(c, false)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8"
+                        disabled={busy}
+                        onClick={() => setArchived(c, false)}
+                      >
                         <ArchiveRestore className="mr-1 h-4 w-4" /> Przywróć
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Usuń" disabled={busy} onClick={() => remove(c)}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        title="Usuń"
+                        disabled={busy}
+                        onClick={() => remove(c)}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
@@ -404,7 +491,9 @@ export function CategoriesSettingsTab({
                   .map(c => (
                     <SelectItem key={c.id} value={c.id}>
                       <span className="flex items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`} />
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[c.color] ?? CATEGORY_DOT_CLASS.slate}`}
+                        />
                         {c.name}
                       </span>
                     </SelectItem>

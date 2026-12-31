@@ -29,7 +29,17 @@ describe('linesFromFa', () => {
 
   it('bez pozycji w XML: jedna pozycja „Cała faktura”', () => {
     const out = linesFromFa([], { net_amount: 10, gross_amount: 12.3 })
-    expect(out).toEqual([{ line_no: 1, name: 'Cała faktura', quantity: null, unit: null, vat_rate: null, net_amount: 10, gross_amount: 12.3 }])
+    expect(out).toEqual([
+      {
+        line_no: 1,
+        name: 'Cała faktura',
+        quantity: null,
+        unit: null,
+        vat_rate: null,
+        net_amount: 10,
+        gross_amount: 12.3,
+      },
+    ])
   })
 
   it('powtórzone numery pozycji dostają unikalne numery', () => {
@@ -59,9 +69,21 @@ describe('groupLinesByInvoiceProject', () => {
 })
 
 describe('summarizeLines', () => {
-  const l = (net: number, gross: number, category_id: string | null, project_id: string | null = null) => ({ net_amount: net, gross_amount: gross, category_id, project_id, scope_id: null })
+  const l = (net: number, gross: number, category_id: string | null, project_id: string | null = null) => ({
+    net_amount: net,
+    gross_amount: gross,
+    category_id,
+    project_id,
+    scope_id: null,
+  })
   it('sumuje netto i brutto według kategorii, pozycje bez kategorii osobno', () => {
-    const rows = [l(1600, 1968, 'mat'), l(10.72, 13.19, 'uzyt'), l(4.06, 4.99, 'uzyt'), l(110, 135.3, 'mat'), l(1, 1.23, null)]
+    const rows = [
+      l(1600, 1968, 'mat'),
+      l(10.72, 13.19, 'uzyt'),
+      l(4.06, 4.99, 'uzyt'),
+      l(110, 135.3, 'mat'),
+      l(1, 1.23, null),
+    ]
     expect(summarizeLines(rows, 'category_id')).toEqual([
       { id: 'mat', net: 1710, gross: 2103.3, count: 2 },
       { id: 'uzyt', net: 14.78, gross: 18.18, count: 2 },

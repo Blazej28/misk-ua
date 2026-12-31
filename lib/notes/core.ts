@@ -14,9 +14,17 @@ export const NOTE_KINDS: Record<NoteKind, { label: string; title: string; prefix
 }
 
 export const NOTE_REASONS = [
-  { key: 'penalty', label: 'Kara umowna', hint: 'np. za opóźnienie w dostawie lub wykonaniu prac – podaj umowę i paragraf' },
+  {
+    key: 'penalty',
+    label: 'Kara umowna',
+    hint: 'np. za opóźnienie w dostawie lub wykonaniu prac – podaj umowę i paragraf',
+  },
   { key: 'damages', label: 'Odszkodowanie', hint: 'naprawienie szkody (np. uszkodzone mienie)' },
-  { key: 'recharge', label: 'Zwrot kosztów (refaktura bez VAT)', hint: 'koszty poniesione za kontrahenta, które nie są usługą (np. opłaty, mandat, cło)' },
+  {
+    key: 'recharge',
+    label: 'Zwrot kosztów (refaktura bez VAT)',
+    hint: 'koszty poniesione za kontrahenta, które nie są usługą (np. opłaty, mandat, cło)',
+  },
   { key: 'deposit', label: 'Kaucja / zabezpieczenie', hint: 'pobranie albo zwrot kaucji' },
   { key: 'interest', label: 'Odsetki', hint: 'odsetki za opóźnienie (szczegółowo: nota odsetkowa w Rozrachunkach)' },
   { key: 'claim', label: 'Uznanie reklamacji / roszczenia', hint: 'kwota uznana kontrahentowi poza fakturą' },
@@ -65,7 +73,9 @@ export function nextNoteNumber(existing: string[], kind: NoteKind, year: number)
 }
 
 /** Porządkuje dane z formularza; zwraca błędy po polsku. */
-export function cleanNote(raw: Record<string, unknown>): { note: NoteInput & { total: number } } | { errors: string[] } {
+export function cleanNote(
+  raw: Record<string, unknown>,
+): { note: NoteInput & { total: number } } | { errors: string[] } {
   const str = (v: unknown, n = 500) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
   const errors: string[] = []
   const kind = raw.kind === 'credit' ? 'credit' : 'debit'
@@ -77,7 +87,13 @@ export function cleanNote(raw: Record<string, unknown>): { note: NoteInput & { t
     .slice(0, 50)
     .map(i => ({
       description: str((i as Record<string, unknown>)?.description, 300),
-      amount: round2(Number(String((i as Record<string, unknown>)?.amount ?? '').replace(/\s/g, '').replace(',', '.')) || 0),
+      amount: round2(
+        Number(
+          String((i as Record<string, unknown>)?.amount ?? '')
+            .replace(/\s/g, '')
+            .replace(',', '.'),
+        ) || 0,
+      ),
     }))
     .filter(i => i.description || i.amount)
   if (!items.length) errors.push('Dodaj co najmniej jedną pozycję z kwotą')
@@ -111,7 +127,7 @@ export function cleanNote(raw: Record<string, unknown>): { note: NoteInput & { t
   }
 }
 
-/** Сума прописом (гривні й копійки), np. „сто двадцять три гривні 45 копійок”. */
+/** Kwota słownie (złote i grosze), np. „sto dwadzieścia trzy złote 45/100”. */
 export function amountInWords(value: number, currency = 'UAH'): string {
   return amountInWordsUa(round2(value), currency)
 }

@@ -1,7 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Download, FileSignature, Loader2, PenLine, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import {
+  CheckCircle2,
+  Download,
+  FileSignature,
+  Loader2,
+  PenLine,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -90,7 +101,8 @@ const AI_BADGE: Record<string, { label: string; className: string } | null> = {
   none: null,
 }
 
-const monthsLabel = (m: number) => (m % 12 === 0 ? `${m / 12} ${m / 12 === 1 ? 'rok' : m / 12 < 5 ? 'lata' : 'lat'}` : `${m} mies.`)
+const monthsLabel = (m: number) =>
+  m % 12 === 0 ? `${m / 12} ${m / 12 === 1 ? 'rok' : m / 12 < 5 ? 'lata' : 'lat'}` : `${m} mies.`
 
 /** Umowa z kontrahentem w karcie projektu: PDF czytany przez AI, warunki kaucji i potrąceń do zatwierdzenia. */
 export function ProjectContracts({
@@ -137,15 +149,29 @@ export function ProjectContracts({
         method: 'POST',
         body: JSON.stringify({ action: 'prepare', file_name: file.name, size: file.size }),
       })
-      const { error } = await (await browserSupabase())
-        .storage.from('invoice-attachments')
+      const { error } = await (
+        await browserSupabase()
+      ).storage
+        .from('invoice-attachments')
         .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
       if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
       const { contract } = await api<{ contract: Contract }>(`/api/projects/${projectId}/contracts`, {
         method: 'POST',
-        body: JSON.stringify({ action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type || 'application/pdf', size: file.size }),
+        body: JSON.stringify({
+          action: 'confirm',
+          path: prep.path,
+          file_name: file.name,
+          mime_type: file.type || 'application/pdf',
+          size: file.size,
+        }),
       })
-      toast.success(contract.ai_status === 'failed' ? 'Dodano umowę — uzupełnij warunki ręcznie' : 'AI przeczytało umowę — sprawdź i zatwierdź warunki')
+      toast.success(
+        contract.ai_status === 'failed'
+          ? 'Dodano umowę — uzupełnij warunki ręcznie'
+          : contract.ai_status === 'to_verify'
+            ? 'Dodano umowę — sprawdź warunki odczytane przez AI'
+            : 'AI przeczytało umowę — sprawdź i zatwierdź warunki',
+      )
       await load()
       setOpenId(contract.id)
     } catch (e) {
@@ -182,10 +208,24 @@ export function ProjectContracts({
           <h2 className="font-semibold">Umowa z kontrahentem</h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={e => upload(e.target.files)} />
+          <input
+            ref={input}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={e => upload(e.target.files)}
+          />
           <Button size="sm" onClick={() => input.current?.click()} disabled={!!busy}>
-            {busy === 'upload' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
-            {busy === 'upload' ? 'AI czyta umowę…' : contracts?.length ? 'Wgraj aneks / nową umowę' : 'Wgraj umowę (PDF)'}
+            {busy === 'upload' ? (
+              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="mr-1 h-4 w-4" />
+            )}
+            {busy === 'upload'
+              ? 'AI czyta umowę…'
+              : contracts?.length
+                ? 'Wgraj aneks / nową umowę'
+                : 'Wgraj umowę (PDF)'}
           </Button>
           {!contracts?.length && (
             <Button size="sm" variant="outline" onClick={manual} disabled={!!busy}>
@@ -309,7 +349,7 @@ function ContractCard({
     () =>
       expectedDeductions(
         retentionOn ? terms : { ...terms, retention_short_percent: null, retention_long_percent: null },
-        { gross: example, net: Math.round((example / 1.23) * 100) / 100 },
+        { gross: example, net: Math.round((example / 1.2) * 100) / 100 },
         endDate,
       ),
     [terms, endDate, retentionOn],
@@ -320,7 +360,10 @@ function ContractCard({
   const save = async (confirm: boolean) => {
     setBusy(confirm ? 'confirm' : 'save')
     try {
-      await api(`/api/projects/${projectId}/contracts/${c.id}`, { method: 'PUT', body: JSON.stringify({ ...f, confirm }) })
+      await api(`/api/projects/${projectId}/contracts/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...f, confirm }),
+      })
       toast.success(confirm ? 'Zatwierdzono umowę. Kaucje przeniesiono do projektu.' : 'Zapisano warunki umowy')
       await onSaved()
     } catch (e) {
@@ -354,17 +397,29 @@ function ContractCard({
   const summary = [
     retentionOn && c.retention_short_percent ? `kaucja krótka ${c.retention_short_percent}%` : null,
     retentionOn && c.retention_long_percent ? `kaucja długa ${c.retention_long_percent}%` : null,
-    ...c.deductions.map(d => (d.mode === 'percent' ? `${d.label} ${d.value}%` : `${d.label} ${money(Number(d.value))}`)),
+    ...c.deductions.map(d =>
+      d.mode === 'percent' ? `${d.label} ${d.value}%` : `${d.label} ${money(Number(d.value))}`,
+    ),
   ].filter(Boolean)
 
   return (
     <li className={`rounded-md border ${current ? '' : 'opacity-80'}`}>
-      <button type="button" className="flex w-full flex-wrap items-center gap-2 rounded-md p-3 text-left transition-colors hover:bg-hover" onClick={onToggle}>
-        <span className="font-medium">{c.contract_number ? `Umowa ${c.contract_number}` : c.file_name ?? 'Umowa'}</span>
+      <button
+        type="button"
+        className="flex w-full flex-wrap items-center gap-2 rounded-md p-3 text-left transition-colors hover:bg-hover"
+        onClick={onToggle}
+      >
+        <span className="font-medium">
+          {c.contract_number ? `Umowa ${c.contract_number}` : (c.file_name ?? 'Umowa')}
+        </span>
         {c.contract_date && <span className="text-xs text-muted-foreground">z {c.contract_date}</span>}
-        <Badge variant={c.status === 'confirmed' ? 'default' : 'outline'}>{c.status === 'confirmed' ? 'zatwierdzona' : 'do zatwierdzenia'}</Badge>
+        <Badge variant={c.status === 'confirmed' ? 'default' : 'outline'}>
+          {c.status === 'confirmed' ? 'zatwierdzona' : 'do zatwierdzenia'}
+        </Badge>
         {ai && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ai.className}`}>{ai.label}</span>}
-        <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">{summary.length ? summary.join(' · ') : retentionOn ? 'brak kaucji i potrąceń' : 'brak potrąceń'}</span>
+        <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
+          {summary.length ? summary.join(' · ') : retentionOn ? 'brak kaucji i potrąceń' : 'brak potrąceń'}
+        </span>
       </button>
 
       {open && (
@@ -383,7 +438,11 @@ function ContractCard({
               <Input value={f.counterparty_nip} onChange={e => set('counterparty_nip', e.target.value)} />
             </Field>
             <Field label="Wartość umowy">
-              <Input inputMode="decimal" value={f.contract_value} onChange={e => set('contract_value', e.target.value)} />
+              <Input
+                inputMode="decimal"
+                value={f.contract_value}
+                onChange={e => set('contract_value', e.target.value)}
+              />
             </Field>
             <Field label="Numer umowy">
               <Input value={f.contract_number} onChange={e => set('contract_number', e.target.value)} />
@@ -396,53 +455,83 @@ function ContractCard({
             </Field>
           </div>
 
-          {retentionOn && <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium">Kaucje gwarancyjne</p>
-              <select
-                className="h-8 rounded-md border bg-background px-2 text-xs"
-                value={f.retention_base}
-                onChange={e => set('retention_base', e.target.value as 'gross' | 'net')}
-                aria-label="Podstawa kaucji"
-              >
-                <option value="gross">od brutto faktury</option>
-                <option value="net">od netto faktury</option>
-              </select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2 rounded-md bg-muted/40 p-3">
-                <p className="text-sm">Krótkoterminowa (należyte wykonanie)</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="% faktury">
-                    <Input inputMode="decimal" value={f.retention_short_percent} onChange={e => set('retention_short_percent', e.target.value)} placeholder="np. 5" />
-                  </Field>
-                  <Field label="Zwrot po (dni od odbioru)">
-                    <Input inputMode="numeric" value={f.retention_short_days} onChange={e => set('retention_short_days', e.target.value)} placeholder="np. 30" />
-                  </Field>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {due.short ? `Termin zwrotu: ${due.short}` : endDate ? 'Podaj liczbę dni, aby wyliczyć termin.' : 'Termin wyliczy się po wpisaniu daty zakończenia projektu.'}
-                </p>
-                {c.retention_short_text && <p className="text-xs italic text-muted-foreground">„{c.retention_short_text}”</p>}
+          {retentionOn && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium">Kaucje gwarancyjne</p>
+                <select
+                  className="h-8 rounded-md border bg-background px-2 text-xs"
+                  value={f.retention_base}
+                  onChange={e => set('retention_base', e.target.value as 'gross' | 'net')}
+                  aria-label="Podstawa kaucji"
+                >
+                  <option value="gross">od brutto faktury</option>
+                  <option value="net">od netto faktury</option>
+                </select>
               </div>
-              <div className="space-y-2 rounded-md bg-muted/40 p-3">
-                <p className="text-sm">Długoterminowa (rękojmia / gwarancja)</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="% faktury">
-                    <Input inputMode="decimal" value={f.retention_long_percent} onChange={e => set('retention_long_percent', e.target.value)} placeholder="np. 5" />
-                  </Field>
-                  <Field label="Zwrot po (miesiące)">
-                    <Input inputMode="numeric" value={f.retention_long_months} onChange={e => set('retention_long_months', e.target.value)} placeholder="np. 60" />
-                  </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2 rounded-md bg-muted/40 p-3">
+                  <p className="text-sm">Krótkoterminowa (należyte wykonanie)</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="% faktury">
+                      <Input
+                        inputMode="decimal"
+                        value={f.retention_short_percent}
+                        onChange={e => set('retention_short_percent', e.target.value)}
+                        placeholder="np. 5"
+                      />
+                    </Field>
+                    <Field label="Zwrot po (dni od odbioru)">
+                      <Input
+                        inputMode="numeric"
+                        value={f.retention_short_days}
+                        onChange={e => set('retention_short_days', e.target.value)}
+                        placeholder="np. 30"
+                      />
+                    </Field>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {due.short
+                      ? `Termin zwrotu: ${due.short}`
+                      : endDate
+                        ? 'Podaj liczbę dni, aby wyliczyć termin.'
+                        : 'Termin wyliczy się po wpisaniu daty zakończenia projektu.'}
+                  </p>
+                  {c.retention_short_text && (
+                    <p className="text-xs italic text-muted-foreground">„{c.retention_short_text}”</p>
+                  )}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {terms.retention_long_months ? `Okres: ${monthsLabel(terms.retention_long_months)}` : ''}
-                  {due.long ? ` · termin zwrotu: ${due.long}` : ''}
-                </p>
-                {c.retention_long_text && <p className="text-xs italic text-muted-foreground">„{c.retention_long_text}”</p>}
+                <div className="space-y-2 rounded-md bg-muted/40 p-3">
+                  <p className="text-sm">Długoterminowa (rękojmia / gwarancja)</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="% faktury">
+                      <Input
+                        inputMode="decimal"
+                        value={f.retention_long_percent}
+                        onChange={e => set('retention_long_percent', e.target.value)}
+                        placeholder="np. 5"
+                      />
+                    </Field>
+                    <Field label="Zwrot po (miesiące)">
+                      <Input
+                        inputMode="numeric"
+                        value={f.retention_long_months}
+                        onChange={e => set('retention_long_months', e.target.value)}
+                        placeholder="np. 60"
+                      />
+                    </Field>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {terms.retention_long_months ? `Okres: ${monthsLabel(terms.retention_long_months)}` : ''}
+                    {due.long ? ` · termin zwrotu: ${due.long}` : ''}
+                  </p>
+                  {c.retention_long_text && (
+                    <p className="text-xs italic text-muted-foreground">„{c.retention_long_text}”</p>
+                  )}
+                </div>
               </div>
             </div>
-          </div>}
+          )}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -450,22 +539,50 @@ function ContractCard({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => set('deductions', [...f.deductions, { label: '', mode: 'percent', value: '', base: f.retention_base }])}
+                onClick={() =>
+                  set('deductions', [
+                    ...f.deductions,
+                    { label: '', mode: 'percent', value: '', base: f.retention_base },
+                  ])
+                }
               >
                 <Plus className="mr-1 h-4 w-4" /> Dodaj
               </Button>
             </div>
             {f.deductions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Brak. Np. media, zaplecze budowy, ochrona, ubezpieczenie budowy.</p>
+              <p className="text-sm text-muted-foreground">
+                Brak. Np. media, zaplecze budowy, ochrona, ubezpieczenie budowy.
+              </p>
             ) : (
               <ul className="space-y-2">
                 {f.deductions.map((d, i) => {
-                  const upd = (patch: Partial<CostRow>) => set('deductions', f.deductions.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+                  const upd = (patch: Partial<CostRow>) =>
+                    set(
+                      'deductions',
+                      f.deductions.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+                    )
                   return (
-                    <li key={i} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8rem_2rem]">
-                      <Input value={d.label} onChange={e => upd({ label: e.target.value })} placeholder="np. media" className="col-span-2 sm:col-span-1" />
-                      <Input inputMode="decimal" value={String(d.value)} onChange={e => upd({ value: e.target.value })} placeholder={d.mode === 'percent' ? '%' : 'грн'} />
-                      <select className="h-9 rounded-md border bg-background px-2 text-sm" value={d.mode} onChange={e => upd({ mode: e.target.value as CostRow['mode'] })}>
+                    <li
+                      key={i}
+                      className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_8rem_2rem]"
+                    >
+                      <Input
+                        value={d.label}
+                        onChange={e => upd({ label: e.target.value })}
+                        placeholder="np. media"
+                        className="col-span-2 sm:col-span-1"
+                      />
+                      <Input
+                        inputMode="decimal"
+                        value={String(d.value)}
+                        onChange={e => upd({ value: e.target.value })}
+                        placeholder={d.mode === 'percent' ? '%' : 'грн'}
+                      />
+                      <select
+                        className="h-9 rounded-md border bg-background px-2 text-sm"
+                        value={d.mode}
+                        onChange={e => upd({ mode: e.target.value as CostRow['mode'] })}
+                      >
                         <option value="percent">%</option>
                         <option value="amount">грн / faktura</option>
                       </select>
@@ -478,7 +595,18 @@ function ContractCard({
                         <option value="gross">od brutto</option>
                         <option value="net">od netto</option>
                       </select>
-                      <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => set('deductions', f.deductions.filter((_, j) => j !== i))} aria-label="Usuń potrącenie">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-9 w-9"
+                        onClick={() =>
+                          set(
+                            'deductions',
+                            f.deductions.filter((_, j) => j !== i),
+                          )
+                        }
+                        aria-label="Usuń potrącenie"
+                      >
                         <X className="h-4 w-4" />
                       </Button>
                     </li>
@@ -517,7 +645,11 @@ function ContractCard({
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => save(true)} disabled={!!busy}>
-              {busy === 'confirm' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+              {busy === 'confirm' ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="mr-1 h-4 w-4" />
+              )}
               {c.status === 'confirmed' ? 'Zapisz' : 'Zatwierdź warunki'}
             </Button>
             {c.status !== 'confirmed' && (
@@ -534,10 +666,13 @@ function ContractCard({
               <Trash2 className="mr-1 h-4 w-4" /> Usuń
             </Button>
           </div>
-          {retentionOn && <p className="text-xs text-muted-foreground">
-            Po zatwierdzeniu procent kaucji projektu = kaucja krótka + długa, a przypomnienie o zwrocie kaucji długoterminowej ustawia się na okres rękojmi.
-            Przypomnienie o kaucji krótkoterminowej przyjdzie przed jej terminem zwrotu.
-          </p>}
+          {retentionOn && (
+            <p className="text-xs text-muted-foreground">
+              Po zatwierdzeniu procent kaucji projektu = kaucja krótka + długa, a przypomnienie o zwrocie kaucji
+              długoterminowej ustawia się na okres rękojmi. Przypomnienie o kaucji krótkoterminowej przyjdzie przed jej
+              terminem zwrotu.
+            </p>
+          )}
         </div>
       )}
     </li>

@@ -40,7 +40,9 @@ export function CashRegisterSetting({ companyId }: { companyId: string }) {
       if (!r.ok) throw new Error(d?.error || 'Nie udało się zapisać')
       refreshCompanyAccess(companyId)
       toast.success(next ? 'Włączono kasę fiskalną' : 'Wyłączono kasę fiskalną', {
-        description: next ? 'Karta „Sprzedaż z kasy fiskalnej” jest w Fakturach sprzedaży.' : 'Zapisane raporty zostają w rozliczeniach.',
+        description: next
+          ? 'Karta „Sprzedaż z kasy fiskalnej” jest w Fakturach sprzedaży.'
+          : 'Zapisane raporty zostają w rozliczeniach.',
       })
     } catch (e) {
       setLocal(!next)
@@ -72,7 +74,7 @@ export function CashRegisterSetting({ companyId }: { companyId: string }) {
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-          <li>Raport miesięczny lub raporty dobowe dodajesz zdjęciem (MiSKA odczyta kwoty) albo wpisujesz ręcznie.</li>
+          <li>Raport miesięczny lub raporty dobowe dodajesz zdjęciem (MiSKa odczyta kwoty) albo wpisujesz ręcznie.</li>
           <li>Sprzedaż z kasy liczy się w VAT, JPK i księdze razem z fakturami.</li>
           <li>Wyłączenie chowa kartę, ale nie kasuje zapisanych raportów: dalej liczą się w rozliczeniach.</li>
         </ul>
@@ -83,8 +85,8 @@ export function CashRegisterSetting({ companyId }: { companyId: string }) {
             <Link href="/client/my-accountants" className="font-medium text-primary hover:underline">
               Dostępach firmy
             </Link>{' '}
-            nadaj jej rolę „Pracownik” i zaznacz „Kasjer: dodawanie raportów z kasy fiskalnej”. Kasjer dodaje raporty w „Moje
-            dokumenty” i widzi tylko te, które sam dodał. Przy innych rolach też można zaznaczyć to uprawnienie.
+            nadaj jej rolę „Pracownik” i zaznacz „Kasjer: dodawanie raportów z kasy fiskalnej”. Kasjer dodaje raporty w
+            „Moje dokumenty” i widzi tylko te, które sam dodał. Przy innych rolach też można zaznaczyć to uprawnienie.
           </p>
         </div>
         {!canEdit && <p className="text-muted-foreground">Kasę fiskalną włącza i wyłącza właściciel firmy.</p>}

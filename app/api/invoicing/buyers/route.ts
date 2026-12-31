@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const text = (sp.get('q') ?? '').trim()
-  const safe = text.replace(/[%,()]/g, ' ')
+  const safe = text.replace(/[%,()*"\\:]/g, ' ')
 
   let a = supabase
     .from('sales_invoices')

@@ -6,7 +6,15 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PHONE_T } from '@/lib/auth/auth-texts'
 
 export interface PendingPhoneView {
@@ -18,22 +26,31 @@ export interface PendingPhoneView {
   miskNumber: string | null
 }
 
-/** Instrukcja potwierdzenia numeru: z tego telefonu wyślij na WhatsApp MiSKI wiadomość „KOD 123456”. */
+/** Instrukcja potwierdzenia numeru: z tego telefonu wyślij na WhatsApp MiSKi wiadomość „KOD 123456”. */
 export function PendingPhoneNote({ pending, who }: { pending: PendingPhoneView; who?: string }) {
   return (
     <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm space-y-2 dark:bg-amber-950/30">
       <p>
-        Numer <strong>{pending.phone}</strong> czeka na potwierdzenie. {who ? `${who} musi` : 'Musisz'} wysłać <strong>z tego telefonu</strong> na
-        WhatsApp MiSKI{pending.miskNumber ? ` (${pending.miskNumber})` : ''} wiadomość:
+        Numer <strong>{pending.phone}</strong> czeka na potwierdzenie. {who ? `${who} musi` : 'Musisz'} wysłać{' '}
+        <strong>z tego telefonu</strong> na WhatsApp MiSKi{pending.miskNumber ? ` (${pending.miskNumber})` : ''}{' '}
+        wiadomość:
       </p>
       <div className="flex items-center gap-2">
-        <code className="rounded bg-background px-2 py-1 text-base font-semibold tracking-wider">{pending.message}</code>
+        <code className="rounded bg-background px-2 py-1 text-base font-semibold tracking-wider">
+          {pending.message}
+        </code>
         <Button
+          aria-label="Kopiuj"
           type="button"
           variant="ghost"
           size="sm"
           className="h-7 px-2"
-          onClick={() => navigator.clipboard?.writeText(pending.message).then(() => toast.success('Skopiowano'), () => undefined)}
+          onClick={() =>
+            navigator.clipboard?.writeText(pending.message).then(
+              () => toast.success('Skopiowano'),
+              () => undefined,
+            )
+          }
         >
           <Copy className="h-3.5 w-3.5" />
         </Button>
@@ -45,6 +62,75 @@ export function PendingPhoneNote({ pending, who }: { pending: PendingPhoneView; 
       </div>
       <p className="text-xs text-muted-foreground">
         Kod jest ważny 24 godziny. Dzięki temu nikt nie podepnie do konta cudzego numeru.
+      </p>
+    </div>
+  )
+}
+
+const LAST_USED = '__last__'
+
+/**
+ * „Firma domyślna na WhatsAppie” (osoba z kilkoma firmami): wiadomość bez nazwy firmy trafia do tej firmy,
+ * a MiSKa odpowiada na jej danych. Nazwa innej firmy w wiadomości dalej wybiera tamtą firmę.
+ */
+function WaDefaultCompany() {
+  const [companies, setCompanies] = useState<{ id: string; name: string }[]>([])
+  const [value, setValue] = useState(LAST_USED)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/me/wa-default-company', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!d) return
+        setCompanies(d.companies ?? [])
+        setValue(d.companyId ?? LAST_USED)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  if (companies.length < 2) return null
+
+  const change = async (v: string) => {
+    const prev = value
+    setValue(v)
+    setSaving(true)
+    try {
+      const r = await fetch('/api/me/wa-default-company', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId: v === LAST_USED ? null : v }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'Nie udało się zapisać')
+      toast.success('Zapisano firmę domyślną na WhatsAppie')
+    } catch (e) {
+      setValue(prev)
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-1.5 border-t pt-3">
+      <Label htmlFor="wa-default-company">Firma domyślna na WhatsAppie</Label>
+      <Select value={value} onValueChange={change} disabled={saving}>
+        <SelectTrigger id="wa-default-company">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={LAST_USED}>Firma z ostatniej rozmowy</SelectItem>
+          {companies.map(c => (
+            <SelectItem key={c.id} value={c.id}>
+              {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">
+        Wiadomość bez nazwy firmy trafia do tej firmy i MiSKa odpowiada na jej danych. Żeby zapytać o inną firmę, napisz
+        jej nazwę w wiadomości – następna wiadomość bez nazwy znowu dotyczy firmy domyślnej.
       </p>
     </div>
   )
@@ -134,28 +220,44 @@ export function MyWhatsAppNumberButton() {
         }}
       >
         <Phone className="h-3 w-3 mr-1" />
-        {phone === null ? 'Mój numer' : pending ? 'Potwierdź mój numer' : phone ? `Mój numer: ${phone}` : 'Dodaj mój numer'}
+        {phone === null
+          ? 'Mój numer'
+          : pending
+            ? 'Potwierdź mój numer'
+            : phone
+              ? `Mój numer: ${phone}`
+              : 'Dodaj mój numer'}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Mój numer WhatsApp</DialogTitle>
             <DialogDescription>
-              Pisząc z tego numeru na WhatsApp aplikacji, rozmawiasz jako Ty: odpowiedzi dotyczą Twoich firm, a przysłane dokumenty
-              trafiają do właściwej firmy. Nowy numer trzeba potwierdzić wiadomością z kodem wysłaną z tego telefonu.
+              Pisząc z tego numeru na WhatsApp aplikacji, rozmawiasz jako Ty: odpowiedzi dotyczą Twoich firm, a
+              przysłane dokumenty trafiają do właściwej firmy. Nowy numer trzeba potwierdzić wiadomością z kodem wysłaną
+              z tego telefonu.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="my-phone">Numer telefonu</Label>
-            <Input id="my-phone" type="tel" placeholder="+48 600 123 456" value={draft} onChange={e => setDraft(e.target.value)} />
+            <Input
+              id="my-phone"
+              type="tel"
+              placeholder="+380 50 123 45 67"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+            />
             <p className="text-xs text-muted-foreground">
               {phone ? `Obecny numer: ${phone}. ` : ''}Puste pole usuwa numer.
             </p>
           </div>
           {pending && <PendingPhoneNote pending={pending} />}
+          <WaDefaultCompany />
           {!pending && claim && (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-              {claim.status === 'pending' ? PHONE_T.claimPendingNote(claim.phone) : PHONE_T.claimRejectedNote(claim.phone)}
+              {claim.status === 'pending'
+                ? PHONE_T.claimPendingNote(claim.phone)
+                : PHONE_T.claimRejectedNote(claim.phone)}
             </p>
           )}
           <DialogFooter>

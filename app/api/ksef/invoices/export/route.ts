@@ -1,15 +1,21 @@
+import { apiError } from '@/lib/http/api-errors'
+import { canAccessCompany } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { KSEF_SUBJECT_LABEL, type KsefSubject } from '@/lib/ksef/subjects'
-import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { getRequestUser } from '@/lib/session'
+import { logDataExport } from '@/lib/access-history'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { safeErrorText } from '@/lib/security/safe-error'
+import { noFormula } from '@/lib/security/csv-safe'
+import { allRows } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * POST /api/ksef/invoices/export
- * 
+ *
  * Export invoices to CSV format
- * 
+ *
  * Request body:
  * {
  *   invoiceIds?: string[] (if provided, only export these)
@@ -24,14 +30,11 @@ import { safeErrorText } from '@/lib/security/safe-error'
 export async function POST(request: NextRequest) {
   try {
     const supabase = createServiceRoleClient()
-    
+
     // Get user session
     const user = await getRequestUser(supabase)
     if (!user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
+      return apiError(401, 'login')
     }
 
     const body = await request.json()
@@ -39,7 +42,7 @@ export async function POST(request: NextRequest) {
 
     // Get user's company
     let companyId = requestCompanyId
-    
+
     if (!companyId) {
       const { data: companyUsers, error: companyError } = await supabase
         .from('company_users')
@@ -47,26 +50,19 @@ export async function POST(request: NextRequest) {
         .eq('user_id', user.id)
 
       if (companyError || !companyUsers || companyUsers.length === 0) {
-        return NextResponse.json(
-          { error: 'No company found for user' },
-          { status: 403 }
-        )
+        return NextResponse.json({ error: 'No company found for user' }, { status: 403 })
       }
 
       // Use first company
       companyId = companyUsers[0].company_id
     }
 
-    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
-      return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+    if (!companyId || !(await canAccessCompany(user, companyId, { permission: 'ksef', write: false }))) {
+      return apiError(403, 'company_forbidden')
     }
 
-
     // Build query
-    let query = supabase
-      .from('ksef_imported_invoices')
-      .select('*')
-      .eq('company_id', companyId)
+    let query = supabase.from('ksef_imported_invoices').select('*').eq('company_id', companyId)
 
     // Apply filters
     if (invoiceIds && invoiceIds.length > 0) {
@@ -89,20 +85,14 @@ export async function POST(request: NextRequest) {
       query = query.lte('issue_date', filters.dateTo)
     }
 
-    const { data: invoices, error } = await query
+    const { data: invoices, error } = await allRows(query)
 
     if (error) {
-      return NextResponse.json(
-        { error: safeErrorText(error?.message) },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
     }
 
     if (!invoices || invoices.length === 0) {
-      return NextResponse.json(
-        { error: 'No invoices to export' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'No invoices to export' }, { status: 400 })
     }
 
     // Generate CSV
@@ -147,12 +137,17 @@ export async function POST(request: NextRequest) {
     // Create CSV content
     const csvContent = [
       headers.join(','),
-      ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')),
+      ...rows.map(row =>
+        row
+          .map(cell => `"${(typeof cell === 'number' ? String(cell) : noFormula(String(cell))).replace(/"/g, '""')}"`)
+          .join(','),
+      ),
     ].join('\n')
 
     // Return as CSV file
-    const filename = `faktury-${new Date().toISOString().split('T')[0]}.csv`
-    
+    const filename = `faktury-${todayInCountry()}.csv`
+
+    await logDataExport(companyId, { id: user.id }, 'Faktury z KSeF (CSV)', invoices.length)
     return new NextResponse(csvContent, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
@@ -161,9 +156,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('CSV export error:', error)
-    return NextResponse.json(
-      { error: 'Failed to export invoices to CSV' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to export invoices to CSV' }, { status: 500 })
   }
 }

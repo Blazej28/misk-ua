@@ -24,14 +24,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const u = await requireUser()
     if (u.error) return u.error
     const { companies } = await investorScope(u.user)
-    if (!companies.some(c => c.id === p.company_id)) return NextResponse.json({ error: REPORT_T.noAccess }, { status: 403 })
+    if (!companies.some(c => c.id === p.company_id))
+      return NextResponse.json({ error: REPORT_T.noAccess }, { status: 403 })
     member = false
   }
   const withJournal = member && !(await guardCompany(p.company_id, undefined, 'site_workers', 'site_workers')).error
   const b = (await loadBudget(p, { withJournal, light: true })) as LoadedBudget | { needsMigration: true }
   const diary = await listDiary(id, { limit: 10 }).catch(() => ({ needsMigration: true as const, entries: [] }))
   const budget = b.needsMigration ? null : b
-  const progress = budget && budget.plannedCost > 0 ? Math.round((budget.rows.reduce((s, r) => s + r.planned_amount * ((Number(r.progress_pct) || 0) / 100), 0) / budget.plannedCost) * 1000) / 10 : null
+  const progress =
+    budget && budget.plannedCost > 0
+      ? Math.round(
+          (budget.rows.reduce((s, r) => s + r.planned_amount * ((Number(r.progress_pct) || 0) / 100), 0) /
+            budget.plannedCost) *
+            1000,
+        ) / 10
+      : null
   const report = {
     generatedAt: new Date().toISOString(),
     project: {
@@ -74,9 +82,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         }
       : null,
     // Udziałowiec spoza firmy widzi wpisy bez zdjęć (pliki są tylko dla osób z firmy)
-    diary: diary.entries.map(e => ({ entry_date: e.entry_date, kind: e.kind, text: e.text, photos: e.files.length, files: member ? e.files : [], author_name: e.author_name })),
+    diary: diary.entries.map(e => ({
+      entry_date: e.entry_date,
+      kind: e.kind,
+      text: e.text,
+      photos: e.files.length,
+      files: member ? e.files : [],
+      author_name: e.author_name,
+    })),
   }
-  if (request.nextUrl.searchParams.get('format') !== 'csv') return NextResponse.json(report, { headers: { 'Cache-Control': 'no-store' } })
+  if (request.nextUrl.searchParams.get('format') !== 'csv')
+    return NextResponse.json(report, { headers: { 'Cache-Control': 'no-store' } })
 
   const rows: unknown[][] = [
     [REPORT_T.title, p.name],
@@ -103,16 +119,53 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       [REPORT_T.progress, progress ?? ''],
       [],
       [REPORT_T.sBudget],
-      [REPORT_T.colLine, REPORT_T.colDates, REPORT_T.colProgress, REPORT_T.colPlan, REPORT_T.colActual, REPORT_T.colLeft, REPORT_T.colForecast],
-      ...report.budget!.rows.map(r => [r.name, r.start_date || r.end_date ? `${fmtDate(r.start_date)} – ${fmtDate(r.end_date)}` : '', r.progress_pct, r.planned, r.actual, r.remaining, r.forecast]),
+      [
+        REPORT_T.colLine,
+        REPORT_T.colDates,
+        REPORT_T.colProgress,
+        REPORT_T.colPlan,
+        REPORT_T.colActual,
+        REPORT_T.colLeft,
+        REPORT_T.colForecast,
+      ],
+      ...report.budget!.rows.map(r => [
+        r.name,
+        r.start_date || r.end_date ? `${fmtDate(r.start_date)} – ${fmtDate(r.end_date)}` : '',
+        r.progress_pct,
+        r.planned,
+        r.actual,
+        r.remaining,
+        r.forecast,
+      ]),
       ...(budget.unassigned ? [[REPORT_T.unassigned, '', '', '', budget.unassigned, '', budget.unassigned]] : []),
-      [REPORT_T.total, '', progress ?? '', budget.plannedCost, budget.actualCost, Math.round((budget.plannedCost - budget.actualCost) * 100) / 100, budget.forecastCost],
+      [
+        REPORT_T.total,
+        '',
+        progress ?? '',
+        budget.plannedCost,
+        budget.actualCost,
+        Math.round((budget.plannedCost - budget.actualCost) * 100) / 100,
+        budget.forecastCost,
+      ],
       [],
     )
     if (budget.alerts.length) rows.push([REPORT_T.sAlerts], ...budget.alerts.map(a => [a.text]), [])
   }
-  if (report.diary.length) rows.push([REPORT_T.sDiary], ...report.diary.map(d => [fmtDate(d.entry_date), DIARY_T.kinds[d.kind] ?? d.kind, d.text ?? '', d.photos ? DIARY_T.photos(d.photos) : '']))
-  const safeName = p.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'projekt'
+  if (report.diary.length)
+    rows.push(
+      [REPORT_T.sDiary],
+      ...report.diary.map(d => [
+        fmtDate(d.entry_date),
+        DIARY_T.kinds[d.kind] ?? d.kind,
+        d.text ?? '',
+        d.photos ? DIARY_T.photos(d.photos) : '',
+      ]),
+    )
+  const safeName =
+    p.name
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || 'projekt'
   return new NextResponse(toCsv(rows), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',

@@ -6,6 +6,8 @@ import type { Project } from '@/lib/invoicing/projects'
 import { findBudgetLine, newAlerts, type DiaryEntry, type DiaryFile, type DiaryKind } from './core'
 import { isMissingConstruction, loadAlertStates, saveAlertState } from './budget-store'
 import { ALERT_T, CONSTR_WA, fmtMoney } from './texts'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /** Pakiet dla deweloperów i budowlanki – część z bazą. Plik identyczny w PL, SK i UA. */
 
@@ -32,14 +34,19 @@ export async function listDiary(projectId: string, opts: { limit?: number; befor
   if (opts.before) q = q.lt('entry_date', opts.before)
   const { data, error } = await q
   if (error) {
-    if (isMissingConstruction(error.message) || /does not exist/i.test(error.message)) return { needsMigration: true as const, entries: [] as DiaryEntry[] }
+    if (isMissingConstruction(error.message) || /does not exist/i.test(error.message))
+      return { needsMigration: true as const, entries: [] as DiaryEntry[] }
     throw new Error(error.message)
   }
   return { needsMigration: false as const, entries: (data ?? []) as DiaryEntry[] }
 }
 
 /** Zapis plików wpisu w prywatnym magazynie firmy (documents/<firma>/budowy/RRRR/MM/…). */
-export async function storeDiaryFiles(companyId: string, files: { bytes: Uint8Array | ArrayBuffer; mime: string; name?: string | null }[], date: string) {
+export async function storeDiaryFiles(
+  companyId: string,
+  files: { bytes: Uint8Array | ArrayBuffer; mime: string; name?: string | null }[],
+  date: string,
+) {
   const out: DiaryFile[] = []
   const ym = date.slice(0, 7).replace('-', '/')
   for (let i = 0; i < files.length; i++) {
@@ -49,7 +56,11 @@ export async function storeDiaryFiles(companyId: string, files: { bytes: Uint8Ar
     if (!ALLOWED.test(mime) || size > MAX_FILE_BYTES || size === 0) continue
     const ext = mime === 'application/pdf' ? 'pdf' : mime.split('/')[1].replace('jpeg', 'jpg')
     const name = `dziennik-${date}-${Date.now()}-${i}.${ext}`
-    const blob = await putPrivateFile(`documents/${companyId}/budowy/${ym}/${name}`, Buffer.from(f.bytes as ArrayBuffer), mime)
+    const blob = await putPrivateFile(
+      `documents/${companyId}/budowy/${ym}/${name}`,
+      Buffer.from(f.bytes as ArrayBuffer),
+      mime,
+    )
     out.push({ path: blob.pathname, url: blob.url, mime, name: (f.name || name).slice(0, 120) })
   }
   return out
@@ -68,7 +79,22 @@ export async function insertDiary(row: {
   author_name?: string | null
   whatsapp_message_id?: string | null
 }) {
-  const { data, error } = await createServiceRoleClient().from('project_diary_entries').insert(row).select(DIARY_COLUMNS).single()
+  // Etap budżetu tylko z tego projektu i tej firmy (obcy → puste pole)
+  if (row.budget_line_id) {
+    const { data: line } = await createServiceRoleClient()
+      .from('project_budget_lines')
+      .select('id')
+      .eq('id', row.budget_line_id)
+      .eq('project_id', row.project_id)
+      .eq('company_id', row.company_id)
+      .maybeSingle()
+    if (!line) row = { ...row, budget_line_id: null }
+  }
+  const { data, error } = await createServiceRoleClient()
+    .from('project_diary_entries')
+    .insert(row)
+    .select(DIARY_COLUMNS)
+    .single()
   if (error) throw new Error(error.message)
   return data as DiaryEntry
 }
@@ -79,16 +105,32 @@ export async function insertDiary(row: {
  * Odpowiedź na „ile zostało na pozycję X (w projekcie Y)”: projekt z nazwy (albo jedyny aktywny z budżetem),
  * pozycja z nazwy; bez pozycji – cały projekt i pozycje, na które zostało najwięcej.
  */
-export async function budgetAnswer(companyId: string, text: string, opts: { projectHint?: string | null; lineHint?: string | null; withJournal?: boolean } = {}) {
+export async function budgetAnswer(
+  companyId: string,
+  text: string,
+  opts: { projectHint?: string | null; lineHint?: string | null; withJournal?: boolean } = {},
+) {
   const db = createServiceRoleClient()
-  const { data: withLines } = await db.from('project_budget_lines').select('project_id').eq('company_id', companyId).limit(20000)
+  const { data: withLines } = await allRows(
+    db.from('project_budget_lines').select('project_id').eq('company_id', companyId),
+  )
   const ids = [...new Set(((withLines ?? []) as { project_id: string }[]).map(r => r.project_id))]
   if (!ids.length) return CONSTR_WA.budgetNoProjects
   const { data: ps } = await db.from('projects').select('*').in('id', ids)
-  const projects = ((ps ?? []) as (Project & { budget_revenue?: number | null })[]).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+  const projects = ((ps ?? []) as (Project & { budget_revenue?: number | null })[]).sort((a, b) =>
+    String(b.created_at).localeCompare(String(a.created_at)),
+  )
   const active = projects.filter(p => p.status === 'active')
-  const project = matchCompanyInText(opts.projectHint || text, projects) ?? (active.length === 1 ? active[0] : projects.length === 1 ? projects[0] : null)
-  if (!project) return CONSTR_WA.budgetWhichProject((active.length ? active : projects).slice(0, 4).map(p => `„${p.name}”`).join(', '))
+  const project =
+    matchCompanyInText(opts.projectHint || text, projects) ??
+    (active.length === 1 ? active[0] : projects.length === 1 ? projects[0] : null)
+  if (!project)
+    return CONSTR_WA.budgetWhichProject(
+      (active.length ? active : projects)
+        .slice(0, 4)
+        .map(p => `„${p.name}”`)
+        .join(', '),
+    )
   const b = (await loadBudget(project, { withJournal: opts.withJournal ?? true, light: true })) as LoadedBudget
   if (b.needsMigration) return CONSTR_WA.budgetNoProjects
   const lineQuery = opts.lineHint || text
@@ -97,14 +139,34 @@ export async function budgetAnswer(companyId: string, text: string, opts: { proj
   if (line) {
     const pct = line.pct == null ? '' : ` (${line.pct}%)`
     return [
-      CONSTR_WA.budgetLine(project.name, line.name, fmtMoney(line.planned_amount), fmtMoney(line.actual), fmtMoney(Math.abs(line.remaining)), pct, fmtMoney(line.forecast), line.remaining < 0),
+      CONSTR_WA.budgetLine(
+        project.name,
+        line.name,
+        fmtMoney(line.planned_amount),
+        fmtMoney(line.actual),
+        fmtMoney(Math.abs(line.remaining)),
+        pct,
+        fmtMoney(line.forecast),
+        line.remaining < 0,
+      ),
       link,
     ].join('\n')
   }
   const out: string[] = []
   if (opts.lineHint) out.push(CONSTR_WA.budgetLineNotFound(opts.lineHint))
-  out.push(CONSTR_WA.budgetProject(project.name, fmtMoney(b.plannedCost), fmtMoney(b.actualCost), fmtMoney(b.plannedCost - b.actualCost), fmtMoney(b.forecastCost)))
-  const top = [...b.rows].filter(r => r.remaining > 0).sort((x, y) => y.remaining - x.remaining).slice(0, 3)
+  out.push(
+    CONSTR_WA.budgetProject(
+      project.name,
+      fmtMoney(b.plannedCost),
+      fmtMoney(b.actualCost),
+      fmtMoney(b.plannedCost - b.actualCost),
+      fmtMoney(b.forecastCost),
+    ),
+  )
+  const top = [...b.rows]
+    .filter(r => r.remaining > 0)
+    .sort((x, y) => y.remaining - x.remaining)
+    .slice(0, 3)
   if (top.length) out.push(`${CONSTR_WA.budgetTop} ${top.map(r => `${r.name} ${fmtMoney(r.remaining)}`).join('; ')}.`)
   for (const a of b.alerts) out.push(`⚠️ ${a.text}`)
   out.push(link)
@@ -119,8 +181,8 @@ export async function budgetAnswer(companyId: string, text: string, opts: { proj
  */
 export async function runBudgetAlerts(deadline: number) {
   const db = createServiceRoleClient()
-  const { data: withLines, error } = await db.from('project_budget_lines').select('project_id').limit(50000)
-  if (error) return { error: error.message }
+  const { data: withLines, error } = await allRows(db.from('project_budget_lines').select('project_id'))
+  if (error) return { error: safeErrorText(error.message) }
   const ids = [...new Set(((withLines ?? []) as { project_id: string }[]).map(r => r.project_id))]
   if (!ids.length) return { checked: 0, notified: 0 }
   const { data: ps } = await db.from('projects').select('*').in('id', ids).eq('status', 'active')
@@ -152,7 +214,12 @@ export async function runBudgetAlerts(deadline: number) {
         continue
       }
       notified++
-      await saveAlertState(p, b.alerts, { ...b.money, roi: b.profit.forecast.roi, margin: b.profit.forecast.margin }, b.alerts.map(a => a.key))
+      await saveAlertState(
+        p,
+        b.alerts,
+        { ...b.money, roi: b.profit.forecast.roi, margin: b.profit.forecast.margin },
+        b.alerts.map(a => a.key),
+      )
     } catch (e) {
       console.error('[construction] ostrzeżenia projektu:', (e as Error).message)
     }

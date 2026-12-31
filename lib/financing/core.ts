@@ -1,3 +1,4 @@
+import { FIN_T } from './financing-texts'
 /**
  * Pożyczki i użyczenia (Rachunki firmy → „Pożyczki i użyczenia”) — część bez bazy danych.
  *
@@ -6,22 +7,31 @@
  * (company_financing) z umowami (do 5 plików), a operacje z wyciągu są do niego przypięte
  * (bank_transactions.financing_id): wpływ = otrzymane, wydatek = spłata / zwrot.
  */
-import { FIN_T } from './financing-texts'
+
+import { round2 } from '@/lib/utils'
 
 export type FinancingKind = 'loan' | 'lending' | 'own_contribution' | 'capital_contribution' | 'other'
 export type LenderType = 'company' | 'shareholder' | 'owner' | 'person' | 'other'
-
 const KIND_KEYS: FinancingKind[] = ['loan', 'lending', 'own_contribution', 'capital_contribution', 'other']
+
 const LENDER_KEYS: LenderType[] = ['company', 'shareholder', 'owner', 'person', 'other']
 
-/** Etykiety z pliku tekstów kraju (lib/financing/financing-texts.ts). */
-export const FINANCING_KINDS: { key: FinancingKind; label: string; hint: string }[] = KIND_KEYS.map(key => ({ key, ...FIN_T.kinds[key] }))
-export const LENDER_TYPES: { key: LenderType; label: string }[] = LENDER_KEYS.map(key => ({ key, label: FIN_T.lenders[key] }))
+export const FINANCING_KINDS: { key: FinancingKind; label: string; hint: string }[] = KIND_KEYS.map(key => ({
+  key,
+  ...FIN_T.kinds[key],
+}))
+
+export const LENDER_TYPES: { key: LenderType; label: string }[] = LENDER_KEYS.map(key => ({
+  key,
+  label: FIN_T.lenders[key],
+}))
 
 export const MAX_FINANCING_FILES = 5
 
-export const kindLabel = (k: string | null | undefined) => FINANCING_KINDS.find(x => x.key === k)?.label ?? FIN_T.kinds.other.label
-export const lenderTypeLabel = (k: string | null | undefined) => LENDER_TYPES.find(x => x.key === k)?.label ?? FIN_T.lenders.other
+export const kindLabel = (k: string | null | undefined) =>
+  FINANCING_KINDS.find(x => x.key === k)?.label ?? FIN_T.kinds.other.label
+export const lenderTypeLabel = (k: string | null | undefined) =>
+  LENDER_TYPES.find(x => x.key === k)?.label ?? FIN_T.lenders.other
 
 export interface Financing {
   id: string
@@ -48,23 +58,23 @@ export interface FinTx {
   counterparty_account?: string | null
 }
 
-export const round2 = (n: number) => Math.round(n * 100) / 100
-
-/** Do porównań: małe litery, bez diakrytyki, bez form prawnych (ТОВ, ФОП, ПП, АТ…) i znaków spoza liter (także cyrylicy) i cyfr. */
+/** Do porównań: małe litery, bez polskich znaków, bez form prawnych i znaków spoza liter/cyfr. */
 export function normName(s: string | null | undefined): string {
   return (s ?? '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/ł/g, 'l')
-    .replace(/товариство з обмеженою відповідальністю|фізична особа( |-)?підприємець|приватне підприємство|акціонерне товариство/g, ' ')
+    .replace(
+      /товариство з обмеженою відповідальністю|фізична особа( |-)?підприємець|приватне підприємство|акціонерне товариство/g,
+      ' ',
+    )
     .replace(/[^a-z0-9а-яієґ']+/g, ' ')
     .replace(/'/g, '')
     .split(' ')
     .filter(w => w && !UA_FORMS.has(w))
     .join(' ')
 }
-
 const UA_FORMS = new Set(['тов', 'фоп', 'пп', 'пат', 'прат', 'ат', 'тзов', 'llc'])
 
 /** Najważniejsze słowa nazwy (bez „the”, krótkich i ogólnych słów). */
@@ -85,7 +95,7 @@ export function txMatchesFinancing(tx: FinTx, f: Financing): boolean {
   const words = nameWords(f.lender_name)
   if (!words.length) return false
   const cp = normName(tx.counterparty_name)
-  // wszystkie słowa nazwy w kontrahencie (np. „goldfish”, „maritsa mkrtchyan”)
+  // wszystkie słowa nazwy w kontrahencie (np. „zefir”, „anna kowalska”)
   return words.every(w => cp.includes(w))
 }
 
@@ -97,7 +107,8 @@ export function guessKind(title: string | null | undefined): FinancingKind | nul
   if (/безвідсотков\S* позик\S* засновник|(^| )позик\S* (від )?засновник/.test(t)) return 'lending'
   if (/(^| )позик|поворотн\S* фінансов\S* допомог|(^| )пфд( |$)/.test(t)) return 'loan'
   if (/внес\S* (до|в) статутн\S* капітал|збільшенн\S* статутн\S* капітал/.test(t)) return 'capital_contribution'
-  if (/внес\S* власник|поповненн\S* рахунк\S* (від )?власник|власн\S* кошт\S* власник/.test(t)) return 'own_contribution'
+  if (/внес\S* власник|поповненн\S* рахунк\S* (від )?власник|власн\S* кошт\S* власник/.test(t))
+    return 'own_contribution'
   return null
 }
 
@@ -124,13 +135,32 @@ export function suggestFor(tx: FinTx, list: Financing[]): FinancingSuggestion | 
     if (tx.amount < 0) {
       // wydatek do tej osoby to spłata tylko wtedy, gdy tytuł o tym mówi (nie wynagrodzenie, nie zakup)
       if (!guessed && !REPAY.test(title) && !hinted) return null
-      return { financing_id: best.id, lender_name: best.lender_name, kind: best.kind, reason: FIN_T.reasonRepay, confident: true }
+      return {
+        financing_id: best.id,
+        lender_name: best.lender_name,
+        kind: best.kind,
+        reason: FIN_T.reasonRepay,
+        confident: true,
+      }
     }
     // wpływ od tej osoby: pewny przy „pożyczka/użyczenie…” w tytule; „zwrot, pomyłka” zostaje do decyzji
     const confident = hinted || (!!guessed && !REPAY.test(title))
-    return { financing_id: best.id, lender_name: best.lender_name, kind: best.kind, reason: FIN_T.reasonSame, confident }
+    return {
+      financing_id: best.id,
+      lender_name: best.lender_name,
+      kind: best.kind,
+      reason: FIN_T.reasonSame,
+      confident,
+    }
   }
-  if (guessed && tx.amount > 0) return { financing_id: null, lender_name: tx.counterparty_name, kind: guessed, reason: FIN_T.reasonTitle(kindLabel(guessed).toLowerCase()), confident: false }
+  if (guessed && tx.amount > 0)
+    return {
+      financing_id: null,
+      lender_name: tx.counterparty_name,
+      kind: guessed,
+      reason: FIN_T.reasonTitle(kindLabel(guessed).toLowerCase()),
+      confident: false,
+    }
   return null
 }
 

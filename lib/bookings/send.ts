@@ -3,7 +3,7 @@ import type { Channel } from './core'
 
 /**
  * Wysyłka wiadomości do klienta firmy przez wspólną warstwę komunikacji firm z klientami (lib/client-comm/send.ts, 28A):
- * nadawca tej firmy (nigdy numer MiSKI), okno 24 h WhatsApp i zatwierdzone szablony, zgody, limit, brak dubli
+ * nadawca tej firmy (nigdy numer MiSKi), okno 24 h WhatsApp i zatwierdzone szablony, zgody, limit, brak dubli
  * i zapis w historii klienta. Gdy wysyłka API nie jest możliwa, warstwa zwraca status 'manual' z linkiem
  * do wysłania z telefonu firmy.
  */
@@ -19,7 +19,10 @@ export interface CustomerMessageInput {
   refType?: 'booking_appointment' | 'booking_offer'
   refId?: string
   refLabel?: string
-  waTemplate?: { key: 'booking_offer' | 'booking_reminder' | 'booking_slot_freed' | 'booking_confirmed'; params: string[] }
+  waTemplate?: {
+    key: 'booking_offer' | 'booking_reminder' | 'booking_slot_freed' | 'booking_confirmed'
+    params: string[]
+  }
 }
 
 export interface CustomerMessageResult {

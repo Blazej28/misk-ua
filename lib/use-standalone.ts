@@ -7,16 +7,12 @@ import { useEffect, useState } from 'react'
  * W takim oknie nie ma przycisku „Wstecz”, więc program musi dać własny.
  * Tryb minimal-ui pomijamy celowo: tam przeglądarka sama pokazuje „Wstecz”.
  */
-const QUERIES = [
-  '(display-mode: standalone)',
-  '(display-mode: fullscreen)',
-  '(display-mode: window-controls-overlay)',
-]
+const QUERIES = ['(display-mode: standalone)', '(display-mode: fullscreen)', '(display-mode: window-controls-overlay)']
 
 export function isStandaloneNow(): boolean {
   if (typeof window === 'undefined') return false
   if ((window.navigator as Navigator & { standalone?: boolean }).standalone === true) return true
-  return QUERIES.some((q) => window.matchMedia?.(q).matches)
+  return QUERIES.some(q => window.matchMedia?.(q).matches)
 }
 
 export function useStandalone(): boolean {
@@ -24,9 +20,9 @@ export function useStandalone(): boolean {
   useEffect(() => {
     const update = () => setStandalone(isStandaloneNow())
     update()
-    const lists = QUERIES.map((q) => window.matchMedia?.(q)).filter(Boolean) as MediaQueryList[]
-    lists.forEach((l) => l.addEventListener?.('change', update))
-    return () => lists.forEach((l) => l.removeEventListener?.('change', update))
+    const lists = QUERIES.map(q => window.matchMedia?.(q)).filter(Boolean) as MediaQueryList[]
+    lists.forEach(l => l.addEventListener?.('change', update))
+    return () => lists.forEach(l => l.removeEventListener?.('change', update))
   }, [])
   return standalone
 }

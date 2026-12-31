@@ -16,7 +16,9 @@ describe('parseDraft', () => {
     expect(d.catalog_name).toBe('Układanie płytek ściennych')
     expect(d.department).toBe('Płytki')
     expect(d.kit_id).toBeNull()
-    expect(d.materials).toEqual([{ material_id: 'm1', consumption: 5.5, reserve_pct: 10, role: 'aux', note: 'klej 5 kg/m²' }])
+    expect(d.materials).toEqual([
+      { material_id: 'm1', consumption: 5.5, reserve_pct: 10, role: 'aux', note: 'klej 5 kg/m²' },
+    ])
     expect(d.missing).toEqual(['krzyżyki'])
     expect(d.labor).toBe(85.46)
   })
@@ -45,7 +47,15 @@ describe('similarExamples', () => {
 
 describe('draftPrompt', () => {
   it('zawiera pozycję, materiały i działy', () => {
-    const p = draftPrompt({ name: 'Płytki 30x60', unit: 'm²' }, { materials: [{ id: 'm1', name: 'Klej', unit: 'kg', unit_price: 2.1 }], kits: [], examples: [], departments: ['Płytki'] })
+    const p = draftPrompt(
+      { name: 'Płytki 30x60', unit: 'm²' },
+      {
+        materials: [{ id: 'm1', name: 'Klej', unit: 'kg', unit_price: 2.1 }],
+        kits: [],
+        examples: [],
+        departments: ['Płytki'],
+      },
+    )
     expect(p).toContain('Płytki 30x60 [m²]')
     expect(p).toContain('m1 | Klej | 2.1 грн/kg')
     expect(p).toContain('- Płytki')

@@ -71,7 +71,13 @@ describe('suma zakupów', () => {
       ],
     }),
   ]
-  const names = { categories: new Map([['cat1', 'Usługi'], ['cat2', 'Inne']]), projects: new Map([['p1', 'Budowa A']]) }
+  const names = {
+    categories: new Map([
+      ['cat1', 'Usługi'],
+      ['cat2', 'Inne'],
+    ]),
+    projects: new Map([['p1', 'Budowa A']]),
+  }
 
   it('liczy dostawcę w roku: liczba faktur, netto, brutto, do zapłaty', () => {
     const f = { seller: 'toitoi', from: '2026-01-01', to: '2026-12-31' }
@@ -115,14 +121,21 @@ describe('okres i rozpoznawanie pytań', () => {
     expect(resolvePeriod('2026-12-31', '2026-01-01', '2026-11-25')).toEqual({ from: '2026-01-01', to: '2026-12-31' })
     expect(resolvePeriod('1990-01-01', '2026-01-01', '2026-11-25').from).toBe('2020-01-01')
   })
-  it('pytania o wydatki idą do MiSKI', () => {
+  it('pytania o wydatki idą do MiSKi', () => {
     expect(isSpendingQuestion('ile wydaliśmy na toitoi w 2026')).toBe(true)
     expect(isSpendingQuestion('Ile zapłaciliśmy Orlenowi w marcu?')).toBe(true)
     expect(isSpendingQuestion('koszty paliwa w tym roku')).toBe(true)
     expect(isSpendingQuestion('kiedy termin VAT')).toBe(false)
   })
-  it('instrukcje MiSKI wspominają narzędzie tylko, gdy rola widzi zakupy', () => {
-    const base = { companyName: 'F', role: 'company_owner', isSuperAdmin: false, sections: ['costs' as const], dataBlock: '', today: '25 listopada 2026' }
+  it('instrukcje MiSKi wspominają narzędzie tylko, gdy rola widzi zakupy', () => {
+    const base = {
+      companyName: 'F',
+      role: 'company_owner',
+      isSuperAdmin: false,
+      sections: ['costs' as const],
+      dataBlock: '',
+      today: '25 listopada 2026',
+    }
     expect(buildSystemPrompt({ ...base, purchaseTool: true })).toContain('suma_zakupow')
     expect(buildSystemPrompt({ ...base, purchaseTool: false })).not.toContain('suma_zakupow')
   })

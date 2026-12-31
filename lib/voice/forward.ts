@@ -43,10 +43,14 @@ export async function forwardVoiceToAccountant(opts: {
 }): Promise<{ ok: true; threadId: string } | { ok: false; reason: 'no_recipient' | 'error' }> {
   if (!opts.rows.length) return { ok: false, reason: 'error' }
   const whatsapp = opts.rows[0].source === 'whatsapp'
-  const threadId = whatsapp ? await whatsappThreadFor(opts.companyId, opts.user) : await accountantThreadFor(opts.companyId, opts.user, L.texts.threadPrefix)
+  const threadId = whatsapp
+    ? await whatsappThreadFor(opts.companyId, opts.user)
+    : await accountantThreadFor(opts.companyId, opts.user, L.texts.threadPrefix)
   if (!threadId) return { ok: false, reason: 'no_recipient' }
   const at = new Date(opts.rows[0].created_at)
-  const parts = [`${whatsapp ? L.texts.voiceFromWhatsApp : L.texts.voiceFromPanel}, ${at.toLocaleString(L.numberLocale, { timeZone: L.timeZone, dateStyle: 'short', timeStyle: 'short' })}`]
+  const parts = [
+    `${whatsapp ? L.texts.voiceFromWhatsApp : L.texts.voiceFromPanel}, ${at.toLocaleString(L.numberLocale, { timeZone: L.timeZone, dateStyle: 'short', timeStyle: 'short' })}`,
+  ]
   if (opts.note?.trim()) parts.push(`${L.texts.noteLabel}: ${opts.note.trim()}`)
   for (const r of opts.rows) {
     parts.push(`${L.texts.transcriptLabel}: „${(r.transcript ?? '–').trim()}”`)
@@ -66,7 +70,12 @@ export async function forwardVoiceToAccountant(opts: {
   if ('error' in res) return { ok: false, reason: 'error' }
   await updateVoiceRows(
     opts.rows.map(r => r.id),
-    { forwarded_at: new Date().toISOString(), forwarded_by: opts.user.id, forwarded_thread_id: threadId, company_id: opts.companyId },
+    {
+      forwarded_at: new Date().toISOString(),
+      forwarded_by: opts.user.id,
+      forwarded_thread_id: threadId,
+      company_id: opts.companyId,
+    },
   )
   return { ok: true, threadId }
 }

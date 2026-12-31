@@ -30,11 +30,19 @@ export function ZusPersonFields({
   /** osoba, za którą płaci się FP i FGŚP (pracownik, zleceniobiorca) */
   employer?: boolean
 }) {
-  const sel = (k: keyof ZusPersonValues, label: string, opts: readonly { value: string; label: string }[], empty = '0') => (
+  const sel = (
+    k: keyof ZusPersonValues,
+    label: string,
+    opts: readonly { value: string; label: string }[],
+    empty = '0',
+  ) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      <Select value={(value[k] as string | null | undefined) || empty} onValueChange={v => onChange(k, v === 'none' || v === '0' ? null : v)}>
-        <SelectTrigger>
+      <Select
+        value={(value[k] as string | null | undefined) || empty}
+        onValueChange={v => onChange(k, v === 'none' || v === '0' ? null : v)}
+      >
+        <SelectTrigger aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -58,25 +66,37 @@ export function ZusPersonFields({
         {employer !== false && value.fp_relief && (
           <div className="space-y-1">
             <Label className="text-xs">Ulga do (ostatni miesiąc)</Label>
-            <Input type="date" value={value.fp_relief_until ?? ''} onChange={e => onChange('fp_relief_until', e.target.value || null)} />
+            <Input
+              aria-label="Ulga do (ostatni miesiąc)"
+              type="date"
+              value={value.fp_relief_until ?? ''}
+              onChange={e => onChange('fp_relief_until', e.target.value || null)}
+            />
           </div>
         )}
         {sel('id_doc_type', 'Dokument, gdy brak PESEL (cudzoziemiec)', ID_DOC_TYPES, 'none')}
         {value.id_doc_type && (
           <div className="space-y-1">
             <Label className="text-xs">Seria i numer dokumentu</Label>
-            <Input value={value.id_doc_number ?? ''} maxLength={11} onChange={e => onChange('id_doc_number', e.target.value.toUpperCase() || null)} />
+            <Input
+              aria-label="Seria i numer dokumentu"
+              value={value.id_doc_number ?? ''}
+              maxLength={11}
+              onChange={e => onChange('id_doc_number', e.target.value.toUpperCase() || null)}
+            />
           </div>
         )}
       </div>
       {civil && (
         <label className="flex items-center gap-2 text-sm">
           <Switch checked={!!value.other_title} onCheckedChange={v => onChange('other_title', v)} />
-          Ma inny tytuł do ubezpieczeń (etat co najmniej za minimalne wynagrodzenie, własna firma) – tylko składka zdrowotna, zgłoszenie ZZA
+          Ma inny tytuł do ubezpieczeń (etat co najmniej za minimalne wynagrodzenie, własna firma) – tylko składka
+          zdrowotna, zgłoszenie ZZA
         </label>
       )}
-      <p className="text-[11px] italic text-muted-foreground/80">
-        Trafia do plików KEDU w ZUS klientów: kod tytułu w RCA i zgłoszeniach (cyfry emerytury/renty i niepełnosprawności), bez FP i FGŚP w miesiącach ulgi, identyfikacja numerem dokumentu, gdy osoba nie ma PESEL.
+      <p className="text-[11px] italic text-muted-foreground">
+        Trafia do plików KEDU w ZUS klientów: kod tytułu w RCA i zgłoszeniach (cyfry emerytury/renty i
+        niepełnosprawności), bez FP i FGŚP w miesiącach ulgi, identyfikacja numerem dokumentu, gdy osoba nie ma PESEL.
       </p>
     </div>
   )

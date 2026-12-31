@@ -1,15 +1,17 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, ListTree } from 'lucide-react'
 import { toast } from 'sonner'
 import { type CategoryRow, CATEGORY_DOT_CLASS } from '@/components/invoicing/category-ui'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { DictSelect } from '@/components/invoicing/dict-select'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { summarizeLines, type LineAllocation } from '@/lib/invoicing/line-allocations-core'
 
-const money = (n: number) => Number(n ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (n: number) =>
+  Number(n ?? 0).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /**
  * Pozycje faktury zakupowej podzielonej na projekty („KILKA”):
@@ -45,12 +47,18 @@ export function InvoiceLinesSplit({
     }
   }, [invoiceId])
 
-  const save = async (line: LineAllocation, patch: Partial<Pick<LineAllocation, 'project_id' | 'category_id' | 'scope_id'>>) => {
+  const save = async (
+    line: LineAllocation,
+    patch: Partial<Pick<LineAllocation, 'project_id' | 'category_id' | 'scope_id'>>,
+  ) => {
     const prev = lines
     setLines(ls => ls?.map(l => (l.line_no === line.line_no ? { ...l, ...patch } : l)) ?? ls)
     setBusy(line.line_no)
     try {
-      await api(`/api/ksef/inbox/${invoiceId}/lines`, { method: 'PATCH', body: JSON.stringify({ line_no: line.line_no, ...patch }) })
+      await api(`/api/ksef/inbox/${invoiceId}/lines`, {
+        method: 'PATCH',
+        body: JSON.stringify({ line_no: line.line_no, ...patch }),
+      })
     } catch (e) {
       setLines(prev)
       toast.error((e as Error).message)
@@ -66,12 +74,28 @@ export function InvoiceLinesSplit({
       const it = id ? items.find(x => x.id === id) : null
       return { name: it?.name ?? (id ? '(usunięta)' : none), color: it?.color ?? null }
     }
-    const groups: { title: string; rows: (ReturnType<typeof summarizeLines>[number] & { name: string; color: string | null })[] }[] = [
-      { title: 'Kategorie', rows: summarizeLines(ls, 'category_id').map(r => ({ ...r, ...dict(categories, 'Bez kategorii')(r.id) })) },
+    const groups: {
+      title: string
+      rows: (ReturnType<typeof summarizeLines>[number] & { name: string; color: string | null })[]
+    }[] = [
+      {
+        title: 'Kategorie',
+        rows: summarizeLines(ls, 'category_id').map(r => ({ ...r, ...dict(categories, 'Bez kategorii')(r.id) })),
+      },
     ]
-    if (scopes.length > 0) groups.push({ title: 'Zakresy', rows: summarizeLines(ls, 'scope_id').map(r => ({ ...r, ...dict(scopes, 'Bez zakresu')(r.id) })) })
-    groups.push({ title: 'Projekty', rows: summarizeLines(ls, 'project_id').map(r => ({ ...r, ...dict(projects, 'Koszt ogólny')(r.id), color: null })) })
-    const total = summarizeLines(ls.map(l => ({ ...l, project_id: null })), 'project_id')[0] ?? { net: 0, gross: 0, count: 0 }
+    if (scopes.length > 0)
+      groups.push({
+        title: 'Zakresy',
+        rows: summarizeLines(ls, 'scope_id').map(r => ({ ...r, ...dict(scopes, 'Bez zakresu')(r.id) })),
+      })
+    groups.push({
+      title: 'Projekty',
+      rows: summarizeLines(ls, 'project_id').map(r => ({ ...r, ...dict(projects, 'Koszt ogólny')(r.id), color: null })),
+    })
+    const total = summarizeLines(
+      ls.map(l => ({ ...l, project_id: null })),
+      'project_id',
+    )[0] ?? { net: 0, gross: 0, count: 0 }
     return { groups, total }
   }, [lines, categories, scopes, projects])
 
@@ -96,8 +120,13 @@ export function InvoiceLinesSplit({
       </div>
       <div className="divide-y rounded-md border bg-background">
         {lines.map(l => (
-          <div key={l.line_no} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 transition-colors hover:bg-row-hover hover:shadow-[inset_3px_0_0_0_var(--row-hover-bar)] focus-within:bg-row-hover focus-within:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]">
-            <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">{l.line_no > 9999 ? '•' : l.line_no}.</span>
+          <div
+            key={l.line_no}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 transition-colors hover:bg-row-hover hover:shadow-[inset_3px_0_0_0_var(--row-hover-bar)] focus-within:bg-row-hover focus-within:shadow-[inset_3px_0_0_0_var(--row-hover-bar)]"
+          >
+            <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">
+              {l.line_no > 9999 ? '•' : l.line_no}.
+            </span>
             <div className="min-w-[12rem] flex-1">
               <div className="line-clamp-2 text-sm" title={l.name}>
                 {l.name}
@@ -115,11 +144,24 @@ export function InvoiceLinesSplit({
               <div className="text-xs text-muted-foreground tabular-nums">netto {money(l.net_amount)}</div>
             </div>
             <div className="w-[10rem] shrink-0">
-              <DictSelect items={categories} value={l.category_id} noneLabel="Bez kategorii" searchPlaceholder="Szukaj kategorii…" disabled={busy === l.line_no} onChange={v => save(l, { category_id: v })} />
+              <DictSelect
+                items={categories}
+                value={l.category_id}
+                noneLabel="Bez kategorii"
+                searchPlaceholder="Szukaj kategorii…"
+                disabled={busy === l.line_no}
+                onChange={v => save(l, { category_id: v })}
+              />
             </div>
             {scopes.length > 0 && (
               <div className="w-[10rem] shrink-0">
-                <DictSelect items={scopes} value={l.scope_id} noneLabel="Bez zakresu" disabled={busy === l.line_no} onChange={v => save(l, { scope_id: v })} />
+                <DictSelect
+                  items={scopes}
+                  value={l.scope_id}
+                  noneLabel="Bez zakresu"
+                  disabled={busy === l.line_no}
+                  onChange={v => save(l, { scope_id: v })}
+                />
               </div>
             )}
             <div className="w-[10rem] shrink-0">
@@ -163,13 +205,21 @@ export function InvoiceLinesSplit({
                   <tr key={r.id || 'none'} className="border-t border-border/50">
                     <td className="max-w-0 py-1 pr-2">
                       <span className="flex items-center gap-1.5 truncate" title={`${r.name} (${r.count} poz.)`}>
-                        {r.color && <span className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[r.color] ?? CATEGORY_DOT_CLASS.slate}`} />}
+                        {r.color && (
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[r.color] ?? CATEGORY_DOT_CLASS.slate}`}
+                          />
+                        )}
                         <span className={`truncate ${r.id ? '' : 'text-muted-foreground'}`}>{r.name}</span>
                         <span className="shrink-0 text-muted-foreground">({r.count})</span>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap py-1 text-right tabular-nums text-muted-foreground">{money(r.net)}</td>
-                    <td className="whitespace-nowrap py-1 pl-2 text-right font-semibold tabular-nums">{money(r.gross)} zł</td>
+                    <td className="whitespace-nowrap py-1 text-right tabular-nums text-muted-foreground">
+                      {money(r.net)}
+                    </td>
+                    <td className="whitespace-nowrap py-1 pl-2 text-right font-semibold tabular-nums">
+                      {money(r.gross)} zł
+                    </td>
                     <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums text-muted-foreground">
                       {summary.total.gross ? Math.round((r.gross / summary.total.gross) * 100) : 0}%
                     </td>

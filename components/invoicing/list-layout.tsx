@@ -18,10 +18,16 @@ export const FolderTabsContext = createContext<{ tabs: ReactNode; afterHero?: Re
 export const FOLDER_VARS =
   '[--fold:color-mix(in_oklch,oklch(0.27_0.09_262)_14%,var(--background))] [--fold-b:color-mix(in_oklch,oklch(0.27_0.09_262)_24%,var(--background))] dark:[--fold:color-mix(in_oklch,oklch(0.27_0.09_262)_60%,var(--background))] dark:[--fold-b:color-mix(in_oklch,oklch(1_0_0)_12%,var(--fold))]'
 
-
 /** Zakładki segregatora (strona Faktury) – podawane do ListHero przez FolderTabsContext. */
-export function FolderTabsRow({ tabs }: { tabs: { value: string; label: string; short: string; icon: ComponentType<{ className?: string }> }[] }) {
-  return (
+export function FolderTabsRow({
+  tabs,
+  extra,
+}: {
+  tabs: { value: string; label: string; short: string; icon: ComponentType<{ className?: string }> }[]
+  /** Przycisk po prawej stronie rzędu zakładek (np. „Widoki”). */
+  extra?: ReactNode
+}) {
+  const row = (
     // Zakładki segregatora na górnej krawędzi kolorowej kartki: aktywna ma kolor kartki i łączy się z nią
     // wklęsłymi zaokrągleniami (::before / ::after, 12 px, wygładzone krawędzie). Wszystkie zakładki mają
     // tę samą wysokość i górną krawędź (nieaktywne kończą się 1 px nad ramką kartki), bez zmiany przy najechaniu. Wcięcie px-7/sm:px-8 jest większe niż zaokrąglenie rogu kartki
@@ -44,6 +50,13 @@ export function FolderTabsRow({ tabs }: { tabs: { value: string; label: string; 
       ))}
     </TabsList>
   )
+  if (!extra) return row
+  return (
+    <div className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">{row}</div>
+      <div className="shrink-0 pb-1.5">{extra}</div>
+    </div>
+  )
 }
 
 /**
@@ -61,9 +74,13 @@ export function ListHero({ children }: { children: ReactNode }) {
       }`}
     >
       {/* W segregatorze górny pas kartki ma czysty kolor zakładki (bez poświaty i kropek), żeby zakładka przechodziła w kartkę bez szwu. */}
-      {!folder && <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-[oklch(0.70_0.14_166/0.12)] blur-3xl" />}
+      {!folder && (
+        <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-[oklch(0.70_0.14_166/0.12)] blur-3xl" />
+      )}
       <div className="pointer-events-none absolute -right-16 -bottom-28 h-72 w-72 rounded-full bg-[oklch(0.82_0.11_85/0.10)] blur-3xl" />
-      <div className={`pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.27_0.09_262/0.07)_1px,transparent_1px)] [background-size:18px_18px] ${folder ? '[mask-image:linear-gradient(180deg,transparent_0,black_3rem,transparent_60%)]' : '[mask-image:linear-gradient(180deg,black,transparent_60%)]'} dark:bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)]`} />
+      <div
+        className={`pointer-events-none absolute inset-0 bg-[radial-gradient(oklch(0.27_0.09_262/0.07)_1px,transparent_1px)] [background-size:18px_18px] ${folder ? '[mask-image:linear-gradient(180deg,transparent_0,black_3rem,transparent_60%)]' : '[mask-image:linear-gradient(180deg,black,transparent_60%)]'} dark:bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)]`}
+      />
       <div className="relative space-y-4">{children}</div>
     </section>
   )
@@ -103,8 +120,15 @@ export function ListHeader({
           </span>
         )}
         <div className="min-w-0">
-          {eyebrow && <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{eyebrow}</p>}
-          <h1 className="text-3xl font-bold tracking-tight">{title} <InfoTip icon="help" label="Co tu widać?">{subtitle}</InfoTip></h1>
+          {eyebrow && (
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{eyebrow}</p>
+          )}
+          <h1 className="text-3xl font-bold tracking-tight">
+            {title}{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              {subtitle}
+            </InfoTip>
+          </h1>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 sm:justify-end">{actions}</div>
@@ -113,7 +137,17 @@ export function ListHeader({
 }
 
 /** Kafelek statystyki nad listą faktur. */
-export function StatCard({ label, value, hint, danger }: { label: string; value: string; hint?: string; danger?: boolean }) {
+export function StatCard({
+  label,
+  value,
+  hint,
+  danger,
+}: {
+  label: string
+  value: string
+  hint?: string
+  danger?: boolean
+}) {
   return (
     <div className={`rounded-lg border p-3 ${danger ? 'border-destructive/40 bg-destructive/5' : 'bg-card'}`}>
       <p className="text-xs text-muted-foreground">{label}</p>

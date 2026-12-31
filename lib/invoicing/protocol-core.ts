@@ -3,7 +3,18 @@
  * dopasowanie nazw kontrahentów i budów, stawka VAT z historii, podsumowanie dla WhatsAppa.
  */
 
-import { IW_KSEF, IW_LEGAL_WORDS, IW_LOCALE, IW_REPLY, IW_SPLIT_THRESHOLD, IW_T, IW_TZ, IW_VAT_RATES, IW_ZERO_CODE, iwMoney } from './invoice-wa-texts'
+import {
+  IW_KSEF,
+  IW_LEGAL_WORDS,
+  IW_LOCALE,
+  IW_REPLY,
+  IW_SPLIT_THRESHOLD,
+  IW_T,
+  IW_TZ,
+  IW_VAT_RATES,
+  IW_ZERO_CODE,
+  iwMoney,
+} from './invoice-wa-texts'
 
 const IW_KSEF_REPLY = IW_KSEF
 const IW_LOCALE_NUM = IW_LOCALE
@@ -11,15 +22,17 @@ const IW_LOCALE_NUM = IW_LOCALE
 const LEGAL = new Set(IW_LEGAL_WORDS)
 
 export function nameTokens(s: string | null | undefined): string[] {
-  return String(s ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
-    // litery dowolnego alfabetu (UA: cyrylica), bez znaków interpunkcji
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .split(' ')
-    .filter(t => t.length >= 2 && !LEGAL.has(t))
+  return (
+    String(s ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/ł/g, 'l')
+      // litery dowolnego alfabetu (UA: cyrylica), bez znaków interpunkcji
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .split(' ')
+      .filter(t => t.length >= 2 && !LEGAL.has(t))
+  )
 }
 
 /** Podobieństwo nazw 0..1: jaka część słów krótszej nazwy występuje w dłuższej. */
@@ -90,7 +103,11 @@ export function todayPl(now = new Date()): string {
 }
 
 /** Adres z Białej Listy: "UL. PROSTA 1, 00-001 WARSZAWA" → ulica, kod, miasto. */
-export function splitAddress(a: string | null | undefined): { address: string | null; postal_code: string | null; city: string | null } {
+export function splitAddress(a: string | null | undefined): {
+  address: string | null
+  postal_code: string | null
+  city: string | null
+} {
   const s = String(a ?? '').trim()
   if (!s) return { address: null, postal_code: null, city: null }
   const m = s.match(/^(.*?),?\s*(\d{2}-\d{3})\s+(.+)$/)
@@ -108,7 +125,11 @@ export const MPP_THRESHOLD = IW_SPLIT_THRESHOLD ?? Number.POSITIVE_INFINITY
  * Nazwa nowego projektu z protokołu, gdy budowy nie ma na liście projektów:
  * nazwa budowy / obiektu, potem adres budowy, na końcu numer umowy. Bez danych → null.
  */
-export function projectNameFromProtocol(r: { site?: string | null; site_address?: string | null; contract_number?: string | null }): string | null {
+export function projectNameFromProtocol(r: {
+  site?: string | null
+  site_address?: string | null
+  contract_number?: string | null
+}): string | null {
   const clean = (s: string | null | undefined) =>
     (s ?? '')
       .replace(/\s+/g, ' ')
@@ -136,7 +157,10 @@ export const ISSUE_DATE_NOTE = IW_T.issueDateNote
  * starsza niż kilka dni przed wystawieniem faktury, z przyszłości albo wcześniejsza niż koniec okresu prac.
  * Zwraca treść pytania do użytkownika albo null, gdy data jest w porządku.
  */
-export function protocolDateIssue(r: { protocol_date?: string | null; period_to?: string | null }, today: string): string | null {
+export function protocolDateIssue(
+  r: { protocol_date?: string | null; period_to?: string | null },
+  today: string,
+): string | null {
   const date = r.protocol_date ?? r.period_to ?? null
   if (!date) return null
   const what = r.protocol_date ? IW_T.dateProtocol : IW_T.datePeriodEnd
@@ -207,9 +231,16 @@ export function formatDraftForWhatsApp(s: DraftSummary, opts: { title?: string }
   const noBuyerId = !s.buyerNip
   const lines = [
     `🧾 *${opts.title ?? T.draftTitleProtocol}* – ${s.companyName}`,
-    ...(dateQuestion ? [`❓ *${PROTOCOL_DATE_WARNING}*${dateQuestion.slice(PROTOCOL_DATE_WARNING.length)}`, T.dateFixHint, ''] : []),
+    ...(dateQuestion
+      ? [`❓ *${PROTOCOL_DATE_WARNING}*${dateQuestion.slice(PROTOCOL_DATE_WARNING.length)}`, T.dateFixHint, '']
+      : []),
     `${T.buyer}: ${s.buyerName ?? `❓ ${T.unknownBuyer}`}${s.buyerNip ? `, ${T.idLabel} ${s.buyerNip}` : ''}`,
-    ...s.items.slice(0, 6).map(i => `• ${i.name} – ${i.quantity.toLocaleString(IW_LOCALE_NUM)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`),
+    ...s.items
+      .slice(0, 6)
+      .map(
+        i =>
+          `• ${i.name} – ${i.quantity.toLocaleString(IW_LOCALE_NUM)} ${i.unit} × ${plMoney(i.unit_price, s.currency)}`,
+      ),
     ...(s.items.length > 6 ? [T.moreItems(s.items.length - 6)] : []),
     `${T.net} ${plMoney(s.net, s.currency)} · ${T.vat} ${rates.map(r => (/^\d+$/.test(r) ? `${r}%` : r)).join('/')} ${plMoney(s.vat, s.currency)} · *${T.gross} ${plMoney(s.gross, s.currency)}*`,
     `${s.issueDate ? `${T.issueDate} ${plDate(s.issueDate)} · ` : ''}${T.saleDate} ${plDate(s.saleDate)} · ${T.due} ${plDate(s.dueDate)}${s.dueDays !== null ? ` (${s.dueDays} ${T.days})` : ''}${s.splitPayment && T.splitPayment ? ` · ${T.splitPayment}` : ''}`,
@@ -219,7 +250,9 @@ export function formatDraftForWhatsApp(s: DraftSummary, opts: { title?: string }
         ? `${T.project}: ❓ ${T.projectSuggest(s.projectSuggestion)}`
         : `${T.project}: ❓ ${T.projectUnknown(s.projectOptions)}`,
     ...(s.nextNumber ? [`${T.nextNumber}: ${s.nextNumber}`] : []),
-    ...s.warnings.filter(w => !(s.projectSuggestion && w.startsWith(T.projectNotFoundPrefix)) && w !== dateQuestion).map(w => `⚠️ ${w}`),
+    ...s.warnings
+      .filter(w => !(s.projectSuggestion && w.startsWith(T.projectNotFoundPrefix)) && w !== dateQuestion)
+      .map(w => `⚠️ ${w}`),
     '',
     T.replyHeader,
     T.replyYes(!!dateQuestion),
@@ -292,13 +325,23 @@ export interface SimilarInvoiceRow {
  * Możliwy dubel: faktura (wystawiona albo szkic) dla tego samego nabywcy (ten sam identyfikator albo bardzo podobna nazwa)
  * na tę samą kwotę netto. Zwraca najnowszą albo null. Anulowane i sam szkic `exceptId` pomijamy.
  */
-export function findSimilarInvoice<R extends SimilarInvoiceRow>(rows: R[], buyer: { nip: string | null; name: string | null }, net: number, exceptId?: string | null): R | null {
+export function findSimilarInvoice<R extends SimilarInvoiceRow>(
+  rows: R[],
+  buyer: { nip: string | null; name: string | null },
+  net: number,
+  exceptId?: string | null,
+): R | null {
   const same = rows.filter(r => {
     if (r.id === exceptId || r.status === 'cancelled') return false
     if (Math.abs(Number(r.net_total) - net) > 0.009) return false
     const rn = String(r.buyer_nip ?? '').replace(/\D/g, '')
     if (buyer.nip && rn) return rn === buyer.nip
-    return !!buyer.name && !!r.buyer_name && nameScore(buyer.name, r.buyer_name) >= 0.8 && nameScore(r.buyer_name, buyer.name) >= 0.8
+    return (
+      !!buyer.name &&
+      !!r.buyer_name &&
+      nameScore(buyer.name, r.buyer_name) >= 0.8 &&
+      nameScore(r.buyer_name, buyer.name) >= 0.8
+    )
   })
   return same.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0] ?? null
 }

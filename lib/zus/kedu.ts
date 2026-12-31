@@ -1,14 +1,17 @@
 /**
- * Plik KEDU 5.6 (XML) z deklaracją ZUS DRA osoby opłacającej składki wyłącznie za siebie (JDG, wspólnik spółki osobowej
+ * Plik KEDU 5.7 (XML) z deklaracją ZUS DRA osoby opłacającej składki wyłącznie za siebie (JDG, wspólnik spółki osobowej
  * bez pracowników) – do importu w ePłatniku (eZUS: Dokumenty → „Import KEDU”) albo w Płatniku. Dokument trafia tam jako
  * roboczy; wysyła go i podpisuje księgowa lub klient.
  *
- * Schemat: kedu_5_6.xsd z BIP ZUS (namespace http://www.zus.pl/2024/KEDU_5_6), kopia w tests/fixtures/kedu/.
- * Pola i bloki wg wzoru DRA 0557/25 (rok 2026) i poradnika ZUS DRA (przykład: skala, maj 2026).
+ * Schemat: kedu_5_7.xsd z BIP ZUS (namespace http://www.zus.pl/2026/KEDU_5_7), kopia w tests/fixtures/kedu/.
+ * Pola i bloki wg wzoru DRA (rok 2026) i poradnika ZUS DRA (przykład: skala, maj 2026).
  * Czyste funkcje, bez bazy (testy: tests/zus-kedu.test.ts).
  */
 
-export const KEDU_NS = 'http://www.zus.pl/2024/KEDU_5_6'
+import { round2 } from '@/lib/utils'
+import { xmlEscape } from '@/lib/xml-text'
+
+export const KEDU_NS = 'http://www.zus.pl/2026/KEDU_5_7'
 
 /** Kod tytułu ubezpieczenia osoby prowadzącej działalność (4 cyfry) – wybór w oknie „Plik KEDU”. */
 export const TITLE_CODES = [
@@ -20,10 +23,40 @@ export const TITLE_CODES = [
 export type TitleCode = (typeof TITLE_CODES)[number]['code']
 export const isTitleCode = (v: unknown): v is TitleCode => TITLE_CODES.some(t => t.code === v)
 
-export function defaultTitleCode(variant: string | null | undefined, baseOverride: number | null | undefined): TitleCode {
+export function defaultTitleCode(
+  variant: string | null | undefined,
+  baseOverride: number | null | undefined,
+): TitleCode {
   if (variant === 'ulga_na_start') return '0540'
   if (variant === 'preferencyjny') return baseOverride && baseOverride > 0 ? '0590' : '0570'
   return '0510'
+}
+
+/** Kod tytułu na miesiąc zwolnienia ze składek („wakacje składkowe”) – wyjaśnienia ZUS do wniosku RWS. */
+const HOLIDAY_CODES: Record<TitleCode, string | null> = {
+  '0510': '05 14',
+  '0570': '05 74',
+  '0590': '05 94',
+  '0540': null, // ulga na start: nie ma składek społecznych, z których można zwolnić
+}
+
+/**
+ * Czego plik nie zawiera, a co właściciel może musieć wykazać w ePłatniku: zwolnienie ze składek za wybrany miesiąc
+ * i roczne rozliczenie składki zdrowotnej (dokumenty za kwiecień: DRA blok XII albo RCA blok III.F).
+ */
+export function ownerKeduNotes(month: string, titleCode: TitleCode, withRca: boolean): string[] {
+  const notes: string[] = []
+  const code = `${titleCode.slice(0, 2)} ${titleCode.slice(2)}`
+  const holiday = HOLIDAY_CODES[titleCode]
+  if (holiday)
+    notes.push(
+      `Wakacje składkowe: plik liczy pełne składki. Jeśli ZUS zwolnił właściciela ze składek za ten miesiąc, dodaj w ePłatniku raport RCA z kodem ${holiday} (składki społeczne z budżetu państwa), w raporcie RCA z kodem ${code} zostaw zdrowotną (i dobrowolną chorobową, jeśli nie obejmuje jej zwolnienie) i przelicz DRA.`,
+    )
+  if (month.endsWith('-04'))
+    notes.push(
+      `Roczne rozliczenie składki zdrowotnej właściciela składa się w dokumentach za kwiecień. Plik go nie zawiera – uzupełnij w ePłatniku ${withRca ? 'blok III.F w raporcie RCA właściciela' : 'blok XII w DRA'}.`,
+    )
+  return notes
 }
 
 export type HealthForm = 'skala' | 'liniowy' | 'ryczalt'
@@ -68,9 +101,8 @@ export interface DraSelfInput {
   program?: { producent: string; symbol: string; wersja: string }
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const esc = (s: string) => xmlEscape(s)
 const amt = (n: number) => (Math.round(Math.max(0, n) * 100) / 100).toFixed(2)
-const r2 = (n: number) => Math.round(n * 100) / 100
 const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
 
 /** Element z treścią; pusty albo null = pominięty (schemat nie pozwala na puste pola). */
@@ -82,7 +114,7 @@ function block(name: string, inner: string): string {
   return inner ? `<${name}>${inner}</${name}>` : ''
 }
 /** Kwota > 0 albo nic (zerowych pól wzór nie wypełnia). */
-const money = (name: string, n: number) => (r2(n) > 0 ? el(name, amt(n)) : '')
+const money = (name: string, n: number) => (round2(n) > 0 ? el(name, amt(n)) : '')
 
 export interface DraTotals {
   social: number
@@ -92,10 +124,10 @@ export interface DraTotals {
 }
 
 export function draTotals(i: DraSelfInput): DraTotals {
-  const social = r2(i.emerytalna + i.rentowa + i.chorobowa + i.wypadkowa)
-  const health = r2(i.health.amount)
-  const fp = r2(i.fp)
-  return { social, health, fp, toPay: r2(social + health + fp) }
+  const social = round2(i.emerytalna + i.rentowa + i.chorobowa + i.wypadkowa)
+  const health = round2(i.health.amount)
+  const fp = round2(i.fp)
+  return { social, health, fp, toPay: round2(social + health + fp) }
 }
 
 /** Sprawdzenie danych przed zbudowaniem pliku – lista błędów po polsku (pusta = można generować). */
@@ -143,8 +175,8 @@ export function buildDraSelf(i: DraSelfInput, idDokumentu = 1): string {
   const III = el('p1', '1') + (socialOn ? el('p3', (Math.round(i.accidentRatePct * 100) / 100).toFixed(2)) : '')
 
   // Blok IV: składki finansuje ubezpieczony (wiersz „ubezpieczonych”: 04, 05, 06 oraz 22, 23, 24)
-  const er = r2(i.emerytalna + i.rentowa)
-  const cw = r2(i.chorobowa + i.wypadkowa)
+  const er = round2(i.emerytalna + i.rentowa)
+  const cw = round2(i.chorobowa + i.wypadkowa)
   const IV = socialOn
     ? money('p1', i.emerytalna) +
       money('p2', i.rentowa) +
@@ -175,7 +207,8 @@ export function buildDraSelf(i: DraSelfInput, idDokumentu = 1): string {
       money('p3', i.chorobowa > 0 ? i.socialBase : 0) +
       money('p4', i.socialBase) +
       money('p5', i.health.base)
-    : block('p1', el('p1', i.titleCode) + el('p2', i.pensionDigit ?? '0') + el('p3', i.disabilityDigit ?? '0')) + money('p5', i.health.base)
+    : block('p1', el('p1', i.titleCode) + el('p2', i.pensionDigit ?? '0') + el('p3', i.disabilityDigit ?? '0')) +
+      money('p5', i.health.base)
 
   const h = i.health
   const XI =
@@ -204,7 +237,10 @@ export function buildDraSelf(i: DraSelfInput, idDokumentu = 1): string {
 }
 
 /** Cały plik KEDU z jednym lub kilkoma dokumentami. */
-export function buildKedu(documents: string[], program = { producent: 'MiSK', symbol: 'MiSK - Moja Interaktywna Super Ksiegowa', wersja: '1' }): string {
+export function buildKedu(
+  documents: string[],
+  program = { producent: 'MiSK', symbol: 'MiSK - Moja Interaktywna Super Ksiegowa', wersja: '1' },
+): string {
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
     `<KEDU xmlns="${KEDU_NS}" wersja_schematu="1">` +
@@ -223,17 +259,32 @@ export function ownerHealthDetails(
   form: HealthForm,
   prevIncomeAfterSocial: number,
   yearRevenueToDate: number,
-  p: { minWage: number; healthMin: number; healthScaleRate: number; healthLinearRate: number; healthRyczalt: { upTo60k: number; upTo300k: number; above300k: number } },
+  p: {
+    minWage: number
+    healthMin: number
+    /** minimalna podstawa zdrowotnej (od 2.2026: 100% minimalnego wynagrodzenia) */
+    healthMinBase?: number
+    healthScaleRate: number
+    healthLinearRate: number
+    /** null = brak komunikatu GUS – przekaż kwoty symulacji z healthRyczaltAmounts() i zablokuj plik */
+    healthRyczalt: { upTo60k: number; upTo300k: number; above300k: number } | null
+  },
 ): { income: number; base: number; amount: number } {
   if (form === 'ryczalt') {
-    const amount = yearRevenueToDate > 300_000 ? p.healthRyczalt.above300k : yearRevenueToDate > 60_000 ? p.healthRyczalt.upTo300k : p.healthRyczalt.upTo60k
-    return { income: r2(yearRevenueToDate), base: r2(amount / 0.09), amount }
+    if (!p.healthRyczalt) throw new Error('Brak kwot składki zdrowotnej na ryczałcie (komunikat Prezesa GUS)')
+    const amount =
+      yearRevenueToDate > 300_000
+        ? p.healthRyczalt.above300k
+        : yearRevenueToDate > 60_000
+          ? p.healthRyczalt.upTo300k
+          : p.healthRyczalt.upTo60k
+    return { income: round2(yearRevenueToDate), base: round2(amount / 0.09), amount }
   }
-  const income = r2(Math.max(0, prevIncomeAfterSocial))
+  const income = round2(Math.max(0, prevIncomeAfterSocial))
   const rate = form === 'liniowy' ? p.healthLinearRate : p.healthScaleRate
-  const computed = r2(income * rate)
-  // minimum: podstawa 75% minimalnego wynagrodzenia (od 2025 r.), składka = p.healthMin
-  if (computed < p.healthMin) return { income, base: r2(p.minWage * 0.75), amount: p.healthMin }
+  const computed = round2(income * rate)
+  // minimum: podstawa i kwota z parametrów miesiąca (rok składkowy luty–styczeń; 75% tylko w roku składkowym 2.2025–1.2026)
+  if (computed < p.healthMin) return { income, base: round2(p.healthMinBase ?? p.minWage), amount: p.healthMin }
   return { income, base: income, amount: computed }
 }
 
@@ -274,6 +325,8 @@ export interface RcaPerson {
   disabilityDigit?: string
   /** wymiar czasu pracy (tylko pracownicy), np. 1/1 */
   workTime?: { num: number; den: number }
+  /** roczny limit podstawy emerytalnej i rentowej przekroczony wg listy płac płatnika (RCA III.B 02) */
+  overAnnualCap?: boolean
   /** podstawy: emerytalne i rentowe, chorobowe (0 = bez chorobowego), wypadkowe */
   pensionBase: number
   sicknessBase: number
@@ -322,10 +375,10 @@ export function fpExemptByAge(pesel: string, month: string): boolean {
   let mm = Number(p.slice(2, 4))
   const dd = Number(p.slice(4, 6))
   let century = 1900
-  if (mm > 80) (century = 1800), (mm -= 80)
-  else if (mm > 60) (century = 2200), (mm -= 60)
-  else if (mm > 40) (century = 2100), (mm -= 40)
-  else if (mm > 20) (century = 2000), (mm -= 20)
+  if (mm > 80) ((century = 1800), (mm -= 80))
+  else if (mm > 60) ((century = 2200), (mm -= 60))
+  else if (mm > 40) ((century = 2100), (mm -= 40))
+  else if (mm > 20) ((century = 2000), (mm -= 20))
   const male = Number(p[9]) % 2 === 1
   const age = male ? 60 : 55
   // zwolnienie od miesiąca następującego po miesiącu, w którym osoba osiągnęła wiek
@@ -335,20 +388,29 @@ export function fpExemptByAge(pesel: string, month: string): boolean {
 
 /**
  * Składki pracownika (umowa o pracę: chorobowa obowiązkowa) albo zleceniobiorcy (chorobowa dobrowolna)
- * od przychodu w miesiącu. FP i FS tylko gdy podstawa co najmniej minimalne wynagrodzenie; FGŚP zawsze,
+ * od przychodu w miesiącu. FP i FS tylko gdy podstawa (w przeliczeniu na pełny miesiąc) co najmniej minimalne; FGŚP zawsze,
  * oba bez osób 55+/60+ (fpExempt).
  */
 export function workerContributions(opts: {
   kind: 'employee' | 'civil'
   base: number
   sickness: boolean
+  /** podstawa emerytalna i rentowa po rocznym limicie (30-krotność); brak = `base` */
+  pensionBase?: number
   accidentRatePct: number
   minWage: number
+  /** najwyższa podstawa dobrowolnego chorobowego (art. 20 ust. 3 ustawy systemowej) – tylko zlecenie */
+  sicknessCap?: number
+  /** podstawa w przeliczeniu na pełny miesiąc (próg FP); brak = `base` */
+  monthlyBase?: number
   fpExempt?: boolean
   /** tylko zdrowotna (np. zlecenie przy innym tytule do ubezpieczeń) */
   healthOnly?: boolean
-}): Pick<RcaPerson, 'pensionBase' | 'sicknessBase' | 'accidentBase' | 'ub' | 'pl' | 'healthBase' | 'health' | 'fp' | 'fgsp'> {
-  const base = r2(Math.max(0, opts.base))
+}): Pick<
+  RcaPerson,
+  'pensionBase' | 'sicknessBase' | 'accidentBase' | 'ub' | 'pl' | 'healthBase' | 'health' | 'fp' | 'fgsp'
+> {
+  const base = round2(Math.max(0, opts.base))
   if (opts.healthOnly) {
     return {
       pensionBase: 0,
@@ -357,25 +419,36 @@ export function workerContributions(opts: {
       ub: { emerytalna: 0, rentowa: 0, chorobowa: 0, wypadkowa: 0 },
       pl: { emerytalna: 0, rentowa: 0, wypadkowa: 0 },
       healthBase: base,
-      health: r2(base * RATES.health),
+      health: round2(base * RATES.health),
       fp: 0,
       fgsp: 0,
     }
   }
+  const pensionBase = round2(Math.min(base, Math.max(0, opts.pensionBase ?? base)))
   const sick = opts.kind === 'employee' || opts.sickness
-  const ub = { emerytalna: r2(base * RATES.pension), rentowa: r2(base * RATES.disabilityInsured), chorobowa: sick ? r2(base * RATES.sickness) : 0, wypadkowa: 0 }
-  const pl = { emerytalna: r2(base * RATES.pension), rentowa: r2(base * RATES.disabilityPayer), wypadkowa: r2((base * opts.accidentRatePct) / 100) }
-  const healthBase = r2(base - ub.emerytalna - ub.rentowa - ub.chorobowa)
+  const sicknessBase = !sick ? 0 : opts.kind === 'civil' ? Math.min(base, opts.sicknessCap ?? base) : base
+  const ub = {
+    emerytalna: round2(pensionBase * RATES.pension),
+    rentowa: round2(pensionBase * RATES.disabilityInsured),
+    chorobowa: round2(sicknessBase * RATES.sickness),
+    wypadkowa: 0,
+  }
+  const pl = {
+    emerytalna: round2(pensionBase * RATES.pension),
+    rentowa: round2(pensionBase * RATES.disabilityPayer),
+    wypadkowa: round2((base * opts.accidentRatePct) / 100),
+  }
+  const healthBase = round2(base - ub.emerytalna - ub.rentowa - ub.chorobowa)
   return {
-    pensionBase: base,
-    sicknessBase: sick ? base : 0,
+    pensionBase,
+    sicknessBase,
     accidentBase: base,
     ub,
     pl,
     healthBase,
-    health: r2(healthBase * RATES.health),
-    fp: !opts.fpExempt && base >= opts.minWage ? r2(base * RATES.fp) : 0,
-    fgsp: opts.fpExempt ? 0 : r2(base * RATES.fgsp),
+    health: round2(healthBase * RATES.health),
+    fp: !opts.fpExempt && Math.max(base, opts.monthlyBase ?? 0) >= opts.minWage ? round2(base * RATES.fp) : 0,
+    fgsp: opts.fpExempt ? 0 : round2(base * RATES.fgsp),
   }
 }
 
@@ -388,11 +461,12 @@ export function personKey(p: Pick<RcaPerson, 'pesel' | 'titleCode' | 'idType'>) 
 export const idValid = (p: { pesel: string; idType?: 'P' | '1' | '2' }) =>
   p.idType && p.idType !== 'P' ? /^[A-Z0-9]{3,11}$/.test(p.pesel) : /^\d{11}$/.test(digits(p.pesel))
 const idBlock = (p: { pesel: string; idType?: 'P' | '1' | '2' }) =>
-  p.idType && p.idType !== 'P' ? el('p3', p.idType) + el('p4', p.pesel.slice(0, 11)) : el('p3', 'P') + el('p4', digits(p.pesel))
+  p.idType && p.idType !== 'P'
+    ? el('p3', p.idType) + el('p4', p.pesel.slice(0, 11))
+    : el('p3', 'P') + el('p4', digits(p.pesel))
 
-
-const ubSum = (p: RcaPerson) => r2(p.ub.emerytalna + p.ub.rentowa + p.ub.chorobowa + p.ub.wypadkowa)
-const plSum = (p: RcaPerson) => r2(p.pl.emerytalna + p.pl.rentowa + p.pl.wypadkowa)
+const ubSum = (p: RcaPerson) => round2(p.ub.emerytalna + p.ub.rentowa + p.ub.chorobowa + p.ub.wypadkowa)
+const plSum = (p: RcaPerson) => round2(p.pl.emerytalna + p.pl.rentowa + p.pl.wypadkowa)
 
 export interface EmployerTotals {
   persons: number
@@ -408,15 +482,25 @@ export interface EmployerTotals {
 }
 
 export function employerTotals(i: DraEmployerInput): EmployerTotals {
-  const s = (f: (p: RcaPerson) => number) => r2(i.persons.reduce((a, p) => a + f(p), 0))
+  const s = (f: (p: RcaPerson) => number) => round2(i.persons.reduce((a, p) => a + f(p), 0))
   const socialInsured = s(ubSum)
   const socialPayer = s(plSum)
   const health = s(p => p.health)
   const fp = s(p => p.fp)
   const fgsp = s(p => p.fgsp)
-  const social = r2(socialInsured + socialPayer)
-  const deduct = r2((i.benefits?.sickness ?? 0) + (i.benefits?.accident ?? 0))
-  return { persons: i.persons.length, social, socialInsured, socialPayer, health, fp, fgsp, deduct, toPay: r2(Math.max(0, social + health + fp + fgsp - deduct)) }
+  const social = round2(socialInsured + socialPayer)
+  const deduct = round2((i.benefits?.sickness ?? 0) + (i.benefits?.accident ?? 0))
+  return {
+    persons: i.persons.length,
+    social,
+    socialInsured,
+    socialPayer,
+    health,
+    fp,
+    fgsp,
+    deduct,
+    toPay: round2(Math.max(0, social + health + fp + fgsp - deduct)),
+  }
 }
 
 export function validateEmployerInput(i: DraEmployerInput): string[] {
@@ -427,9 +511,13 @@ export function validateEmployerInput(i: DraEmployerInput): string[] {
   if (regon && !/^(\d{9}|\d{14})$/.test(regon)) err.push('REGON musi mieć 9 albo 14 cyfr')
   if (!i.payer.shortName.trim()) err.push('Brak nazwy firmy')
   if (!(i.accidentRatePct > 0 && i.accidentRatePct < 100)) err.push('Nieprawidłowa stopa składki wypadkowej')
-  if (!i.persons.length) err.push('W tym miesiącu nie ma nikogo do rozliczenia (brak wypłat z list płac i rachunków do umów zlecenia).')
+  if (!i.persons.length)
+    err.push('W tym miesiącu nie ma nikogo do rozliczenia (brak wypłat z list płac i rachunków do umów zlecenia).')
   const noId = i.persons.filter(p => !idValid(p))
-  if (noId.length) err.push(`Brak PESEL: ${noId.map(p => `${p.firstName} ${p.lastName}`.trim()).join(', ')} – uzupełnij w Kadrach (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS”).`)
+  if (noId.length)
+    err.push(
+      `Brak PESEL: ${noId.map(p => `${p.firstName} ${p.lastName}`.trim()).join(', ')} – uzupełnij w Kadrach (cudzoziemiec bez PESEL: rodzaj i numer dokumentu w „Dane do ZUS”).`,
+    )
   const noName = i.persons.filter(p => !p.lastName.trim() || !p.firstName.trim())
   if (noName.length) err.push('Każda osoba musi mieć imię i nazwisko.')
   return err
@@ -439,7 +527,7 @@ export function validateEmployerInput(i: DraEmployerInput): string[] {
 export function buildDraEmployer(i: DraEmployerInput, idDokumentu = 1): string {
   const [y, m] = i.month.split('-')
   const t = employerTotals(i)
-  const s = (f: (p: RcaPerson) => number) => r2(i.persons.reduce((a, p) => a + f(p), 0))
+  const s = (f: (p: RcaPerson) => number) => round2(i.persons.reduce((a, p) => a + f(p), 0))
   const ubE = s(p => p.ub.emerytalna)
   const ubR = s(p => p.ub.rentowa)
   const ubC = s(p => p.ub.chorobowa)
@@ -474,7 +562,10 @@ export function buildDraEmployer(i: DraEmployerInput, idDokumentu = 1): string {
   const VI = money('p2', t.health) + money('p5', t.health) + money('p7', t.health)
   const VII = money('p1', t.fp) + money('p2', t.fgsp) + money('p3', t.fp + t.fgsp)
   const IX = money('p2', t.toPay)
-  const V = t.deduct > 0 ? money('p1', i.benefits?.sickness ?? 0) + money('p3', i.benefits?.accident ?? 0) + money('p5', t.deduct) : ''
+  const V =
+    t.deduct > 0
+      ? money('p1', i.benefits?.sickness ?? 0) + money('p3', i.benefits?.accident ?? 0) + money('p5', t.deduct)
+      : ''
   return (
     `<ZUSDRA id_dokumentu="${idDokumentu}">` +
     block('I', I) +
@@ -507,6 +598,7 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
       const social = ubSum(p) + plSum(p)
       const B =
         block('p1', el('p1', p.titleCode) + el('p2', p.pensionDigit ?? '0') + el('p3', p.disabilityDigit ?? '0')) +
+        (p.overAnnualCap ? el('p2', '2') : '') +
         (p.workTime ? block('p3', el('p1', String(p.workTime.num)) + el('p2', String(p.workTime.den))) : '') +
         money('p4', p.pensionBase) +
         money('p5', p.sicknessBase) +
@@ -521,12 +613,22 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
         money('p28', p.ppkPayer ?? 0) +
         money('p29', social)
       const C = money('p1', p.healthBase) + money('p4', p.health)
-      return `<III id_bloku="${n + 1}">` + block('A', A) + block('B', B) + block('C', C) + (p.zdr ? block('E', zdrBlock(p.zdr)) : '') + '</III>'
+      return (
+        `<III id_bloku="${n + 1}">` +
+        block('A', A) +
+        block('B', B) +
+        block('C', C) +
+        (p.zdr ? block('E', zdrBlock(p.zdr)) : '') +
+        '</III>'
+      )
     })
     .join('')
   return (
     `<ZUSRCA id_dokumentu="${idDokumentu}">` +
-    block('I', block('p1', el('p1', String(Math.min(99, Math.max(1, i.number ?? 1))).padStart(2, '0')) + el('p2', `${y}-${m}`))) +
+    block(
+      'I',
+      block('p1', el('p1', String(Math.min(99, Math.max(1, i.number ?? 1))).padStart(2, '0')) + el('p2', `${y}-${m}`)),
+    ) +
     block('II', payerBlock(i.payer)) +
     III +
     block('IV', el('p1', i.filledOn)) +
@@ -534,7 +636,6 @@ export function buildRca(i: DraEmployerInput, idDokumentu = 2): string {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Raport ZUS RSA: świadczenia i przerwy (zwolnienia lekarskie, urlopy bezpłatne)
 
 export interface RsaEntry {
@@ -557,10 +658,17 @@ export interface RsaEntry {
 
 export function validateRsa(entries: RsaEntry[]): string[] {
   const noId = entries.filter(e => !idValid(e))
-  return noId.length ? [`Brak PESEL w raporcie RSA: ${[...new Set(noId.map(e => `${e.firstName} ${e.lastName}`.trim()))].join(', ')} – uzupełnij w Kadrach.`] : []
+  return noId.length
+    ? [
+        `Brak PESEL w raporcie RSA: ${[...new Set(noId.map(e => `${e.firstName} ${e.lastName}`.trim()))].join(', ')} – uzupełnij w Kadrach.`,
+      ]
+    : []
 }
 
-export function buildRsa(i: { month: string; number?: number; payer: Payer; entries: RsaEntry[]; filledOn: string }, idDokumentu = 3): string {
+export function buildRsa(
+  i: { month: string; number?: number; payer: Payer; entries: RsaEntry[]; filledOn: string },
+  idDokumentu = 3,
+): string {
   const [y, m] = i.month.split('-')
   const III = i.entries
     .map((e, n) => {
@@ -577,7 +685,10 @@ export function buildRsa(i: { month: string; number?: number; payer: Payer; entr
     .join('')
   return (
     `<ZUSRSA id_dokumentu="${idDokumentu}">` +
-    block('I', block('p1', el('p1', String(Math.min(99, Math.max(1, i.number ?? 1))).padStart(2, '0')) + el('p2', `${y}-${m}`))) +
+    block(
+      'I',
+      block('p1', el('p1', String(Math.min(99, Math.max(1, i.number ?? 1))).padStart(2, '0')) + el('p2', `${y}-${m}`)),
+    ) +
     block('II', payerBlock(i.payer)) +
     III +
     block('XI', el('p1', i.filledOn)) +

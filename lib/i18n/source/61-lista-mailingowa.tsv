@@ -1,0 +1,109 @@
+Lista mailingowa	Mailing list	Mailingliste	Список рассылки	Список розсилки
+Pierwszy mail pyta firmę o zgodę. Gdy odpisze TAK, MiSK od razu wysyła ofertę. Bez odpowiedzi nie pisze ponownie.	The first email asks the company for consent. When it replies YES, MiSK sends the offer right away. Without a reply it does not write again.	Die erste E-Mail bittet die Firma um Einwilligung. Antwortet sie mit JA, sendet MiSK sofort das Angebot. Ohne Antwort schreibt MiSK nicht erneut.	Первое письмо спрашивает у фирмы согласие. Когда она ответит ДА, MiSK сразу отправит предложение. Без ответа он больше не пишет.	Перший лист просить у фірми згоду. Коли вона відповість ТАК, MiSK одразу надішле пропозицію. Без відповіді він більше не пише.
+Wybierz firmę u góry ekranu.	Choose a company at the top of the screen.	Wählen Sie oben eine Firma aus.	Выберите фирму вверху экрана.	Виберіть фірму вгорі екрана.
+Adresy	Addresses	Adressen	Адреса	Адреси
+Szablony	Templates	Vorlagen	Шаблоны	Шаблони
+Wysyłka włączona	Sending is on	Versand eingeschaltet	Отправка включена	Надсилання увімкнено
+Wysyłka wyłączona	Sending is off	Versand ausgeschaltet	Отправка выключена	Надсилання вимкнено
+W kolejce	In the queue	In der Warteschlange	В очереди	У черзі
+Wysłane dzisiaj	Sent today	Heute gesendet	Отправлено сегодня	Надіслано сьогодні
+Wstrzymaj	Pause	Anhalten	Приостановить	Призупинити
+Uruchom	Start	Starten	Запустить	Запустити
+Wysyłka wstrzymana	Sending paused	Versand angehalten	Отправка приостановлена	Надсилання призупинено
+Wysyłka włączona. Pierwszy mail wyjdzie w ciągu 15 minut w godzinach pracy	Sending is on. The first email will go out within 15 minutes during working hours	Versand eingeschaltet. Die erste E-Mail geht innerhalb von 15 Minuten während der Arbeitszeit raus	Отправка включена. Первое письмо уйдёт в течение 15 минут в рабочее время	Надсилання увімкнено. Перший лист піде протягом 15 хвилин у робочий час
+Najpierw podłącz skrzynkę, z której mają wychodzić maile.	First connect the mailbox the emails should be sent from.	Verbinden Sie zuerst das Postfach, aus dem die E-Mails gesendet werden sollen.	Сначала подключите ящик, с которого будут уходить письма.	Спочатку підключіть скриньку, з якої надходитимуть листи.
+Pytanie o zgodę	Consent request	Bitte um Einwilligung	Запрос согласия	Запит на згоду
+Oferta po zgodzie	Offer after consent	Angebot nach Einwilligung	Предложение после согласия	Пропозиція після згоди
+Maili dziennie (do	Emails per day (up to	E-Mails pro Tag (bis zu	Писем в день (до	Листів на день (до
+Pytania wychodzą po trochu w dni robocze od 9 do 16. Trzy zwroty lub błędy w ciągu doby wstrzymują wysyłkę.	Requests go out gradually on working days from 9 to 16. Three bounces or errors within 24 hours pause sending.	Anfragen gehen nach und nach an Werktagen von 9 bis 16 Uhr raus. Drei Rückläufer oder Fehler innerhalb von 24 Stunden halten den Versand an.	Запросы уходят постепенно в рабочие дни с 9 до 16. Три возврата или ошибки за сутки приостанавливают отправку.	Запити надходять поступово в робочі дні з 9 до 16. Три повернення або помилки за добу призупиняють надсилання.
+Zapisz ustawienia	Save settings	Einstellungen speichern	Сохранить настройки	Зберегти налаштування
+Zapisano ustawienia	Settings saved	Einstellungen gespeichert	Настройки сохранены	Налаштування збережено
+Dodaj adresy	Add addresses	Adressen hinzufügen	Добавить адреса	Додати адреси
+Plik z adresami	File with addresses	Datei mit Adressen	Файл с адресами	Файл з адресами
+Wgraj Excel lub CSV	Upload Excel or CSV	Excel oder CSV hochladen	Загрузить Excel или CSV	Завантажити Excel або CSV
+MiSK sam znajdzie kolumny z adresem, nazwą firmy, miastem i źródłem kontaktu, np. „Strona”.	MiSK finds the columns with the address, company name, city and contact source, e.g. “Website”, by itself.	MiSK findet die Spalten mit Adresse, Firmenname, Ort und Kontaktquelle, z. B. „Website“, selbst.	MiSK сам найдёт столбцы с адресом, названием фирмы, городом и источником контакта, например «Сайт».	MiSK сам знайде стовпці з адресою, назвою фірми, містом і джерелом контакту, наприклад «Сайт».
+Wklej adresy	Paste addresses	Adressen einfügen	Вставьте адреса	Вставте адреси
+Skąd masz te adresy?	Where did you get these addresses?	Woher haben Sie diese Adressen?	Откуда у вас эти адреса?	Звідки у вас ці адреси?
+Nie znalazłem adresów e-mail	No email addresses found	Keine E-Mail-Adressen gefunden	Адреса e-mail не найдены	Адреси e-mail не знайдено
+Wgraj plik Excel (.xlsx) albo CSV z adresami	Upload an Excel (.xlsx) or CSV file with addresses	Laden Sie eine Excel- (.xlsx) oder CSV-Datei mit Adressen hoch	Загрузите файл Excel (.xlsx) или CSV с адресами	Завантажте файл Excel (.xlsx) або CSV з адресами
+Do wysłania	To send	Zu senden	К отправке	До надсилання
+Czeka na odpowiedź	Waiting for a reply	Wartet auf Antwort	Ждёт ответа	Чекає на відповідь
+Zgoda, oferta w kolejce	Consent given, offer queued	Einwilligung erteilt, Angebot in Warteschlange	Согласие есть, предложение в очереди	Згода є, пропозиція в черзі
+Wysyłanie oferty	Sending the offer	Angebot wird gesendet	Отправка предложения	Надсилання пропозиції
+Oferta wysłana	Offer sent	Angebot gesendet	Предложение отправлено	Пропозицію надіслано
+Odpowiedź do przeczytania	Reply to read	Antwort zu lesen	Ответ нужно прочитать	Відповідь треба прочитати
+Błędny adres	Wrong address	Falsche Adresse	Неверный адрес	Неправильна адреса
+Błąd wysyłki	Sending error	Versandfehler	Ошибка отправки	Помилка надсилання
+Adres imienny: to dane osobowe	Personal address: this is personal data	Persönliche Adresse: Das sind personenbezogene Daten	Именной адрес: это персональные данные	Іменна адреса: це персональні дані
+Skrzynka dla kandydatów do pracy	Mailbox for job applicants	Postfach für Bewerber	Ящик для кандидатов на работу	Скринька для кандидатів на роботу
+Szukaj firmy lub adresu	Search for a company or address	Firma oder Adresse suchen	Искать фирму или адрес	Шукати фірму або адресу
+Zaznacz nowe	Select new	Neue auswählen	Выбрать новые	Вибрати нові
+Dodaj do kolejki	Add to queue	In die Warteschlange	Добавить в очередь	Додати до черги
+Wyślij mimo to	Send anyway	Trotzdem senden	Всё равно отправить	Усе одно надіслати
+Wycofaj z kolejki	Remove from queue	Aus der Warteschlange nehmen	Убрать из очереди	Прибрати з черги
+Usunięto z kolejki	Removed from the queue	Aus der Warteschlange entfernt	Убрано из очереди	Прибрано з черги
+Usuń z listy	Remove from list	Aus der Liste entfernen	Удалить из списка	Видалити зі списку
+Usunięto z listy	Removed from the list	Aus der Liste entfernt	Удалено из списка	Видалено зі списку
+Brak adresów dla tego wyboru	No addresses for this selection	Keine Adressen für diese Auswahl	Нет адресов для этого выбора	Немає адрес для цього вибору
+Lista jest pusta	The list is empty	Die Liste ist leer	Список пуст	Список порожній
+Wgraj plik albo wklej adresy powyżej.	Upload a file or paste addresses above.	Laden Sie eine Datei hoch oder fügen Sie oben Adressen ein.	Загрузите файл или вставьте адреса выше.	Завантажте файл або вставте адреси вище.
+Wpisz źródło adresu	Enter the address source	Quelle der Adresse eingeben	Укажите источник адреса	Вкажіть джерело адреси
+Jest zgoda	Consent given	Einwilligung liegt vor	Согласие есть	Згода є
+Na ten adres już pisano. Nie wysyłaj drugi raz.	This address has already been written to. Do not send again.	An diese Adresse wurde bereits geschrieben. Nicht noch einmal senden.	На этот адрес уже писали. Не отправляйте второй раз.	На цю адресу вже писали. Не надсилайте вдруге.
+Adres nie istnieje: poczta wróciła.	The address does not exist: the email bounced.	Die Adresse existiert nicht: Die E-Mail kam zurück.	Адреса не существует: письмо вернулось.	Адреси не існує: лист повернувся.
+Wpisz, skąd masz adres. To zdanie trafia do maila.	Enter where you got the address. This goes into the email.	Geben Sie an, woher Sie die Adresse haben. Das steht dann in der E-Mail.	Укажите, откуда у вас адрес. Это попадёт в письмо.	Вкажіть, звідки у вас адреса. Це потрапить у лист.
+Na te adresy już pisano	These addresses have already been written to	An diese Adressen wurde bereits geschrieben	На эти адреса уже писали	На ці адреси вже писали
+Kolejny mail bez odpowiedzi firmy może zostać uznany za spam. Grozi za to skarga i kara. Dotyczy adresów:	Another email without a reply from the company may be treated as spam. This can lead to a complaint and a fine. Addresses affected:	Eine weitere E-Mail ohne Antwort der Firma kann als Spam gelten. Es drohen eine Beschwerde und eine Strafe. Betroffene Adressen:	Ещё одно письмо без ответа фирмы могут счесть спамом. За это грозят жалоба и штраф. Касается адресов:	Ще один лист без відповіді фірми можуть вважати спамом. За це загрожують скарга і штраф. Стосується адрес:
+Wysyłam ponownie na własne ryzyko	I am sending again at my own risk	Ich sende auf eigenes Risiko erneut	Отправляю повторно на свой риск	Надсилаю повторно на власний ризик
+Usunąć z listy?	Remove from the list?	Aus der Liste entfernen?	Удалить из списка?	Видалити зі списку?
+Historia zostaje, żeby MiSK dalej ostrzegał przed drugim mailem.	The history stays, so MiSK can still warn you before a second email.	Der Verlauf bleibt, damit MiSK weiterhin vor einer zweiten E-Mail warnt.	История остаётся, чтобы MiSK и дальше предупреждал о втором письме.	Історія залишається, щоб MiSK і далі попереджав про другий лист.
+Skąd masz ten adres?	Where did you get this address?	Woher haben Sie diese Adresse?	Откуда у вас этот адрес?	Звідки у вас ця адреса?
+MiSK wpisze to w mailu, np. „Adres mam ze strony firma.pl”.	MiSK will put this in the email, e.g. “I have your address from firma.pl”.	MiSK schreibt das in die E-Mail, z. B. „Ich habe die Adresse von firma.pl“.	MiSK укажет это в письме, например «Адрес взят с сайта firma.pl».	MiSK вкаже це в листі, наприклад «Адресу взято із сайту firma.pl».
+Źródło adresu	Address source	Quelle der Adresse	Источник адреса	Джерело адреси
+Zapisano źródło adresu	Address source saved	Quelle der Adresse gespeichert	Источник адреса сохранён	Джерело адреси збережено
+Oferta jest w kolejce	The offer is queued	Das Angebot ist in der Warteschlange	Предложение в очереди	Пропозиція в черзі
+Firma się zgadza, wyślij ofertę	The company agrees, send the offer	Firma ist einverstanden, Angebot senden	Фирма согласна, отправить предложение	Фірма згодна, надіслати пропозицію
+Wysłano pytanie o zgodę	Consent request sent	Bitte um Einwilligung gesendet	Запрос согласия отправлен	Запит на згоду надіслано
+Wysłano ofertę	Offer sent	Angebot gesendet	Предложение отправлено	Пропозицію надіслано
+Odpowiedź: zgoda	Reply: consent	Antwort: Einwilligung	Ответ: согласие	Відповідь: згода
+Automatyczna odpowiedź	Automatic reply	Automatische Antwort	Автоматический ответ	Автоматична відповідь
+Mail wrócił	Email bounced	E-Mail kam zurück	Письмо вернулось	Лист повернувся
+Jeszcze nic nie wysłano	Nothing has been sent yet	Noch nichts gesendet	Ещё ничего не отправлено	Ще нічого не надіслано
+Wysłane ponownie na własne ryzyko	Sent again at own risk	Auf eigenes Risiko erneut gesendet	Отправлено повторно на свой риск	Надіслано повторно на власний ризик
+nazwa firmy z listy	company name from the list	Firmenname aus der Liste	название фирмы из списка	назва фірми зі списку
+miasto z listy	city from the list	Ort aus der Liste	город из списка	місто зі списку
+adres odbiorcy	recipient address	Empfängeradresse	адрес получателя	адреса одержувача
+skąd masz adres	where you got the address	Herkunft der Adresse	откуда у вас адрес	звідки у вас адреса
+Nowy szablon	New template	Neue Vorlage	Новый шаблон	Новий шаблон
+Porzucić niezapisane zmiany?	Discard unsaved changes?	Nicht gespeicherte Änderungen verwerfen?	Отменить несохранённые изменения?	Відкинути незбережені зміни?
+Zapisano szablon	Template saved	Vorlage gespeichert	Шаблон сохранён	Шаблон збережено
+Usunięto szablon	Template deleted	Vorlage gelöscht	Шаблон удалён	Шаблон видалено
+Podgląd dla:	Preview for:	Vorschau für:	Предпросмотр для:	Перегляд для:
+Zablokowany, nie pisać	Blocked, do not write	Gesperrt, nicht anschreiben	Заблокирован, не писать	Заблоковано, не писати
+Zablokuj, nie pisać	Block, do not write	Sperren, nicht anschreiben	Заблокировать, не писать	Заблокувати, не писати
+Adres zablokowany. Nie wolno do niego pisać.	Address blocked. You must not write to it.	Adresse gesperrt. Sie darf nicht angeschrieben werden.	Адрес заблокирован. Писать на него нельзя.	Адресу заблоковано. Писати на неї не можна.
+Zablokowane	Blocked	Gesperrt	Заблокированные	Заблоковані
+Zablokuj	Block	Sperren	Заблокировать	Заблокувати
+Zablokuj na stałe	Block permanently	Dauerhaft sperren	Заблокировать навсегда	Заблокувати назавжди
+Zablokować na stałe?	Block permanently?	Dauerhaft sperren?	Заблокировать навсегда?	Заблокувати назавжди?
+MiSK nigdy więcej do nich nie napisze, także gdy ktoś doda je jeszcze raz. Tego nie da się cofnąć.	MiSK will never write to them again, even if someone adds them once more. This cannot be undone.	MiSK schreibt sie nie wieder an, auch wenn sie jemand erneut hinzufügt. Das lässt sich nicht rückgängig machen.	MiSK больше никогда им не напишет, даже если кто-то добавит их снова. Отменить это нельзя.	MiSK більше ніколи їм не напише, навіть якщо хтось додасть їх знову. Скасувати це не можна.
+Do tych adresów MiSK nigdy nie napisze. Gdy ktoś doda taki adres jeszcze raz, od razu trafi tutaj.	MiSK will never write to these addresses. If someone adds such an address again, it goes straight here.	An diese Adressen schreibt MiSK nie. Fügt jemand eine solche Adresse erneut hinzu, landet sie sofort hier.	На эти адреса MiSK никогда не напишет. Если кто-то добавит такой адрес снова, он сразу попадёт сюда.	На ці адреси MiSK ніколи не напише. Якщо хтось додасть таку адресу знову, вона одразу потрапить сюди.
+Adres do zablokowania	Address to block	Zu sperrende Adresse	Адрес для блокировки	Адреса для блокування
+Adres zablokowany	Address blocked	Adresse gesperrt	Адрес заблокирован	Адресу заблоковано
+Brak zablokowanych adresów	No blocked addresses	Keine gesperrten Adressen	Нет заблокированных адресов	Немає заблокованих адрес
+Zablokowany ręcznie	Blocked manually	Manuell gesperrt	Заблокирован вручную	Заблоковано вручну
+Usunięty i zablokowany na prośbę firmy	Removed and blocked at the company’s request	Auf Wunsch der Firma entfernt und gesperrt	Удалён и заблокирован по просьбе фирмы	Видалено та заблоковано на прохання фірми
+Prośba o usunięcie albo odmowa. Adres zablokowany	Removal request or refusal. Address blocked	Bitte um Löschung oder Ablehnung. Adresse gesperrt	Просьба об удалении или отказ. Адрес заблокирован	Прохання про видалення або відмова. Адресу заблоковано
+Zablokowane, nie wolno do nich pisać	Blocked, you must not write to them	Gesperrt, dürfen nicht angeschrieben werden	Заблокированы, писать им нельзя	Заблоковані, писати їм не можна
+Ze zgodą	With consent	Mit Einwilligung	С согласием	Зі згодою
+Odpisz	Reply	Antworten	Ответить	Відповісти
+Wyślij odpowiedź	Send reply	Antwort senden	Отправить ответ	Надіслати відповідь
+Odpowiedź wysłana	Reply sent	Antwort gesendet	Ответ отправлен	Відповідь надіслано
+Mail wyjdzie od razu, w tym samym wątku.	The email goes out right away, in the same thread.	Die E-Mail geht sofort im selben Verlauf raus.	Письмо уйдёт сразу, в той же переписке.	Лист піде одразу, у тому самому листуванні.
+Firma nie dała jeszcze zgody. Odpowiedz na pytanie, bez oferty i cen.	The company has not given consent yet. Answer the question, without an offer or prices.	Die Firma hat noch nicht eingewilligt. Beantworten Sie die Frage, ohne Angebot und Preise.	Фирма ещё не дала согласия. Ответьте на вопрос, без предложения и цен.	Фірма ще не дала згоди. Дайте відповідь на запитання, без пропозиції та цін.
+Firma napisała coś nowego. Przeczytaj i wyślij odpowiedź jeszcze raz	The company has written something new. Read it and send your reply again	Die Firma hat etwas Neues geschrieben. Lesen Sie es und senden Sie die Antwort erneut	Фирма написала что-то новое. Прочитайте и отправьте ответ ещё раз	Фірма написала щось нове. Прочитайте й надішліть відповідь ще раз
+Wpisz treść odpowiedzi	Enter your reply	Geben Sie die Antwort ein	Введите текст ответа	Введіть текст відповіді
+Ta firma jeszcze nie odpowiedziała	This company has not replied yet	Diese Firma hat noch nicht geantwortet	Эта фирма ещё не ответила	Ця фірма ще не відповіла
+Jeśli firma poprosi potem o usunięcie, i tak trafi do zablokowanych.	If the company later asks to be removed, it will still go to the blocked list.	Bittet die Firma später um Löschung, kommt sie trotzdem zu den gesperrten Adressen.	Если фирма потом попросит об удалении, она всё равно попадёт в заблокированные.	Якщо фірма потім попросить про видалення, вона все одно потрапить до заблокованих.
+Wstaw to, co MiSK wpisze sam dla każdej firmy. Resztę, także podpis, popraw ręcznie w treści.	Insert what MiSK fills in for each company. Edit the rest, including the signature, directly in the text.	Fügen Sie ein, was MiSK für jede Firma selbst ausfüllt. Den Rest, auch die Unterschrift, ändern Sie direkt im Text.	Вставьте то, что MiSK сам впишет для каждой фирмы. Остальное, включая подпись, исправьте прямо в тексте.	Вставте те, що MiSK сам впише для кожної фірми. Решту, зокрема підпис, виправте прямо в тексті.
+Otwórz rozmowę	Open conversation	Unterhaltung öffnen	Открыть переписку	Відкрити листування

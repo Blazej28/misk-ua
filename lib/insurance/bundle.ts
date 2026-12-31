@@ -14,7 +14,26 @@ const A4: [number, number] = [595.28, 841.89]
 
 /** Polskie znaki poza WinAnsi (czcionka standardowa) zamieniamy na łacińskie odpowiedniki. */
 export function ascii(s: string) {
-  const map: Record<string, string> = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z', Ą: 'A', Ć: 'C', Ę: 'E', Ł: 'L', Ń: 'N', Ó: 'O', Ś: 'S', Ź: 'Z', Ż: 'Z' }
+  const map: Record<string, string> = {
+    ą: 'a',
+    ć: 'c',
+    ę: 'e',
+    ł: 'l',
+    ń: 'n',
+    ó: 'o',
+    ś: 's',
+    ź: 'z',
+    ż: 'z',
+    Ą: 'A',
+    Ć: 'C',
+    Ę: 'E',
+    Ł: 'L',
+    Ń: 'N',
+    Ó: 'O',
+    Ś: 'S',
+    Ź: 'Z',
+    Ż: 'Z',
+  }
   return s.replace(/[^\x20-\x7E]/g, c => map[c] ?? '')
 }
 
@@ -23,7 +42,14 @@ export async function buildPolicyBundle(parts: BundlePart[]): Promise<Uint8Array
   const font = await out.embedFont(StandardFonts.Helvetica)
   const note = (text: string) => {
     const page = out.addPage(A4)
-    page.drawText(ascii(text), { x: 40, y: A4[1] - 60, size: 12, font, color: rgb(0.2, 0.2, 0.2), maxWidth: A4[0] - 80 })
+    page.drawText(ascii(text), {
+      x: 40,
+      y: A4[1] - 60,
+      size: 12,
+      font,
+      color: rgb(0.2, 0.2, 0.2),
+      maxWidth: A4[0] - 80,
+    })
   }
   for (const part of parts) {
     try {

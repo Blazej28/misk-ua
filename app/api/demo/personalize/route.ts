@@ -9,7 +9,8 @@ import { normalizeHex } from '@/lib/brand-color'
 export const dynamic = 'force-dynamic'
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
-const ids = (v: unknown, allowed: string[]) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && allowed.includes(x)))] : [])
+const ids = (v: unknown, allowed: string[]) =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && allowed.includes(x)))] : []
 
 /**
  * POST /api/demo/personalize { company_id, needs, features[], missing[], color, colorWords }
@@ -25,20 +26,39 @@ export async function POST(request: NextRequest) {
   const companyId = body.company_id as string
 
   const needs = str(body.needs, 3000)
-  const features = ids(body.features, EXISTING_FEATURES.map(f => f.id))
-  const missing = ids(body.missing, MISSING_FEATURES.map(f => f.id))
+  const features = ids(
+    body.features,
+    EXISTING_FEATURES.map(f => f.id),
+  )
+  const missing = ids(
+    body.missing,
+    MISSING_FEATURES.map(f => f.id),
+  )
   const color = body.color === null || body.color === undefined || body.color === '' ? null : normalizeHex(body.color)
   if (body.color && !color) return NextResponse.json({ error: 'Nieprawidłowy kolor' }, { status: 400 })
   const colorWords = str(body.colorWords, 200)
-  if (!needs && !features.length && !color) return NextResponse.json({ error: 'Opisz, czego potrzebujesz, albo wybierz kolor' }, { status: 400 })
+  if (!needs && !features.length && !color)
+    return NextResponse.json({ error: 'Opisz, czego potrzebujesz, albo wybierz kolor' }, { status: 400 })
 
   const supabase = createServiceRoleClient()
-  const { data: c } = await supabase.from('companies').select('disabled_modules, demo_wishlist').eq('id', companyId).maybeSingle()
+  const { data: c } = await supabase
+    .from('companies')
+    .select('disabled_modules, demo_wishlist')
+    .eq('id', companyId)
+    .maybeSingle()
   const prevWish = ((c as { demo_wishlist?: unknown } | null)?.demo_wishlist ?? []) as unknown[]
   const wishlist = [...new Set([...(Array.isArray(prevWish) ? prevWish.filter(isMissingId) : []), ...missing])]
   const enable = modulesFor(features)
-  const disabled = cleanDisabledModules(((c as { disabled_modules?: string[] | null } | null)?.disabled_modules ?? []).filter(m => !(enable as string[]).includes(m)))
-  const patch: Record<string, unknown> = { disabled_modules: disabled, demo_wishlist: wishlist, updated_at: new Date().toISOString() }
+  const disabled = cleanDisabledModules(
+    ((c as { disabled_modules?: string[] | null } | null)?.disabled_modules ?? []).filter(
+      m => !(enable as string[]).includes(m),
+    ),
+  )
+  const patch: Record<string, unknown> = {
+    disabled_modules: disabled,
+    demo_wishlist: wishlist,
+    updated_at: new Date().toISOString(),
+  }
   if (color) patch.brand_color = color
   const { error } = await supabase.from('companies').update(patch).eq('id', companyId)
   if (error) {
@@ -65,7 +85,9 @@ export async function POST(request: NextRequest) {
     .limit(1)
     .maybeSingle()
   if (lead) {
-    const prev = Array.isArray((lead as { personalization?: unknown }).personalization) ? ((lead as { personalization: unknown[] }).personalization) : []
+    const prev = Array.isArray((lead as { personalization?: unknown }).personalization)
+      ? (lead as { personalization: unknown[] }).personalization
+      : []
     const { error: le } = await supabase
       .from('demo_leads')
       .update({ personalization: [...prev, entry].slice(-20), last_seen_at: new Date().toISOString() })
@@ -83,7 +105,14 @@ export async function GET(request: NextRequest) {
   if (u.error) return u.error
   const g = await requireDemoOwner(u.user.id, companyId)
   if ('error' in g) return g.error
-  const { data } = await createServiceRoleClient().from('companies').select('demo_wishlist').eq('id', companyId!).maybeSingle()
+  const { data } = await createServiceRoleClient()
+    .from('companies')
+    .select('demo_wishlist')
+    .eq('id', companyId!)
+    .maybeSingle()
   const w = (data as { demo_wishlist?: unknown } | null)?.demo_wishlist
-  return NextResponse.json({ success: true, wishlist: Array.isArray(w) ? w.filter(isMissingId) : [] }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { success: true, wishlist: Array.isArray(w) ? w.filter(isMissingId) : [] },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }

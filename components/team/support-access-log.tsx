@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { Loader2, ShieldCheck } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -40,7 +41,8 @@ export function SupportAccessLog({ companyId }: { companyId: string }) {
           <ShieldCheck className="h-5 w-5" /> Dziennik dostępu obsługi MiSK
         </CardTitle>
         <CardDescription>
-          Każde wejście osoby z obsługi MiSK do danych tej firmy: kto, kiedy i w jakim celu. Obsługa zagląda do danych tylko w celach z regulaminu (§ 10a).
+          Każde wejście osoby z obsługi MiSK do danych tej firmy: kto, kiedy i w jakim celu. Obsługa zagląda do danych
+          tylko w celach z regulaminu (§ 10a).
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -57,7 +59,7 @@ export function SupportAccessLog({ companyId }: { companyId: string }) {
             {entries.map(e => (
               <li key={e.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-4">
                 <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">
-                  {new Date(e.at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}
+                  {new Date(e.at).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' })}
                 </span>
                 <span className="shrink-0 font-medium sm:w-40">{e.who}</span>
                 <span className="min-w-0 break-words">{e.what}</span>

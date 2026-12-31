@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { syncCompanyInvoices, type SyncResult } from '@/lib/ksef/sync-company'
@@ -6,7 +7,11 @@ import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { startCronJob } from '@/lib/cron/self-call'
 import { pendingToday, shouldContinue } from '@/lib/ksef/cron-queue'
 import { cronAuthorized } from '@/lib/security/cron-auth'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { envConcurrency, runPool } from '@/lib/cron/pool'
+import { fetchAll } from '@/lib/supabase/fetch-all'
+import { withCronRun } from '@/lib/cron/run'
+import { isWorkerCall, runJobs } from '@/lib/cron/jobs'
 
 /**
  * GET /api/cron/ksef-sync?hop=N — automatyczne pobieranie faktur z KSeF dla WSZYSTKICH firm.
@@ -33,10 +38,10 @@ const MAX_COMPANY_MS = 50_000
 const DUE_DATES_UNTIL_MS = 270_000
 const MAX_HOPS = 30
 
-export async function GET(request: NextRequest) {
+async function handler(request: NextRequest) {
   const secret = process.env.CRON_SECRET as string // sprawdzony w cronAuthorized
   if (!cronAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return apiError(401, 'login')
   }
 
   const started = Date.now()
@@ -44,40 +49,21 @@ export async function GET(request: NextRequest) {
   const catchup = request.nextUrl.searchParams.get('catchup') === '1'
   const supabase = createServiceRoleClient()
 
-  const { data: integrations, error } = await supabase
-    .from('ksef_integrations')
-    .select('company_id, connection_status, auto_sync_enabled, last_auto_sync_at')
-    .eq('auto_sync_enabled', true)
-    .in('connection_status', ['connected', 'permissions_granted'])
-    .order('last_auto_sync_at', { ascending: true, nullsFirst: true })
-    .limit(5000)
-
-  if (error) {
-    console.error('[ksef-sync] błąd odczytu firm:', error.message)
-    return NextResponse.json({ error: safeErrorText(error?.message), hint: 'Czy uruchomiono scripts/006-etap1-ksef-pobieranie.sql?' }, { status: 500 })
-  }
-
-  const pending = pendingToday(integrations ?? [], new Date(started))
-  if (catchup && pending.length === 0) {
-    return NextResponse.json({ ok: true, catchup, pending: 0 })
-  }
-
-  const results: SyncResult[] = []
-  for (const row of pending) {
+  // Pobranie jednej firmy; pominięta albo wyjątek = zapisana próba, żeby firma nie blokowała kolejki
+  // (i była widoczna w ustawieniach)
+  const syncOne = async (companyId: string): Promise<SyncResult> => {
     const remaining = SYNC_BUDGET_MS - (Date.now() - started)
-    if (remaining < MIN_COMPANY_MS) break
     let r: SyncResult
     let threw = false
     try {
-      r = await syncCompanyInvoices(supabase, row.company_id, {
+      r = await syncCompanyInvoices(supabase, companyId, {
         trigger: 'cron',
-        timeBudgetMs: Math.min(MAX_COMPANY_MS, remaining - 5_000),
+        timeBudgetMs: Math.max(5_000, Math.min(MAX_COMPANY_MS, remaining - 5_000)),
       })
     } catch (e: unknown) {
       threw = true
-      r = { companyId: row.company_id, status: 'error', fetched: 0, created: 0, message: (e as Error)?.message }
+      r = { companyId, status: 'error', fetched: 0, created: 0, message: (e as Error)?.message }
     }
-    // Pominięta lub wyjątek: zapisz próbę, żeby firma nie blokowała kolejki (i była widoczna w ustawieniach)
     if (r.status === 'skipped' || threw) {
       await supabase
         .from('ksef_integrations')
@@ -86,10 +72,101 @@ export async function GET(request: NextRequest) {
           last_auto_sync_status: r.status,
           last_auto_sync_message: (r.message ?? '').slice(0, 900),
         })
-        .eq('company_id', row.company_id)
+        .eq('company_id', companyId)
     }
-    results.push(r)
+    return r
   }
+  const concurrency = envConcurrency('KSEF_SYNC_CONCURRENCY', 4)
+  // Po ostatniej firmie: terminy płatności nowych faktur zakupowych i (osobne wywołanie) brakująca treść faktur
+  const finish = async () => ({
+    dueDates: await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: safeErrorText(e) })),
+    xmlBackfill: await startCronJob('/api/cron/ksef-xml', secret),
+  })
+
+  let integrations: {
+    company_id: string
+    connection_status: string
+    auto_sync_enabled: boolean
+    last_auto_sync_at: string | null
+  }[] = []
+  let error: { message: string } | null = null
+  // Kolejny wykonawca kolejki bierze firmy z misk_jobs, nie z tej listy
+  if (!isWorkerCall(request.nextUrl.searchParams))
+    try {
+      integrations = await fetchAll((from, to) =>
+        supabase
+          .from('ksef_integrations')
+          // firmy usunięte (miękko) nie łączą się z KSeF w tle
+          .select('company_id, connection_status, auto_sync_enabled, last_auto_sync_at, companies!inner(deleted_at)')
+          .eq('auto_sync_enabled', true)
+          .is('companies.deleted_at', null)
+          .in('connection_status', ['connected', 'permissions_granted'])
+          .order('last_auto_sync_at', { ascending: true, nullsFirst: true })
+          .order('company_id', { ascending: true })
+          .range(from, to),
+      )
+    } catch (e) {
+      error = { message: (e as Error).message }
+    }
+
+  if (error) {
+    console.error('[ksef-sync] błąd odczytu firm:', error.message)
+    return NextResponse.json(
+      { error: safeErrorText(error?.message), hint: 'Czy uruchomiono scripts/006-etap1-ksef-pobieranie.sql?' },
+      { status: safeErrorStatus(error?.message) },
+    )
+  }
+
+  const pending = pendingToday(integrations ?? [], new Date(started))
+  if (catchup && pending.length === 0) {
+    return NextResponse.json({ ok: true, catchup, pending: 0 })
+  }
+
+  let created = 0
+  const queue = await runJobs({
+    kind: 'ksef-sync',
+    path: '/api/cron/ksef-sync',
+    secret,
+    searchParams: request.nextUrl.searchParams,
+    due: async () => pending.map(p => ({ key: p.company_id, companyId: p.company_id })),
+    run: async job => {
+      const r = await syncOne(job.key)
+      created += r.created
+      // Nowe faktury w zamkniętych miesiącach: zgłoś księgowej
+      if (r.created > 0) await checkCompanyIfClosed(r.companyId).catch(() => {})
+      if (r.status !== 'ok') console.warn('[ksef-sync]', r.companyId, r.status, r.message)
+      if (r.status === 'error') throw new Error(r.message || 'Nieudane pobranie z KSeF')
+    },
+    deadline: started + SYNC_BUDGET_MS,
+    concurrency,
+    minMs: MIN_COMPANY_MS,
+  })
+  if (queue) return NextResponse.json({ catchup, queue, created, ...(queue.drained ? await finish() : {}) })
+
+  // Kilka firm naraz (limity KSeF liczą się osobno dla każdego NIP); nowa firma startuje,
+  // dopóki w partii zostaje co najmniej MIN_COMPANY_MS
+  const done = new Set<string>()
+  const pooled = await runPool(
+    pending,
+    concurrency,
+    async row => {
+      const r = await syncOne(row.company_id)
+      done.add(row.company_id)
+      return r
+    },
+    () => SYNC_BUDGET_MS - (Date.now() - started) >= MIN_COMPANY_MS,
+  )
+  const results: SyncResult[] = pooled.map(
+    p =>
+      p.value ?? {
+        companyId: p.item.company_id,
+        status: 'error',
+        fetched: 0,
+        created: 0,
+        message: (p.error as Error)?.message,
+      },
+  )
+  for (const p of pooled) done.add(p.item.company_id)
 
   // Nowe faktury w zamkniętych miesiącach: zgłoś księgowej
   for (const r of results) {
@@ -97,8 +174,11 @@ export async function GET(request: NextRequest) {
   }
 
   const left = pending.length - results.length
-  const problems = results.filter(r => r.status !== 'ok').map(r => ({ companyId: r.companyId, status: r.status, message: r.message }))
-  if (problems.length) console.warn(`[ksef-sync] partia ${hop}: firmy z problemem (${problems.length}):`, JSON.stringify(problems))
+  const problems = results
+    .filter(r => r.status !== 'ok')
+    .map(r => ({ companyId: r.companyId, status: r.status, message: r.message }))
+  if (problems.length)
+    console.warn(`[ksef-sync] partia ${hop}: firmy z problemem (${problems.length}):`, JSON.stringify(problems))
 
   let next: 'started' | 'failed' | null = null
   if (shouldContinue({ left, processed: results.length, hop, maxHops: MAX_HOPS })) {
@@ -106,21 +186,19 @@ export async function GET(request: NextRequest) {
     if (next === 'failed') console.error(`[ksef-sync] nie udało się uruchomić partii ${hop + 1}; czeka ${left} firm`)
   }
 
-  const created = results.reduce((s, r) => s + r.created, 0)
-  console.log(`[ksef-sync] partia ${hop}: obsłużono ${results.length}, zostało ${left}, nowych faktur ${created}`)
+  created = results.reduce((s, r) => s + r.created, 0)
+  console.info(`[ksef-sync] partia ${hop}: obsłużono ${results.length}, zostało ${left}, nowych faktur ${created}`)
 
   // Ostatnia partia (albo kolejna się nie uruchomiła): domknij resztę
   let notSynced: string[] = []
   let dueDates: unknown = null
   let xmlBackfill: unknown = null
   if (next !== 'started') {
-    notSynced = pending.slice(results.length).map(r => r.company_id)
+    notSynced = pending.filter(r => !done.has(r.company_id)).map(r => r.company_id)
     if (notSynced.length) {
       console.error(`[ksef-sync] NIEOBSŁUŻONE firmy po partii ${hop} (${notSynced.length}):`, notSynced.join(', '))
     }
-    dueDates = await runDueDateBackfill(started + DUE_DATES_UNTIL_MS).catch(e => ({ error: (e as Error).message }))
-    // Treść (pozycje) pozostałych faktur zakupowych pobiera osobne wywołanie; nie czekamy na wynik
-    xmlBackfill = await startCronJob('/api/cron/ksef-xml', secret)
+    ;({ dueDates, xmlBackfill } = await finish())
   }
 
   return NextResponse.json({
@@ -137,3 +215,5 @@ export async function GET(request: NextRequest) {
     results,
   })
 }
+
+export const GET = withCronRun('ksef-sync', handler)

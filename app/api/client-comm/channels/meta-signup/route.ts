@@ -21,8 +21,14 @@ export async function POST(request: NextRequest) {
   const wabaId = String(b.waba_id ?? '').replace(/\D/g, '')
   if (!code || !phoneNumberId) return NextResponse.json({ error: CC_T.err.metaFields }, { status: 400 })
   const ex = await metaExchangeCode(code)
-  if (!ex.ok) return NextResponse.json({ error: ex.error === 'not_configured' ? CC_T.err.signupOff : `${CC_T.err.metaCheck} ${ex.error}` }, { status: 400 })
+  if (!ex.ok)
+    return NextResponse.json(
+      { error: ex.error === 'not_configured' ? CC_T.err.signupOff : `${CC_T.err.metaCheck} ${ex.error}` },
+      { status: 400 },
+    )
   if (!b.coexistence) await metaRegisterNumber(phoneNumberId, ex.token, String(crypto.randomInt(100000, 999999)))
   const r = await connectOwnMeta(g.companyId, { phoneNumberId, wabaId, token: ex.token, userId: g.user.id })
-  return 'error' in r ? NextResponse.json({ error: r.error }, { status: 400 }) : NextResponse.json({ ok: true, number: r.number })
+  return 'error' in r
+    ? NextResponse.json({ error: r.error }, { status: 400 })
+    : NextResponse.json({ ok: true, number: r.number })
 }

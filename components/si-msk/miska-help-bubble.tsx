@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { isSplashOnScreen } from '@/components/brand/miska-loading-screen'
-import { HELP_BUBBLE_TEXTS as T } from '@/lib/si-msk/help-bubble-texts'
-import type { HelpBubbleAction } from '@/lib/si-msk/help-bubble'
+import { HELP_BUBBLE_LAW_TEXTS, HELP_BUBBLE_TEXTS } from '@/lib/si-msk/help-bubble-texts'
+import type { HelpBubbleAction, HelpBubbleVariant } from '@/lib/si-msk/help-bubble'
 
 /**
- * Dymek nad ikonką MiSKI: „Czy mogę Ci w czymś pomóc?” z przyciskami „Rozpocznij czat” i „Nie, dziękuję”.
+ * Dymek nad ikonką MiSKi: „Czy mogę Ci w czymś pomóc?” z przyciskami „Rozpocznij czat” i „Nie, dziękuję”.
  * Kiedy się pokazuje, decyduje serwer (/api/si-msk/dymek, lib/si-msk/help-bubble.ts): 3 pierwsze logowania,
  * potem co 30 dni, nigdy w „Widoku jako”. Czeka, aż zniknie ekran ładowania i nie ma otwartego okna,
  * żeby niczego nie zasłaniać.
@@ -33,8 +33,10 @@ function send(action: HelpBubbleAction) {
   }).catch(() => {})
 }
 
-export function MiskaHelpBubble({ onStartChat }: { onStartChat: () => void }) {
+export function MiskaHelpBubble({ onStartChat }: { onStartChat: (variant: HelpBubbleVariant) => void }) {
   const [visible, setVisible] = useState(false)
+  const [variant, setVariant] = useState<HelpBubbleVariant>('ogolny')
+  const T = variant === 'przepisy' ? HELP_BUBBLE_LAW_TEXTS : HELP_BUBBLE_TEXTS
 
   useEffect(() => {
     let cancelled = false
@@ -43,6 +45,7 @@ export function MiskaHelpBubble({ onStartChat }: { onStartChat: () => void }) {
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (cancelled || !d?.show) return
+        if (d.variant === 'przepisy') setVariant('przepisy')
         const startedAt = Date.now()
         let quiet = 0
         timer = setInterval(() => {
@@ -95,7 +98,7 @@ export function MiskaHelpBubble({ onStartChat }: { onStartChat: () => void }) {
             onClick={() => {
               setVisible(false)
               send('chat')
-              onStartChat()
+              onStartChat(variant)
             }}
             className="rounded-xl bg-sky-200 px-4 py-2 text-sm font-semibold text-slate-900 transition-colors hover:bg-sky-100"
           >
@@ -112,7 +115,7 @@ export function MiskaHelpBubble({ onStartChat }: { onStartChat: () => void }) {
             {T.dismiss}
           </button>
         </div>
-        {/* ogonek wskazujący ikonkę MiSKI pod spodem */}
+        {/* ogonek wskazujący ikonkę MiSKi pod spodem */}
         <span aria-hidden className="absolute -bottom-1.5 right-7 h-3 w-3 rotate-45 bg-slate-900" />
       </div>
     </div>

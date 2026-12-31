@@ -7,7 +7,7 @@
  */
 import { normalizeGroups, type ProposalGroup } from '@/lib/value-survey/core'
 import type { Proposal } from './rules'
-import { UPCOMING_MODULES } from './upcoming'
+import { isUpcomingKey, UPCOMING_MODULES, upcomingLabel } from './upcoming'
 
 export type NeedSource = 'missing' | 'problem' | 'other' | 'survey'
 
@@ -36,17 +36,31 @@ export interface NeedsRow {
 }
 
 /** Wszystkie potrzeby z onboardingu (i opcjonalnie z ankiety) jako lista do grupowania. */
-export function collectNeeds(rows: NeedsRow[], survey: { id: string; user: string; text: string; companyId?: string | null }[] = []): NeedItem[] {
+export function collectNeeds(
+  rows: NeedsRow[],
+  survey: { id: string; user: string; text: string; companyId?: string | null }[] = [],
+): NeedItem[] {
   const out: NeedItem[] = []
-  const push = (id: string, user: string, text: string | null | undefined, source: NeedSource, companyId: string | null, industry: string | null) => {
+  const push = (
+    id: string,
+    user: string,
+    text: string | null | undefined,
+    source: NeedSource,
+    companyId: string | null,
+    industry: string | null,
+  ) => {
     const t = (text ?? '').replace(/\s+/g, ' ').trim()
     if (t.length < 3) return
     out.push({ id, user, text: t.slice(0, 600), source, companyId, industry })
   }
   for (const r of rows) {
     const ind = r.analysis?.industryLabel ?? null
-    ;(r.analysis?.missing ?? []).forEach((m, i) => push(`${r.company_id}:m${i}`, r.company_id, m, 'missing', r.company_id, ind))
-    ;(r.analysis?.problems ?? []).forEach((p, i) => push(`${r.company_id}:p${i}`, r.company_id, p, 'problem', r.company_id, ind))
+    ;(r.analysis?.missing ?? []).forEach((m, i) =>
+      push(`${r.company_id}:m${i}`, r.company_id, m, 'missing', r.company_id, ind),
+    )
+    ;(r.analysis?.problems ?? []).forEach((p, i) =>
+      push(`${r.company_id}:p${i}`, r.company_id, p, 'problem', r.company_id, ind),
+    )
     push(`${r.company_id}:o`, r.company_id, r.module_wishes?.other, 'other', r.company_id, ind)
   }
   for (const s of survey) push(`s:${s.id}`, `u:${s.user}`, s.text, 'survey', s.companyId ?? null, null)
@@ -62,27 +76,36 @@ export interface UpcomingRank {
   proposed: number
   industries: { label: string; count: number }[]
   companyIds: string[]
+  /** Moduł już działa: można napisać do firm, które o niego prosiły */
+  live: boolean
 }
 
-/** Ranking modułów „wkrótce”: najpierw najczęściej chciane, potem najczęściej proponowane. */
+/** Ranking modułów „wkrótce” i tych, o które klienci prosili, a już działają: najpierw najczęściej chciane. */
 export function upcomingRanking(rows: NeedsRow[]): UpcomingRank[] {
-  return UPCOMING_MODULES.map(m => {
-    const wantedRows = rows.filter(r => (r.module_wishes?.keys ?? []).includes(m.key))
-    const proposed = rows.filter(r => (r.suggested_modules?.upcoming ?? []).some(u => u.key === m.key)).length
-    const ind = new Map<string, number>()
-    for (const r of wantedRows) {
-      const l = r.analysis?.industryLabel ?? '–'
-      ind.set(l, (ind.get(l) ?? 0) + 1)
-    }
-    return {
-      key: m.key,
-      label: m.label,
-      wanted: wantedRows.length,
-      proposed,
-      industries: [...ind.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
-      companyIds: wantedRows.map(r => r.company_id),
-    }
-  }).sort((a, b) => b.wanted - a.wanted || b.proposed - a.proposed || a.label.localeCompare(b.label, 'pl'))
+  const keys = new Set([
+    ...UPCOMING_MODULES.map(m => m.key),
+    ...rows.flatMap(r => [...(r.module_wishes?.keys ?? []), ...(r.suggested_modules?.upcoming ?? []).map(u => u.key)]),
+  ])
+  return [...keys]
+    .map(key => {
+      const wantedRows = rows.filter(r => (r.module_wishes?.keys ?? []).includes(key))
+      const proposed = rows.filter(r => (r.suggested_modules?.upcoming ?? []).some(u => u.key === key)).length
+      const ind = new Map<string, number>()
+      for (const r of wantedRows) {
+        const l = r.analysis?.industryLabel ?? '–'
+        ind.set(l, (ind.get(l) ?? 0) + 1)
+      }
+      return {
+        key,
+        label: upcomingLabel(key),
+        live: !isUpcomingKey(key),
+        wanted: wantedRows.length,
+        proposed,
+        industries: [...ind.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
+        companyIds: wantedRows.map(r => r.company_id),
+      }
+    })
+    .sort((a, b) => b.wanted - a.wanted || b.proposed - a.proposed || a.label.localeCompare(b.label, 'pl'))
 }
 
 export const OTHER_GROUP = 'Pozostałe'

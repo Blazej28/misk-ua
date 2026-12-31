@@ -1,5 +1,5 @@
 /**
- * Skuteczność odpowiedzi MiSKI (zadanie 22): statusy weryfikacji, kategorie pytań, walidacja oceny księgowej,
+ * Skuteczność odpowiedzi MiSKi (zadanie 22): statusy weryfikacji, kategorie pytań, walidacja oceny księgowej,
  * statystyki dla panelu superadmina i wykrywanie danych osobowych przed publikacją w bazie wiedzy.
  * Czyste funkcje – bez bazy, do testów. Identyczne w PL/SK/UA; teksty kraju w answer-quality-texts.ts.
  *
@@ -28,15 +28,28 @@ export const ERROR_REASONS = [
 ] as const
 export type ErrorReason = (typeof ERROR_REASONS)[number]
 
-export const ANSWER_CATEGORIES = ['taxes', 'invoices', 'costs', 'documents', 'bank', 'hr', 'app', 'command', 'other'] as const
+export const ANSWER_CATEGORIES = [
+  'taxes',
+  'invoices',
+  'costs',
+  'documents',
+  'bank',
+  'hr',
+  'app',
+  'command',
+  'other',
+] as const
 export type AnswerCategory = (typeof ANSWER_CATEGORIES)[number]
 
 /** code = odpowiedź z danych aplikacji bez AI (polecenia, podatki z rozliczeń), model = model językowy. */
 export type AnswerSource = 'code' | 'model'
 
-export const isStatus = (v: unknown): v is VerificationStatus => typeof v === 'string' && (VERIFICATION_STATUSES as readonly string[]).includes(v)
-export const isCategory = (v: unknown): v is AnswerCategory => typeof v === 'string' && (ANSWER_CATEGORIES as readonly string[]).includes(v)
-export const isReason = (v: unknown): v is ErrorReason => typeof v === 'string' && (ERROR_REASONS as readonly string[]).includes(v)
+export const isStatus = (v: unknown): v is VerificationStatus =>
+  typeof v === 'string' && (VERIFICATION_STATUSES as readonly string[]).includes(v)
+export const isCategory = (v: unknown): v is AnswerCategory =>
+  typeof v === 'string' && (ANSWER_CATEGORIES as readonly string[]).includes(v)
+export const isReason = (v: unknown): v is ErrorReason =>
+  typeof v === 'string' && (ERROR_REASONS as readonly string[]).includes(v)
 
 /** Małe litery bez znaków diakrytycznych (ą→a, č→c, й→и), pojedyncze spacje. */
 export function normalizeForMatch(s: string): string {
@@ -116,7 +129,7 @@ export interface ReviewInput {
 
 /**
  * Walidacja oceny księgowej: „Poprawna” bez przyczyny; „Częściowo poprawna” i „Niepoprawna” z przyczyną,
- * „Niepoprawna” z poprawioną odpowiedzią. Do wiedzy: poprawna odpowiedź MiSKI albo poprawka.
+ * „Niepoprawna” z poprawioną odpowiedzią. Do wiedzy: poprawna odpowiedź MiSKi albo poprawka.
  */
 export function cleanReview(body: unknown): ReviewInput | { error: string } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
@@ -192,7 +205,8 @@ function finish(c: ReturnType<typeof emptyCounts>): Bucket {
 }
 
 /** Liczona jest odpowiedź z treścią albo sprawa przekazana księgowej; błędy techniczne (brak odpowiedzi) osobno. */
-export const countsAsAiAnswer = (r: Pick<QualityRow, 'answer' | 'verification_status'>) => !!r.answer || r.verification_status === 'forwarded'
+export const countsAsAiAnswer = (r: Pick<QualityRow, 'answer' | 'verification_status'>) =>
+  !!r.answer || r.verification_status === 'forwarded'
 
 function add(c: ReturnType<typeof emptyCounts>, r: QualityRow) {
   c.total++
@@ -272,7 +286,31 @@ export function qualityStats(rows: QualityRow[], bucket: TimeBucket): QualitySta
  * Dane, które mogą wskazać firmę albo osobę: e-mail, telefon, rachunek, długie numery (NIP, PESEL, IČO, ЄДРПОУ…),
  * numery dokumentów i podane nazwy (firmy, klienta). Zwraca rodzaje znalezionych danych.
  */
-const LEGAL_FORMS = new Set(['sp', 'spolka', 'firma', 'jdg', 'sa', 'sro', 's', 'r', 'o', 'as', 'zo', 'tov', 'fop', 'тов', 'фоп', 'пп', 'ат', 'прат', 'тзов', 'фирма', 'фірма'].map(w => normalizeForMatch(w).trim()))
+const LEGAL_FORMS = new Set(
+  [
+    'sp',
+    'spolka',
+    'firma',
+    'jdg',
+    'sa',
+    'sro',
+    's',
+    'r',
+    'o',
+    'as',
+    'zo',
+    'tov',
+    'fop',
+    'тов',
+    'фоп',
+    'пп',
+    'ат',
+    'прат',
+    'тзов',
+    'фирма',
+    'фірма',
+  ].map(w => normalizeForMatch(w).trim()),
+)
 
 export function personalDataHits(text: string, names: (string | null | undefined)[] = []): string[] {
   const t = String(text ?? '')
@@ -285,12 +323,37 @@ export function personalDataHits(text: string, names: (string | null | undefined
   const norm = normalizeForMatch(t)
   for (const n of names) {
     const nn = normalizeForMatch(n ?? '').trim()
-    // cała nazwa albo jej pierwszy człon bez formy prawnej („Picobello” z „Picobello Sp. z o.o.”, „Коваленко” z „ТОВ Коваленко”)
-    const first = nn.split(' ').find(w => !LEGAL_FORMS.has(w)) ?? ''
-    if ((nn.length >= 4 && norm.includes(` ${nn}`)) || (first.length >= 5 && norm.includes(` ${first} `))) {
+    // cała nazwa albo jej pierwszy człon bez formy prawnej („Czystolux” z „Czystolux Sp. z o.o.”, „Коваленко” z „ТОВ Коваленко”)
+    const words = nn.split(' ').filter(Boolean)
+    const first = words.find(w => !LEGAL_FORMS.has(w)) ?? ''
+    // cała nazwa bez formy prawnej („Alfa Bud” z „Alfa Bud sp. z o.o.”)
+    const core = words.filter(w => w.length > 1 && !LEGAL_FORMS.has(w)).join(' ')
+    if (
+      (nn.length >= 4 && norm.includes(` ${nn}`)) ||
+      (first.length >= 5 && norm.includes(` ${first} `)) ||
+      (core.length >= 4 && core.includes(' ') && norm.includes(` ${core} `))
+    ) {
       hits.add('name')
       break
     }
   }
   return [...hits]
+}
+
+/** Kwota z walutą („48 000 zł”, „1.200,50 EUR”, „€300”) – w pytaniu wskazuje konkretną sprawę firmy. */
+const AMOUNT_RE = /(?:\d[\d  .,]*\s?(?:zł|zl|pln|eur|euro|usd|gbp|czk|kč|uah|грн|€|\$|£)(?![\p{L}]))|(?:[€$£]\s?\d)/iu
+
+/**
+ * Czy wpis ze sprawy jednej firmy może trafić do wiedzy wszystkich firm: dane osobowe i nazwy w pytaniu lub
+ * odpowiedzi (także nazwy kontrahentów firmy) oraz kwota w samym pytaniu (np. „zapłacić 48 000 zł firmie X”).
+ * Kwota w odpowiedzi (np. limit z ustawy) nie blokuje.
+ */
+export function caseSpecificHits(
+  question: string,
+  answer: string,
+  names: (string | null | undefined)[] = [],
+): string[] {
+  const hits = personalDataHits(`${question}\n${answer}`, names)
+  if (AMOUNT_RE.test(String(question ?? ''))) hits.push('amount')
+  return hits
 }

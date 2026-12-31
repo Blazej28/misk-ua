@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, getTeamAccess } from '@/lib/team-server'
-import { effectivePermissions, moduleLevels } from '@/lib/team'
+import { agencyKeys, agencyRole, effectivePermissions, moduleLevels } from '@/lib/team'
 import { getCompanyModules } from '@/lib/modules/server'
 import { missingShareColumns } from '@/lib/accountant-share'
-import { safeErrorText } from '@/lib/security/safe-error'
-import { listCustomRoles, memberCustomRoles } from '@/lib/team-roles-server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { invitationMailboxes } from '@/lib/mail/team-access'
+import { companyIndustry, listCustomRoles, memberCustomRoles } from '@/lib/team-roles-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,16 +17,21 @@ export async function GET(request: NextRequest) {
   if (error) return error
   // Lista osób i ról firmy tylko dla Właściciela i Administratora
   if (!access.canManage) {
-    return NextResponse.json({ success: false, error: 'Dostępy firmy są dostępne tylko dla właściciela i administratora' }, { status: 403 })
+    return NextResponse.json(
+      { success: false, error: 'Dostępy firmy są dostępne tylko dla właściciela i administratora' },
+      { status: 403 },
+    )
   }
 
   const supabase = createServiceRoleClient()
-  const MEMBER_COLS = 'id, user_id, role, permissions, created_at, users:user_id (id, name, email, phone, last_login_at)'
-  let { data: rows, error: e1 }: { data: unknown[] | null; error: { message: string; code?: string } | null } = await supabase
-    .from('company_users')
-    .select(`${MEMBER_COLS}, shared_by, share_status`)
-    .eq('company_id', access.company.id)
-    .order('created_at', { ascending: true })
+  const MEMBER_COLS =
+    'id, user_id, role, permissions, created_at, users:user_id (id, name, email, phone, last_login_at)'
+  let { data: rows, error: e1 }: { data: unknown[] | null; error: { message: string; code?: string } | null } =
+    await supabase
+      .from('company_users')
+      .select(`${MEMBER_COLS}, shared_by, share_status`)
+      .eq('company_id', access.company.id)
+      .order('created_at', { ascending: true })
   // Przed migracją 183 (udostępnianie przez księgową) nie ma kolumn shared_by/share_status
   if (missingShareColumns(e1)) {
     ;({ data: rows, error: e1 } = await supabase
@@ -34,7 +40,11 @@ export async function GET(request: NextRequest) {
       .eq('company_id', access.company.id)
       .order('created_at', { ascending: true }))
   }
-  if (e1) return NextResponse.json({ success: false, error: safeErrorText(e1?.message) }, { status: 500 })
+  if (e1)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(e1?.message) },
+      { status: safeErrorStatus(e1?.message) },
+    )
 
   type Row = {
     id: string
@@ -59,6 +69,9 @@ export async function GET(request: NextRequest) {
     permissions: effectivePermissions(r.role, r.permissions),
     // Poziomy modułów ustawione tej osobie (Pełny / Tylko podgląd / Brak; brak wpisu = wg roli)
     modules: moduleLevels(r.role, r.permissions),
+    // Brygadzista albo rekruter w agencji pracy (zmienia się w Agencja pracy → „Zespół”)
+    agency: agencyRole(r.role, r.permissions),
+    agencies: agencyKeys(r.permissions),
     created_at: r.created_at,
     is_me: r.user_id === access.user.id,
     // Udostępnione przez główną księgową („Udostępnij innej księgowej”)
@@ -71,12 +84,13 @@ export async function GET(request: NextRequest) {
   if (access.canManage) {
     const INV_COLS =
       'id, kind, email, user_id, role, permissions, message, status, token, created_at, expires_at, requester_name, requester_phone, requester_position, users:user_id (name, email, phone)'
-    let { data: inv, error: invErr }: { data: unknown[] | null; error: { message: string; code?: string } | null } = await supabase
-      .from('company_invitations')
-      .select(`${INV_COLS}, shared_by`)
-      .eq('company_id', access.company.id)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
+    let { data: inv, error: invErr }: { data: unknown[] | null; error: { message: string; code?: string } | null } =
+      await supabase
+        .from('company_invitations')
+        .select(`${INV_COLS}, shared_by`)
+        .eq('company_id', access.company.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
     if (missingShareColumns(invErr)) {
       ;({ data: inv } = await supabase
         .from('company_invitations')
@@ -103,19 +117,22 @@ export async function GET(request: NextRequest) {
       users: { name: string; email: string; phone: string | null } | null
     }
     const list = (inv ?? []) as unknown as InvRow[]
-    invitations = list
-      .filter(i => i.kind === 'invite')
-      .map(i => ({
-        id: i.id,
-        email: i.email,
-        role: i.role,
-        permissions: i.permissions,
-        created_at: i.created_at,
-        expires_at: i.expires_at,
-        expired: !!i.expires_at && new Date(i.expires_at) < new Date(),
-        link: i.token ? `${appUrl()}/join/${i.token}` : null,
-        shared_by_name: i.shared_by ? nameById.get(i.shared_by) || '—' : null,
-      }))
+    const invites = list.filter(i => i.kind === 'invite')
+    const mailboxes = await invitationMailboxes(invites.map(i => i.id))
+    invitations = invites.map(i => ({
+      mailboxes: mailboxes.get(i.id) ?? [],
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      permissions: i.permissions,
+      created_at: i.created_at,
+      expires_at: i.expires_at,
+      expired: !!i.expires_at && new Date(i.expires_at) < new Date(),
+      // Główna księgowa (bez roli zarządzającej) nie dostaje linków zaproszeń ról innych niż księgowa:
+      // link pozwala założyć konto z tą rolą (D-M2, przegląd 15.12)
+      link: i.token && (!access.chiefOnly || i.role === 'accountant') ? `${appUrl()}/join/${i.token}` : null,
+      shared_by_name: i.shared_by ? nameById.get(i.shared_by) || '—' : null,
+    }))
     requests = list
       .filter(i => i.kind === 'request')
       .map(i => ({
@@ -141,6 +158,7 @@ export async function GET(request: NextRequest) {
     success: true,
     company: access.company,
     canManage: access.canManage,
+    chiefOnly: access.chiefOnly,
     isSuperAdmin: access.isSuperAdmin,
     myRole: access.membership?.role ?? null,
     // Moduły włączone w firmie (zestawienie „Kto ma jaki dostęp” pokazuje tylko te)
@@ -149,6 +167,8 @@ export async function GET(request: NextRequest) {
     meAccountant: members.some(m => m.is_me && m.role === 'accountant'),
     members: members.map(m => ({ ...m, custom_role_id: memberRole.get(m.id) ?? null })),
     customRoles,
+    // Branża firmy – które gotowe szablony ról pokazać najpierw (null = nieznana)
+    industry: await companyIndustry(access.company.id),
     invitations,
     requests,
   })

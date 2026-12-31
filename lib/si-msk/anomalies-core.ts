@@ -34,7 +34,8 @@ export interface Anomaly {
   link: string | null
 }
 
-const LEGAL = /\b(sp(ółka|olka)?|z\s*o\.?\s*o|s\.?\s*a|s\.?\s*c|sp\.?\s*j|sp\.?\s*k|s\.?\s*r\.?\s*o|a\.?\s*s|tov|тов|фоп|пп|ltd|gmbh|inc)\b\.?/giu
+const LEGAL =
+  /\b(sp(ółka|olka)?|z\s*o\.?\s*o|s\.?\s*a|s\.?\s*c|sp\.?\s*j|sp\.?\s*k|s\.?\s*r\.?\s*o|a\.?\s*s|tov|тов|фоп|пп|ltd|gmbh|inc)\b\.?/giu
 
 export function normName(s: string | null | undefined): string {
   return (s ?? '')
@@ -45,7 +46,11 @@ export function normName(s: string | null | undefined): string {
 }
 
 export const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
-const normNo = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[\s_]+/g, '').replace(/^(FV|FA|F)[-/]?/, '')
+const normNo = (s: string | null | undefined) =>
+  (s ?? '')
+    .toUpperCase()
+    .replace(/[\s_]+/g, '')
+    .replace(/^(FV|FA|F)[-/]?/, '')
 const num = (v: number | string | null | undefined) => {
   const n = typeof v === 'number' ? v : Number(v)
   return Number.isFinite(n) ? n : 0
@@ -75,7 +80,11 @@ export function findDuplicates(rows: AnomalyPurchase[], since: string): Anomaly[
     const no = normNo(r.invoice_number)
     if (no) groups.set(`no|${sk}|${no}`, [...(groups.get(`no|${sk}|${no}`) ?? []), r])
     const d = dateOf(r)
-    if (d) groups.set(`amt|${sk}|${d}|${num(r.gross_amount).toFixed(2)}|${r.currency ?? ''}`, [...(groups.get(`amt|${sk}|${d}|${num(r.gross_amount).toFixed(2)}|${r.currency ?? ''}`) ?? []), r])
+    if (d)
+      groups.set(`amt|${sk}|${d}|${num(r.gross_amount).toFixed(2)}|${r.currency ?? ''}`, [
+        ...(groups.get(`amt|${sk}|${d}|${num(r.gross_amount).toFixed(2)}|${r.currency ?? ''}`) ?? []),
+        r,
+      ])
   }
   for (const [g, list] of groups) {
     const ids = [...new Set(list.map(r => r.id))].sort()
@@ -85,7 +94,9 @@ export function findDuplicates(rows: AnomalyPurchase[], since: string): Anomaly[
     if (seen.has(key)) continue
     seen.add(key)
     const r = list[0]
-    const same = g.startsWith('no|') ? `ten sam numer ${r.invoice_number}` : `ta sama kwota i dzień, numery: ${[...new Set(list.map(x => x.invoice_number || '?'))].join(', ')}`
+    const same = g.startsWith('no|')
+      ? `ten sam numer ${r.invoice_number}`
+      : `ta sama kwota i dzień, numery: ${[...new Set(list.map(x => x.invoice_number || '?'))].join(', ')}`
     out.push({
       key,
       kind: 'duplicate',
@@ -111,7 +122,10 @@ export function findUnusualAmounts(rows: AnomalyPurchase[], since: string): Anom
     list.sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
     list.forEach((r, i) => {
       if (dateOf(r) < since) return
-      const prior = list.slice(0, i).filter(p => dateOf(p) < dateOf(r)).map(p => num(p.gross_amount))
+      const prior = list
+        .slice(0, i)
+        .filter(p => dateOf(p) < dateOf(r))
+        .map(p => num(p.gross_amount))
       if (prior.length < 4) return
       const m = median(prior)
       const v = num(r.gross_amount)
@@ -164,8 +178,17 @@ export function findNewAccounts(txs: AnomalyTx[], since: string): Anomaly[] {
 }
 
 /** Wszystkie wykryte rzeczy bez odrzuconych („w porządku”), najnowsze najpierw. */
-export function collectAnomalies(o: { purchases: AnomalyPurchase[]; txs: AnomalyTx[]; since: string; dismissed: ReadonlySet<string> }): Anomaly[] {
-  return [...findDuplicates(o.purchases, o.since), ...findUnusualAmounts(o.purchases, o.since), ...findNewAccounts(o.txs, o.since)]
+export function collectAnomalies(o: {
+  purchases: AnomalyPurchase[]
+  txs: AnomalyTx[]
+  since: string
+  dismissed: ReadonlySet<string>
+}): Anomaly[] {
+  return [
+    ...findDuplicates(o.purchases, o.since),
+    ...findUnusualAmounts(o.purchases, o.since),
+    ...findNewAccounts(o.txs, o.since),
+  ]
     .filter(a => !o.dismissed.has(a.key))
     .sort((a, b) => b.date.localeCompare(a.date))
 }

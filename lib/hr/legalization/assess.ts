@@ -17,6 +17,7 @@ import {
   type WorkBasisKey,
   type WorkKind,
 } from './data'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * Przewodnik „Legalizacja pobytu”: z obywatelstwa, tytułu pobytowego i rodzaju pracy wylicza
@@ -179,7 +180,7 @@ export function staysFor(countryCode: string): StayType[] {
 const PERMIT_BASES: WorkBasisKey[] = ['permit', 'permit_function', 'permit_posting']
 
 export function assess(input: AssessInput): Assessment {
-  const today = input.today ?? new Date().toISOString().slice(0, 10)
+  const today = input.today ?? todayInCountry()
   const country = countryByCode(input.country)
   const stay = stayByKey(input.stay)
   const warnings: string[] = []

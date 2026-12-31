@@ -7,7 +7,16 @@ import { KT, RT } from '@/lib/hr/contracts/register-texts'
 import { trialTooLong } from '@/lib/hr/contracts/templates'
 import { fieldList, mergeParams } from '@/lib/hr/contracts/register'
 import { paramsSchema } from '@/lib/hr/contracts/register-schema'
-import { approveRow, loadRow, loadWorker, markSigned, renderRow, terminateRow, updateDraftParams } from '@/lib/hr/contracts/register-server'
+import {
+  approveRow,
+  loadRow,
+  loadWorker,
+  markSigned,
+  renderRow,
+  terminateRow,
+  updateDraftParams,
+} from '@/lib/hr/contracts/register-server'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -26,7 +35,11 @@ export async function GET(request: NextRequest, ctx: Ctx) {
   try {
     const { bytes, fileName } = await renderRow(db, row, { draft: row.status === 'draft' })
     return new NextResponse(Buffer.from(bytes), {
-      headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fileName}"`, 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="${fileName}"`,
+        'Cache-Control': 'no-store',
+      },
     })
   } catch {
     return jsonError(500, RT.errors.pdf)
@@ -37,7 +50,10 @@ const patchSchema = z.object({
   company_id: z.string().min(1),
   action: z.enum(['fill', 'approve', 'sign', 'terminate']),
   params: paramsSchema.optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 })
 
 /**
@@ -51,7 +67,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   const parsed = patchSchema.safeParse(await request.json().catch(() => ({})))
   if (!parsed.success) return jsonError(400, RT.errors.save)
   const b = parsed.data
-  const auth = await requireHrAccess(b.company_id)
+  const auth = await requireHrAccess(b.company_id, { write: true })
   if (auth.error) return auth.error
   const userId = auth.access.user.id
   const db = createServiceRoleClient()
@@ -62,7 +78,13 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     if (row.status !== 'draft') return jsonError(400, RT.errors.notDraft)
     const worker = await loadWorker(db, row.company_id, row.worker_id)
     const merged = mergeParams(row.params, b.params ?? {})
-    if (row.kind === 'employment_contract' && merged.employment_kind === 'trial' && merged.start && merged.end && trialTooLong(merged.start, merged.end)) {
+    if (
+      row.kind === 'employment_contract' &&
+      merged.employment_kind === 'trial' &&
+      merged.start &&
+      merged.end &&
+      trialTooLong(merged.start, merged.end)
+    ) {
       return jsonError(400, KT.trialTooLong)
     }
     const updated = await updateDraftParams(db, row, merged, worker).catch(() => null)
@@ -74,7 +96,10 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     try {
       const r = await approveRow(db, row, userId)
       if ('error' in r) {
-        return jsonError(400, r.error === 'template' ? RT.templateNeedsApproval : RT.errors.stillMissing(fieldList(r.missing ?? [])))
+        return jsonError(
+          400,
+          r.error === 'template' ? RT.templateNeedsApproval : RT.errors.stillMissing(fieldList(r.missing ?? [])),
+        )
       }
       return NextResponse.json({ row: r.row, document_id: r.documentId, file_name: r.fileName })
     } catch {
@@ -88,8 +113,9 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ row: updated })
   }
   // terminate
-  if (row.doc_type !== 'contract' || !['signed', 'to_sign'].includes(row.status)) return jsonError(400, RT.errors.notToSign)
-  const updated = await terminateRow(db, row, userId, b.date ?? new Date().toISOString().slice(0, 10))
+  if (row.doc_type !== 'contract' || !['signed', 'to_sign'].includes(row.status))
+    return jsonError(400, RT.errors.notToSign)
+  const updated = await terminateRow(db, row, userId, b.date ?? todayInCountry())
   if (!updated) return jsonError(500, RT.errors.save)
   return NextResponse.json({ row: updated })
 }
@@ -98,10 +124,16 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
 export async function DELETE(request: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params
   const companyId = request.nextUrl.searchParams.get('companyId')
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const db = createServiceRoleClient()
-  const { data, error } = await db.from('hr_contract_register').delete().eq('id', id).eq('company_id', companyId!).eq('status', 'draft').select('id')
+  const { data, error } = await db
+    .from('hr_contract_register')
+    .delete()
+    .eq('id', id)
+    .eq('company_id', companyId!)
+    .eq('status', 'draft')
+    .select('id')
   if (error) return jsonError(500, RT.errors.save)
   if (!data?.length) return jsonError(400, RT.errors.notDraft)
   return NextResponse.json({ ok: true })

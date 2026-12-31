@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { companyIdsWithView, jsonError, requireCompanyAccess, requireUser } from '@/lib/auth/company-access'
+import {
+  companyIdsWithPermission,
+  companyIdsWithView,
+  jsonError,
+  requireCompanyAccess,
+  requireUser,
+} from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
 import { listFlowItems } from '@/lib/documents/flow-server'
+import { hiddenHrDocumentIds, hiddenHrDocumentIdsIn } from '@/lib/documents/hr-only'
 import { FLOW_TEXTS } from '@/lib/documents/flow-texts'
 import { countByStatus, isFlowReviewer, OPEN_FLOW_STATUSES, isFlowStatus, type FlowItem } from '@/lib/documents/flow'
 
@@ -22,6 +29,8 @@ export async function GET(request: NextRequest) {
   let ksefCompanyIds: string[]
   let ownerOnly: string | null = null
   let reviewer = false
+  // Listy płac i akta tylko z Kadrami, tak samo jak w „Moje dokumenty”
+  let hiddenIn: (ids: string[]) => Promise<Set<string>>
 
   if (scope === 'company') {
     const g = await requireCompanyAccess(sp.get('companyId'), { view: 'documents', ownOnly: true })
@@ -30,6 +39,7 @@ export async function GET(request: NextRequest) {
     ksefCompanyIds = g.access.isSuperAdmin || canView(g.access.role, g.access.permissions, 'invoices') ? companyIds : []
     if (g.access.ownOnly) ownerOnly = g.access.user.id
     reviewer = isFlowReviewer(g.access.role, g.access.isSuperAdmin)
+    hiddenIn = () => hiddenHrDocumentIds(g.access, companyIds[0])
   } else {
     const u = await requireUser()
     if (u.error) return u.error
@@ -43,17 +53,32 @@ export async function GET(request: NextRequest) {
       .eq('user_id', u.user.id)
       .in('role', ['accountant', 'accountant_admin'])
       .limit(1)
+    hiddenIn = async ids => {
+      const withHr = await companyIdsWithPermission(u.user.id, 'hr')
+      return hiddenHrDocumentIdsIn(
+        u.user.id,
+        ids.filter(id => !withHr.has(id)),
+      )
+    }
     reviewer = u.user.role === 'super_admin' || (data ?? []).length > 0
   }
 
   try {
-    const { items, truncated } = await listFlowItems({ companyIds, ksefCompanyIds, ownerOnly })
+    const { items: all, truncated } = await listFlowItems({ companyIds, ksefCompanyIds, ownerOnly })
+    const hidden = await hiddenIn([...new Set(all.filter(i => i.kind === 'document').map(i => i.company_id))])
+    const items = all.filter(i => i.kind !== 'document' || !hidden.has(i.id))
     const source = sp.get('source')
     const bySource = source && source !== 'all' ? items.filter(i => i.source === source) : items
     const counts = countByStatus(bySource)
     const status = sp.get('status') ?? 'open'
     const filtered: FlowItem[] =
-      status === 'all' ? bySource : status === 'open' ? bySource.filter(i => OPEN_FLOW_STATUSES.includes(i.status)) : isFlowStatus(status) ? bySource.filter(i => i.status === status) : bySource
+      status === 'all'
+        ? bySource
+        : status === 'open'
+          ? bySource.filter(i => OPEN_FLOW_STATUSES.includes(i.status))
+          : isFlowStatus(status)
+            ? bySource.filter(i => i.status === status)
+            : bySource
     return NextResponse.json(
       { items: filtered.slice(0, PAGE), counts, truncated: truncated || filtered.length > PAGE, reviewer },
       { headers: { 'Cache-Control': 'no-store' } },

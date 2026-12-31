@@ -19,7 +19,11 @@ export async function GET(request: NextRequest) {
     const r = await monthReport(companyId!, month)
     if (sp.get('format') === 'csv') {
       return new NextResponse(reportCsv(r), {
-        headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sprzedaz-internetowa-${month}.csv"`, 'Cache-Control': 'no-store' },
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="sprzedaz-internetowa-${month}.csv"`,
+          'Cache-Control': 'no-store',
+        },
       })
     }
     return NextResponse.json({ report: r }, { headers: { 'Cache-Control': 'no-store' } })

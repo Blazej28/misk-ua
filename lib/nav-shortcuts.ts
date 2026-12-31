@@ -34,10 +34,16 @@ function load(uid: string) {
     .then(d => {
       if (uid !== userId || !d?.shortcuts) return
       shortcuts = sanitizeShortcuts(d.shortcuts)
-      try { localStorage.setItem(cacheKey(uid), JSON.stringify(shortcuts)) } catch { /* brak miejsca */ }
+      try {
+        localStorage.setItem(cacheKey(uid), JSON.stringify(shortcuts))
+      } catch {
+        /* brak miejsca */
+      }
       emit()
     })
-    .catch(() => { /* brak sieci: zostaje kopia z przeglądarki */ })
+    .catch(() => {
+      /* brak sieci: zostaje kopia z przeglądarki */
+    })
 }
 
 /** Ustawia (albo czyści, gdy null) skrót w miejscu `slot` i zapisuje na serwerze. */
@@ -47,13 +53,19 @@ export function setShortcut(slot: number, value: NavShortcut) {
   next[slot] = value
   shortcuts = sanitizeShortcuts(next)
   const uid = userId
-  try { localStorage.setItem(cacheKey(uid), JSON.stringify(shortcuts)) } catch { /* brak miejsca */ }
+  try {
+    localStorage.setItem(cacheKey(uid), JSON.stringify(shortcuts))
+  } catch {
+    /* brak miejsca */
+  }
   emit()
   fetch('/api/user/shortcuts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ userId: uid, shortcuts }),
-  }).catch(() => { /* zapisze się przy następnej zmianie */ })
+  }).catch(() => {
+    /* zapisze się przy następnej zmianie */
+  })
 }
 
 const subscribe = (l: () => void) => {
@@ -66,5 +78,9 @@ export function useNavShortcuts(uid: string | null | undefined): NavShortcut[] {
   useEffect(() => {
     if (uid) load(uid)
   }, [uid])
-  return useSyncExternalStore(subscribe, () => shortcuts, () => serverSnapshot)
+  return useSyncExternalStore(
+    subscribe,
+    () => shortcuts,
+    () => serverSnapshot,
+  )
 }

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { get } from '@vercel/blob'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     .select('company_id, policy_number, document_url, payment_confirmation_url')
     .eq('id', id)
     .maybeSingle()
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono' }, { status: 404 })
+  if (!p) return apiError(404, 'not_found')
 
   const parts = (
     await Promise.all([

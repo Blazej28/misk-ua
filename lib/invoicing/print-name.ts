@@ -18,7 +18,11 @@ export function safeFilePart(s: string | null | undefined): string {
 
 /** Krótka nazwa kontrahenta do pliku: bez formy prawnej, najwyżej 3 słowa / 40 znaków. */
 export function shortPartyName(name: string | null | undefined): string {
-  const clean = safeFilePart(String(name ?? '').replace(LEGAL_FORM, ' ').replace(/[,;]+/g, ' '))
+  const clean = safeFilePart(
+    String(name ?? '')
+      .replace(LEGAL_FORM, ' ')
+      .replace(/[,;]+/g, ' '),
+  )
   const words = clean.split(' ').filter(Boolean).slice(0, 3).join(' ')
   return words.length > 40 ? words.slice(0, 40).trim() : words
 }

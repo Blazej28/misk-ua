@@ -8,6 +8,9 @@
  * z Moich dokumentów albo prośbą do klienta.
  */
 
+import { noFormula } from '@/lib/security/csv-safe'
+import type { ViewArea } from '@/lib/team'
+
 /** Źródła danych w programie, z których pozycje zbierają się same. */
 export const SOURCE_KEYS = [
   'sales',
@@ -28,6 +31,29 @@ export const SOURCE_KEYS = [
   'foreigners',
 ] as const
 export type SourceKey = (typeof SOURCE_KEYS)[number]
+
+/**
+ * Obszar programu, który trzeba widzieć, żeby dostać dane źródła w kontroli (B-04, przegląd 15.12):
+ * np. listy płac i umowy tylko z dostępem do Kadr, wyciągi tylko z dostępem do rachunków.
+ */
+export const SOURCE_AREA: Record<SourceKey, ViewArea> = {
+  sales: 'invoices',
+  purchases: 'documents',
+  bank: 'bank',
+  cash: 'bank',
+  fiscal: 'documents',
+  ledger: 'accounting',
+  vat: 'finance',
+  taxes: 'finance',
+  contracts: 'documents',
+  assets: 'accounting',
+  payroll: 'hr',
+  zus: 'hr',
+  employment: 'hr',
+  attendance: 'hr',
+  hr_docs: 'hr',
+  foreigners: 'hr',
+}
 
 export interface InspectionItemDef {
   key: string
@@ -424,7 +450,7 @@ export function uniqueName(name: string, used: Set<string>): string {
 export function csvRow(cells: (string | number | null | undefined)[]): string {
   return cells
     .map(c => {
-      const v = c == null ? '' : String(c)
+      const v = c == null ? '' : typeof c === 'number' ? String(c) : noFormula(String(c))
       return /[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
     })
     .join(';')

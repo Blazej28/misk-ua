@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { inDepartment, type ProductDepartment } from '@/lib/invoicing/product-departments'
 import { DepartmentChips, useRememberedDepartment } from './product-departments'
@@ -16,7 +17,7 @@ export interface CatalogPickerProduct {
 }
 
 const price = (p: CatalogPickerProduct) =>
-  `${Number(p.net_price).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency && p.currency !== 'UAH' ? p.currency : 'грн'}/${p.unit}`
+  `${Number(p.net_price).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency && p.currency !== 'UAH' ? p.currency : 'грн'}/${p.unit}`
 
 /**
  * Wybór pozycji z cennika z wyszukiwaniem po dowolnym fragmencie nazwy, kategorii lub opisu
@@ -56,7 +57,13 @@ export function CatalogPicker({
       contentClassName="w-[min(28rem,calc(100vw-2rem))]"
       header={
         departments.length ? (
-          <DepartmentChips className="border-b px-2 py-2" departments={departments} products={products} value={department} onChange={setDepartment} />
+          <DepartmentChips
+            className="border-b px-2 py-2"
+            departments={departments}
+            products={products}
+            value={department}
+            onChange={setDepartment}
+          />
         ) : undefined
       }
       onChange={v => {

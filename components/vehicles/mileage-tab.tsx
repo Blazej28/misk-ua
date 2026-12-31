@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -11,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TripDialog, type TripDraft } from '@/components/vehicles/trip-dialog'
 import { monthLabel, shiftMonth, type MonthSummary, type SavedRoute, type Trip } from '@/lib/vehicles/mileage'
+import { todayInCountry } from '@/lib/today'
 
 export interface MileageData {
   month: string
@@ -24,9 +26,10 @@ export interface MileageData {
 }
 
 const pl = (iso: string) => iso.split('-').reverse().join('.')
-const km = (n: number | null) => (n === null ? '—' : n.toLocaleString('pl-PL'))
-const money = (n: number | null) => (n === null ? '—' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+const km = (n: number | null) => (n === null ? '—' : n.toLocaleString(APP_LOCALE))
+const money = (n: number | null) =>
+  n === null ? '—' : n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const thisMonth = () => todayInCountry().slice(0, 7)
 
 /** Zakładka „Kilometrówka” w karcie auta: ewidencja przebiegu za miesiąc. */
 export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; onEditVehicle: () => void }) {
@@ -34,7 +37,11 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
   const [d, setD] = useState<MileageData | null>(null)
   const [odo, setOdo] = useState({ start: '', end: '' })
   const [savingOdo, setSavingOdo] = useState(false)
-  const [dialog, setDialog] = useState<{ open: boolean; trip: Trip | null; draft: TripDraft | null }>({ open: false, trip: null, draft: null })
+  const [dialog, setDialog] = useState<{ open: boolean; trip: Trip | null; draft: TripDraft | null }>({
+    open: false,
+    trip: null,
+    draft: null,
+  })
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/vehicles/${vehicleId}/trips?month=${month}`)
@@ -62,7 +69,12 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
     load()
   }
   const remove = async (t: Trip) => {
-    if (!window.confirm(`Usunąć przejazd z ${pl(t.trip_date)} (${t.route_from} → ${t.route_to})? Numery kolejnych wpisów się przeliczą.`)) return
+    if (
+      !window.confirm(
+        `Usunąć przejazd z ${pl(t.trip_date)} (${t.route_from} → ${t.route_to})? Numery kolejnych wpisów się przeliczą.`,
+      )
+    )
+      return
     const res = await fetch(`/api/vehicles/trips/${t.id}`, { method: 'DELETE' })
     if (res.ok) {
       toast.success('Usunięto przejazd')
@@ -75,9 +87,10 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
     if (res.ok) load()
     else toast.error('Nie usunięto trasy')
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const newDate = today.startsWith(month) ? today : `${month}-01`
-  const openNew = (draft: TripDraft | null = null) => setDialog({ open: true, trip: null, draft: { trip_date: newDate, ...draft } })
+  const openNew = (draft: TripDraft | null = null) =>
+    setDialog({ open: true, trip: null, draft: { trip_date: newDate, ...draft } })
 
   const priv = d?.vehicle.usage_kind === 'private'
   const s = d?.summary
@@ -87,11 +100,29 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setMonth(m => shiftMonth(m, -1))} aria-label="Poprzedni miesiąc">
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => setMonth(m => shiftMonth(m, -1))}
+            aria-label="Poprzedni miesiąc"
+          >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} className="h-8 w-40" aria-label="Miesiąc" />
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setMonth(m => shiftMonth(m, 1))} aria-label="Następny miesiąc">
+          <Input
+            type="month"
+            value={month}
+            onChange={e => e.target.value && setMonth(e.target.value)}
+            className="h-8 w-40"
+            aria-label="Miesiąc"
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => setMonth(m => shiftMonth(m, 1))}
+            aria-label="Następny miesiąc"
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
           <span className="ml-2 text-sm font-medium capitalize">{monthLabel(month)}</span>
@@ -116,8 +147,11 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
         <>
           {!priv && !d.vehicle.vat26_date && (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-              <span>Do odliczenia 100% VAT auto trzeba zgłosić na VAT-26 w ciągu 7 dni od pierwszego wydatku. Wpisz datę zgłoszenia w danych auta.</span>
+              <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+              <span>
+                Do odliczenia 100% VAT auto trzeba zgłosić na VAT-26 w ciągu 7 dni od pierwszego wydatku. Wpisz datę
+                zgłoszenia w danych auta.
+              </span>
               <Button variant="link" size="sm" className="h-auto p-0" onClick={onEditVehicle}>
                 Uzupełnij
               </Button>
@@ -128,9 +162,20 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
             <Card>
               <CardContent className="space-y-1.5 pt-5">
                 <Label className="text-xs text-muted-foreground">Licznik na początek miesiąca</Label>
-                <Input inputMode="numeric" value={odo.start} onChange={e => setOdo(o => ({ ...o, start: e.target.value }))} placeholder={d.suggested.odometer_start?.toString() ?? 'km'} />
+                <Input
+                  aria-label="Licznik na początek miesiąca"
+                  inputMode="numeric"
+                  value={odo.start}
+                  onChange={e => setOdo(o => ({ ...o, start: e.target.value }))}
+                  placeholder={d.suggested.odometer_start?.toString() ?? 'km'}
+                />
                 {!odo.start && d.suggested.odometer_start !== null && (
-                  <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOdo(o => ({ ...o, start: String(d.suggested.odometer_start) }))}>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={() => setOdo(o => ({ ...o, start: String(d.suggested.odometer_start) }))}
+                  >
                     Wstaw {km(d.suggested.odometer_start)} km
                   </Button>
                 )}
@@ -139,14 +184,26 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
             <Card>
               <CardContent className="space-y-1.5 pt-5">
                 <Label className="text-xs text-muted-foreground">Licznik na koniec miesiąca</Label>
-                <Input inputMode="numeric" value={odo.end} onChange={e => setOdo(o => ({ ...o, end: e.target.value }))} placeholder={d.suggested.odometer_end?.toString() ?? 'km'} />
+                <Input
+                  aria-label="Licznik na koniec miesiąca"
+                  inputMode="numeric"
+                  value={odo.end}
+                  onChange={e => setOdo(o => ({ ...o, end: e.target.value }))}
+                  placeholder={d.suggested.odometer_end?.toString() ?? 'km'}
+                />
                 <div className="flex items-center gap-3">
                   {!odo.end && d.suggested.odometer_end !== null && (
-                    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOdo(o => ({ ...o, end: String(d.suggested.odometer_end) }))}>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => setOdo(o => ({ ...o, end: String(d.suggested.odometer_end) }))}
+                    >
                       Wstaw {km(d.suggested.odometer_end)} km
                     </Button>
                   )}
-                  {(odo.start !== (d.saved.odometer_start?.toString() ?? '') || odo.end !== (d.saved.odometer_end?.toString() ?? '')) && (
+                  {(odo.start !== (d.saved.odometer_start?.toString() ?? '') ||
+                    odo.end !== (d.saved.odometer_end?.toString() ?? '')) && (
                     <Button size="sm" className="ml-auto h-7" onClick={() => saveOdo()} disabled={savingOdo}>
                       {savingOdo && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Zapisz licznik
                     </Button>
@@ -164,7 +221,9 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
                 </div>
                 {s.difference !== null && Math.abs(s.difference) >= 1 && (
                   <div className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                    {s.difference > 0 ? `${km(s.difference)} km z licznika nie ma we wpisach` : `Wpisy mają o ${km(-s.difference)} km więcej niż licznik`}
+                    {s.difference > 0
+                      ? `${km(s.difference)} km z licznika nie ma we wpisach`
+                      : `Wpisy mają o ${km(-s.difference)} km więcej niż licznik`}
                   </div>
                 )}
               </CardContent>
@@ -173,13 +232,15 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
               <CardContent className="pt-5">
                 {priv ? (
                   <>
-                    <div className="text-xs text-muted-foreground">Do zwrotu ({money(d.rate)} zł/km)</div>
-                    <div className="text-2xl font-bold">{money(s.amount)} zł</div>
+                    <div className="text-xs text-muted-foreground">Do zwrotu ({money(d.rate)} грн/km)</div>
+                    <div className="text-2xl font-bold">{money(s.amount)} грн</div>
                   </>
                 ) : (
                   <>
                     <div className="text-xs text-muted-foreground">Zgłoszenie VAT-26</div>
-                    <div className="text-lg font-semibold">{d.vehicle.vat26_date ? pl(d.vehicle.vat26_date) : 'brak daty'}</div>
+                    <div className="text-lg font-semibold">
+                      {d.vehicle.vat26_date ? pl(d.vehicle.vat26_date) : 'brak daty'}
+                    </div>
                     <div className="text-xs text-muted-foreground">Ewidencja przebiegu do 100% VAT</div>
                   </>
                 )}
@@ -192,10 +253,26 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
               <span className="text-xs text-muted-foreground">Stałe trasy:</span>
               {d.routes.map(r => (
                 <span key={r.id} className="inline-flex items-center rounded-md border text-xs">
-                  <button type="button" className="px-2 py-1 hover:bg-muted" onClick={() => openNew({ route_from: r.route_from, route_to: r.route_to, purpose: r.purpose ?? '', distance_km: r.distance_km })}>
+                  <button
+                    type="button"
+                    className="px-2 py-1 hover:bg-muted"
+                    onClick={() =>
+                      openNew({
+                        route_from: r.route_from,
+                        route_to: r.route_to,
+                        purpose: r.purpose ?? '',
+                        distance_km: r.distance_km,
+                      })
+                    }
+                  >
                     {r.route_from} → {r.route_to} · {String(r.distance_km).replace('.', ',')} km
                   </button>
-                  <button type="button" className="border-l px-1 py-1 text-muted-foreground hover:text-destructive" onClick={() => removeRoute(r)} aria-label="Usuń stałą trasę">
+                  <button
+                    type="button"
+                    className="border-l px-1 py-1 text-muted-foreground hover:text-destructive"
+                    onClick={() => removeRoute(r)}
+                    aria-label="Usuń stałą trasę"
+                  >
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -242,16 +319,46 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
                       <TableCell className="min-w-[10rem]">{r.purpose}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{km(r.km)}</TableCell>
                       <TableCell className="whitespace-nowrap">{r.driver_name ?? '—'}</TableCell>
-                      {priv && <TableCell className="whitespace-nowrap text-right">{money(r.rate_per_km === null ? d.rate : Number(r.rate_per_km))}</TableCell>}
-                      {priv && <TableCell className="whitespace-nowrap text-right">{money(r.amount)} zł</TableCell>}
+                      {priv && (
+                        <TableCell className="whitespace-nowrap text-right">
+                          {money(r.rate_per_km === null ? d.rate : Number(r.rate_per_km))}
+                        </TableCell>
+                      )}
+                      {priv && <TableCell className="whitespace-nowrap text-right">{money(r.amount)} грн</TableCell>}
                       <TableCell className="whitespace-nowrap text-right">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" title="Kopiuj jako nowy wpis" onClick={() => openNew({ route_from: r.route_from, route_to: r.route_to, purpose: r.purpose, distance_km: r.distance_km, driver_name: r.driver_name })}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Kopiuj jako nowy wpis"
+                          onClick={() =>
+                            openNew({
+                              route_from: r.route_from,
+                              route_to: r.route_to,
+                              purpose: r.purpose,
+                              distance_km: r.distance_km,
+                              driver_name: r.driver_name,
+                            })
+                          }
+                        >
                           <Copy className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Popraw" onClick={() => setDialog({ open: true, trip: r, draft: null })}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          aria-label="Popraw"
+                          onClick={() => setDialog({ open: true, trip: r, draft: null })}
+                        >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Usuń" onClick={() => remove(r)}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          aria-label="Usuń"
+                          onClick={() => remove(r)}
+                        >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </TableCell>
@@ -267,7 +374,11 @@ export function MileageTab({ vehicleId, onEditVehicle }: { vehicleId: string; on
                       <TableCell className="whitespace-nowrap text-right font-semibold">{km(s.totalKm)}</TableCell>
                       <TableCell />
                       {priv && <TableCell />}
-                      {priv && <TableCell className="whitespace-nowrap text-right font-semibold">{money(s.amount)} zł</TableCell>}
+                      {priv && (
+                        <TableCell className="whitespace-nowrap text-right font-semibold">
+                          {money(s.amount)} грн
+                        </TableCell>
+                      )}
                       <TableCell />
                     </TableRow>
                   </TableFooter>

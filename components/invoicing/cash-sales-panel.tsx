@@ -1,12 +1,20 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Calculator, FileImage, Loader2, Pencil, Plus, ScanLine, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   CASH_RATES,
@@ -21,10 +29,13 @@ import {
 import { api } from './api'
 import { monthRange, type MonthValue } from './month-picker'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
+import { todayInCountry } from '@/lib/today'
 
-const money = (v: number) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' грн'
-const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL')
-const period = (r: Pick<CashReport, 'date_from' | 'date_to'>) => (r.date_from === r.date_to ? fmtDate(r.date_from) : `${fmtDate(r.date_from)} – ${fmtDate(r.date_to)}`)
+const money = (v: number) =>
+  new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' грн'
+const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(APP_LOCALE)
+const period = (r: Pick<CashReport, 'date_from' | 'date_to'>) =>
+  r.date_from === r.date_to ? fmtDate(r.date_from) : `${fmtDate(r.date_from)} – ${fmtDate(r.date_to)}`
 const numIn = (s: string) => {
   const t = s.replace(/\s/g, '').replace(',', '.')
   if (!t) return null
@@ -56,8 +67,18 @@ interface FormState {
 const emptyLines = (): Record<CashRate, string> => ({ '20': '', '14': '', '7': '', '0': '', zw: '' })
 
 function emptyForm(month: MonthValue): FormState {
-  const range = monthRange(month) ?? monthRange(new Date().toISOString().slice(0, 7))!
-  return { id: null, report_type: 'monthly', date_from: range.from, date_to: range.to, report_number: '', register_number: '', receipts_count: '', notes: '', lines: emptyLines() }
+  const range = monthRange(month) ?? monthRange(todayInCountry().slice(0, 7))!
+  return {
+    id: null,
+    report_type: 'monthly',
+    date_from: range.from,
+    date_to: range.to,
+    report_number: '',
+    register_number: '',
+    receipts_count: '',
+    notes: '',
+    lines: emptyLines(),
+  }
 }
 
 function formFrom(r: CashReport): FormState {
@@ -80,7 +101,15 @@ function formFrom(r: CashReport): FormState {
  * Sprzedaż z kasy fiskalnej na liście sprzedaży: raporty z wybranego miesiąca, wgrywanie skanu (odczyt AI),
  * dopisanie ręczne i poprawki. Sumy przekazuje wyżej (kafelki statystyk listy).
  */
-export function CashSalesPanel({ companyId, month, onTotals }: { companyId: string; month: MonthValue; onTotals?: (t: CashTotals) => void }) {
+export function CashSalesPanel({
+  companyId,
+  month,
+  onTotals,
+}: {
+  companyId: string
+  month: MonthValue
+  onTotals?: (t: CashTotals) => void
+}) {
   const [reports, setReports] = useState<CashReport[]>([])
   const [loading, setLoading] = useState(true)
   const [ready, setReady] = useState(true)
@@ -98,7 +127,9 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
         p.set('from', month)
         p.set('to', month)
       }
-      const r = await api<{ reports: CashReport[]; ready: boolean; canEdit: boolean }>(`/api/invoicing/cash-reports?${p}`)
+      const r = await api<{ reports: CashReport[]; ready: boolean; canEdit: boolean }>(
+        `/api/invoicing/cash-reports?${p}`,
+      )
       setReports(r.reports)
       setReady(r.ready)
       setCanEdit(r.canEdit)
@@ -138,8 +169,17 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
           toast.info(data.message)
           continue
         }
-        const c = data.cash as { saved: number; duplicates: number; gross: number; months: string[]; error: string | null } | null
-        if (c?.saved) toast.success(`${file.name}: odczytano sprzedaż ${money(c.gross)} brutto (${c.months.map(m => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')}). Sprawdź kwoty.`)
+        const c = data.cash as {
+          saved: number
+          duplicates: number
+          gross: number
+          months: string[]
+          error: string | null
+        } | null
+        if (c?.saved)
+          toast.success(
+            `${file.name}: odczytano sprzedaż ${money(c.gross)} brutto (${c.months.map(m => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')}). Sprawdź kwoty.`,
+          )
         if (c?.duplicates) toast.info(`${file.name}: raport już był zapisany, nie dodano drugi raz.`)
         if (c?.error) toast.warning(`${file.name}: ${c.error}`, { duration: 10000 })
       }
@@ -156,7 +196,8 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
       const g = numIn(form.lines[rate])
       return g == null || Number.isNaN(g) ? null : completeLine({ rate, gross: g })
     }).filter(Boolean) as NonNullable<ReturnType<typeof completeLine>>[]
-    return sumCashReports([{ net_total: 0, vat_total: 0, gross_total: 0, receipts_count: 0, vat_breakdown: lines }]).breakdown
+    return sumCashReports([{ net_total: 0, vat_total: 0, gross_total: 0, receipts_count: 0, vat_breakdown: lines }])
+      .breakdown
   })()
 
   const save = async () => {
@@ -196,7 +237,8 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
   }
 
   const remove = async (r: CashReport) => {
-    if (!window.confirm(`Usunąć sprzedaż z kasy ${period(r)} (${money(r.gross_total)})? Skan zostanie w dokumentach.`)) return
+    if (!window.confirm(`Usunąć sprzedaż z kasy ${period(r)} (${money(r.gross_total)})? Skan zostanie w dokumentach.`))
+      return
     try {
       await api(`/api/invoicing/cash-reports/${r.id}`, { method: 'DELETE' })
       setReports(list => list.filter(x => x.id !== r.id))
@@ -225,7 +267,14 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
         </div>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
-            <input ref={fileRef} type="file" hidden multiple accept="image/*,.pdf" onChange={e => upload(e.target.files)} />
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              multiple
+              accept="image/*,.pdf"
+              onChange={e => upload(e.target.files)}
+            />
             <Button size="sm" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
               {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />}
               {uploading ? 'Odczytuję raport…' : 'Wgraj raport z kasy'}
@@ -271,7 +320,11 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                     <TableCell>
                       <div className="font-medium capitalize">{CASH_REPORT_TYPE_LABEL[r.report_type]}</div>
                       <div className="text-xs text-muted-foreground">
-                        {[r.report_number, r.register_number ? `kasa ${r.register_number}` : null, r.source === 'ai' ? 'odczyt AI' : r.source === 'demo' ? 'demo' : 'wpisane ręcznie']
+                        {[
+                          r.report_number,
+                          r.register_number ? `kasa ${r.register_number}` : null,
+                          r.source === 'ai' ? 'odczyt AI' : r.source === 'demo' ? 'demo' : 'wpisane ręcznie',
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </div>
@@ -286,7 +339,9 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                     <TableCell className="text-right tabular-nums">{r.receipts_count ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{money(r.net_total)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{money(r.vat_total)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{money(r.gross_total)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
+                      {money(r.gross_total)}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       {r.document?.file_url && (
                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Skan raportu">
@@ -297,10 +352,22 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                       )}
                       {canEdit && (
                         <>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Popraw kwoty" onClick={() => setForm(formFrom(r))}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Popraw kwoty"
+                            onClick={() => setForm(formFrom(r))}
+                          >
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Usuń" onClick={() => remove(r)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Usuń"
+                            onClick={() => remove(r)}
+                          >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </>
@@ -319,13 +386,17 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{form?.id ? 'Popraw sprzedaż z kasy' : 'Sprzedaż z kasy fiskalnej'}</DialogTitle>
-            <DialogDescription>Wpisz sprzedaż brutto z raportu w każdej stawce. Netto i VAT policzymy tak jak kasa.</DialogDescription>
+            <DialogDescription>
+              Wpisz sprzedaż brutto z raportu w każdej stawce. Netto i VAT policzymy tak jak kasa.
+            </DialogDescription>
           </DialogHeader>
           {form && (
             <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs text-muted-foreground" htmlFor="cashType">Rodzaj</label>
+                  <label className="text-xs text-muted-foreground" htmlFor="cashType">
+                    Rodzaj
+                  </label>
                   <select
                     id="cashType"
                     className="h-9 w-full rounded-md border bg-background px-2 text-sm"
@@ -340,26 +411,48 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground">{form.report_type === 'daily' ? 'Dzień sprzedaży' : 'Sprzedaż od'}</label>
-                  <Input type="date" value={form.date_from} onChange={e => setForm({ ...form, date_from: e.target.value })} />
+                  <label className="text-xs text-muted-foreground">
+                    {form.report_type === 'daily' ? 'Dzień sprzedaży' : 'Sprzedaż od'}
+                  </label>
+                  <Input
+                    type="date"
+                    value={form.date_from}
+                    onChange={e => setForm({ ...form, date_from: e.target.value })}
+                  />
                 </div>
                 {form.report_type !== 'daily' && (
                   <div className="space-y-1">
                     <label className="text-xs text-muted-foreground">Sprzedaż do</label>
-                    <Input type="date" value={form.date_to} onChange={e => setForm({ ...form, date_to: e.target.value })} />
+                    <Input
+                      type="date"
+                      value={form.date_to}
+                      onChange={e => setForm({ ...form, date_to: e.target.value })}
+                    />
                   </div>
                 )}
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">Liczba paragonów</label>
-                  <Input inputMode="numeric" value={form.receipts_count} onChange={e => setForm({ ...form, receipts_count: e.target.value.replace(/\D/g, '') })} />
+                  <Input
+                    inputMode="numeric"
+                    value={form.receipts_count}
+                    onChange={e => setForm({ ...form, receipts_count: e.target.value.replace(/\D/g, '') })}
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">Numer raportu (opcjonalnie)</label>
-                  <Input value={form.report_number} maxLength={100} onChange={e => setForm({ ...form, report_number: e.target.value })} />
+                  <Input
+                    value={form.report_number}
+                    maxLength={100}
+                    onChange={e => setForm({ ...form, report_number: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs text-muted-foreground">Numer kasy (opcjonalnie)</label>
-                  <Input value={form.register_number} maxLength={100} onChange={e => setForm({ ...form, register_number: e.target.value })} />
+                  <Input
+                    value={form.register_number}
+                    maxLength={100}
+                    onChange={e => setForm({ ...form, register_number: e.target.value })}
+                  />
                 </div>
               </div>
               <div className="space-y-2 rounded-md border p-3">
@@ -367,7 +460,10 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                 {CASH_RATES.map(rate => {
                   const line = formTotals?.find(l => l.rate === rate)
                   return (
-                    <div key={rate} className="grid grid-cols-[5rem_1fr] items-center gap-2 sm:grid-cols-[5rem_10rem_1fr]">
+                    <div
+                      key={rate}
+                      className="grid grid-cols-[5rem_1fr] items-center gap-2 sm:grid-cols-[5rem_10rem_1fr]"
+                    >
                       <span className="text-sm">{CASH_RATE_LABEL[rate]}</span>
                       <Input
                         inputMode="decimal"
@@ -387,7 +483,12 @@ export function CashSalesPanel({ companyId, month, onTotals }: { companyId: stri
                   </p>
                 )}
               </div>
-              <Input placeholder="Uwagi (opcjonalnie)" value={form.notes} maxLength={1000} onChange={e => setForm({ ...form, notes: e.target.value })} />
+              <Input
+                placeholder="Uwagi (opcjonalnie)"
+                value={form.notes}
+                maxLength={1000}
+                onChange={e => setForm({ ...form, notes: e.target.value })}
+              />
             </div>
           )}
           <DialogFooter>

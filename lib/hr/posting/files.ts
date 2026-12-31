@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { assertAiBudget } from '@/lib/ai/budget'
+import { safeErrorText } from '@/lib/security/safe-error'
 import { randomUUID } from 'crypto'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
@@ -14,6 +16,7 @@ import {
   type PostingProposal,
 } from './self-core'
 import { FILES, READ_PROMPT } from './posting-texts'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Pliki przy delegowaniu (skan A1, potwierdzenie zgłoszenia) w prywatnym magazynie
@@ -24,8 +27,8 @@ export const MAX_POSTING_FILE_BYTES = 15 * 1024 * 1024
 const MODELS = [
   process.env.HR_CONTRACT_AI_MODEL,
   process.env.DOCUMENT_AI_MODEL,
-  'anthropic/claude-haiku-5.5',
-  'anthropic/claude-sonnet-5.5',
+  AI_MODELS.fast,
+  AI_MODELS.smart,
 ].filter((m, i, a): m is string => !!m && a.indexOf(m) === i)
 
 /** Odczyt numeru i dat ze skanu A1 / potwierdzenia zgłoszenia. Nigdy nie rzuca: przy błędzie null. */
@@ -40,6 +43,7 @@ export async function readPostingDoc(opts: {
   const isPdf = opts.mime === 'application/pdf'
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(45_000),
@@ -92,7 +96,7 @@ export async function addPostingFile(
   if (o.bytes.byteLength > MAX_POSTING_FILE_BYTES) return { ok: false, error: FILES.errors.size, status: 400 }
   const { data: row, error } = await supabase
     .from('hr_postings')
-    .select('id, files')
+    .select('id, files, updated_at')
     .eq('id', o.postingId)
     .eq('company_id', o.companyId)
     .maybeSingle()
@@ -112,13 +116,32 @@ export async function addPostingFile(
     uploaded_at: new Date().toISOString(),
     uploaded_by: o.userId,
   }
-  const next = [...files, file]
-  const { error: e2 } = await supabase
-    .from('hr_postings')
-    .update({ files: next, updated_at: new Date().toISOString() })
-    .eq('id', o.postingId)
-    .eq('company_id', o.companyId)
-  if (e2) return { ok: false, error: e2.message, status: 500 }
+  // Zapis z warunkiem wersji (updated_at): dwa pliki dodane naraz nie zgubią się nawzajem (przegląd 15.12, B-13)
+  let next: PostingFile[] = [...files, file]
+  let version = (row as { updated_at?: string | null }).updated_at ?? null
+  for (let attempt = 0; ; attempt++) {
+    let q = supabase
+      .from('hr_postings')
+      .update({ files: next, updated_at: new Date().toISOString() })
+      .eq('id', o.postingId)
+      .eq('company_id', o.companyId)
+    q = version ? q.eq('updated_at', version) : q.is('updated_at', null)
+    const { data: saved, error: e2 } = await q.select('id')
+    if (e2) return { ok: false, error: safeErrorText(e2.message), status: 500 }
+    if (saved?.length) break
+    if (attempt >= 4) return { ok: false, error: FILES.errors.busy, status: 409 }
+    const { data: fresh } = await supabase
+      .from('hr_postings')
+      .select('files, updated_at')
+      .eq('id', o.postingId)
+      .eq('company_id', o.companyId)
+      .maybeSingle()
+    if (!fresh) return { ok: false, error: FILES.errors.notFound, status: 404 }
+    const cur = postingFiles(fresh.files)
+    if (cur.length >= MAX_POSTING_FILES) return { ok: false, error: FILES.errors.tooMany, status: 400 }
+    next = [...cur, file]
+    version = (fresh.updated_at as string | null) ?? null
+  }
   const proposal =
     o.read && o.kind !== 'other' ? await readAndPropose(supabase, o.companyId, o.postingId, file, o.bytes) : null
   return { ok: true, file, files: next, proposal }
@@ -156,25 +179,31 @@ export async function removePostingFile(
   postingId: string,
   path: string,
 ): Promise<{ ok: boolean; files?: PostingFile[] }> {
-  const { data: row } = await supabase
-    .from('hr_postings')
-    .select('files, ai_proposal')
-    .eq('id', postingId)
-    .eq('company_id', companyId)
-    .maybeSingle()
-  if (!row) return { ok: false }
-  const files = postingFiles(row.files)
-  const next = files.filter(f => f.path !== path)
-  if (next.length === files.length) return { ok: false }
-  const proposal = row.ai_proposal as PostingProposal | null
-  await supabase
-    .from('hr_postings')
-    .update({
-      files: next,
-      ...(proposal?.file_path === path ? { ai_proposal: null } : {}),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', postingId)
-    .eq('company_id', companyId)
-  return { ok: true, files: next }
+  // Warunek wersji (updated_at): równoległa zmiana listy plików nie zostanie nadpisana (przegląd 15.12, B-13)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: row } = await supabase
+      .from('hr_postings')
+      .select('files, ai_proposal, updated_at')
+      .eq('id', postingId)
+      .eq('company_id', companyId)
+      .maybeSingle()
+    if (!row) return { ok: false }
+    const files = postingFiles(row.files)
+    const next = files.filter(f => f.path !== path)
+    if (next.length === files.length) return { ok: false }
+    const proposal = row.ai_proposal as PostingProposal | null
+    let q = supabase
+      .from('hr_postings')
+      .update({
+        files: next,
+        ...(proposal?.file_path === path ? { ai_proposal: null } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', postingId)
+      .eq('company_id', companyId)
+    q = row.updated_at ? q.eq('updated_at', row.updated_at as string) : q.is('updated_at', null)
+    const { data: saved } = await q.select('id')
+    if (saved?.length) return { ok: true, files: next }
+  }
+  return { ok: false }
 }

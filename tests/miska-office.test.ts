@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { officeScore, officeText, type OfficeRow } from '@/lib/si-msk/office'
 
-const row = (id: string, o: Partial<OfficeRow> = {}): OfficeRow => ({ id, name: `Firma ${id}`, taxOverdue: 0, taxSoon: 0, taxUnsent: 0, docs: 0, photos: 0, cases: 0, oldestCaseHours: 0, ...o })
+const row = (id: string, o: Partial<OfficeRow> = {}): OfficeRow => ({
+  id,
+  name: `Firma ${id}`,
+  taxOverdue: 0,
+  taxSoon: 0,
+  taxUnsent: 0,
+  docs: 0,
+  photos: 0,
+  cases: 0,
+  oldestCaseHours: 0,
+  ...o,
+})
 
 describe('MiSKa dla biura', () => {
   it('podatek po terminie ważniejszy niż dokumenty', () => {

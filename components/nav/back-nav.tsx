@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { entryKey, isBackLink, previousAppEntry, restoreScroll, savedScroll, saveScroll, trackNavigation } from '@/lib/nav-back'
+import {
+  entryKey,
+  isBackLink,
+  loadedAgain,
+  previousAppEntry,
+  restoreScroll,
+  savedScroll,
+  saveScroll,
+  trackNavigation,
+} from '@/lib/nav-back'
 
 /**
  * Jedno miejsce dla wszystkich strzałek „Wstecz” w aplikacji (lib/nav-back.ts):
@@ -54,6 +63,14 @@ export function BackNav() {
       // Odczyt od razu: za chwilę nowa strona przewinie się na górę
       const y = savedScroll(entryKey())
       stopRestore.current = y && y > 0 ? restoreScroll(y) : null
+    }
+    // „Wstecz” z innej witryny / pliku albo odświeżenie: strona wczytuje się od nowa, bez zdarzenia popstate,
+    // a przeglądarka przewija, zanim lista się doczyta (zostawała góra strony)
+    if (loadedAgain() && !window.location.hash) {
+      const y = savedScroll(entryKey())
+      if (y && y > 0) stopRestore.current = restoreScroll(y)
+      // pierwszy zapis ścieżki niżej nie może przerwać przywracania
+      popped.current = Date.now()
     }
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('popstate', onPop)

@@ -4,6 +4,7 @@ import { todayInPoland } from './today'
 import { A1_APPLIES, COUNTRY_NAMES, SELF, declarationRequired, hostRule } from './posting-texts'
 import { phoneTail, postingFiles, relevantPostings, workerView } from './self-core'
 import type { PostingRow } from './core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Pracownik pyta o swój wyjazd („gdzie moje A1, do kiedy?”) – z WhatsAppa (numer z kartoteki pracownika,
@@ -37,12 +38,13 @@ export async function workersByPhone(supabase: SupabaseClient, phone: string): P
   const tail = phoneTail(e164)
   if (tail.length < 7) return []
   // numer w kartotece bywa zapisany ze spacjami – zawężamy po dwóch ostatnich cyfrach, porównujemy cyframi
-  const { data } = await supabase
-    .from('attendance_workers')
-    .select('id, company_id, first_name, last_name, phone')
-    .ilike('phone', `%${tail.slice(-2)}`)
-    .is('archived_at', null)
-    .limit(2000)
+  const { data } = await allRows(
+    supabase
+      .from('attendance_workers')
+      .select('id, company_id, first_name, last_name, phone')
+      .ilike('phone', `%${tail.slice(-2)}`)
+      .is('archived_at', null),
+  )
   return (data ?? [])
     .filter(w => phoneTail(w.phone as string) === tail)
     .map(w => ({

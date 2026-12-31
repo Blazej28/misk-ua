@@ -1,11 +1,14 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { fetchAll, allRows } from '@/lib/supabase/fetch-all'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { lineUnitNet, materialName, purchaseKey } from '@/lib/invoicing/purchase-materials'
 import { isWarehouseLine, warehouseCategory, warehouseUnit } from './classify'
 import { foodWarehouseCategory, isFoodBusiness, isFoodNonStock } from './classify-food'
 import { isItBusiness, itWarehouseCategory } from './classify-it'
+import { todayInCountry } from '@/lib/today'
 
-export const warehouseMissing = (m: string) => /warehouse_items|warehouse_moves|warehouse_scans/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
+export const warehouseMissing = (m: string) =>
+  /warehouse_items|warehouse_moves|warehouse_scans/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
 export const WAREHOUSE_SQL_HINT = 'Uruchom w Supabase skrypt scripts/082-magazyn-z-faktur.sql'
 export const WAREHOUSE_083_HINT = 'Uruchom w Supabase skrypt scripts/083-magazyn-budowy-remanent.sql'
 
@@ -71,17 +74,29 @@ export interface WarehouseCoverage {
 
 const r4 = (x: number) => Math.round(x * 10000) / 10000
 const num = (v: unknown) => {
-  const x = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'))
+  const x = Number(
+    String(v ?? '')
+      .replace(/\s/g, '')
+      .replace(',', '.'),
+  )
   return Number.isFinite(x) ? x : 0
 }
 
 export async function warehouseCoverage(companyId: string): Promise<WarehouseCoverage> {
   const supabase = createServiceRoleClient()
-  const base = () => supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('subject_type', 'Subject2')
+  const base = () =>
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
   const [all, xml, scans] = await Promise.all([
     base(),
     base().not('xml_content', 'is', null),
-    supabase.from('warehouse_scans').select('ksef_invoice_id', { count: 'exact', head: true }).eq('company_id', companyId),
+    supabase
+      .from('warehouse_scans')
+      .select('ksef_invoice_id', { count: 'exact', head: true })
+      .eq('company_id', companyId),
   ])
   for (const r of [all, xml, scans]) if (r.error) throw new Error(r.error.message)
   return { invoices: all.count ?? 0, withXml: xml.count ?? 0, scanned: scans.count ?? 0 }
@@ -90,19 +105,32 @@ export async function warehouseCoverage(companyId: string): Promise<WarehouseCov
 /** Pozycje magazynu ze stanem, cenami i powiązanym materiałem kalkulacji. */
 export async function loadWarehouse(companyId: string, asOf?: string | null): Promise<WarehouseItem[]> {
   const supabase = createServiceRoleClient()
-  let mq = supabase.from('warehouse_moves').select('item_id, kind, qty, unit_price').eq('company_id', companyId)
-  if (asOf) mq = mq.lte('move_date', asOf)
+  // Ruchy stronami: stan liczony ze wszystkich ruchów (dawniej ucięte do 1000 – błędne stany, D2-03)
+  const movesAll = fetchAll((a, b) => {
+    let mq = supabase.from('warehouse_moves').select('item_id, kind, qty, unit_price').eq('company_id', companyId)
+    if (asOf) mq = mq.lte('move_date', asOf)
+    return mq.order('id').range(a, b)
+  }).then(
+    data => ({ data, error: null }),
+    (e: Error) => ({ data: null, error: { message: e.message } }),
+  )
   const [items, moves, links, aliases] = await Promise.all([
-    supabase.from('warehouse_items').select('*').eq('company_id', companyId).order('category').order('name').limit(20000),
-    mq.limit(100000),
-    supabase.from('costing_purchase_links').select('purchase_key, costing_materials(id, name, price_net, package_qty, unit)').eq('company_id', companyId),
-    supabase.from('warehouse_item_aliases').select('item_id, item_key, name').eq('company_id', companyId).limit(20000),
+    allRows(supabase.from('warehouse_items').select('*').eq('company_id', companyId).order('category').order('name')),
+    movesAll,
+    allRows(
+      supabase
+        .from('costing_purchase_links')
+        .select('purchase_key, costing_materials(id, name, price_net, package_qty, unit)')
+        .eq('company_id', companyId),
+      { key: ['company_id', 'purchase_key'] },
+    ),
+    allRows(supabase.from('warehouse_item_aliases').select('item_id, item_key, name').eq('company_id', companyId)),
   ])
   // aliasy (085) mogą jeszcze nie istnieć
   const aliasByItem = new Map<string, { key: string; name: string }[]>()
   for (const a of (aliases.error ? [] : aliases.data) ?? []) {
     const list = aliasByItem.get(a.item_id as string) ?? []
-    list.push({ key: a.item_key as string, name: ((a.name as string | null) ?? (a.item_key as string)) })
+    list.push({ key: a.item_key as string, name: (a.name as string | null) ?? (a.item_key as string) })
     aliasByItem.set(a.item_id as string, list)
   }
   if (items.error) throw new Error(items.error.message)
@@ -110,8 +138,18 @@ export async function loadWarehouse(companyId: string, asOf?: string | null): Pr
   // kalkulacja cen może nie być włączona (brak tabel): magazyn działa bez niej
   const matByKey = new Map<string, WarehouseItem['material']>()
   for (const l of (links.error ? [] : links.data) ?? []) {
-    const m = (Array.isArray(l.costing_materials) ? l.costing_materials[0] : l.costing_materials) as Record<string, unknown> | null
-    if (m) matByKey.set(l.purchase_key as string, { id: m.id as string, name: m.name as string, price_net: num(m.price_net), package_qty: num(m.package_qty), unit: m.unit as string })
+    const m = (Array.isArray(l.costing_materials) ? l.costing_materials[0] : l.costing_materials) as Record<
+      string,
+      unknown
+    > | null
+    if (m)
+      matByKey.set(l.purchase_key as string, {
+        id: m.id as string,
+        name: m.name as string,
+        price_net: num(m.price_net),
+        package_qty: num(m.package_qty),
+        unit: m.unit as string,
+      })
   }
   const agg = new Map<string, { in: number; out: number; inv: number; value: number; pq: number; n: number }>()
   for (const mv of moves.data ?? []) {
@@ -144,7 +182,13 @@ export async function loadWarehouse(companyId: string, asOf?: string | null): Pr
       issued: r4(a.out),
       avg_price: a.pq > 0 ? Math.round((a.value / a.pq) * 100) / 100 : null,
       purchases: a.n,
-      material: matByKey.get(it.item_key as string) ?? aliasByItem.get(it.id as string)?.map(a => matByKey.get(a.key)).find(Boolean) ?? null,
+      material:
+        matByKey.get(it.item_key as string) ??
+        aliasByItem
+          .get(it.id as string)
+          ?.map(a => matByKey.get(a.key))
+          .find(Boolean) ??
+        null,
       aliases: aliasByItem.get(it.id as string)?.map(a => a.name) ?? [],
       created_at: (it.created_at as string | undefined) ?? undefined,
     }
@@ -162,33 +206,118 @@ export async function loadMoves(companyId: string, itemId: string): Promise<Ware
     .order('created_at', { ascending: false })
     .limit(500)
   if (error) throw new Error(error.message)
-  return (data ?? []).map(m => ({ ...m, qty: num(m.qty), unit_price: m.unit_price == null ? null : num(m.unit_price) })) as WarehouseMove[]
+  return (data ?? []).map(m => ({
+    ...m,
+    qty: num(m.qty),
+    unit_price: m.unit_price == null ? null : num(m.unit_price),
+  })) as WarehouseMove[]
+}
+
+/**
+ * Faktura odrzucona („To nie moja faktura”) albo przywrócona: usuwa jej przyjęcia z magazynu i ślad przeglądu.
+ * Następny przegląd czyta ją od nowa: odrzuconą pomija, przywróconą znów przyjmuje na stan.
+ */
+export async function forgetInvoiceInWarehouse(companyId: string, invoiceId: string): Promise<void> {
+  const supabase = createServiceRoleClient()
+  const { data: own, error: oe } = await supabase
+    .from('warehouse_moves')
+    .select('item_id, created_at')
+    .eq('company_id', companyId)
+    .eq('ksef_invoice_id', invoiceId)
+  if (oe) throw new Error(oe.message)
+  const items = [...new Set((own ?? []).map(m => m.item_id as string))]
+  let gone = items
+  if (items.length) {
+    // Policzone po dostawie (inwentaryzacja, remanent): policzona ilość jest już prawdziwa, więc zostaje bez zmian
+    const since = own!.map(m => m.created_at as string).sort()[0]
+    const { data: counted, error: ce } = await allRows<{ item_id: string }>(
+      supabase
+        .from('warehouse_moves')
+        .select('item_id')
+        .eq('company_id', companyId)
+        .eq('kind', 'inventory')
+        .in('item_id', items)
+        .gte('created_at', since),
+    )
+    if (ce) throw new Error(ce.message)
+    const keep = new Set((counted ?? []).map(m => m.item_id))
+    gone = items.filter(id => !keep.has(id))
+  }
+  if (gone.length) {
+    const { error } = await supabase
+      .from('warehouse_moves')
+      .delete()
+      .eq('company_id', companyId)
+      .eq('ksef_invoice_id', invoiceId)
+      .in('item_id', gone)
+    if (error) throw new Error(error.message)
+  }
+  const { error: se } = await supabase
+    .from('warehouse_scans')
+    .delete()
+    .eq('company_id', companyId)
+    .eq('ksef_invoice_id', invoiceId)
+  if (se) throw new Error(se.message)
+  // Cena „z ostatniej faktury” wraca do poprzedniej dostawy
+  for (const itemId of gone) {
+    const { data: last, error: le } = await supabase
+      .from('warehouse_moves')
+      .select('unit_price, move_date')
+      .eq('item_id', itemId)
+      .eq('kind', 'in')
+      .not('ksef_invoice_id', 'is', null)
+      .not('unit_price', 'is', null)
+      .order('move_date', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (le) throw new Error(le.message)
+    const { error: ue } = await supabase
+      .from('warehouse_items')
+      .update({
+        last_price: last?.unit_price ?? null,
+        last_purchase_at: last?.move_date ?? null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', itemId)
+    if (ue) throw new Error(ue.message)
+  }
 }
 
 /**
  * Przegląda faktury zakupowe z treścią XML, których magazyn jeszcze nie widział: każda pozycja towarowa
  * (bez usług, paliwa, mediów, korekt) to przyjęcie na stan z ceną netto za jednostkę z faktury.
  */
-export async function scanWarehouseInvoices(companyId: string, limit = 150): Promise<{ scanned: number; lines: number; items: number; remaining: number }> {
+export async function scanWarehouseInvoices(
+  companyId: string,
+  limit = 150,
+): Promise<{ scanned: number; lines: number; items: number; remaining: number }> {
   const supabase = createServiceRoleClient()
-  const { data: done, error: de } = await supabase.from('warehouse_scans').select('ksef_invoice_id').eq('company_id', companyId).limit(50000)
+  const { data: done, error: de } = await allRows(
+    supabase.from('warehouse_scans').select('ksef_invoice_id').eq('company_id', companyId),
+    { key: 'ksef_invoice_id' },
+  )
   if (de) throw new Error(de.message)
   const doneIds = new Set((done ?? []).map(d => d.ksef_invoice_id as string))
-  const { data: ids, error: ie } = await supabase
-    .from('ksef_imported_invoices')
-    .select('id')
-    .eq('company_id', companyId)
-    .eq('subject_type', 'Subject2')
-    .not('xml_content', 'is', null)
-    .order('issue_date', { ascending: true })
-    .limit(20000)
+  const { data: ids, error: ie } = await allRows(
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
+      .not('xml_content', 'is', null)
+      .order('issue_date', { ascending: true }),
+  )
   if (ie) throw new Error(ie.message)
   const todo = (ids ?? []).map(r => r.id as string).filter(id => !doneIds.has(id))
   const batch = todo.slice(0, limit)
 
   const v083 = await hasWarehouse083()
   // sklep spożywczy / cukiernia / gastronomia (PKD): kategorie spożywcze zamiast budowlanych
-  const { data: comp } = await supabase.from('companies').select('pkd_main, pkd_codes').eq('id', companyId).maybeSingle()
+  const { data: comp } = await supabase
+    .from('companies')
+    .select('pkd_main, pkd_codes')
+    .eq('id', companyId)
+    .maybeSingle()
   const food = isFoodBusiness(comp ?? null)
   const itCompany = !food && isItBusiness(comp ?? null)
   const categoryFor = (name: string) => {
@@ -197,11 +326,20 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
     const category = foodWarehouseCategory(name)
     return isFoodNonStock(category) ? { category, hidden: true } : { category }
   }
-  const { data: existing, error: ee } = await supabase.from('warehouse_items').select('id, item_key, last_purchase_at').eq('company_id', companyId).limit(20000)
+  const { data: existing, error: ee } = await allRows(
+    supabase.from('warehouse_items').select('id, item_key, last_purchase_at').eq('company_id', companyId),
+  )
   if (ee) throw new Error(ee.message)
-  const itemByKey = new Map((existing ?? []).map(i => [i.item_key as string, { id: i.id as string, last: (i.last_purchase_at as string | null) ?? '' }]))
+  const itemByKey = new Map(
+    (existing ?? []).map(i => [
+      i.item_key as string,
+      { id: i.id as string, last: (i.last_purchase_at as string | null) ?? '' },
+    ]),
+  )
   // opisy dołączone do innej pozycji („ten sam, inaczej opisany”): nowe dostawy trafiają do niej
-  const { data: aliasRows, error: ae } = await supabase.from('warehouse_item_aliases').select('item_key, item_id').eq('company_id', companyId).limit(20000)
+  const { data: aliasRows, error: ae } = await allRows(
+    supabase.from('warehouse_item_aliases').select('item_key, item_id').eq('company_id', companyId),
+  )
   if (!ae) {
     const byId = new Map([...itemByKey.values()].map(v => [v.id, v]))
     for (const a of aliasRows ?? []) {
@@ -228,7 +366,7 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
         if (inv.review_status === 'rejected' || inv.review_status === 'hidden') throw new Error('skip')
         const fa = parseFaXml(String(inv.xml_content))
         if (/^KOR/.test(fa.kind ?? '') || (fa.currency || 'UAH') !== 'UAH') throw new Error('skip')
-        const date = (inv.issue_date as string | null) ?? fa.issueDate ?? new Date().toISOString().slice(0, 10)
+        const date = (inv.issue_date as string | null) ?? fa.issueDate ?? todayInCountry()
         for (const l of fa.lines) {
           if (l.before || !l.name || !isWarehouseLine(l.name, l.unit)) continue
           const qty = num(l.qty)
@@ -239,7 +377,13 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
             const { data: ins, error: ce } = await supabase
               .from('warehouse_items')
               .upsert(
-                { company_id: companyId, item_key: key, name: materialName(l.name), unit: warehouseUnit(l.unit), ...categoryFor(l.name) },
+                {
+                  company_id: companyId,
+                  item_key: key,
+                  name: materialName(l.name),
+                  unit: warehouseUnit(l.unit),
+                  ...categoryFor(l.name),
+                },
                 { onConflict: 'company_id,item_key' },
               )
               .select('id')
@@ -264,7 +408,8 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
             seller_name: (inv.seller_name as string | null) ?? fa.seller.name ?? null,
             note: l.name.slice(0, 500),
           })
-          if (price && price > 0 && date >= item.last && date >= (lastPrice.get(item.id)?.date ?? '')) lastPrice.set(item.id, { price: r4(price), date })
+          if (price && price > 0 && date >= item.last && date >= (lastPrice.get(item.id)?.date ?? ''))
+            lastPrice.set(item.id, { price: r4(price), date })
           count++
         }
       } catch (e) {
@@ -275,11 +420,16 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
       lines += count
     }
     if (moves.length) {
-      const { error: me } = await supabase.from('warehouse_moves').upsert(moves, { onConflict: v083 ? 'ksef_invoice_id,line_no,kind,auto' : 'ksef_invoice_id,line_no' })
+      const { error: me } = await supabase
+        .from('warehouse_moves')
+        .upsert(moves, { onConflict: v083 ? 'ksef_invoice_id,line_no,kind,auto' : 'ksef_invoice_id,line_no' })
       if (me) throw new Error(me.message)
     }
     for (const [id, p] of lastPrice) {
-      const { error: ue } = await supabase.from('warehouse_items').update({ last_price: p.price, last_purchase_at: p.date, updated_at: new Date().toISOString() }).eq('id', id)
+      const { error: ue } = await supabase
+        .from('warehouse_items')
+        .update({ last_price: p.price, last_purchase_at: p.date, updated_at: new Date().toISOString() })
+        .eq('id', id)
       if (ue) throw new Error(ue.message)
       for (const v of itemByKey.values()) if (v.id === id) v.last = p.date
     }
@@ -295,18 +445,36 @@ export async function scanWarehouseInvoices(companyId: string, limit = 150): Pro
 export async function issueItem(
   companyId: string,
   userId: string,
-  input: { item_id: string; qty: number; date?: string | null; target?: string | null; note?: string | null; project_id?: string | null; loss_reason?: 'return_supplier' | 'damaged' | 'expired' | 'other' | null },
+  input: {
+    item_id: string
+    qty: number
+    date?: string | null
+    target?: string | null
+    note?: string | null
+    project_id?: string | null
+    /** Zwrot / strata zamiast wydania na budowę (bez projektu) */
+    loss_reason?: 'return_supplier' | 'damaged' | 'expired' | 'other' | null
+  },
 ): Promise<void> {
   if (!(input.qty > 0)) throw new Error('Podaj ilość większą od zera')
-  // Zwrot / strata zamiast wydania na budowę (bez projektu)
   if (input.loss_reason) input.project_id = null
   const supabase = createServiceRoleClient()
-  const { data: it } = await supabase.from('warehouse_items').select('id').eq('id', input.item_id).eq('company_id', companyId).maybeSingle()
+  const { data: it } = await supabase
+    .from('warehouse_items')
+    .select('id')
+    .eq('id', input.item_id)
+    .eq('company_id', companyId)
+    .maybeSingle()
   if (!it) throw new Error('Nie znaleziono pozycji magazynu')
   let target = input.target?.trim().slice(0, 200) || null
   const extra: Record<string, unknown> = {}
   if (input.project_id) {
-    const { data: pr } = await supabase.from('projects').select('id, name').eq('id', input.project_id).eq('company_id', companyId).maybeSingle()
+    const { data: pr } = await supabase
+      .from('projects')
+      .select('id, name')
+      .eq('id', input.project_id)
+      .eq('company_id', companyId)
+      .maybeSingle()
     if (!pr) throw new Error('Nie znaleziono budowy (projektu)')
     extra.project_id = pr.id
     target = target || ((pr.name as string) ?? '').slice(0, 200) || null
@@ -318,7 +486,7 @@ export async function issueItem(
     item_id: input.item_id,
     kind: 'out',
     qty: r4(input.qty),
-    move_date: input.date || new Date().toISOString().slice(0, 10),
+    move_date: input.date || todayInCountry(),
     target,
     note: input.note?.trim().slice(0, 500) || null,
     created_by: userId,
@@ -327,7 +495,11 @@ export async function issueItem(
 }
 
 /** Inwentaryzacja: ustawia stan na policzoną ilość (ruch korygujący o różnicę). */
-export async function setCountedStock(companyId: string, userId: string, input: { item_id: string; counted: number; note?: string | null }): Promise<number> {
+export async function setCountedStock(
+  companyId: string,
+  userId: string,
+  input: { item_id: string; counted: number; note?: string | null },
+): Promise<number> {
   if (!(input.counted >= 0)) throw new Error('Podaj policzoną ilość (0 lub więcej)')
   const items = await loadWarehouse(companyId)
   const it = items.find(i => i.id === input.item_id)
@@ -340,7 +512,7 @@ export async function setCountedStock(companyId: string, userId: string, input: 
     item_id: input.item_id,
     kind: 'inventory',
     qty: delta,
-    move_date: new Date().toISOString().slice(0, 10),
+    move_date: todayInCountry(),
     note: (input.note?.trim() || `Inwentaryzacja: policzono ${input.counted} ${it.unit}`).slice(0, 500),
     created_by: userId,
   })
@@ -351,11 +523,26 @@ export async function setCountedStock(companyId: string, userId: string, input: 
 /** Cofnięcie ręcznego ruchu (wydanie / inwentaryzacja). Przyjęć z faktur ani wydań z przypisań do budów nie usuwamy. */
 export async function deleteManualMove(companyId: string, moveId: string): Promise<void> {
   const supabase = createServiceRoleClient()
-  const { data: mv } = await supabase.from('warehouse_moves').select('*').eq('id', moveId).eq('company_id', companyId).maybeSingle()
+  const { data: mv } = await supabase
+    .from('warehouse_moves')
+    .select('*')
+    .eq('id', moveId)
+    .eq('company_id', companyId)
+    .maybeSingle()
   if (!mv) throw new Error('Nie znaleziono ruchu')
-  if (mv.auto) throw new Error('Nie znaleziono ręcznego ruchu: to wydanie wynika z przypisania faktury do budowy, zmień przypisanie w fakturze')
+  if (mv.auto)
+    throw new Error(
+      'Nie znaleziono ręcznego ruchu: to wydanie wynika z przypisania faktury do budowy, zmień przypisanie w fakturze',
+    )
+  if (mv.sale_ref?.startsWith('danie:'))
+    throw new Error('Nie znaleziono ręcznego ruchu: to zużycie ze sprzedaży dań, cofnij sprzedaż w Recepturach')
   if (mv.stocktake_id) throw new Error('Nie znaleziono ręcznego ruchu: to korekta z zamkniętego remanentu')
-  const { error } = await supabase.from('warehouse_moves').delete().eq('id', moveId).eq('company_id', companyId).in('kind', ['out', 'inventory'])
+  const { error } = await supabase
+    .from('warehouse_moves')
+    .delete()
+    .eq('id', moveId)
+    .eq('company_id', companyId)
+    .in('kind', ['out', 'inventory'])
   if (error) throw new Error(error.message)
 }
 
@@ -383,12 +570,19 @@ export async function updateItem(
 export async function mergeItems(companyId: string, userId: string, fromId: string, toId: string): Promise<void> {
   if (!fromId || !toId || fromId === toId) throw new Error('Podaj dwie różne pozycje')
   const supabase = createServiceRoleClient()
-  const { data: rows, error } = await supabase.from('warehouse_items').select('*').eq('company_id', companyId).in('id', [fromId, toId])
+  const { data: rows, error } = await supabase
+    .from('warehouse_items')
+    .select('*')
+    .eq('company_id', companyId)
+    .in('id', [fromId, toId])
   if (error) throw new Error(error.message)
   const from = rows?.find(r => r.id === fromId)
   const to = rows?.find(r => r.id === toId)
   if (!from || !to) throw new Error('Nie znaleziono pozycji magazynu')
-  if (from.unit !== to.unit) throw new Error(`Podaj pozycję w tej samej jednostce (${from.unit} ≠ ${to.unit}), inaczej stany by się nie zgadzały`)
+  if (from.unit !== to.unit)
+    throw new Error(
+      `Podaj pozycję w tej samej jednostce (${from.unit} ≠ ${to.unit}), inaczej stany by się nie zgadzały`,
+    )
   const check = (r: { error: { message: string } | null }) => {
     if (r.error) throw new Error(r.error.message)
   }
@@ -396,25 +590,44 @@ export async function mergeItems(companyId: string, userId: string, fromId: stri
   check(
     await supabase
       .from('warehouse_item_aliases')
-      .upsert({ company_id: companyId, item_key: from.item_key, item_id: toId, name: from.name, created_by: userId }, { onConflict: 'company_id,item_key' }),
+      .upsert(
+        { company_id: companyId, item_key: from.item_key, item_id: toId, name: from.name, created_by: userId },
+        { onConflict: 'company_id,item_key' },
+      ),
   )
   check(await supabase.from('warehouse_item_aliases').update({ item_id: toId }).eq('item_id', fromId))
-  check(await supabase.from('warehouse_moves').update({ item_id: toId }).eq('item_id', fromId).eq('company_id', companyId))
+  check(
+    await supabase.from('warehouse_moves').update({ item_id: toId }).eq('item_id', fromId).eq('company_id', companyId),
+  )
   // remanenty: wiersz „from” dopisujemy do wiersza „to” albo przepinamy
   const { data: lines } = await supabase.from('warehouse_stocktake_lines').select('*').in('item_id', [fromId, toId])
   for (const l of (lines ?? []).filter(x => x.item_id === fromId)) {
     const twin = (lines ?? []).find(x => x.item_id === toId && x.stocktake_id === l.stocktake_id)
     if (twin) {
       const add = (a: unknown, b: unknown) => (a == null && b == null ? null : Number(a ?? 0) + Number(b ?? 0))
-      check(await supabase.from('warehouse_stocktake_lines').update({ expected: add(twin.expected, l.expected), counted: add(twin.counted, l.counted) }).eq('id', twin.id))
+      check(
+        await supabase
+          .from('warehouse_stocktake_lines')
+          .update({ expected: add(twin.expected, l.expected), counted: add(twin.counted, l.counted) })
+          .eq('id', twin.id),
+      )
       check(await supabase.from('warehouse_stocktake_lines').delete().eq('id', l.id))
     } else check(await supabase.from('warehouse_stocktake_lines').update({ item_id: toId }).eq('id', l.id))
   }
   // materiał ofert podpięty do opisu „from” obsługuje też „to”, jeśli „to” nie ma własnego
-  const { data: links } = await supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId).in('purchase_key', [from.item_key, to.item_key])
+  const { data: links } = await supabase
+    .from('costing_purchase_links')
+    .select('purchase_key, material_id')
+    .eq('company_id', companyId)
+    .in('purchase_key', [from.item_key, to.item_key])
   const fromLink = links?.find(l => l.purchase_key === from.item_key)
   if (fromLink && !links?.some(l => l.purchase_key === to.item_key)) {
-    await supabase.from('costing_purchase_links').upsert({ company_id: companyId, purchase_key: to.item_key, material_id: fromLink.material_id }, { onConflict: 'company_id,purchase_key' })
+    await supabase
+      .from('costing_purchase_links')
+      .upsert(
+        { company_id: companyId, purchase_key: to.item_key, material_id: fromLink.material_id },
+        { onConflict: 'company_id,purchase_key' },
+      )
   }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if ((from.last_purchase_at ?? '') > (to.last_purchase_at ?? '')) {

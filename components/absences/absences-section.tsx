@@ -55,7 +55,7 @@ export function AbsencesSection(p: {
   return (
     <section>
       <div className="mb-1.5 flex items-center gap-1">
-        <Plane className="h-3.5 w-3.5 text-orange-500" />
+        <Plane className="h-3.5 w-3.5 text-orange-700 dark:text-orange-400" />
         <h3 className="flex-1 text-sm font-medium">{AT.title}</h3>
         {p.companyId && (
           <Button
@@ -199,11 +199,11 @@ function AbsenceForm(p: { companyId: string; defaultFrom: string; onDone: (saved
           maxLength={120}
           placeholder={AT.namePlaceholder}
           onChange={e => setName(e.target.value)}
-          className="h-8 text-sm"
+          className="h-8 md:text-sm"
         />
       )}
       <div className="flex gap-2">
-        <label className="flex-1 text-[11px] font-medium text-muted-foreground">
+        <label className="min-w-0 flex-1 text-[11px] font-medium text-muted-foreground">
           {AT.from}
           <Input
             type="date"
@@ -212,17 +212,17 @@ function AbsenceForm(p: { companyId: string; defaultFrom: string; onDone: (saved
               setFrom(e.target.value)
               if (!to || to < e.target.value) setTo(e.target.value)
             }}
-            className="mt-0.5 h-8 text-xs"
+            className="mt-0.5 h-8 min-w-0 md:text-xs"
           />
         </label>
-        <label className="flex-1 text-[11px] font-medium text-muted-foreground">
+        <label className="min-w-0 flex-1 text-[11px] font-medium text-muted-foreground">
           {AT.to}
           <Input
             type="date"
             value={to}
             min={from}
             onChange={e => setTo(e.target.value)}
-            className="mt-0.5 h-8 text-xs"
+            className="mt-0.5 h-8 min-w-0 md:text-xs"
           />
         </label>
       </div>
@@ -233,7 +233,7 @@ function AbsenceForm(p: { companyId: string; defaultFrom: string; onDone: (saved
         aria-label={AT.note}
         onChange={e => setNote(e.target.value)}
         onKeyDown={e => e.key === 'Enter' && save()}
-        className="h-8 text-sm"
+        className="h-8 md:text-sm"
       />
       <p className="text-[11px] leading-snug text-muted-foreground">{AT.hint}</p>
       <div className="flex justify-end gap-1">

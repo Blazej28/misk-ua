@@ -12,5 +12,9 @@ export default function ReportLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace(`/login?next=${encodeURIComponent(pathname)}`)
   }, [isAuthenticated, isLoading, pathname, router])
-  return <div className="min-h-screen bg-white text-neutral-900 [color-scheme:light]">{isLoading || !isAuthenticated ? <div className="h-screen" /> : children}</div>
+  return (
+    <div className="min-h-screen bg-white text-neutral-900 [color-scheme:light]">
+      {isLoading || !isAuthenticated ? <div className="h-screen" /> : children}
+    </div>
+  )
 }

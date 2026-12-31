@@ -1,13 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Copy, Inbox, Loader2, Users } from 'lucide-react'
+import { Copy, Inbox, Loader2, PenSquare, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmailInboxCard } from '@/components/invoicing/email-inbox-card'
+import { isMiskPlatformCompany } from '@/lib/platform/misk-company'
 import { MT } from '@/lib/mail/texts'
 import { mailApi } from './mail-api'
+import { clearSavedDraft, ComposeWindow, type ComposeFields } from './compose/compose-window'
+import { MiskInboxView } from './misk/misk-inbox-view'
 import type { MiskInboxInfo } from './mail-nav-store'
 
 interface Person {
@@ -23,7 +25,10 @@ interface Person {
 /** Ikona skrzynki „Adres MiSK firmy” (zamiast awatara nadawcy). */
 export function MiskAvatar({ size = 28 }: { size?: number }) {
   return (
-    <span className="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-sm" style={{ width: size, height: size }}>
+    <span
+      className="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-sm"
+      style={{ width: size, height: size }}
+    >
       <Inbox style={{ width: size * 0.55, height: size * 0.55 }} />
     </span>
   )
@@ -33,16 +38,35 @@ export function MiskAvatar({ size = 28 }: { size?: number }) {
 export async function loadMiskInbox(companyId: string | null | undefined): Promise<MiskInboxInfo | null> {
   if (!companyId) return null
   try {
-    const r = await mailApi<{ available: boolean; address?: string; open?: number; canManage?: boolean }>(`/api/poczta/misk-inbox?companyId=${encodeURIComponent(companyId)}`)
+    const r = await mailApi<{ available: boolean; address?: string; open?: number; canManage?: boolean }>(
+      `/api/poczta/misk-inbox?companyId=${encodeURIComponent(companyId)}`,
+    )
     return r.available && r.address ? { address: r.address, open: r.open ?? 0, canManage: !!r.canManage } : null
   } catch {
     return null
   }
 }
 
-/** Widok skrzynki „Adres MiSK firmy” w Poczcie: adres, lista maili z plikami (jak „Ostatnie maile”) i dostęp. */
-export function MiskInboxPanel({ companyId, info, reloadKey, hasOwnAccounts }: { companyId: string; info: MiskInboxInfo; reloadKey: number; hasOwnAccounts: boolean }) {
+/**
+ * Widok skrzynki „Adres MiSK firmy” w Poczcie: wąski pasek z adresem („Nowa wiadomość”, „Kopiuj adres”, „Kto ma dostęp”),
+ * pod nim lista maili i podgląd (components/mail/misk/misk-inbox-view.tsx).
+ */
+export function MiskInboxPanel({
+  companyId,
+  info,
+  reloadKey,
+  hasOwnAccounts,
+  userKey = 'me',
+}: {
+  companyId: string
+  info: MiskInboxInfo
+  reloadKey: number
+  hasOwnAccounts: boolean
+  userKey?: string
+}) {
   const [accessOpen, setAccessOpen] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  const canSend = info.canManage && isMiskPlatformCompany(companyId)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(info.address)
@@ -51,37 +75,112 @@ export function MiskInboxPanel({ companyId, info, reloadKey, hasOwnAccounts }: {
       /* pomijamy */
     }
   }
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl space-y-3 pb-6">
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-4 shadow-sm">
-          <MiskAvatar size={40} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-mono text-[15px] font-semibold">{info.address}</div>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{MT.miskIntro}</p>
-            {!hasOwnAccounts && <p className="mt-1 text-xs text-muted-foreground">{MT.miskAddOwn}</p>}
-          </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="rounded-lg" onClick={copy}>
-              <Copy className="mr-1.5 h-4 w-4" />
-              {MT.miskCopy}
-            </Button>
-            {info.canManage && (
-              <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setAccessOpen(true)}>
-                <Users className="mr-1.5 h-4 w-4" />
-                {MT.miskAccess}
-              </Button>
-            )}
-          </div>
-        </div>
-        <EmailInboxCard key={`${companyId}-${reloadKey}`} companyId={companyId} className="" hideAddress />
+  const header = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={copy}
+        title={`${MT.miskCopy}. ${MT.miskIntro}`}
+        className="group inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 text-left shadow-sm transition hover:border-primary/40"
+      >
+        <MiskAvatar size={26} />
+        <span className="truncate font-mono text-[13px] font-medium">{info.address}</span>
+        <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
+      </button>
+      <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground xl:block">
+        {hasOwnAccounts ? MT.miskSub : MT.miskAddOwn}
+      </span>
+      <div className="ml-auto flex flex-wrap gap-2">
+        {info.canManage && (
+          <Button size="sm" variant="ghost" className="h-9 rounded-xl" onClick={() => setAccessOpen(true)}>
+            <Users className="mr-1.5 h-4 w-4" />
+            {MT.miskAccess}
+          </Button>
+        )}
+        {canSend && (
+          <Button className="h-9 rounded-xl px-4 shadow-md shadow-primary/25" onClick={() => setNewOpen(true)}>
+            <PenSquare className="mr-2 h-4 w-4" />
+            {MT.miskNew}
+          </Button>
+        )}
       </div>
-      {info.canManage && <MiskAccessDialog open={accessOpen} onOpenChange={setAccessOpen} companyId={companyId} />}
     </div>
+  )
+  return (
+    <>
+      <MiskInboxView key={companyId} companyId={companyId} reloadKey={reloadKey} header={header} userKey={userKey} />
+      {info.canManage && <MiskAccessDialog open={accessOpen} onOpenChange={setAccessOpen} companyId={companyId} />}
+      {canSend && newOpen && (
+        <MiskNewMessage companyId={companyId} userKey={userKey} onClose={() => setNewOpen(false)} />
+      )}
+    </>
   )
 }
 
-function MiskAccessDialog({ open, onOpenChange, companyId }: { open: boolean; onOpenChange: (v: boolean) => void; companyId: string }) {
+/** Firma MiSK: nowy mail z kontakt@mojasuperksiegowa.pl (np. zaproszenie biura do testowania) – to samo okno co w skrzynkach. */
+function MiskNewMessage({ companyId, userKey, onClose }: { companyId: string; userKey: string; onClose: () => void }) {
+  const [f, setF] = useState<ComposeFields>({ to: '', cc: '', bcc: '', subject: '', text: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const draftKey = `${userKey}-misk-kontakt`
+  const send = async () => {
+    setError(null)
+    if (!f.to.trim()) return setError(MT.errRecipients)
+    if (!f.text.trim()) return setError(MT.aiNoText)
+    setBusy(true)
+    try {
+      const r = await mailApi<{ to: string[] }>('/api/poczta/misk-inbox/send', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, to: f.to, subject: f.subject, text: f.text }),
+      })
+      toast.success(MT.miskNewSent(r.to.join(', ')))
+      clearSavedDraft(draftKey)
+      onClose()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ComposeWindow
+      title={MT.miskNewTitle}
+      fields={f}
+      onChange={p => setF(cur => ({ ...cur, ...p }))}
+      from={
+        <div className="flex min-h-10 items-center gap-2 border-b px-4 text-sm" title={MT.miskNewHint}>
+          <span className="w-10 shrink-0 text-[13px] text-muted-foreground">{MT.cwFrom}</span>
+          <MiskAvatar size={20} />
+          <span className="truncate">MiSK &lt;kontakt@mojasuperksiegowa.pl&gt;</span>
+        </div>
+      }
+      showCc={false}
+      maxRecipients={10}
+      companyId={companyId}
+      templatesCompanyId={companyId}
+      userKey={userKey}
+      autosaveKey={draftKey}
+      busy={busy}
+      error={error}
+      onSend={send}
+      onClose={onClose}
+      onDiscard={() => {
+        clearSavedDraft(draftKey)
+        onClose()
+      }}
+    />
+  )
+}
+
+function MiskAccessDialog({
+  open,
+  onOpenChange,
+  companyId,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  companyId: string
+}) {
   const [people, setPeople] = useState<Person[] | null>(null)
   const [want, setWant] = useState<Record<string, boolean | null>>({})
   const [busy, setBusy] = useState(false)
@@ -104,7 +203,10 @@ function MiskAccessDialog({ open, onOpenChange, companyId }: { open: boolean; on
     if (!changes.length) return onOpenChange(false)
     setBusy(true)
     try {
-      const r = await mailApi<{ people: Person[] }>('/api/poczta/misk-inbox', { method: 'PUT', body: JSON.stringify({ companyId, changes }) })
+      const r = await mailApi<{ people: Person[] }>('/api/poczta/misk-inbox', {
+        method: 'PUT',
+        body: JSON.stringify({ companyId, changes }),
+      })
       setPeople(r.people)
       setWant({})
       toast.success(MT.miskSaved)
@@ -131,7 +233,10 @@ function MiskAccessDialog({ open, onOpenChange, companyId }: { open: boolean; on
               const on = value(p)
               const custom = p.user_id in want ? want[p.user_id] !== null && want[p.user_id] !== p.byDefault : p.custom
               return (
-                <label key={p.user_id} className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm ${p.fixed ? '' : 'cursor-pointer hover:bg-muted'}`}>
+                <label
+                  key={p.user_id}
+                  className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm ${p.fixed ? '' : 'cursor-pointer hover:bg-muted'}`}
+                >
                   <input
                     type="checkbox"
                     className="h-4 w-4"
@@ -147,7 +252,11 @@ function MiskAccessDialog({ open, onOpenChange, companyId }: { open: boolean; on
                     </span>
                   </span>
                   {!p.fixed && custom && (
-                    <button type="button" className="shrink-0 text-[11px] text-primary underline" onClick={e => (e.preventDefault(), setWant(w => ({ ...w, [p.user_id]: null })))}>
+                    <button
+                      type="button"
+                      className="shrink-0 text-[11px] text-primary underline"
+                      onClick={e => (e.preventDefault(), setWant(w => ({ ...w, [p.user_id]: null })))}
+                    >
                       {MT.miskReset}
                     </button>
                   )}

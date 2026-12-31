@@ -1,6 +1,6 @@
 /**
  * Teksty serwera dla „Zostań protokolantem firmy” (prośba zleceniodawcy do podwykonawcy).
- * PL / SK / UA różnią się tylko tym plikiem (wersja UA: po ukraińsku).
+ * PL / SK / UA różnią się tylko tym plikiem.
  */
 export const WO_T = {
   noTarget: 'Вкажіть назву фірми субпідрядника',
@@ -17,7 +17,7 @@ export const WO_T = {
   demo: 'Демо-акаунт не може приймати укладачів протоколів. Увійдіть у свій акаунт.',
   ownForbidden: 'Протоколи складає власник або особа з дозволом «Протоколи» (Доступи фірми)',
   cannotCancel: 'Цей запит уже не можна скасувати',
-  /** Назва запису в історії доступів фірми субпідрядника */
+  /** Nazwa wpisu w historii dostępów firmy podwykonawcy */
   accessRole: 'Укладач протоколів замовника',
   emailSubject: (from: string) => `${from} просить стати укладачем протоколів вашої фірми`,
   emailBody: (o: { from: string; writer: string; note: string | null }) =>
@@ -36,5 +36,6 @@ export const WO_T = {
   acceptedBody: (company: string) =>
     `${company} прийняла ваш запит. Тепер ви можете складати та надсилати її протоколи приймання робіт: меню → «Мої протоколи (укладач)».`,
   acceptedButton: 'Відкрити протоколи',
-  whatsapp: (from: string, url: string) => `${from} просить стати укладачем протоколів вашої фірми в MiSK. Прийміть запит одним кліком: ${url}`,
+  whatsapp: (from: string, url: string) =>
+    `${from} просить стати укладачем протоколів вашої фірми в MiSK. Прийміть запит одним кліком: ${url}`,
 }

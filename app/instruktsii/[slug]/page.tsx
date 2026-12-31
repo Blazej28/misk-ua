@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { TutorialDetail } from '@/components/public-site/tutorials-page'
 import { TUTORIALS_CONTENT } from '@/lib/marketing/tutorials'
+import { ogImage } from '@/lib/marketing/og-image'
 
 /** Jedna instrukcja: ua.misk.work/instruktsii/<slug>. Treść: lib/marketing/tutorials.ts. */
 const c = TUTORIALS_CONTENT
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title,
     description: t.lead,
-    openGraph: { title, description: t.lead },
+    openGraph: { title, description: t.lead, images: [ogImage()] },
     alternates: { canonical: `https://ua.misk.work/instruktsii/${t.slug}` },
   }
 }

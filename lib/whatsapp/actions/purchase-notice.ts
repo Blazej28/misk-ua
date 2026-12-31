@@ -11,10 +11,17 @@ export function spokenAmounts(ctx: Pick<WaContext, 'normalized'>): number[] {
     const v = parseAmount(`${m[1]},${m[2].padStart(2, '0')}`)
     if (v !== null && !cents.includes(v)) cents.push(v)
   }
-  const withCurrency = [...cents, ...findAmounts(ctx.normalized, VOICE_LOCALE).map(a => a.value).filter(v => !cents.some(c => Math.floor(c) === v))]
+  const withCurrency = [
+    ...cents,
+    ...findAmounts(ctx.normalized, VOICE_LOCALE)
+      .map(a => a.value)
+      .filter(v => !cents.some(c => Math.floor(c) === v)),
+  ]
   if (withCurrency.length) return withCurrency
   const out: number[] = []
-  for (const m of ctx.normalized.matchAll(/(?:^|\s)(?:za\s+|na\s+|за\s+)?(\d{1,3}(?:[  ]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?=\s|$|[.,!])/gu)) {
+  for (const m of ctx.normalized.matchAll(
+    /(?:^|\s)(?:za\s+|na\s+|за\s+)?(\d{1,3}(?:[  ]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?=\s|$|[.,!])/gu,
+  )) {
     const v = parseAmount(m[1])
     if (v !== null && !out.includes(v)) out.push(v)
   }

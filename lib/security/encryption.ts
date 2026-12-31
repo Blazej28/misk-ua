@@ -12,11 +12,11 @@ const ALGORITHM = 'aes-256-gcm'
  */
 function getEncryptionKey(): Buffer {
   const keyEnv = process.env.KSEF_ENCRYPTION_KEY
-  
+
   if (!keyEnv) {
     throw new Error('Brak konfiguracji szyfrowania KSeF na serwerze. Ustaw zmienną KSEF_ENCRYPTION_KEY.')
   }
-  
+
   // If key is hex string, convert it; otherwise treat as raw key
   // Must be exactly 32 bytes for AES-256
   try {
@@ -43,12 +43,12 @@ export function encryptToken(token: string): string {
     const key = getEncryptionKey()
     const iv = crypto.randomBytes(16)
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv)
-    
+
     let encrypted = cipher.update(token, 'utf-8', 'hex')
     encrypted += cipher.final('hex')
-    
+
     const authTag = cipher.getAuthTag()
-    
+
     // Return format: encrypted:<iv>:<authTag>:<encryptedData>
     return `encrypted:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted}`
   } catch (error) {
@@ -64,24 +64,24 @@ export function decryptToken(encryptedData: string): string {
     if (!encryptedData.startsWith('encrypted:')) {
       throw new Error('Zły format szyfrowanego tokena')
     }
-    
+
     const key = getEncryptionKey()
     const parts = encryptedData.substring(10).split(':') // Remove "encrypted:" prefix
-    
+
     if (parts.length !== 3) {
       throw new Error('Zły format szyfrowanego tokena')
     }
-    
+
     const iv = Buffer.from(parts[0], 'hex')
     const authTag = Buffer.from(parts[1], 'hex')
     const encryptedToken = parts[2]
-    
+
     const decipher = crypto.createDecipheriv(ALGORITHM, key, iv)
     decipher.setAuthTag(authTag)
-    
+
     let decrypted = decipher.update(encryptedToken, 'hex', 'utf-8')
     decrypted += decipher.final('utf-8')
-    
+
     return decrypted
   } catch (error) {
     throw new Error(`Błąd deszyfrowania tokena: ${error instanceof Error ? error.message : String(error)}`)

@@ -1,15 +1,19 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * Пошта (електронні скриньки особи в MiSK): усі тексти модуля мовою версії (UA).
- * Версії PL/SK мають цей самий файл своєю мовою – решта коду модуля спільна.
+ * Poczta (skrzynki e-mail osoby w MiSK): wszystkie napisy modułu w języku wersji.
+ * Wersje SK/UA mają ten sam plik przetłumaczony – reszta kodu modułu jest wspólna.
  */
 export const MAIL_LOCALE = 'uk-UA'
 
 export const MT = {
-  // Меню і заголовки
+  // Menu i nagłówki
   navTitle: 'Пошта',
   pageTitle: 'Пошта',
-  pageHint: 'Ваші корпоративні електронні скриньки в MiSK – читайте, відповідайте й надсилайте без Outlook. Кожна особа бачить лише свої скриньки.',
+  pageHint:
+    'Ваші корпоративні електронні скриньки в MiSK – читайте, відповідайте й надсилайте без Outlook. Кожна особа бачить лише свої скриньки.',
   addAccount: 'Підключити скриньку',
+  editOrRemoveAccount: 'Змінити або видалити скриньку',
   noAccounts: 'У вас ще немає підключеної скриньки.',
   noAccountsHint:
     'Підключіть свою корпоративну адресу (напр. ivan@vashafirma.ua). Пошта залишається там, де є зараз – у MiSK ви її читаєте й надсилаєте з неї, а надіслані листи потрапляють у «Надіслані», як в Outlook.',
@@ -25,7 +29,7 @@ export const MT = {
   unknownSender: '(невідомий відправник)',
   back: 'Назад',
 
-  // Ролі папок
+  // Role folderów
   folderRole: {
     inbox: 'Вхідні',
     sent: 'Надіслані',
@@ -35,7 +39,7 @@ export const MT = {
     archive: 'Архів',
   } as Record<string, string>,
 
-  // Читання
+  // Czytanie
   from: 'Від',
   to: 'Кому',
   cc: 'Копія',
@@ -45,12 +49,15 @@ export const MT = {
   download: 'Завантажити',
   toDocuments: 'До Моїх документів',
   toDocumentsHint: 'Зберегти файл у Моїх документах компанії – MiSKA розпізнає рахунок і додасть його до Закупівель.',
-  toDocumentsProtocolHint: 'Зберегти протокол у «Моїх документах» – відкриється перегляд із підписом, а потім «Виставити рахунок на підставі протоколу».',
+  toDocumentsProtocolHint:
+    'Зберегти протокол у «Моїх документах» – відкриється перегляд із підписом, а потім «Виставити рахунок на підставі протоколу».',
   errFolderMissing: 'Цієї папки немає в цій скриньці – відкриваю Вхідні.',
   protocolTitle: (name: string) => `Протокол: ${name}`,
-  protocolSaved: 'Збережено в «Моїх документах» як «Протокол» (не потрапляє до Закупівель). Перевірте, підпишіть і виставте на його підставі рахунок.',
+  protocolSaved:
+    'Збережено в «Моїх документах» як «Протокол» (не потрапляє до Закупівель). Перевірте, підпишіть і виставте на його підставі рахунок.',
   protocolStepSign: 'Підпишіть протокол',
-  protocolSignHint: 'Вставте печатку або підпис (можна одразу намалювати) або підпишіть Дія.Підписом (КЕП) – підписаний файл залишиться при цьому протоколі в «Моїх документах».',
+  protocolSignHint:
+    'Вставте печатку або підпис (можна одразу намалювати) або підпишіть Дія.Підписом (КЕП) – підписаний файл залишиться при цьому протоколі в «Моїх документах».',
   protocolSignPdfOnly: 'Підпис вставляємо лише в PDF. Фото протоколу можна одразу використати для рахунку.',
   protocolSign: 'Підписати / вставити печатку',
   protocolSigned: 'Протокол підписано',
@@ -64,7 +71,8 @@ export const MT = {
   protocolSignedPz: 'Протокол підписано електронно',
   protocolSignAgain: 'Підписати ще раз',
   protocolStepReply: 'Надіслати відправнику',
-  protocolReplyHint: 'Відповідь усім із підписаним протоколом у вкладенні та вашим підписом – перевірите перед надсиланням.',
+  protocolReplyHint:
+    'Відповідь усім із підписаним протоколом у вкладенні та вашим підписом – перевірите перед надсиланням.',
   protocolReplyUnsigned: 'Протокол ще не підписаний – у вкладенні піде версія з листа.',
   protocolReply: 'Відповісти всім із протоколом',
   protocolReplied: 'Відповідь надіслано',
@@ -97,7 +105,7 @@ export const MT = {
   showImages: 'Показати зображення',
   imagesBlocked: 'Зображення з інтернету заблоковані, щоб відправник не знав, коли ви читаєте лист.',
 
-  // Написання
+  // Pisanie
   compose: 'Новий лист',
   composeReply: 'Відповідь',
   composeForward: 'Пересилання',
@@ -108,7 +116,8 @@ export const MT = {
   sent: 'Лист надіслано',
   addAttachment: 'Додати вкладення',
   attachmentsNeedCompany: 'Вкладення можна додати після вибору компанії вгорі екрана.',
-  officeMailHint: (office: string, client: string) => `Скриньки бюро: ${office}. Вкладення зберігаються в компанії клієнта: ${client} (змініть її вгорі екрана).`,
+  officeMailHint: (office: string, client: string) =>
+    `Скриньки бюро: ${office}. Вкладення зберігаються в компанії клієнта: ${client} (змініть її вгорі екрана).`,
   showCcBcc: 'Копія / Прихована',
   fromAccount: 'Надіслати з',
   recipientsHint: 'Адреси розділяйте комою',
@@ -119,43 +128,64 @@ export const MT = {
   replyPrefix: 'Re:',
   forwardPrefix: 'Fwd:',
 
-  // Підключення
+  // Podłączanie
   setupTitle: 'Підключити електронну скриньку',
   setupEmail: 'Електронна адреса',
   emailPlaceholder: 'ivan@vashafirma.ua',
   setupCheck: 'Далі',
   setupChecking: 'Перевіряю, де ваша пошта…',
   setupMicrosoft: 'Увійти через Microsoft',
-  setupMicrosoftHint: 'Outlook / Microsoft 365 (також Microsoft 365, куплений у GoDaddy). Ви входите на сторінці Microsoft – MiSK не дізнається вашого пароля.',
-  setupMicrosoftOff: 'Вхід через Microsoft ще не ввімкнено на сервері. Поки що підключіть скриньку паролем (IMAP), якщо ваш сервер це дозволяє.',
+  setupMicrosoftHint:
+    'Outlook / Microsoft 365 (також Microsoft 365, куплений у GoDaddy). Ви входите на сторінці Microsoft – MiSK не дізнається вашого пароля.',
+  setupMicrosoftOff:
+    'Вхід через Microsoft ще не ввімкнено на сервері. Поки що підключіть скриньку паролем (IMAP), якщо ваш сервер це дозволяє.',
   setupImap: 'Підключити паролем (IMAP/SMTP)',
-  setupImapHint: 'Будь-який поштовий сервер: UKR.NET, Хостинг Україна, GoDaddy, Zoho та інші. Пароль зберігаємо зашифрованим.',
+  setupImapHint:
+    'Будь-який поштовий сервер: UKR.NET, Хостинг Україна, GoDaddy, Zoho та інші. Пароль зберігаємо зашифрованим.',
   presetHints: {
     gmail:
       'Gmail: в акаунті Google достатньо ввімкнути двоетапну перевірку і створити пароль застосунку: myaccount.google.com/signinoptions/twosv та myaccount.google.com/apppasswords (назва MiSK → Створити). Введіть 16 літер замість звичайного пароля. IMAP у Gmail завжди ввімкнений.',
+    onet: 'Onet: zaloguj się na poczta.onet.pl → Ustawienia (zębatka po lewej) → Konto → zakładka „Konto główne” → kafelek IMAP: przesuń suwak na włączone (SMTP też). Gdy masz weryfikację dwuetapową, utwórz „Hasło do aplikacji” (Ustawienia → Konto → Bezpieczeństwo) i wpisz je tutaj.',
+    wp: 'WP: zaloguj się na poczta.wp.pl → Opcje → zakładka „IMAP/POP” → włącz IMAP („pobieraj i wysyłaj wiadomości”). Przy logowaniu dwustopniowym utwórz hasło do programu pocztowego: Bezpieczeństwo → Logowanie dwustopniowe → „Hasła do programów pocztowych” → „Utwórz hasło”.',
+    o2: 'o2: zaloguj się na poczta.o2.pl → Opcje → zakładka „IMAP/POP” → włącz IMAP. Przy logowaniu dwustopniowym utwórz hasło do programu pocztowego: Bezpieczeństwo → Logowanie dwustopniowe → „Hasła do programów pocztowych” → „Utwórz hasło”.',
+    interia:
+      'Interia: zaloguj się na poczta.interia.pl → Ustawienia → Ustawienia główne → zakładka „Parametry” → przy „korzystam z programu pocztowego” zaznacz TAK. Uwaga: przy włączonym dwuetapowym logowaniu Interia nie wpuszcza programów pocztowych (nie ma haseł do aplikacji).',
     ukrnet:
       'UKR.NET: увійдіть на mail.ukr.net → меню вгорі → «Керування IMAP-доступом» → увімкніть «Доступ до зовнішніх програм» → вкажіть назву (напр. MiSK) → «Створити пароль». Введіть тут цей згенерований пароль, а не звичайний.',
   } as Record<string, string>,
   gmailGuide: {
     title: 'Gmail: підключення в 4 кроки (близько 2 хвилин)',
-    intro: 'Gmail не пускає програми зі звичайним паролем. Потрібен одноразовий «пароль застосунку» – 16 літер, які Google створить спеціально для MiSK.',
+    intro:
+      'Gmail не пускає програми зі звичайним паролем. Потрібен одноразовий «пароль застосунку» – 16 літер, які Google створить спеціально для MiSK.',
     steps: [
-      { text: 'Увімкніть двоетапну перевірку в акаунті Google (якщо вже ввімкнена – переходьте до кроку 2).', link: 'https://myaccount.google.com/signinoptions/twosv', label: 'Відкрити двоетапну перевірку' },
-      { text: 'Відкрийте сторінку «Паролі застосунків», введіть назву MiSK і натисніть «Створити».', link: 'https://myaccount.google.com/apppasswords', label: 'Відкрити Паролі застосунків' },
+      {
+        text: 'Увімкніть двоетапну перевірку в акаунті Google (якщо вже ввімкнена – переходьте до кроку 2).',
+        link: 'https://myaccount.google.com/signinoptions/twosv',
+        label: 'Відкрити двоетапну перевірку',
+      },
+      {
+        text: 'Відкрийте сторінку «Паролі застосунків», введіть назву MiSK і натисніть «Створити».',
+        link: 'https://myaccount.google.com/apppasswords',
+        label: 'Відкрити Паролі застосунків',
+      },
       { text: 'Google покаже у вікні 16 літер (4 групи по 4). Скопіюйте їх.' },
       { text: 'Вставте їх нижче в поле «Пароль застосунку» і натисніть «Підключити». Пробіли видалимо самі.' },
     ],
     notPassword: 'Це НЕ ваш звичайний пароль до Gmail і не код з SMS / застосунку Authenticator.',
-    noAppPasswords: 'Не бачите «Паролі застосунків»? Спочатку увімкніть двоетапну перевірку (крок 1). У корпоративних акаунтах Google Workspace паролі застосунків може вимкнути адміністратор.',
-    workspace: (domain: string) => `Підказка: ${domain} схожий на Google Workspace (корпоративний Gmail). Кроки ті самі, але якщо «Паролів застосунків» в акаунті немає, попросіть адміністратора Google Workspace про дозвіл.`,
+    noAppPasswords:
+      'Не бачите «Паролі застосунків»? Спочатку увімкніть двоетапну перевірку (крок 1). У корпоративних акаунтах Google Workspace паролі застосунків може вимкнути адміністратор.',
+    workspace: (domain: string) =>
+      `Підказка: ${domain} схожий на Google Workspace (корпоративний Gmail). Кроки ті самі, але якщо «Паролів застосунків» в акаунті немає, попросіть адміністратора Google Workspace про дозвіл.`,
     typedNote: 'Gmail: на наступному кроці покажемо, як за 2 хвилини створити пароль застосунку (з посиланнями).',
     passwordLabel: 'Пароль застосунку (16 літер)',
     passwordPlaceholder: 'напр. abcdefghijklmnop',
     lengthWarn: (n: number) => `Пароль застосунку має 16 літер, а введено ${n}. Перевірте, чи скопіювався повністю.`,
-    afterError: 'Gmail відхилив пароль. Вставте пароль застосунку (16 літер) – не звичайний пароль до Gmail. Найпростіше створити новий на кроці 2 і вставити його ще раз.',
+    afterError:
+      'Gmail відхилив пароль. Вставте пароль застосунку (16 літер) – не звичайний пароль до Gmail. Найпростіше створити новий на кроці 2 і вставити його ще раз.',
   },
   imapCheckTitle: 'Переконайтеся, що в пошті ввімкнено доступ IMAP',
-  imapCheckAfterError: 'Найчастіша причина: у налаштуваннях пошти не ввімкнено доступ для поштових програм (IMAP) або введено звичайний пароль замість пароля застосунку. Перевірте:',
+  imapCheckAfterError:
+    'Найчастіша причина: у налаштуваннях пошти не ввімкнено доступ для поштових програм (IMAP) або введено звичайний пароль замість пароля застосунку. Перевірте:',
   setupDetected: (name: string) => `Схоже, ваша пошта знаходиться в: ${name}`,
   setupProvider: 'Поштовий провайдер',
   setupProviderOther: 'Інший сервер (введу вручну)',
@@ -172,7 +202,7 @@ export const MT = {
   setupConnected: 'Скриньку підключено',
   setupLabel: 'Назва скриньки (необов’язково)',
 
-  // Розташування екрана (зберігається в акаунті особи)
+  // Układ ekranu (zapamiętany na koncie osoby)
   layout: 'Вигляд',
   layoutReading: 'Перегляд листа',
   layoutRight: 'Праворуч',
@@ -192,7 +222,8 @@ export const MT = {
   signatureMine: (name: string) => `${name} (ваш)`,
   signatureBox: 'Текстовий підпис зі скриньки',
   signatureNone: 'Без підпису',
-  signaturePickHint: 'Підписи налаштовуються в Налаштування → «Адреса електронної пошти компанії» → підписи листів працівників.',
+  signaturePickHint:
+    'Підписи налаштовуються в Налаштування → «Адреса електронної пошти компанії» → підписи листів працівників.',
   signatureAdded: 'Підпис додасться під вашим текстом під час надсилання.',
   errSignatureOther: 'Підпис іншої особи може вибрати лише Власник або Адміністратор компанії.',
   layoutSavedHint: 'Ширину панелей змінюйте, перетягуючи їхню межу. Вигляд зберігається у вашому акаунті.',
@@ -210,47 +241,61 @@ export const MT = {
   allRead: 'Усе прочитано',
   keyboardHint: 'Стрілки ↑ ↓ – між листами, Delete – видалити, R – відповісти.',
 
-  // Налаштування скриньки
+  // Ustawienia skrzynki
   settings: 'Налаштування скриньки',
   signature: 'Підпис',
-  signatureHint: 'Текстовий підпис. У приватній пошті додається сам; у компанії його обирають у вікні листа як «Підпис-візитка» (поряд із підписами з Налаштувань).',
+  signatureHint:
+    'Текстовий підпис. У приватній пошті додається сам; у компанії його обирають у вікні листа як «Підпис-візитка» (поряд із підписами з Налаштувань).',
   save: 'Зберегти',
   saved: 'Збережено',
   changePassword: 'Новий пароль (залиште порожнім, щоб не змінювати)',
   disconnect: 'Відключити скриньку',
   showInCompanies: 'Показувати у фірмах',
-  showInCompaniesHint: 'Скриньку підключаєте один раз. Позначте, у яких фірмах вона має бути видимою в Пошті – зняття позначки лише приховує її в цій фірмі (підключення й пароль залишаються).',
+  showInCompaniesHint:
+    'Скриньку підключаєте один раз. Позначте, у яких фірмах вона має бути видимою в Пошті – зняття позначки лише приховує її в цій фірмі (підключення й пароль залишаються).',
   hideHere: 'Приховати в цій фірмі',
-  hiddenHere: 'Скриньку приховано в цій фірмі. В інших фірмах вона як і раніше (повернете її в Налаштуваннях скриньки в іншій фірмі → «Показувати у фірмах»).',
+  hiddenHere:
+    'Скриньку приховано в цій фірмі. В інших фірмах вона як і раніше (повернете її в Налаштуваннях скриньки в іншій фірмі → «Показувати у фірмах»).',
   visibilitySaved: 'Збережено, у яких фірмах видно скриньку',
   disconnectChoiceTitle: 'Приховати лише в цій фірмі чи відключити всюди?',
   disconnectChoiceHint: (company: string) =>
     `«Приховати в цій фірмі» – скринька зникне лише у фірмі ${company}, в інших фірмах залишиться. «Відключити всюди» – MiSK видалить підключення й пароль, скринька зникне в усіх фірмах (пошта на сервері залишиться).`,
   disconnectEverywhere: 'Відключити всюди',
-  disconnectConfirm: 'Відключити цю скриньку від MiSK? Пошта на сервері залишиться без змін, ми видалимо лише підключення та збережений пароль.',
+  disconnectConfirm:
+    'Відключити цю скриньку від MiSK? Пошта на сервері залишиться без змін, ми видалимо лише підключення та збережений пароль.',
   disconnected: 'Скриньку відключено',
   reconnect: 'Підключити знову',
   lastError: 'Остання помилка',
-  // Приватна і спільна скринька
+  // Skrzynka prywatna i wspólna
   privateTitle: 'Моя приватна пошта',
-  privateHint: 'Ваші приватні скриньки (напр. Gmail, Ukr.net). Їх бачите лише ви – вони не показуються у фірмі й не можуть бути надані іншим.',
-  privateNoAccountsHint: 'Підключіть свою приватну адресу e-mail. Листи можна потім пересилати далі, напр. у скриньку фірми.',
+  privateHint:
+    'Ваші приватні скриньки (напр. Gmail, Ukr.net). Їх бачите лише ви – вони не показуються у фірмі й не можуть бути надані іншим.',
+  privateNoAccountsHint:
+    'Підключіть свою приватну адресу e-mail. Листи можна потім пересилати далі, напр. у скриньку фірми.',
   senderName: 'Відправник (ваше ім’я та прізвище)',
+  microsoftSenderHint:
+    'У скриньці Microsoft 365 отримувач бачить відправником назву скриньки, задану в Microsoft 365. Хто написав, видно в підписі.',
   cardSignatureTitle: (company: string) => `Ваш підпис-візитка${company ? ` у фірмі ${company}` : ''}`,
   cardSignatureEdit: 'Редагувати підпис',
-  cardSignatureNone: 'У цій фірмі у вас ще немає підпису-візитки (або його вимкнено). Налаштуйте його через «Редагувати підпис».',
-  cardSignatureHint: 'Цей підпис додається до листів, надісланих з цієї фірми (у вікні написання: «Підпис:»). Кожна особа має власний, також у спільній скриньці.',
+  cardSignatureNone:
+    'У цій фірмі у вас ще немає підпису-візитки (або його вимкнено). Налаштуйте його через «Редагувати підпис».',
+  cardSignatureHint:
+    'Цей підпис додається до листів, надісланих з цієї фірми (у вікні написання: «Підпис:»). Кожна особа має власний, також у спільній скриньці.',
   textSignatureLabel: 'Текстовий підпис (замість візитки, необов’язково)',
   mySignature: 'Ваш підпис',
   mySignatureHint: 'Кожна особа з доступом має власний підпис – лист піде з іменем і підписом того, хто його надсилає.',
   sharing: 'Хто ще бачить цю скриньку',
-  sharingHint: 'Позначте людей із фірми, які мають читати й надсилати з цієї скриньки (напр. спільна адреса офісу). Кожен надсилає зі своїм підписом.',
+  sharingHint:
+    'Позначте людей із фірми, які мають читати й надсилати з цієї скриньки (напр. спільна адреса офісу). Кожен надсилає зі своїм підписом.',
   sharingNoCompany: 'Виберіть фірму вгорі екрана, щоб надати скриньку її людям.',
   sharingNobody: 'У цій фірмі немає інших людей із доступом до MiSK.',
   sharingSaved: 'Доступ до скриньки збережено',
   sharedBy: (name: string) => `надана: ${name}`,
   sharedWith: (n: number) => `надана ${n} ${n === 1 ? 'особі' : 'особам'}`,
   memberNote: 'Це спільна скринька. Пароль, надання доступу й відключення змінює лише її власник.',
+  readOnlyNote:
+    'У вас лише перегляд цієї скриньки: ви читаєте листи й завантажуєте вкладення, без надсилання та видалення.',
+  readOnlyBadge: 'лише перегляд',
   leave: 'Відмовитися від доступу',
   leaveConfirm: 'Відмовитися від доступу до цієї скриньки? Він повернеться, коли власник надасть її знову.',
   left: 'Ви відмовилися від доступу',
@@ -258,9 +303,10 @@ export const MT = {
   errSharePrivate: 'Приватну скриньку не можна надати іншим',
   privacyNote: 'Вміст листів не зберігається в MiSK – щоразу ми читаємо його безпосередньо з вашого сервера.',
 
-  // Помилки сервера
+  // Błędy serwera
   errNoTable: 'Модуль «Пошта» чекає на оновлення бази даних (міграція «Пошта»). Спробуйте за кілька хвилин.',
   errNotFound: 'Такої скриньки немає',
+  errReadOnly: 'У вас лише перегляд цієї скриньки. Повний доступ може надати особа, яка її підключила.',
   errPreview: 'Перегляд «як користувач» не показує чужу пошту.',
   errDemo: 'У демоверсії не можна підключати скриньки та надсилати листи.',
   errEmail: 'Введіть правильну електронну адресу',
@@ -268,9 +314,11 @@ export const MT = {
   errHost: 'Введіть адресу сервера (напр. imap.vashserver.ua)',
   errHostPrivate: 'Ця адреса сервера недозволена',
   errPort: 'Недозволений порт сервера',
+  errNoCompany: 'Спочатку виберіть компанію вгорі екрана, потім підключіть скриньку',
   errLimit: 'Можна підключити не більше 10 скриньок',
   errDuplicate: 'Цю скриньку вже підключено',
-  errAuth: 'Сервер відхилив логін або пароль. Перевірте пароль (у Gmail і UKR.NET – пароль застосунку; UKR.NET: меню → «Керування IMAP-доступом») і чи ввімкнено в налаштуваннях пошти доступ IMAP.',
+  errAuth:
+    'Сервер відхилив логін або пароль. Перевірте пароль (у Gmail і UKR.NET – пароль застосунку; UKR.NET: меню → «Керування IMAP-доступом») і чи ввімкнено в налаштуваннях пошти доступ IMAP.',
   errConnect: (host: string) => `Не вдалося підключитися до сервера ${host}. Перевірте адресу й порт.`,
   errSmtp: (msg: string) => `Сервер надсилання (SMTP) відхилив з’єднання: ${msg}`,
   errMessage: 'Лист не знайдено (його могли перемістити або видалити в іншій програмі)',
@@ -279,11 +327,13 @@ export const MT = {
   errBadRecipient: (a: string) => `Неправильна адреса: ${a}`,
   errTooBig: (mb: number) => `Вкладення завеликі (разом не більше ${mb} МБ)`,
   errMicrosoft: 'Не вдалося увійти через Microsoft',
-  errMicrosoftBusy: 'Microsoft просить коротку перерву (забагато запитів до скриньки одночасно). Спробуйте за кілька секунд.',
-  /** Litery z diakrytykami do wariantów wyszukiwania (pierwsza litera grupy bez znaku, dalej odpowiedniki). */
+  errMicrosoftBusy:
+    'Microsoft просить коротку перерву (забагато запитів до скриньки одночасно). Спробуйте за кілька секунд.',
+  /** Litery z ogonkami do wariantów wyszukiwania: pierwsza litera grupy bez ogonka, dalej jej odpowiedniki. */
   searchAccents: '',
   mailBusyRetry: 'Microsoft просить коротку перерву, повторюю…',
-  errMicrosoftConsent: 'Адміністратор вашої компанії в Microsoft 365 має спершу дозволити застосунку MiSK доступ до пошти.',
+  errMicrosoftConsent:
+    'Адміністратор вашої компанії в Microsoft 365 має спершу дозволити застосунку MiSK доступ до пошти.',
   errMicrosoftExpired: 'З’єднання з Microsoft минуло – натисніть «Підключити знову».',
   errSend: (msg: string) => `Не вдалося надіслати: ${msg}`,
   miskName: 'Адреса MiSK фірми',
@@ -305,9 +355,173 @@ export const MT = {
   miskOpen: (n: number) => `${n} до обробки`,
   miskAddOwn: 'Можна також підключити власну скриньку (напр. ivan@firma.ua) – кнопка «Підключити скриньку».',
   errGeneric: 'Щось пішло не так. Спробуйте ще раз.',
+  miskNew: 'Новий лист',
+  miskNewTitle: 'Новий лист із kontakt@mojasuperksiegowa.pl',
+  miskNewHint:
+    'Лист надійде від «MiSK – Моя Інтерактивна Супер Бухгалтерка» з адреси kontakt@mojasuperksiegowa.pl. Відповіді повернуться на цю адресу.',
+  miskNewTo: 'Do',
+  miskNewToHint: 'Кілька адрес розділіть комою (щонайбільше 10).',
+  miskNewSubject: 'Temat',
+  miskNewText: 'Текст',
+  miskNewSend: 'Надіслати',
+  miskNewSent: (to: string) => `Надіслано: ${to}`,
+
+  // Okno „Nowa wiadomość” (pływające, jak w Gmailu)
+  cwFrom: 'Od',
+  cwTo: 'Do',
+  cwCc: 'DW',
+  cwBcc: 'UDW',
+  cwSubject: 'Temat',
+  cwBodyPlaceholder: 'Напишіть листа… (Ctrl+Enter – надіслати)',
+  cwMinimize: 'Згорнути',
+  cwRestore: 'Розгорнути',
+  cwMaximize: 'На весь екран',
+  cwUnmaximize: 'Zmniejsz okno',
+  cwClose: 'Zamknij (szkic zostaje zapisany)',
+  cwDiscard: 'Відкинути чернетку',
+  cwDiscardConfirm: 'Точно відкинути?',
+  cwDraftSaved: 'Szkic zapisany',
+  cwDraftRestored: 'Відновлено незавершений лист',
+  cwSendShortcut: 'Надіслати (Ctrl+Enter)',
+  cwSendingIn: (n: number) => `Надсилаю за ${n} с`,
+  cwUndoSend: 'Cofnij',
+  cwReplyIdeas: 'Відповісти з MiSKою',
+  cwReplyIdeasList: [
+    { label: 'Підтвердити отримання', instruction: 'Коротко підтвердь отримання листа й подякуй.' },
+    { label: 'Дякую, займуся', instruction: 'Подякуй і напиши, що займуся справою і незабаром відпишу.' },
+    { label: 'Попросити чіткий PDF', instruction: 'Ввічливо попроси надіслати документ чітким файлом PDF.' },
+    {
+      label: 'Попросити більше інформації',
+      instruction: 'Ввічливо попроси деталі, яких бракує для вирішення справи.',
+    },
+    {
+      label: 'Zaproponuj termin',
+      instruction: 'Запропонуй розмову або зустріч і запитай, коли співрозмовнику зручно.',
+    },
+  ],
+  cwNewShortcut: 'Новий лист (N)',
+  cwDropFiles: 'Перетягніть файли, щоб долучити їх',
+  cwInvalidRecipient: (a: string) => `Це не схоже на адресу e-mail: ${a}`,
+  cwRemoveRecipient: (a: string) => `Видалити ${a}`,
+  cwSuggestSent: 'ви писали',
+  cwNoSubject: 'У листа немає теми. Усе одно надіслати?',
+  cwSendAnyway: 'Надіслати без теми',
+  cwAttachHintWord: 'вкладен',
+  cwAttachForgot: 'У тексті згадано вкладення, але нічого не долучено. Усе одно надіслати?',
+  cwTemplates: 'Szablony',
+  cwTemplatesEmpty: 'У вас ще немає шаблонів. Напишіть листа й натисніть «Зберегти як шаблон».',
+  cwTemplateSave: 'Zapisz jako szablon',
+  cwTemplateSaved: (n: string) => `Zapisano szablon „${n}”`,
+  cwTemplateDelete: 'Видалити шаблон',
+  cwTemplatesHint:
+    'Шаблони видно на кожному комп’ютері. Шаблони компанії бачать усі в компанії. Щоб змінити шаблон: вставте його, виправте текст і виберіть «Зберегти зміни».',
+  cwTemplateSaveShared: 'Zapisz jako szablon firmowy',
+  cwTemplateShared: 'firmowy',
+  cwTemplateUpdate: (name: string) => `Zapisz zmiany w „${name}”`,
+  tplStarters: [
+    {
+      name: 'Документи у вкладенні',
+      subject: 'Dokumenty',
+      text: 'Доброго дня!\n\nНадсилаю документи у вкладенні.\n\nЗ повагою, гарного вам дня!',
+    },
+    {
+      name: 'Дякую',
+      subject: '',
+      text: 'Доброго дня!\n\nДякую за лист і надіслані документи – усе отримано, займуся цим.\n\nЗ повагою',
+    },
+    {
+      name: 'Прохання про документи',
+      subject: 'Прохання про документи',
+      text: 'Доброго дня!\n\nПрошу надіслати документи за останній місяць (рахунки, накладні, акти, виписки). Найкраще до кінця тижня.\n\nЗаздалегідь дякую, з повагою',
+    },
+    {
+      name: 'Привіт – коротко',
+      subject: '',
+      text: 'Привіт!\n\n\n\nДякую, гарного дня!',
+    },
+  ] as { name: string; subject: string; text: string }[],
+  tplDemo: 'У демо-версії не можна зберігати шаблони.',
+  tplEmpty: 'Шаблон повинен мати текст.',
+  tplNoCompany: 'Шаблон компанії можна зберегти лише в компанії, до якої ви маєте доступ.',
+  tplTooMany: (n: number) => `У вас уже ${n} шаблонів – видаліть непотрібні.`,
+  tplNoDelete: 'Цей шаблон може видалити його автор або Власник / Адміністратор компанії.',
+  cwAi: 'Написати з MiSKою',
+  cwAiPlaceholder: 'Напр. нагадай про рахунок за листопад і попроси оплатити до п’ятниці',
+  cwAiWrite: 'Napisz',
+  cwAiWorking: 'MiSKa pisze…',
+  cwAiImprove: 'Popraw tekst',
+  cwAiShorter: 'Скоротити',
+  cwAiFormal: 'Bardziej oficjalnie',
+  cwAiFriendly: 'Cieplej',
+  cwAiEnglish: 'Англійською',
+  cwAiUndo: 'Скасувати зміну MiSKи',
+  cwAiHint: 'MiSKa лише пише – перевірте текст перед надсиланням.',
+  cwResizeHint: 'Перетягніть, щоб змінити розмір вікна (подвійне натискання – типовий)',
+  cwDragHint: 'Перетягніть, щоб перемістити вікно (подвійне натискання – повернути на місце)',
+  mbResize: 'Перетягніть, щоб змінити ширину списку (подвійне натискання – типова)',
+  mbReplyTooShort: 'Введіть текст відповіді.',
+  cwAiMic: 'Скажіть, що має написати MiSKa (мікрофон)',
+  cwAiMicActive: 'Слухаю… торкніться, щоб завершити – MiSKa одразу напише',
+  cwAiListening: 'Слухаю… скажіть, що має бути в листі',
+  cwDictate: 'Диктувати текст (мікрофон)',
+  cwDictateActive: 'Слухаю… торкніться, щоб завершити диктування',
+  cwDictating: 'Слухаю… говоріть, текст з’явиться в листі',
+  cwSlots: 'Wstaw wolne terminy',
+  cwSlotsLength: 'Тривалість зустрічі',
+  cwSlotsIntro: 'Пропоную один із термінів:',
+  cwSlotsOutro: 'Дайте, будь ласка, знати, який зручний – надішлю запрошення.',
+  cwSlotsNone: 'У найближчі робочі дні (9:00–17:00) немає вільного часу.',
+  cwSlotsConnect: 'Підключіть Google Календар (Інтеграції → «Google Календар»), щоб вставляти вільні терміни.',
+  cwSlotsInserted: 'Wstawiono wolne terminy z Twojego kalendarza',
+  cwMinutes: (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`),
+  cwSignature: 'Stopka',
+  cwMore: 'Більше',
+  aiDemo: 'У демо-версії MiSKa не пише листів.',
+  aiNoInstruction: 'Напишіть, про що має бути лист.',
+  aiNoText: 'Спочатку напишіть текст, який MiSKa має виправити.',
+  aiFailed: 'MiSKa зараз не змогла написати текст. Спробуйте за хвилину.',
+
+  // Skrzynka „Adres MiSK firmy” (lista + podgląd)
+  mbTabOpen: 'До опрацювання',
+  mbTabAll: 'Wszystkie',
+  mbTabDone: 'Опрацьовано',
+  mbTabSent: 'Надіслані',
+  mbTabSpam: 'Spam',
+  mbEmptySpam: 'Спаму немає. Підозрілі листи потрапляють сюди, а не в опрацювання.',
+  mbSpam: 'To spam',
+  mbNotSpam: 'Це не спам',
+  mbEmptySent: 'Тут ви побачите надіслані відповіді та нові листи.',
+  mbSentTo: (to: string) => `Кому: ${to}`,
+  mbSentReply: 'відповідь',
+  mbSentNew: 'новий лист',
+  mbSentOriginal: 'Показати лист, на який відповіли',
+  mbSearch: 'Szukaj: nadawca, temat',
+  mbEmptyOpen: 'Усе опрацьовано. Нові листи з адреси MiSK з’являться тут.',
+  mbEmptyAll:
+    'На адресу MiSK ще не надійшло жодного листа. Дайте її контрагентам – рахунки потраплять прямо до Закупівель.',
+  mbEmptySearch: 'Нічого не знайдено.',
+  mbPickHint: 'Виберіть лист зі списку',
+  mbPickSub: 'Тут ви побачите текст, файли і те, що MiSK з ними зробив.',
+  mbMore: 'Показати давніші',
+  mbFiles: (saved: number, all: number) => (all ? `${saved}/${all} plików` : 'bez plików'),
+  mbToDo: 'до опрацювання',
+  mbReplyTo: (a: string) => `Відповідь для ${a}`,
+  mbReplyPlaceholder: 'Напишіть відповідь… (Ctrl+Enter – надіслати)',
+  mbBlocked: 'zablokowany',
+  mbBlock: 'Заблокувати відправника',
+  mbBlockConfirm: 'Точно заблокувати?',
+  mbDeleteConfirm: 'Точно видалити?',
+  mbRetry: 'Spróbuj ponownie',
+  mbLoadError: 'Не вдалося завантажити список',
+  mbClose: 'Zamknij',
+  mbBlockedList: 'Zablokowani nadawcy',
+  mbSelect: 'Zaznacz',
+  mbSelectAll: 'Позначити всі у списку',
+  mbUncheck: 'Odznacz',
+  mbSelected: (n: number) => `Zaznaczone: ${n}`,
 } as const
 
-/** Розпізнавання провайдера за MX-записами домену (напр. Microsoft 365, Gmail). */
+/** Podpowiedzi dostawców po rekordach MX domeny (np. GoDaddy, Microsoft 365, Gmail). */
 export const DETECT_NAMES: Record<string, string> = {
   microsoft: 'Microsoft 365 / Outlook',
   gmail: 'Gmail / Google Workspace',

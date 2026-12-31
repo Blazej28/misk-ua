@@ -5,7 +5,16 @@
 
 /** Przesunięcie strefy w minutach w danej chwili (np. Europe/Warsaw zimą = 60). */
 function tzOffsetMinutes(at: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at)
   const get = (t: string) => Number(parts.find(p => p.type === t)?.value)
   const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
   return Math.round((asUtc - at.getTime()) / 60000)
@@ -27,13 +36,24 @@ export function localToUtc(date: string, time: string | null | undefined, timeZo
 
 /** Chwila UTC → „18.12.2026, 08:00” w strefie kraju. */
 export function formatLocal(at: Date | string, timeZone: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(at))
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(at))
 }
 
 /** Tekst przypomnienia: bez znaków sterujących, 2–300 znaków. */
 export function cleanReminderText(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const t = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+  const t = raw
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300)
   return t.length >= 2 ? t : null
 }
 
@@ -44,7 +64,15 @@ export function reminderTimeOk(at: Date, now = new Date()): boolean {
 
 /** Dzień i godzina w strefie kraju (brief poranny): date „RRRR-MM-DD”, hour 0–23, weekday 0 = niedziela. */
 export function localParts(at: Date, timeZone: string): { date: string; hour: number; weekday: number } {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', weekday: 'short' }).formatToParts(at)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    weekday: 'short',
+  }).formatToParts(at)
   const get = (t: string) => parts.find(p => p.type === t)?.value ?? ''
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'))
   return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')), weekday: wd }

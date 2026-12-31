@@ -1,5 +1,7 @@
 'use client'
 
+import { fromStoreCache, STORE_CACHE_KEY, toStoreCache } from './store-cache'
+import { isMiskPlatformCompany } from '@/lib/platform/misk-company'
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import type {
   User,
@@ -85,17 +87,23 @@ interface DataStore {
   addInvoice: (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
   updateInvoice: (id: string, updates: Partial<Invoice>) => void
   deleteInvoice: (id: string) => void
-  
+
   // Invoice document operations (correction, advance, final)
-  createCorrectionInvoice: (sourceInvoiceId: string, correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>) => Invoice | null
+  createCorrectionInvoice: (
+    sourceInvoiceId: string,
+    correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>,
+  ) => Invoice | null
   createAdvanceInvoice: (advance: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
-  createFinalInvoice: (finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>, advanceInvoiceIds: string[]) => Invoice | null
-  
+  createFinalInvoice: (
+    finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>,
+    advanceInvoiceIds: string[],
+  ) => Invoice | null
+
   // Get related invoices
   getCorrectionInvoices: (sourceInvoiceId: string) => Invoice[]
   getAdvanceInvoices: (companyId: string) => Invoice[]
   getLinkedAdvances: (finalInvoiceId: string) => Invoice[]
-  
+
   // Invoice Payments CRUD
   addInvoicePayment: (payment: Omit<InvoicePayment, 'id' | 'created_at' | 'updated_at'>) => InvoicePayment
   updateInvoicePayment: (id: string, updates: Partial<InvoicePayment>) => void
@@ -133,7 +141,7 @@ interface DataStore {
   setInvoiceXmlUrl: (invoiceId: string, url: string) => void
   setInvoiceKsefStatus: (invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => void
   prepareInvoiceForKsef: (invoiceId: string) => void
-  
+
   // WhatsApp/AI Invoice Creation
   createInvoiceDraftFromWhatsApp: (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>) => Invoice
   getInvoicesBySource: (companyId: string, source: string) => Invoice[]
@@ -148,7 +156,9 @@ interface DataStore {
   getInvoicesByDocument: (documentId: string) => Invoice[]
 
   // MonthlyPeriod CRUD
-  addMonthlyPeriod: (period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>) => MonthlyAccountingPeriod
+  addMonthlyPeriod: (
+    period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>,
+  ) => MonthlyAccountingPeriod
   updateMonthlyPeriod: (id: string, updates: Partial<MonthlyAccountingPeriod>) => void
 
   // Approval CRUD
@@ -193,15 +203,14 @@ interface DataStore {
   getUnhandledWhatsAppMessages: () => WhatsAppMessage[]
   getCompanyActivityLogs: (companyId: string) => ActivityLog[]
   getUserNotifications: (userId: string) => Notification[]
-  
+
   // Load data from database
   loadUserCompaniesFromDb: (userId: string) => Promise<void>
 }
 
 const DataStoreContext = createContext<DataStore | null>(null)
 
-const STORAGE_KEY = 'superksiegowa_data'
-
+const SAMPLES = { companies: mockCompanies, companyUsers: mockCompanyUsers }
 
 // Jedna pozycja na firmę: stary zapis w przeglądarce (sprzed 8.12) mógł mieć tę samą firmę dwa razy,
 // gdy osoba ma w niej dwie role (np. Właściciel i Księgowa) – wtedy w „Zmień firmę” była podwójnie.
@@ -233,61 +242,30 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(mockActivityLogs)
   const [missingDocuments, setMissingDocuments] = useState<MissingDocument[]>(mockMissingDocuments)
 
-  // Load from localStorage on mount
+  // Ostatnia lista firm z serwera (zapas na chwilowy błąd /api/company) – lib/store-cache.ts
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const data = JSON.parse(saved)
-        if (data.users) setUsers(data.users)
-        if (data.companies) setCompanies(uniqueById(data.companies as Company[]))
-        if (data.companyUsers) setCompanyUsers(data.companyUsers)
-        if (data.invoices) setInvoices(data.invoices)
-        if (data.contractors) setContractors(data.contractors)
-        if (data.products) setProducts(data.products)
-        if (data.warehouses) setWarehouses(data.warehouses)
-        if (data.stockMovements) setStockMovements(data.stockMovements)
-        if (data.documents) setDocuments(data.documents)
-        if (data.monthlyPeriods) setMonthlyPeriods(data.monthlyPeriods)
-        if (data.approvals) setApprovals(data.approvals)
-        if (data.whatsappMessages) setWhatsappMessages(data.whatsappMessages)
-        if (data.notifications) setNotifications(data.notifications)
-        if (data.activityLogs) setActivityLogs(data.activityLogs)
-        if (data.missingDocuments) setMissingDocuments(data.missingDocuments)
-      }
+      const saved = fromStoreCache<Company, CompanyUser>(localStorage.getItem(STORE_CACHE_KEY))
+      if (saved.companies.length) setCompanies(prev => uniqueById([...prev, ...saved.companies]))
+      if (saved.companyUsers.length) setCompanyUsers(prev => uniqueById([...prev, ...saved.companyUsers]))
     } catch (e) {
       console.error('Failed to load data from localStorage:', e)
     }
   }, [])
 
-  // Save to localStorage on change (debounced 2s)
+  // Zapis po zmianie (z opóźnieniem 2 s)
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        const data = {
-          users,
-          companies,
-          companyUsers,
-          invoices,
-          contractors,
-          products,
-          warehouses,
-          stockMovements,
-          documents,
-          monthlyPeriods,
-          approvals,
-          whatsappMessages,
-          notifications,
-          activityLogs,
-          missingDocuments,
-        }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+        const cache = toStoreCache({ companies, companyUsers }, SAMPLES)
+        if (cache) localStorage.setItem(STORE_CACHE_KEY, cache)
+        else localStorage.removeItem(STORE_CACHE_KEY)
       } catch (e) {
         console.error('[store] localStorage error:', e)
       }
     }, 2000)
     return () => clearTimeout(t)
-  }, [users, companies, companyUsers, invoices, contractors, products, warehouses, stockMovements, documents, monthlyPeriods, approvals, whatsappMessages, notifications, activityLogs, missingDocuments])
+  }, [companies, companyUsers])
 
   const now = () => new Date().toISOString()
 
@@ -304,7 +282,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateUser = useCallback((id: string, updates: Partial<User>) => {
-    setUsers(prev => prev.map(u => u.id === id ? { ...u, ...updates, updated_at: now() } : u))
+    setUsers(prev => prev.map(u => (u.id === id ? { ...u, ...updates, updated_at: now() } : u)))
   }, [])
 
   const deleteUser = useCallback((id: string) => {
@@ -325,7 +303,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateCompany = useCallback((id: string, updates: Partial<Company>) => {
-    setCompanies(prev => prev.map(c => c.id === id ? { ...c, ...updates, updated_at: now() } : c))
+    setCompanies(prev => prev.map(c => (c.id === id ? { ...c, ...updates, updated_at: now() } : c)))
   }, [])
 
   const deleteCompany = useCallback((id: string) => {
@@ -347,7 +325,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateCompanyUser = useCallback((id: string, updates: Partial<CompanyUser>) => {
-    setCompanyUsers(prev => prev.map(cu => cu.id === id ? { ...cu, ...updates } : cu))
+    setCompanyUsers(prev => prev.map(cu => (cu.id === id ? { ...cu, ...updates } : cu)))
   }, [])
 
   const deleteCompanyUser = useCallback((id: string) => {
@@ -367,34 +345,40 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateInvoice = useCallback((id: string, updates: Partial<Invoice>) => {
-    setInvoices(prev => prev.map(i => i.id === id ? { ...i, ...updates, updated_at: now() } : i))
+    setInvoices(prev => prev.map(i => (i.id === id ? { ...i, ...updates, updated_at: now() } : i)))
   }, [])
 
   const deleteInvoice = useCallback((id: string) => {
     setInvoices(prev => prev.filter(i => i.id !== id))
   }, [])
-  
+
   // Invoice document operations
-  const createCorrectionInvoice = useCallback((sourceInvoiceId: string, correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>): Invoice | null => {
-    const sourceInvoice = invoices.find(i => i.id === sourceInvoiceId)
-    if (!sourceInvoice) return null
-    
-    // Validate source invoice
-    if (!['issued', 'sent', 'paid'].includes(sourceInvoice.status)) return null
-    if (!['vat', 'non_vat'].includes(sourceInvoice.invoice_type)) return null
-    
-    const correctionInvoice: Invoice = {
-      ...correction,
-      id: generateId('inv'),
-      invoice_type: 'correction',
-      related_document_id: sourceInvoiceId,
-      created_at: now(),
-      updated_at: now(),
-    }
-    setInvoices(prev => [...prev, correctionInvoice])
-    return correctionInvoice
-  }, [invoices])
-  
+  const createCorrectionInvoice = useCallback(
+    (
+      sourceInvoiceId: string,
+      correction: Omit<Invoice, 'id' | 'created_at' | 'updated_at' | 'related_document_id'>,
+    ): Invoice | null => {
+      const sourceInvoice = invoices.find(i => i.id === sourceInvoiceId)
+      if (!sourceInvoice) return null
+
+      // Validate source invoice
+      if (!['issued', 'sent', 'paid'].includes(sourceInvoice.status)) return null
+      if (!['vat', 'non_vat'].includes(sourceInvoice.invoice_type)) return null
+
+      const correctionInvoice: Invoice = {
+        ...correction,
+        id: generateId('inv'),
+        invoice_type: 'correction',
+        related_document_id: sourceInvoiceId,
+        created_at: now(),
+        updated_at: now(),
+      }
+      setInvoices(prev => [...prev, correctionInvoice])
+      return correctionInvoice
+    },
+    [invoices],
+  )
+
   const createAdvanceInvoice = useCallback((advance: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
     const advanceInvoice: Invoice = {
       ...advance,
@@ -406,132 +390,152 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     setInvoices(prev => [...prev, advanceInvoice])
     return advanceInvoice
   }, [])
-  
-  const createFinalInvoice = useCallback((finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>, advanceInvoiceIds: string[]): Invoice | null => {
-    // Validate all advance invoices exist and are valid
-    const advances = invoices.filter(i => advanceInvoiceIds.includes(i.id))
-    if (advances.length !== advanceInvoiceIds.length) return null
-    if (!advances.every(a => a.invoice_type === 'advance')) return null
-    
-    // All advances must be from same contractor
-    const contractors = new Set(advances.map(a => a.contractor_id))
-    if (contractors.size > 1) return null
-    if ([...contractors][0] !== finalInvoice.contractor_id) return null
-    
-    // Total advance amount cannot exceed final amount
-    const totalAdvance = advances.reduce((sum, a) => sum + a.gross_amount, 0)
-    if (totalAdvance > finalInvoice.gross_amount) return null
-    
-    const finalInv: Invoice = {
-      ...finalInvoice,
-      id: generateId('inv'),
-      invoice_type: 'final',
-      advance_invoice_ids_linked: advanceInvoiceIds,
-      total_advance_amount: totalAdvance,
-      created_at: now(),
-      updated_at: now(),
-    }
-    setInvoices(prev => [...prev, finalInv])
-    return finalInv
-  }, [invoices])
-  
-  const getCorrectionInvoices = useCallback((sourceInvoiceId: string): Invoice[] => {
-    return invoices.filter(i => 
-      i.invoice_type === 'correction' && 
-      i.related_document_id === sourceInvoiceId
-    )
-  }, [invoices])
-  
-  const getAdvanceInvoices = useCallback((companyId: string): Invoice[] => {
-    return invoices.filter(i => 
-      i.company_id === companyId && 
-      i.invoice_type === 'advance'
-    )
-  }, [invoices])
-  
-  const getLinkedAdvances = useCallback((finalInvoiceId: string): Invoice[] => {
-    const finalInvoice = invoices.find(i => i.id === finalInvoiceId)
-    if (!finalInvoice?.advance_invoice_ids_linked) return []
-    
-    return invoices.filter(i => 
-      finalInvoice.advance_invoice_ids_linked!.includes(i.id)
-    )
-  }, [invoices])
-  
+
+  const createFinalInvoice = useCallback(
+    (finalInvoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>, advanceInvoiceIds: string[]): Invoice | null => {
+      // Validate all advance invoices exist and are valid
+      const advances = invoices.filter(i => advanceInvoiceIds.includes(i.id))
+      if (advances.length !== advanceInvoiceIds.length) return null
+      if (!advances.every(a => a.invoice_type === 'advance')) return null
+
+      // All advances must be from same contractor
+      const contractors = new Set(advances.map(a => a.contractor_id))
+      if (contractors.size > 1) return null
+      if ([...contractors][0] !== finalInvoice.contractor_id) return null
+
+      // Total advance amount cannot exceed final amount
+      const totalAdvance = advances.reduce((sum, a) => sum + a.gross_amount, 0)
+      if (totalAdvance > finalInvoice.gross_amount) return null
+
+      const finalInv: Invoice = {
+        ...finalInvoice,
+        id: generateId('inv'),
+        invoice_type: 'final',
+        advance_invoice_ids_linked: advanceInvoiceIds,
+        total_advance_amount: totalAdvance,
+        created_at: now(),
+        updated_at: now(),
+      }
+      setInvoices(prev => [...prev, finalInv])
+      return finalInv
+    },
+    [invoices],
+  )
+
+  const getCorrectionInvoices = useCallback(
+    (sourceInvoiceId: string): Invoice[] => {
+      return invoices.filter(i => i.invoice_type === 'correction' && i.related_document_id === sourceInvoiceId)
+    },
+    [invoices],
+  )
+
+  const getAdvanceInvoices = useCallback(
+    (companyId: string): Invoice[] => {
+      return invoices.filter(i => i.company_id === companyId && i.invoice_type === 'advance')
+    },
+    [invoices],
+  )
+
+  const getLinkedAdvances = useCallback(
+    (finalInvoiceId: string): Invoice[] => {
+      const finalInvoice = invoices.find(i => i.id === finalInvoiceId)
+      if (!finalInvoice?.advance_invoice_ids_linked) return []
+
+      return invoices.filter(i => finalInvoice.advance_invoice_ids_linked!.includes(i.id))
+    },
+    [invoices],
+  )
+
   // Invoice Payments CRUD
-  const addInvoicePayment = useCallback((payment: Omit<InvoicePayment, 'id' | 'created_at' | 'updated_at'>): InvoicePayment => {
-    const newPayment: InvoicePayment = {
-      ...payment,
-      id: generateId('payment'),
-      created_at: now(),
-    }
-    setInvoicePayments(prev => [...prev, newPayment])
-    
-    // Update invoice payment status and amounts
-    updateInvoicePaymentStatus(payment.invoice_id)
-    
-    return newPayment
-  }, [invoices])
-  
-  const updateInvoicePayment = useCallback((id: string, updates: Partial<InvoicePayment>) => {
-    setInvoicePayments(prev => prev.map(p => 
-      p.id === id ? { ...p, ...updates, updated_at: now() } : p
-    ))
-    
-    // Find the invoice and update its status
-    const payment = invoicePayments.find(p => p.id === id)
-    if (payment) {
+  const addInvoicePayment = useCallback(
+    (payment: Omit<InvoicePayment, 'id' | 'created_at' | 'updated_at'>): InvoicePayment => {
+      const newPayment: InvoicePayment = {
+        ...payment,
+        id: generateId('payment'),
+        created_at: now(),
+      }
+      setInvoicePayments(prev => [...prev, newPayment])
+
+      // Update invoice payment status and amounts
       updateInvoicePaymentStatus(payment.invoice_id)
-    }
-  }, [invoicePayments, invoices])
-  
-  const deleteInvoicePayment = useCallback((id: string) => {
-    const payment = invoicePayments.find(p => p.id === id)
-    setInvoicePayments(prev => prev.filter(p => p.id !== id))
-    
-    // Update invoice payment status after removal
-    if (payment) {
-      updateInvoicePaymentStatus(payment.invoice_id)
-    }
-  }, [invoicePayments, invoices])
-  
-  const getInvoicePayments = useCallback((invoiceId: string): InvoicePayment[] => {
-    return invoicePayments.filter(p => p.invoice_id === invoiceId)
-  }, [invoicePayments])
-  
-  const getCompanyInvoicePayments = useCallback((companyId: string): InvoicePayment[] => {
-    return invoicePayments.filter(p => p.company_id === companyId)
-  }, [invoicePayments])
-  
+
+      return newPayment
+    },
+    [invoices],
+  )
+
+  const updateInvoicePayment = useCallback(
+    (id: string, updates: Partial<InvoicePayment>) => {
+      setInvoicePayments(prev => prev.map(p => (p.id === id ? { ...p, ...updates, updated_at: now() } : p)))
+
+      // Find the invoice and update its status
+      const payment = invoicePayments.find(p => p.id === id)
+      if (payment) {
+        updateInvoicePaymentStatus(payment.invoice_id)
+      }
+    },
+    [invoicePayments, invoices],
+  )
+
+  const deleteInvoicePayment = useCallback(
+    (id: string) => {
+      const payment = invoicePayments.find(p => p.id === id)
+      setInvoicePayments(prev => prev.filter(p => p.id !== id))
+
+      // Update invoice payment status after removal
+      if (payment) {
+        updateInvoicePaymentStatus(payment.invoice_id)
+      }
+    },
+    [invoicePayments, invoices],
+  )
+
+  const getInvoicePayments = useCallback(
+    (invoiceId: string): InvoicePayment[] => {
+      return invoicePayments.filter(p => p.invoice_id === invoiceId)
+    },
+    [invoicePayments],
+  )
+
+  const getCompanyInvoicePayments = useCallback(
+    (companyId: string): InvoicePayment[] => {
+      return invoicePayments.filter(p => p.company_id === companyId)
+    },
+    [invoicePayments],
+  )
+
   // Helper function to update invoice payment status and amounts
-  const updateInvoicePaymentStatus = useCallback((invoiceId: string) => {
-    const invoice = invoices.find(i => i.id === invoiceId)
-    if (!invoice) return
-    
-    const payments = invoicePayments.filter(p => p.invoice_id === invoiceId)
-    const paid_amount = payments.reduce((sum, p) => sum + p.amount, 0)
-    const remaining_amount = invoice.gross_amount - paid_amount
-    
-    // Determine payment status
-    let payment_status: PaymentStatus = 'unpaid'
-    
-    if (invoice.status === 'cancelled') {
-      payment_status = 'cancelled'
-    } else if (paid_amount >= invoice.gross_amount) {
-      payment_status = 'paid'
-    } else if (paid_amount > 0) {
-      payment_status = 'partially_paid'
-    } else if (new Date(invoice.due_date) < new Date()) {
-      payment_status = 'overdue'
-    }
-    
-    updateInvoice(invoiceId, {
-      paid_amount,
-      remaining_amount,
-      payment_status,
-      paid_at: payment_status === 'paid' ? now() : undefined,
-    })
-  }, [invoices, invoicePayments])
+  const updateInvoicePaymentStatus = useCallback(
+    (invoiceId: string) => {
+      const invoice = invoices.find(i => i.id === invoiceId)
+      if (!invoice) return
+
+      const payments = invoicePayments.filter(p => p.invoice_id === invoiceId)
+      const paid_amount = payments.reduce((sum, p) => sum + p.amount, 0)
+      const remaining_amount = invoice.gross_amount - paid_amount
+
+      // Determine payment status
+      let payment_status: PaymentStatus = 'unpaid'
+
+      if (invoice.status === 'cancelled') {
+        payment_status = 'cancelled'
+      } else if (paid_amount >= invoice.gross_amount) {
+        payment_status = 'paid'
+      } else if (paid_amount > 0) {
+        payment_status = 'partially_paid'
+      } else if (new Date(invoice.due_date) < new Date()) {
+        payment_status = 'overdue'
+      }
+
+      updateInvoice(invoiceId, {
+        paid_amount,
+        remaining_amount,
+        payment_status,
+        paid_at: payment_status === 'paid' ? now() : undefined,
+      })
+    },
+    [invoices, invoicePayments],
+  )
 
   // Contractor CRUD
   const addContractor = useCallback((contractor: Omit<Contractor, 'id' | 'created_at'>): Contractor => {
@@ -545,20 +549,26 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateContractor = useCallback((id: string, updates: Partial<Contractor>) => {
-    setContractors(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c))
+    setContractors(prev => prev.map(c => (c.id === id ? { ...c, ...updates } : c)))
   }, [])
 
   const deleteContractor = useCallback((id: string) => {
     setContractors(prev => prev.filter(c => c.id !== id))
   }, [])
-  
-  const getCompanyContractors = useCallback((companyId: string): Contractor[] => {
-    return contractors.filter(c => c.company_id === companyId)
-  }, [contractors])
-  
-  const getContractorById = useCallback((id: string): Contractor | undefined => {
-    return contractors.find(c => c.id === id)
-  }, [contractors])
+
+  const getCompanyContractors = useCallback(
+    (companyId: string): Contractor[] => {
+      return contractors.filter(c => c.company_id === companyId)
+    },
+    [contractors],
+  )
+
+  const getContractorById = useCallback(
+    (id: string): Contractor | undefined => {
+      return contractors.find(c => c.id === id)
+    },
+    [contractors],
+  )
 
   // Product CRUD
   const addProduct = useCallback((product: Omit<Product, 'id' | 'created_at' | 'updated_at'>): Product => {
@@ -573,27 +583,36 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateProduct = useCallback((id: string, updates: Partial<Product>) => {
-    setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updates, updated_at: now() } : p))
+    setProducts(prev => prev.map(p => (p.id === id ? { ...p, ...updates, updated_at: now() } : p)))
   }, [])
 
-  const deleteProduct = useCallback((id: string) => {
-    // Check if product is used in any invoice items
-    const isUsed = invoices.some(i => i.items.some(item => item.product_id === id))
-    if (isUsed) {
-      // Instead of deleting, deactivate the product
-      updateProduct(id, { is_active: false })
-      return
-    }
-    setProducts(prev => prev.filter(p => p.id !== id))
-  }, [invoices])
+  const deleteProduct = useCallback(
+    (id: string) => {
+      // Check if product is used in any invoice items
+      const isUsed = invoices.some(i => i.items.some(item => item.product_id === id))
+      if (isUsed) {
+        // Instead of deleting, deactivate the product
+        updateProduct(id, { is_active: false })
+        return
+      }
+      setProducts(prev => prev.filter(p => p.id !== id))
+    },
+    [invoices],
+  )
 
-  const getCompanyProducts = useCallback((companyId: string): Product[] => {
-    return products.filter(p => p.company_id === companyId)
-  }, [products])
+  const getCompanyProducts = useCallback(
+    (companyId: string): Product[] => {
+      return products.filter(p => p.company_id === companyId)
+    },
+    [products],
+  )
 
-  const getProductById = useCallback((id: string): Product | undefined => {
-    return products.find(p => p.id === id)
-  }, [products])
+  const getProductById = useCallback(
+    (id: string): Product | undefined => {
+      return products.find(p => p.id === id)
+    },
+    [products],
+  )
 
   // Warehouse CRUD
   const addWarehouse = useCallback((warehouse: Omit<Warehouse, 'id' | 'created_at' | 'updated_at'>): Warehouse => {
@@ -608,27 +627,36 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateWarehouse = useCallback((id: string, updates: Partial<Warehouse>) => {
-    setWarehouses(prev => prev.map(w => w.id === id ? { ...w, ...updates, updated_at: now() } : w))
+    setWarehouses(prev => prev.map(w => (w.id === id ? { ...w, ...updates, updated_at: now() } : w)))
   }, [])
 
-  const getCompanyWarehouses = useCallback((companyId: string): Warehouse[] => {
-    return warehouses.filter(w => w.company_id === companyId)
-  }, [warehouses])
+  const getCompanyWarehouses = useCallback(
+    (companyId: string): Warehouse[] => {
+      return warehouses.filter(w => w.company_id === companyId)
+    },
+    [warehouses],
+  )
 
-  const getDefaultWarehouse = useCallback((companyId: string): Warehouse | undefined => {
-    return warehouses.find(w => w.company_id === companyId && w.is_default)
-  }, [warehouses])
+  const getDefaultWarehouse = useCallback(
+    (companyId: string): Warehouse | undefined => {
+      return warehouses.find(w => w.company_id === companyId && w.is_default)
+    },
+    [warehouses],
+  )
 
-  const ensureDefaultWarehouse = useCallback((companyId: string): Warehouse => {
-    const existing = getDefaultWarehouse(companyId)
-    if (existing) return existing
-    
-    return addWarehouse({
-      company_id: companyId,
-      name: 'Magazyn główny',
-      is_default: true,
-    })
-  }, [warehouses])
+  const ensureDefaultWarehouse = useCallback(
+    (companyId: string): Warehouse => {
+      const existing = getDefaultWarehouse(companyId)
+      if (existing) return existing
+
+      return addWarehouse({
+        company_id: companyId,
+        name: 'Magazyn główny',
+        is_default: true,
+      })
+    },
+    [warehouses],
+  )
 
   // Stock Movement CRUD
   const addStockMovement = useCallback((movement: Omit<StockMovement, 'id' | 'created_at'>): StockMovement => {
@@ -641,74 +669,101 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     return newMovement
   }, [])
 
-  const getProductStockMovements = useCallback((productId: string): StockMovement[] => {
-    return stockMovements.filter(m => m.product_id === productId)
-  }, [stockMovements])
+  const getProductStockMovements = useCallback(
+    (productId: string): StockMovement[] => {
+      return stockMovements.filter(m => m.product_id === productId)
+    },
+    [stockMovements],
+  )
 
-  const getCompanyStockMovements = useCallback((companyId: string): StockMovement[] => {
-    return stockMovements.filter(m => m.company_id === companyId)
-  }, [stockMovements])
+  const getCompanyStockMovements = useCallback(
+    (companyId: string): StockMovement[] => {
+      return stockMovements.filter(m => m.company_id === companyId)
+    },
+    [stockMovements],
+  )
 
-  const getWarehouseProductStock = useCallback((warehouseId: string, productId: string): number => {
-    const movements = stockMovements.filter(m => m.warehouse_id === warehouseId && m.product_id === productId)
-    const totalMovement = movements.reduce((sum, m) => sum + m.quantity_change, 0)
-    return Math.max(0, totalMovement)
-  }, [stockMovements])
+  const getWarehouseProductStock = useCallback(
+    (warehouseId: string, productId: string): number => {
+      const movements = stockMovements.filter(m => m.warehouse_id === warehouseId && m.product_id === productId)
+      const totalMovement = movements.reduce((sum, m) => sum + m.quantity_change, 0)
+      return Math.max(0, totalMovement)
+    },
+    [stockMovements],
+  )
 
   // Invoice Export/KSeF
-  const setInvoicePdfUrl = useCallback((invoiceId: string, url: string) => {
-    updateInvoice(invoiceId, { pdf_url: url })
-  }, [invoices])
+  const setInvoicePdfUrl = useCallback(
+    (invoiceId: string, url: string) => {
+      updateInvoice(invoiceId, { pdf_url: url })
+    },
+    [invoices],
+  )
 
-  const setInvoiceXmlUrl = useCallback((invoiceId: string, url: string) => {
-    updateInvoice(invoiceId, { xml_url: url })
-  }, [invoices])
+  const setInvoiceXmlUrl = useCallback(
+    (invoiceId: string, url: string) => {
+      updateInvoice(invoiceId, { xml_url: url })
+    },
+    [invoices],
+  )
 
-  const setInvoiceKsefStatus = useCallback((invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => {
-    const updates: any = { ksef_status: status }
-    if (upo) updates.ksef_upo = upo
-    if (reference) updates.ksef_reference_number = reference
-    if (error) updates.ksef_error = error
-    updateInvoice(invoiceId, updates)
-  }, [invoices])
+  const setInvoiceKsefStatus = useCallback(
+    (invoiceId: string, status: any, upo?: string, reference?: string, error?: string) => {
+      const updates: any = { ksef_status: status }
+      if (upo) updates.ksef_upo = upo
+      if (reference) updates.ksef_reference_number = reference
+      if (error) updates.ksef_error = error
+      updateInvoice(invoiceId, updates)
+    },
+    [invoices],
+  )
 
-  const prepareInvoiceForKsef = useCallback((invoiceId: string) => {
-    const invoice = invoices.find(i => i.id === invoiceId)
-    if (!invoice || invoice.status !== 'issued') {
-      console.error('Cannot prepare invoice for KSeF: not issued')
-      return
-    }
-    
-    // Ustaw status na ready_to_send
-    setInvoiceKsefStatus(invoiceId, 'ready_to_send')
-  }, [invoices])
+  const prepareInvoiceForKsef = useCallback(
+    (invoiceId: string) => {
+      const invoice = invoices.find(i => i.id === invoiceId)
+      if (!invoice || invoice.status !== 'issued') {
+        console.error('Cannot prepare invoice for KSeF: not issued')
+        return
+      }
+
+      // Ustaw status na ready_to_send
+      setInvoiceKsefStatus(invoiceId, 'ready_to_send')
+    },
+    [invoices],
+  )
 
   // WhatsApp/AI Invoice Creation
-  const createInvoiceDraftFromWhatsApp = useCallback((invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
-    const newInvoice: Invoice = {
-      ...invoice,
-      id: generateId('inv'),
-      created_at: now(),
-      updated_at: now(),
-    }
-    setInvoices(prev => [...prev, newInvoice])
-    
-    // Add activity log
-    addActivityLog({
-      company_id: invoice.company_id,
-      user_id: invoice.created_by,
-      action: 'create_invoice_draft_from_whatsapp',
-      related_entity_type: 'invoice',
-      related_entity_id: newInvoice.id,
-      description: `Draft invoice created from WhatsApp: ${invoice.description}`,
-    })
-    
-    return newInvoice
-  }, [])
+  const createInvoiceDraftFromWhatsApp = useCallback(
+    (invoice: Omit<Invoice, 'id' | 'created_at' | 'updated_at'>): Invoice => {
+      const newInvoice: Invoice = {
+        ...invoice,
+        id: generateId('inv'),
+        created_at: now(),
+        updated_at: now(),
+      }
+      setInvoices(prev => [...prev, newInvoice])
 
-  const getInvoicesBySource = useCallback((companyId: string, source: string): Invoice[] => {
-    return invoices.filter(i => i.company_id === companyId && i.source === source)
-  }, [invoices])
+      // Add activity log
+      addActivityLog({
+        company_id: invoice.company_id,
+        user_id: invoice.created_by,
+        action: 'create_invoice_draft_from_whatsapp',
+        related_entity_type: 'invoice',
+        related_entity_id: newInvoice.id,
+        description: `Draft invoice created from WhatsApp: ${invoice.description}`,
+      })
+
+      return newInvoice
+    },
+    [],
+  )
+
+  const getInvoicesBySource = useCallback(
+    (companyId: string, source: string): Invoice[] => {
+      return invoices.filter(i => i.company_id === companyId && i.source === source)
+    },
+    [invoices],
+  )
 
   // Document CRUD
   const addDocument = useCallback((document: Omit<Document, 'id' | 'created_at' | 'updated_at'>): Document => {
@@ -723,71 +778,86 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateDocument = useCallback((id: string, updates: Partial<Document>) => {
-    setDocuments(prev => prev.map(d => d.id === id ? { ...d, ...updates, updated_at: now() } : d))
+    setDocuments(prev => prev.map(d => (d.id === id ? { ...d, ...updates, updated_at: now() } : d)))
   }, [])
 
   const deleteDocument = useCallback((id: string) => {
     setDocuments(prev => prev.filter(d => d.id !== id))
   }, [])
 
-  const createSalesInvoiceDocument = useCallback((invoice: Invoice): Document => {
-    const doc = addDocument({
-      company_id: invoice.company_id,
-      document_type: 'sales_invoice',
-      status: 'received',
-      file_url: invoice.pdf_url || '',
-      file_name: `${invoice.invoice_number}.pdf`,
-      month: invoice.issue_date.substring(0, 7),
-      related_invoice_id: invoice.id,
-      ai_invoice_number: invoice.invoice_number,
-      ai_issue_date: invoice.issue_date,
-      ai_sale_date: invoice.sale_date,
-      ai_net_amount: invoice.net_amount,
-      ai_vat_amount: invoice.vat_amount,
-      ai_gross_amount: invoice.gross_amount,
-      ai_currency: invoice.currency,
-      uploaded_by: invoice.created_by,
-    })
-    
-    // Update invoice with document reference
-    updateInvoice(invoice.id, { related_document_id: doc.id })
-    
-    return doc
-  }, [addDocument, updateInvoice])
+  const createSalesInvoiceDocument = useCallback(
+    (invoice: Invoice): Document => {
+      const doc = addDocument({
+        company_id: invoice.company_id,
+        document_type: 'sales_invoice',
+        status: 'received',
+        file_url: invoice.pdf_url || '',
+        file_name: `${invoice.invoice_number}.pdf`,
+        month: invoice.issue_date.substring(0, 7),
+        related_invoice_id: invoice.id,
+        ai_invoice_number: invoice.invoice_number,
+        ai_issue_date: invoice.issue_date,
+        ai_sale_date: invoice.sale_date,
+        ai_net_amount: invoice.net_amount,
+        ai_vat_amount: invoice.vat_amount,
+        ai_gross_amount: invoice.gross_amount,
+        ai_currency: invoice.currency,
+        uploaded_by: invoice.created_by,
+      })
 
-  const linkInvoiceToDocument = useCallback((invoiceId: string, documentId: string) => {
-    updateInvoice(invoiceId, { related_document_id: documentId })
-    
-    const invoice = invoices.find(i => i.id === invoiceId)
-    if (invoice) {
-      updateDocument(documentId, { related_invoice_id: invoiceId })
-    }
-  }, [updateInvoice, updateDocument, invoices])
+      // Update invoice with document reference
+      updateInvoice(invoice.id, { related_document_id: doc.id })
 
-  const getInvoiceDocument = useCallback((invoiceId: string): Document | undefined => {
-    const invoice = invoices.find(i => i.id === invoiceId)
-    if (!invoice?.related_document_id) return undefined
-    return documents.find(d => d.id === invoice.related_document_id)
-  }, [invoices, documents])
+      return doc
+    },
+    [addDocument, updateInvoice],
+  )
 
-  const getInvoicesByDocument = useCallback((documentId: string): Invoice[] => {
-    return invoices.filter(i => i.related_document_id === documentId)
-  }, [invoices])
+  const linkInvoiceToDocument = useCallback(
+    (invoiceId: string, documentId: string) => {
+      updateInvoice(invoiceId, { related_document_id: documentId })
+
+      const invoice = invoices.find(i => i.id === invoiceId)
+      if (invoice) {
+        updateDocument(documentId, { related_invoice_id: invoiceId })
+      }
+    },
+    [updateInvoice, updateDocument, invoices],
+  )
+
+  const getInvoiceDocument = useCallback(
+    (invoiceId: string): Document | undefined => {
+      const invoice = invoices.find(i => i.id === invoiceId)
+      if (!invoice?.related_document_id) return undefined
+      return documents.find(d => d.id === invoice.related_document_id)
+    },
+    [invoices, documents],
+  )
+
+  const getInvoicesByDocument = useCallback(
+    (documentId: string): Invoice[] => {
+      return invoices.filter(i => i.related_document_id === documentId)
+    },
+    [invoices],
+  )
 
   // MonthlyPeriod CRUD
-  const addMonthlyPeriod = useCallback((period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>): MonthlyAccountingPeriod => {
-    const newPeriod: MonthlyAccountingPeriod = {
-      ...period,
-      id: generateId('period'),
-      created_at: now(),
-      updated_at: now(),
-    }
-    setMonthlyPeriods(prev => [...prev, newPeriod])
-    return newPeriod
-  }, [])
+  const addMonthlyPeriod = useCallback(
+    (period: Omit<MonthlyAccountingPeriod, 'id' | 'created_at' | 'updated_at'>): MonthlyAccountingPeriod => {
+      const newPeriod: MonthlyAccountingPeriod = {
+        ...period,
+        id: generateId('period'),
+        created_at: now(),
+        updated_at: now(),
+      }
+      setMonthlyPeriods(prev => [...prev, newPeriod])
+      return newPeriod
+    },
+    [],
+  )
 
   const updateMonthlyPeriod = useCallback((id: string, updates: Partial<MonthlyAccountingPeriod>) => {
-    setMonthlyPeriods(prev => prev.map(p => p.id === id ? { ...p, ...updates, updated_at: now() } : p))
+    setMonthlyPeriods(prev => prev.map(p => (p.id === id ? { ...p, ...updates, updated_at: now() } : p)))
   }, [])
 
   // Approval CRUD
@@ -803,7 +873,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateApproval = useCallback((id: string, updates: Partial<Approval>) => {
-    setApprovals(prev => prev.map(a => a.id === id ? { ...a, ...updates, updated_at: now() } : a))
+    setApprovals(prev => prev.map(a => (a.id === id ? { ...a, ...updates, updated_at: now() } : a)))
   }, [])
 
   const deleteApproval = useCallback((id: string) => {
@@ -822,7 +892,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateWhatsAppMessage = useCallback((id: string, updates: Partial<WhatsAppMessage>) => {
-    setWhatsappMessages(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m))
+    setWhatsappMessages(prev => prev.map(m => (m.id === id ? { ...m, ...updates } : m)))
   }, [])
 
   // Notification CRUD
@@ -837,7 +907,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const markNotificationRead = useCallback((id: string) => {
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true, read_at: now() } : n))
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true, read_at: now() } : n)))
   }, [])
 
   const deleteNotification = useCallback((id: string) => {
@@ -867,7 +937,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const resolveMissingDocument = useCallback((id: string) => {
-    setMissingDocuments(prev => prev.map(m => m.id === id ? { ...m, resolved: true, resolved_at: now() } : m))
+    setMissingDocuments(prev => prev.map(m => (m.id === id ? { ...m, resolved: true, resolved_at: now() } : m)))
   }, [])
 
   // Helper functions
@@ -877,75 +947,101 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
   const getDocumentById = useCallback((id: string) => documents.find(d => d.id === id), [documents])
   const getApprovalById = useCallback((id: string) => approvals.find(a => a.id === id), [approvals])
 
-  const getUserCompanies = useCallback((userId: string): Company[] => {
-    const companyIds = new Set(companyUsers
-      .filter(cu => cu.user_id === userId)
-      .map(cu => cu.company_id))
-    return uniqueById(companies.filter(c => companyIds.has(c.id)))
-  }, [companyUsers, companies])
+  const getUserCompanies = useCallback(
+    (userId: string): Company[] => {
+      const companyIds = new Set(companyUsers.filter(cu => cu.user_id === userId).map(cu => cu.company_id))
+      return uniqueById(companies.filter(c => companyIds.has(c.id)))
+    },
+    [companyUsers, companies],
+  )
 
-  const getUserRoleInCompany = useCallback((userId: string, companyId: string): UserRole | undefined => {
-    const cu = companyUsers.find(cu => cu.user_id === userId && cu.company_id === companyId)
-    // rola z bazy (company_users.role) jest w obiekcie wczytanym z DB, poza typem CompanyUser
-    return (cu as (CompanyUser & { role?: UserRole }) | undefined)?.role
-  }, [companyUsers])
+  const getUserRoleInCompany = useCallback(
+    (userId: string, companyId: string): UserRole | undefined => {
+      const cu = companyUsers.find(cu => cu.user_id === userId && cu.company_id === companyId)
+      // rola z bazy (company_users.role) jest w obiekcie wczytanym z DB, poza typem CompanyUser
+      return (cu as (CompanyUser & { role?: UserRole }) | undefined)?.role
+    },
+    [companyUsers],
+  )
 
-  const getCompanyUsers = useCallback((companyId: string): (CompanyUser & { user: User })[] => {
-    return companyUsers
-      .filter(cu => cu.company_id === companyId)
-      .map(cu => ({
-        ...cu,
-        user: users.find(u => u.id === cu.user_id)!,
-      }))
-      .filter(cu => cu.user)
-  }, [companyUsers, users])
+  const getCompanyUsers = useCallback(
+    (companyId: string): (CompanyUser & { user: User })[] => {
+      return companyUsers
+        .filter(cu => cu.company_id === companyId)
+        .map(cu => ({
+          ...cu,
+          user: users.find(u => u.id === cu.user_id)!,
+        }))
+        .filter(cu => cu.user)
+    },
+    [companyUsers, users],
+  )
 
-  const getCompanyDocuments = useCallback((companyId: string, month?: string): Document[] => {
-    return documents.filter(d =>
-      d.company_id === companyId &&
-      (month ? d.month === month : true)
-    )
-  }, [documents])
+  const getCompanyDocuments = useCallback(
+    (companyId: string, month?: string): Document[] => {
+      return documents.filter(d => d.company_id === companyId && (month ? d.month === month : true))
+    },
+    [documents],
+  )
 
-  const getCompanyInvoices = useCallback((companyId: string): Invoice[] => {
-    return invoices.filter(i => i.company_id === companyId)
-  }, [invoices])
+  const getCompanyInvoices = useCallback(
+    (companyId: string): Invoice[] => {
+      return invoices.filter(i => i.company_id === companyId)
+    },
+    [invoices],
+  )
 
-  const getCompanyPeriod = useCallback((companyId: string, month: string): MonthlyAccountingPeriod | undefined => {
-    return monthlyPeriods.find(p => p.company_id === companyId && p.month === month)
-  }, [monthlyPeriods])
+  const getCompanyPeriod = useCallback(
+    (companyId: string, month: string): MonthlyAccountingPeriod | undefined => {
+      return monthlyPeriods.find(p => p.company_id === companyId && p.month === month)
+    },
+    [monthlyPeriods],
+  )
 
-  const getCompanyApprovals = useCallback((companyId: string): Approval[] => {
-    return approvals.filter(a => a.company_id === companyId)
-  }, [approvals])
+  const getCompanyApprovals = useCallback(
+    (companyId: string): Approval[] => {
+      return approvals.filter(a => a.company_id === companyId)
+    },
+    [approvals],
+  )
 
   const getPendingApprovals = useCallback((): Approval[] => {
     return approvals.filter(a => a.status === 'new' || a.status === 'in_progress')
   }, [approvals])
 
-  const getCompanyMissingDocuments = useCallback((companyId: string, month?: string): MissingDocument[] => {
-    return missingDocuments.filter(m =>
-      m.company_id === companyId &&
-      !m.resolved &&
-      (month ? m.month === month : true)
-    )
-  }, [missingDocuments])
+  const getCompanyMissingDocuments = useCallback(
+    (companyId: string, month?: string): MissingDocument[] => {
+      return missingDocuments.filter(
+        m => m.company_id === companyId && !m.resolved && (month ? m.month === month : true),
+      )
+    },
+    [missingDocuments],
+  )
 
-  const getCompanyWhatsAppMessages = useCallback((companyId: string): WhatsAppMessage[] => {
-    return whatsappMessages.filter(m => m.company_id === companyId)
-  }, [whatsappMessages])
+  const getCompanyWhatsAppMessages = useCallback(
+    (companyId: string): WhatsAppMessage[] => {
+      return whatsappMessages.filter(m => m.company_id === companyId)
+    },
+    [whatsappMessages],
+  )
 
   const getUnhandledWhatsAppMessages = useCallback((): WhatsAppMessage[] => {
     return whatsappMessages.filter(m => m.needs_human && !m.human_handled)
   }, [whatsappMessages])
 
-  const getCompanyActivityLogs = useCallback((companyId: string): ActivityLog[] => {
-    return activityLogs.filter(l => l.company_id === companyId)
-  }, [activityLogs])
+  const getCompanyActivityLogs = useCallback(
+    (companyId: string): ActivityLog[] => {
+      return activityLogs.filter(l => l.company_id === companyId)
+    },
+    [activityLogs],
+  )
 
-  const getUserNotifications = useCallback((userId: string): Notification[] => {
-    return notifications.filter(n => n.user_id === userId)
-  }, [notifications])
+  const getUserNotifications = useCallback(
+    (userId: string): Notification[] => {
+      return notifications.filter(n => n.user_id === userId)
+    },
+    [notifications],
+  )
 
   // Load user's companies from database
   const loadUserCompaniesFromDb = useCallback(async (userId: string): Promise<void> => {
@@ -955,7 +1051,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
         console.error('Failed to load companies from DB:', response.status)
         return
       }
-      
+
       const data = await response.json()
       if (data.success && data.companies) {
         // Merge database companies with existing companies (avoid duplicates by ID)
@@ -981,10 +1077,11 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           superadmin_access: c.superadmin_access === true,
           is_demo: c.is_demo === true,
           demo_kind: (c.demo_kind as string | null) ?? null,
+          is_platform: isMiskPlatformCompany(c.id as string),
           created_at: c.created_at || new Date().toISOString(),
           updated_at: c.updated_at || new Date().toISOString(),
         }))
-        
+
         // Also create company_user entries
         const dbCompanyUsers = data.companies.map((c: Record<string, unknown>) => ({
           id: `cu-db-${c.id}-${userId}`,
@@ -992,7 +1089,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           user_id: userId,
           role: (c.role || 'company_owner') as UserRole,
         }))
-        
+
         // Baza jest źródłem prawdy dla firm tego użytkownika: podmienia jego przypisania w całości,
         // żeby firmy usunięte (ukryte) albo stare wpisy z pamięci przeglądarki znikały z przełącznika firm.
         const dbById = new Map<string, Company>(dbCompanies.map((c: Company) => [c.id, c]))
@@ -1003,11 +1100,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
           return uniqueById([...updated, ...added])
         })
 
-        setCompanyUsers(prev => uniqueById([
-          ...prev.filter(cu => cu.user_id !== userId),
-          ...dbCompanyUsers,
-        ]))
-
+        setCompanyUsers(prev => uniqueById([...prev.filter(cu => cu.user_id !== userId), ...dbCompanyUsers]))
       }
     } catch (error) {
       console.error('Error loading companies from DB:', error)
@@ -1120,11 +1213,7 @@ export function DataStoreProvider({ children }: { children: ReactNode }) {
     loadUserCompaniesFromDb,
   }
 
-  return (
-    <DataStoreContext.Provider value={store}>
-      {children}
-    </DataStoreContext.Provider>
-  )
+  return <DataStoreContext.Provider value={store}>{children}</DataStoreContext.Provider>
 }
 
 export function useDataStore() {

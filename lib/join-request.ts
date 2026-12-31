@@ -1,4 +1,5 @@
 import { hasCompanyCodeLength } from '@/lib/country/ua/ids'
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { appUrl, exactILike, teamManagerEmails, trySendEmail } from '@/lib/team-server'
 import { normalizePhone } from '@/lib/phone'
@@ -6,13 +7,14 @@ import { sendPushToUser } from '@/lib/push/send'
 import { withCompany } from '@/lib/company-link'
 import { sendWhatsAppText, sessionOpen, whatsappConfigured } from '@/lib/whatsapp/send'
 import { cleanPosition } from '@/lib/join-positions'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Prośba o dołączenie do istniejącej firmy (ten sam NIP).
  *
  * Zasada bezpieczeństwa: podanie NIP-u firmy, która już jest w systemie, NIGDY nie daje dostępu do jej danych.
  * Powstaje tylko prośba do właściciela; dostęp (rola i zakres) nadaje właściciel albo administrator
- * w „Użytkownicy i uprawnienia”. Do tego czasu nowa osoba ma wyłącznie własne, puste konto.
+ * w „Dostępy firmy”. Do tego czasu nowa osoba ma wyłącznie własne, puste konto.
  */
 
 export interface JoinRequester {
@@ -28,19 +30,24 @@ export type JoinRequestResult =
   | { status: 'not_found' }
   | { status: 'error'; error: string }
 
-/** Firma (nieusunięta) o tym kodzie: ЄДРПОУ (8 cyfr) albo РНОКПП (10), bez kresek i spacji. */
-export async function findCompanyByNip(nip: string): Promise<{ id: string; name: string } | null> {
+/** Firma (nieusunięta) o tym NIP; NIP bez kresek i spacji. */
+export async function findCompanyByNip(
+  nip: string,
+): Promise<{ id: string; name: string; unverified?: boolean } | null> {
   const clean = nip.replace(/\D/g, '')
   if (!hasCompanyCodeLength(clean)) return null
   const { data } = await createServiceRoleClient()
     .from('companies')
-    .select('id, name, created_at')
+    .select('id, name, created_at, owner_verified_at, is_demo')
     .eq('nip', clean)
     .is('deleted_at', null)
     .order('created_at', { ascending: true })
     .limit(1)
   const c = data?.[0]
-  return c ? { id: c.id as string, name: c.name as string } : null
+  if (!c) return null
+  // Firma bez potwierdzonego właściciela (KSeF, bank, superadmin): możliwe zajęcie cudzego NIP-u (D2-02)
+  const unverified = !c.is_demo && !c.owner_verified_at && 'owner_verified_at' in c
+  return { id: c.id as string, name: c.name as string, ...(unverified ? { unverified: true } : {}) }
 }
 
 /** Tworzy prośbę o dostęp do firmy i powiadamia właściciela. Nie dodaje nikogo do firmy. */
@@ -74,7 +81,7 @@ export async function requestJoinCompany(
   if (error) {
     // unikalny indeks: prośba tej osoby do tej firmy już czeka
     if (error.code === '23505') return { status: 'already_pending', companyId: company.id, companyName: company.name }
-    return { status: 'error', error: error.message }
+    return { status: 'error', error: safeErrorText(error.message) }
   }
 
   await notifyOwnersAboutJoinRequest(company, user, msg, pos).catch(e =>
@@ -91,7 +98,12 @@ export async function ownersOf(companyId: string) {
     .select('user_id, role, users:user_id (id, email, phone)')
     .eq('company_id', companyId)
     .in('role', ['company_owner', 'owner'])
-  return ((data ?? []) as unknown as { user_id: string; users: { id: string; email: string | null; phone: string | null } | null }[])
+  return (
+    (data ?? []) as unknown as {
+      user_id: string
+      users: { id: string; email: string | null; phone: string | null } | null
+    }[]
+  )
     .map(r => r.users)
     .filter((u): u is { id: string; email: string | null; phone: string | null } => !!u)
 }
@@ -104,7 +116,7 @@ export async function notifyOwnersAboutJoinRequest(
 ) {
   const supabase = createServiceRoleClient()
   const owners = await ownersOf(company.id)
-  const link = '/users'
+  const link = '/client/my-accountants'
   const title = `Prośba o dostęp: ${user.name}`
   const text =
     `${user.name} (${user.email}) podał(a) NIP Twojej firmy ${company.name} i prosi o dołączenie do niej.` +
@@ -135,9 +147,13 @@ export async function notifyOwnersAboutJoinRequest(
   // 3) Powiadomienie push na urządzenia właściciela
   await Promise.all(
     owners.map(o =>
-      sendPushToUser(o.id, { title, body: `${user.name} prosi o dostęp do ${company.name}`, url: link, companyId: company.id, tag: 'join-request' }).catch(
-        () => 0,
-      ),
+      sendPushToUser(o.id, {
+        title,
+        body: `${user.name} prosi o dostęp do ${company.name}`,
+        url: link,
+        companyId: company.id,
+        tag: 'join-request',
+      }).catch(() => 0),
     ),
   )
 
@@ -174,13 +190,33 @@ export function requestMeta(req: Request): AttemptMeta {
 /** Krótki opis urządzenia z user-agenta, np. „Chrome, Windows”. */
 export function describeDevice(ua: string | null | undefined): string {
   if (!ua) return 'nieznane urządzenie'
-  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'przeglądarka'
-  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'system nieznany'
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Firefox\//.test(ua)
+          ? 'Firefox'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : 'przeglądarka'
+  const os = /iPhone|iPad/.test(ua)
+    ? 'iOS'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /Windows/.test(ua)
+        ? 'Windows'
+        : /Mac OS X/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : 'system nieznany'
   return `${browser}, ${os}`
 }
 
 export interface NipAttempt {
-  company: { id: string; name: string }
+  company: { id: string; name: string; unverified?: boolean }
   nip: string
   name: string | null
   email: string | null
@@ -196,7 +232,7 @@ export interface NipAttempt {
 
 /** Treść „kto, kiedy, skąd” – ta sama dla właściciela i superadmina. */
 export function attemptDetailsText(a: NipAttempt, at = new Date()): string {
-  const when = at.toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' })
+  const when = at.toLocaleString(APP_LOCALE, { timeZone: APP_TIME_ZONE })
   return [
     `Kto: ${a.name ?? 'nie podano'}`,
     `E-mail: ${a.email ?? 'nie podano'}`,
@@ -264,19 +300,30 @@ export async function reportNipAttempt(a: NipAttempt): Promise<{ repeated: boole
   const text =
     `Ktoś podał NIP firmy, która już jest w systemie. Nie dostał dostępu do jej danych.\n\n` +
     attemptDetailsText({ ...a, email }) +
+    (a.company.unverified
+      ? `\n\nUWAGA: właściciel tej firmy nie potwierdził jeszcze, że NIP należy do niego (KSeF, bank). ` +
+        `Jeśli ta osoba jest prawdziwym właścicielem, sprawdź firmę w panelu superadmina → „Potwierdzenie firm”.`
+      : '') +
     `\n\n${a.joinRequested ? 'Właściciel firmy dostał pytanie, czy chce dodać tę osobę.' : 'Osoba nie wysłała prośby o dołączenie.'}` +
     `\nWszystkie próby: panel superadmina → „Próby NIP”.`
   const to = (admins ?? []).map(x => x.email as string).filter(Boolean)
   await trySendEmail(to, title, text, { label: 'Otwórz panel superadmina', url: `${appUrl()}/nimda` })
   await Promise.all(
-    (admins ?? []).map(x => sendPushToUser(x.id as string, { title, body: `${who}: ${a.company.name}`, url: '/nimda', tag: 'nip-attempt' }).catch(() => 0)),
+    (admins ?? []).map(x =>
+      sendPushToUser(x.id as string, {
+        title,
+        body: `${who}: ${a.company.name}`,
+        url: '/nimda',
+        tag: 'nip-attempt',
+      }).catch(() => 0),
+    ),
   )
   return { repeated, flood }
 }
 
 /**
  * Rejestracja: osoba (jeszcze bez konta) podała NIP firmy z systemu. Właściciel dostaje pytanie,
- * czy chce ją dodać – jeśli tak, wysyła zaproszenie na jej adres w „Użytkownicy i uprawnienia”.
+ * czy chce ją dodać – jeśli tak, wysyła zaproszenie na jej adres w „Dostępy firmy”.
  * Osoba nie dostaje żadnego dostępu ani nazwy firmy.
  */
 export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
@@ -285,12 +332,12 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
   const name = a.name ?? 'Ktoś'
   const email = a.email ?? ''
   const owners = await ownersOf(company.id)
-  const link = '/users'
+  const link = '/client/my-accountants'
   const title = `Ktoś chce dołączyć do firmy: ${name}`
   const text =
     `Ktoś zakłada konto i podał NIP Twojej firmy ${company.name}. Ta osoba NIE ma dostępu do danych firmy.\n\n` +
     attemptDetailsText(a) +
-    `\n\nTa osoba jest już na liście „Osoby z dostępem” w „Użytkownicy i uprawnienia” jako oczekująca. ` +
+    `\n\nTa osoba jest już na liście „Osoby z dostępem” w „Dostępy firmy” jako oczekująca. ` +
     `Jeśli chcesz ją dodać, zaznacz, do czego ma mieć dostęp, i kliknij „Zatwierdź” – dostanie e-mail i WhatsApp, że może się zalogować. ` +
     `Jeśli jej nie znasz albo to podejrzana próba, kliknij „Odrzuć” – superadmin też dostał tę informację.`
 
@@ -312,7 +359,13 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
   })
   await Promise.all(
     owners.map(o =>
-      sendPushToUser(o.id, { title, body: `${name} (${email}) podał(a) NIP ${company.name}`, url: link, companyId: company.id, tag: 'signup-attempt' }).catch(() => 0),
+      sendPushToUser(o.id, {
+        title,
+        body: `${name} (${email}) podał(a) NIP ${company.name}`,
+        url: link,
+        companyId: company.id,
+        tag: 'signup-attempt',
+      }).catch(() => 0),
     ),
   )
   if (whatsappConfigured()) {
@@ -336,7 +389,13 @@ export async function notifyOwnersAboutSignupAttempt(a: NipAttempt) {
 export async function handleSignupNipAttempt(
   company: { id: string; name: string },
   nip: string,
-  person: { name: string | null; email: string | null; phone: string | null; position?: string | null; message?: string | null },
+  person: {
+    name: string | null
+    email: string | null
+    phone: string | null
+    position?: string | null
+    message?: string | null
+  },
   meta: AttemptMeta,
 ): Promise<{ notified: boolean }> {
   const email = (person.email ?? '').trim().toLowerCase()
@@ -380,7 +439,7 @@ export async function handleSignupNipAttempt(
           `Prośba czeka w Dostępach firmy – zatwierdź z wybranymi uprawnieniami albo odrzuć.`,
         type: 'system',
         status: 'unread',
-        metadata: { kind: 'signup_nip_attempt', email, link: '/users' },
+        metadata: { kind: 'signup_nip_attempt', email, link: '/client/my-accountants' },
       })
     if (error) console.error('[signup-attempt] dzwonek (uzupełnienie):', error.message)
   }

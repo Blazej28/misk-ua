@@ -2,7 +2,16 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, ClipboardCheck, ClipboardList, FileSignature, FileText, Loader2, Reply, Stamp } from 'lucide-react'
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
+  FileSignature,
+  FileText,
+  Loader2,
+  Reply,
+  Stamp,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -36,8 +45,10 @@ export interface MailProtocol {
 export async function protocolReplyFiles(p: MailProtocol): Promise<File[]> {
   const list: { url: string; name: string }[] = []
   if (p.signed?.url) list.push({ url: p.signed.url, name: p.signed.name })
-  if (p.signed?.signedUrl && p.signed.signedUrl !== p.signed.url) list.push({ url: p.signed.signedUrl, name: p.signed.signedName || p.signed.name })
-  if (!list.length) list.push({ url: p.previewUrl.replace(/([?&])inline=1&?/, '$1').replace(/[?&]$/, ''), name: p.name })
+  if (p.signed?.signedUrl && p.signed.signedUrl !== p.signed.url)
+    list.push({ url: p.signed.signedUrl, name: p.signed.signedName || p.signed.name })
+  if (!list.length)
+    list.push({ url: p.previewUrl.replace(/([?&])inline=1&?/, '$1').replace(/[?&]$/, ''), name: p.name })
   const out: File[] = []
   for (const f of list) {
     const r = await fetch(f.url)
@@ -104,9 +115,17 @@ export function MailProtocolDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'move', signed_both: !!protocol.bothSigned || !!signed }),
       })
-      const j = (await res.json().catch(() => ({}))) as { protocolId?: string; number?: string; existing?: boolean; error?: string }
+      const j = (await res.json().catch(() => ({}))) as {
+        protocolId?: string
+        number?: string
+        existing?: boolean
+        error?: string
+      }
       if (!res.ok || !j.protocolId) throw new Error(j.error || MT.protocolToProtocols)
-      toast.success(j.existing ? MT.protocolInProtocolsExisting(j.number ?? '') : MT.protocolInProtocols(j.number ?? ''), { id: t })
+      toast.success(
+        j.existing ? MT.protocolInProtocolsExisting(j.number ?? '') : MT.protocolInProtocols(j.number ?? ''),
+        { id: t },
+      )
       onChange({ ...protocol, saved: { id: j.protocolId, number: j.number ?? '' } })
     } catch (e) {
       toast.error((e as Error).message, { id: t, duration: 10000 })
@@ -159,7 +178,9 @@ export function MailProtocolDialog({
           <ol className="grid gap-2 md:grid-cols-3">
             <li className="flex flex-col gap-2 rounded-xl border p-3">
               <span className="text-sm font-semibold">1. {MT.protocolStepSign}</span>
-              <span className="text-xs text-muted-foreground">{protocol?.isPdf ? MT.protocolSignHint : MT.protocolSignPdfOnly}</span>
+              <span className="text-xs text-muted-foreground">
+                {protocol?.isPdf ? MT.protocolSignHint : MT.protocolSignPdfOnly}
+              </span>
               {signed && (
                 <span className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                   {signed.eSigned ? <FileSignature className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
@@ -175,12 +196,19 @@ export function MailProtocolDialog({
                   />
                   <span>
                     <span className="font-medium">{MT.protocolBothSigned}</span>
-                    {protocol?.bothSigned && <span className="block text-xs text-muted-foreground">{MT.protocolBothSignedHint}</span>}
+                    {protocol?.bothSigned && (
+                      <span className="block text-xs text-muted-foreground">{MT.protocolBothSignedHint}</span>
+                    )}
                   </span>
                 </label>
               )}
               {!signed?.eSigned && !protocol?.bothSigned && (
-                <Button variant="outline" className="mt-auto w-fit" disabled={!protocol?.isPdf || !companyId} onClick={() => setStampOpen(true)}>
+                <Button
+                  variant="outline"
+                  className="mt-auto w-fit"
+                  disabled={!protocol?.isPdf || !companyId}
+                  onClick={() => setStampOpen(true)}
+                >
                   <Stamp className="mr-2 h-4 w-4" />
                   {signed ? MT.protocolSignAgain : MT.protocolSign}
                 </Button>
@@ -188,15 +216,26 @@ export function MailProtocolDialog({
             </li>
             <li className="flex flex-col gap-2 rounded-xl border p-3">
               <span className="text-sm font-semibold">2. {MT.protocolStepReply}</span>
-              <span className="text-xs text-muted-foreground">{signed ? MT.protocolReplyHint : protocol?.bothSigned ? MT.protocolReplyBoth : MT.protocolReplyUnsigned}</span>
+              <span className="text-xs text-muted-foreground">
+                {signed ? MT.protocolReplyHint : protocol?.bothSigned ? MT.protocolReplyBoth : MT.protocolReplyUnsigned}
+              </span>
               {protocol?.replied ? (
                 <span className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-4 w-4" />
                   {MT.protocolReplied}
                 </span>
               ) : (
-                <Button variant={signed || protocol?.bothSigned ? 'default' : 'outline'} className="mt-auto w-fit" onClick={() => protocol && reply(protocol)} disabled={!!busy || !onReply}>
-                  {busy === 'reply' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Reply className="mr-2 h-4 w-4" />}
+                <Button
+                  variant={signed || protocol?.bothSigned ? 'default' : 'outline'}
+                  className="mt-auto w-fit"
+                  onClick={() => protocol && reply(protocol)}
+                  disabled={!!busy || !onReply}
+                >
+                  {busy === 'reply' ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Reply className="mr-2 h-4 w-4" />
+                  )}
                   {busy === 'reply' ? MT.protocolReplyBusy : MT.protocolReply}
                 </Button>
               )}
@@ -204,8 +243,17 @@ export function MailProtocolDialog({
             <li className="flex flex-col gap-2 rounded-xl border p-3">
               <span className="text-sm font-semibold">3. {MT.protocolStepInvoice}</span>
               <span className="text-xs text-muted-foreground">{MT.protocolInvoiceHint}</span>
-              <Button className="mt-auto w-fit" variant={signed ? 'outline' : 'default'} onClick={invoice} disabled={!!busy}>
-                {busy === 'invoice' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+              <Button
+                className="mt-auto w-fit"
+                variant={signed ? 'outline' : 'default'}
+                onClick={invoice}
+                disabled={!!busy}
+              >
+                {busy === 'invoice' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <FileText className="mr-2 h-4 w-4" />
+                )}
                 {MT.protocolInvoice}
               </Button>
             </li>
@@ -215,13 +263,30 @@ export function MailProtocolDialog({
               <span className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
                 {MT.protocolInProtocols(protocol.saved.number)}
-                <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { onClose(); router.push(`/invoices/protokoly-robot/${protocol.saved?.id}`) }}>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0"
+                  onClick={() => {
+                    onClose()
+                    router.push(`/invoices/protokoly-robot/${protocol.saved?.id}`)
+                  }}
+                >
                   {MT.protocolOpenProtocol}
                 </Button>
               </span>
             ) : (
-              <Button variant="outline" onClick={toProtocols} disabled={!!busy || !protocol} title={MT.protocolToProtocolsHint}>
-                {busy === 'protocols' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ClipboardList className="mr-2 h-4 w-4" />}
+              <Button
+                variant="outline"
+                onClick={toProtocols}
+                disabled={!!busy || !protocol}
+                title={MT.protocolToProtocolsHint}
+              >
+                {busy === 'protocols' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <ClipboardList className="mr-2 h-4 w-4" />
+                )}
                 {MT.protocolToProtocols}
               </Button>
             )}

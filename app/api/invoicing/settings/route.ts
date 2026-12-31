@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { bankVisibility, withoutBalance } from '@/lib/bank/accountant-visibility'
+import { canSeeBankBalance, guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { isTeamAdminRole } from '@/lib/team'
+import { isAccountantFor } from '@/lib/tax/access'
 import {
   DEFAULT_CORRECTION_PATTERN,
   DEFAULT_NUMBER_PATTERN,
@@ -13,6 +16,7 @@ import { normalizeBdo } from '@/lib/invoicing/bdo'
 import { cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
 import { detectFromKsef, previewNextNumber, usedSeqFloor } from '@/lib/invoicing/ksef-numbering'
 import { numberingContext, seriesOptions } from '@/lib/invoicing/number-series'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,9 +67,13 @@ export async function GET(request: NextRequest) {
   if (settings.error) return dbError(settings.error.message)
   if (accounts.error) return dbError(accounts.error.message)
   // Rachunki oznaczone „to nie jest rachunek firmy” nie trafiają na faktury ani do wyboru
-  const bankAccounts = (accounts.data ?? []).filter((a: { status?: string }) => a.status !== 'rejected')
+  // Salda tylko dla osoby z uprawnieniem „Stan konta” i tylko z rachunków, które księgowa może widzieć (audyt P1-02)
+  const [vis, balances] = await Promise.all([bankVisibility(companyId!, g.access), canSeeBankBalance(companyId)])
+  const bankAccounts = (accounts.data ?? [])
+    .filter((a: { status?: string }) => a.status !== 'rejected')
+    .map(a => (balances && vis.sees(a.id) ? a : withoutBalance(a)))
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   // Wzór wykryty z faktur sprzedaży w KSeF — domyślny, dopóki ustawienia nie są zapisane
   const [detected, ctx] = await Promise.all([detectFromKsef(supabase, companyId!), numberingContext(companyId!)])
   const base = {
@@ -110,18 +118,43 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = body.company_id as string | undefined
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
 
-  const reset = (['monthly', 'yearly', 'never'].includes(String(body.number_reset))
-    ? body.number_reset
-    : 'monthly') as NumberReset
+  const reset = (
+    ['monthly', 'yearly', 'never'].includes(String(body.number_reset)) ? body.number_reset : 'monthly'
+  ) as NumberReset
   const pattern = String(body.number_pattern ?? DEFAULT_NUMBER_PATTERN).trim()
   const corr = String(body.correction_pattern ?? DEFAULT_CORRECTION_PATTERN).trim()
   const err = validateNumberPattern(pattern, reset) ?? validateNumberPattern(corr, reset)
   if (err) return NextResponse.json({ error: err }, { status: 400 })
   if (pattern === corr) {
-    return NextResponse.json({ error: 'Wzór korekt musi różnić się od wzoru faktur (np. przedrostkiem KOR/).' }, { status: 400 })
+    return NextResponse.json(
+      { error: 'Wzór korekt musi różnić się od wzoru faktur (np. przedrostkiem KOR/).' },
+      { status: 400 },
+    )
+  }
+
+  // Numeracja faktur (wzory, reset, ostatni numer) wpływa na ciągłość numerów: zmienia ją właściciel, administrator
+  // albo księgowa – samo uprawnienie „Faktury” wystarcza do pozostałych ustawień (audyt A2-07)
+  if (!g.access.isSuperAdmin && !isTeamAdminRole(g.access.role) && !isAccountantFor(g.access)) {
+    const { data: cur } = await createServiceRoleClient()
+      .from('invoice_settings')
+      .select('number_pattern, number_reset, correction_pattern')
+      .eq('company_id', companyId!)
+      .maybeSingle()
+    const was = {
+      number_pattern: cur?.number_pattern ?? DEFAULTS.number_pattern,
+      number_reset: cur?.number_reset ?? DEFAULTS.number_reset,
+      correction_pattern: cur?.correction_pattern ?? DEFAULTS.correction_pattern,
+    }
+    const lastSet =
+      body.last_used_number !== undefined && body.last_used_number !== null && body.last_used_number !== ''
+    if (lastSet || pattern !== was.number_pattern || reset !== was.number_reset || corr !== was.correction_pattern)
+      return NextResponse.json(
+        { error: 'Numerację faktur zmienia właściciel, administrator firmy albo księgowa.' },
+        { status: 403 },
+      )
   }
 
   const bdo = normalizeBdo(body.bdo_number)
@@ -135,7 +168,9 @@ export async function PUT(request: NextRequest) {
     number_reset: reset,
     correction_pattern: corr,
     default_payment_days: Number.isFinite(days) ? Math.min(Math.max(days, 0), 365) : 14,
-    default_payment_method: ['transfer', 'cash', 'card', 'compensation', 'other'].includes(String(body.default_payment_method))
+    default_payment_method: ['transfer', 'cash', 'card', 'compensation', 'other'].includes(
+      String(body.default_payment_method),
+    )
       ? String(body.default_payment_method)
       : 'transfer',
     default_place_of_issue: str(body.default_place_of_issue),
@@ -150,7 +185,11 @@ export async function PUT(request: NextRequest) {
     updated_at: new Date().toISOString(),
   }
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('invoice_settings').upsert(row, { onConflict: 'company_id' }).select().single()
+  const { data, error } = await supabase
+    .from('invoice_settings')
+    .upsert(row, { onConflict: 'company_id' })
+    .select()
+    .single()
   if (error) return dbError(error.message)
 
   // Ręczna korekta: ostatni wykorzystany numer w bieżącym okresie (następna faktura dostanie +1)
@@ -160,7 +199,7 @@ export async function PUT(request: NextRequest) {
     if (!Number.isFinite(n) || n < 0 || n > 9999999) {
       return NextResponse.json({ error: 'Ostatni numer musi być liczbą całkowitą ≥ 0.' }, { status: 400 })
     }
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayInCountry()
     const { error: cErr } = await supabase.from('invoice_counters').upsert(
       {
         company_id: companyId,

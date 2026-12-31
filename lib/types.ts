@@ -1,27 +1,27 @@
 import { TEAM_ROLE_LABELS } from '@/lib/team'
-// ==================== USER & AUTH ====================
+// User & auth
 
 // Globalna rola użytkownika w systemie
-export type UserRole = 
-  | 'super_admin'           // Właściciel platformy / Super Admin
-  | 'accountant_admin'      // Administrator biura księgowego
-  | 'accountant'            // Księgowa
-  | 'client'                // Klient (właściciel firmy)
-  | 'company_owner'         // Legacy - właściciel firmy
-  | 'company_admin'         // Legacy - admin firmy
-  | 'company_employee'      // Legacy - pracownik firmy
+export type UserRole =
+  | 'super_admin' // Właściciel platformy / Super Admin
+  | 'accountant_admin' // Administrator biura księgowego
+  | 'accountant' // Księgowa
+  | 'client' // Klient (właściciel firmy)
+  | 'company_owner' // Legacy - właściciel firmy
+  | 'company_admin' // Legacy - admin firmy
+  | 'company_employee' // Legacy - pracownik firmy
 
 // Role użytkownika w kontekście firmy (uprawnienia w company_users)
-export type CompanyUserRole = 
-  | 'company_owner'         // Właściciel firmy
-  | 'company_admin'         // Administrator
-  | 'accountant'            // Księgowa przypisana do firmy
-  | 'hr'                    // Kadry (dostęp do modułu HR)
-  | 'invoicer'              // Fakturzysta
-  | 'document_uploader'     // Dodający dokumenty
-  | 'viewer'                // Tylko podgląd
-  | 'employee'              // Pracownik: tylko własne dokumenty
-  | 'notification_contact'  // Kontakt do powiadomień (WhatsApp/email)
+export type CompanyUserRole =
+  | 'company_owner' // Właściciel firmy
+  | 'company_admin' // Administrator
+  | 'accountant' // Księgowa przypisana do firmy
+  | 'hr' // Kadry (dostęp do modułu HR)
+  | 'invoicer' // Fakturzysta
+  | 'document_uploader' // Dodający dokumenty
+  | 'viewer' // Tylko podgląd
+  | 'employee' // Pracownik: tylko własne dokumenty
+  | 'notification_contact' // Kontakt do powiadomień (WhatsApp/email)
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   super_admin: 'Super Admin',
@@ -64,10 +64,18 @@ export interface User {
   protocol_writer?: boolean
   /** Udziałowiec z dostępem do Panelu inwestora (/inwestor) w co najmniej jednej spółce */
   investor?: boolean
+  /** Obsługa programu MiSK (Goldfish): panel /nimda/obsluga – fakturowanie firm, koszty i marże, bez wglądu w dane firm */
+  service_operator?: boolean
+  /** Firma wystawiająca faktury za MiSK (Goldfish) – tylko dla superadmina i obsługi programu; w jej menu jest „Obsługa programu MiSK”. */
+  service_company_id?: string | null
   /** Superadmin w „Widoku jako użytkownik”: kto naprawdę jest zalogowany (konto powyżej to oglądana osoba). */
   preview_by?: { id: string; name: string; email: string } | null
   /** Konto demo („Wypróbuj demo”): nic nie wychodzi na zewnątrz */
   is_demo?: boolean
+  /** Przełączniki nowych widoków (lib/feature-flags) */
+  features?: import('@/lib/feature-flags/core').FlagStates
+  /** Superadmin bez weryfikacji dwuetapowej: uprawnienia superadmina wracają po włączeniu 2FA (lib/auth/superadmin-2fa.ts). */
+  superAdminNeeds2fa?: boolean
   created_at: string
   updated_at: string
 }
@@ -98,7 +106,7 @@ export interface Company {
   /** Ulga IP Box */
   ip_box?: boolean
   vat_payer?: boolean
-  status: 'active' | 'inactive' | 'suspended'
+  status: 'active' | 'inactive' | 'suspended' | 'pending' | 'forming'
   created_at: string
   updated_at: string
   /** Superadmin widzi firmę, choć nie jest jej członkiem (tryb superadmina). */
@@ -106,13 +114,15 @@ export interface Company {
   /** Firma demo („Wypróbuj demo”) i jej rodzaj (lib/demo/kinds.ts) */
   is_demo?: boolean
   demo_kind?: string | null
+  /** Firma „MiSK” – miejsce pracy właściciela programu (menu tylko ze sprawami programu i panelem superadmina). */
+  is_platform?: boolean
 }
 
 export interface CompanyUser {
   id: string
   user_id: string
   company_id: string
-  roles: CompanyUserRole[]  // Użytkownik może mieć wiele ról w firmie
+  roles: CompanyUserRole[] // Użytkownik może mieć wiele ról w firmie
   receives_whatsapp_notifications: boolean
   receives_panel_notifications: boolean
   is_primary_contact: boolean
@@ -125,7 +135,7 @@ export interface CompanyUser {
   company?: Company
 }
 
-// ==================== COMPANY PHONES ====================
+// Company phones
 export interface CompanyPhone {
   id: string
   company_id: string
@@ -141,19 +151,19 @@ export interface CompanyPhone {
   companies?: Company[]
 }
 
-// ==================== TAX OBLIGATIONS ====================
+// Tax obligations
 // GŁÓWNE ŹRÓDŁO PRAWDY dla wszystkich zobowiązań podatkowych
-export type TaxType = 
-  | 'VAT' 
-  | 'PIT' 
-  | 'PIT4'          // PIT-4R: zaliczki od wynagrodzeń pracowników
-  | 'CIT' 
-  | 'ZUS'           // ZUS pracownicy
-  | 'ZUS_SPOLKA'    // ZUS wspólnicy/właściciele
-  | 'PPK'           // Pracownicze Plany Kapitałowe
-  | 'PPE'           // Pracownicze Programy Emerytalne
-  | 'PFRON'         // PFRON
-  | 'FEE'           // faktura za księgowość (panel biura)
+export type TaxType =
+  | 'VAT'
+  | 'PIT'
+  | 'PIT4' // PIT-4R: zaliczki od wynagrodzeń pracowników
+  | 'CIT'
+  | 'ZUS' // ZUS pracownicy
+  | 'ZUS_SPOLKA' // ZUS wspólnicy/właściciele
+  | 'PPK' // Pracownicze Plany Kapitałowe
+  | 'PPE' // Pracownicze Programy Emerytalne
+  | 'PFRON' // PFRON
+  | 'FEE' // faktura za księgowość (panel biura)
   | 'OTHER'
 
 export type TaxObligationStatus = 'pending' | 'paid' | 'overdue' | 'partially_paid'
@@ -226,79 +236,79 @@ export interface TaxAggregation {
   obligations: TaxObligation[]
 }
 
-// ==================== INVOICES ====================
-export type InvoiceStatus = 
-  | 'draft'           // robocza
-  | 'issued'          // wystawiona
-  | 'sent'            // wysłana
-  | 'paid'            // opłacona
-  | 'partially_paid'  // częściowo opłacona
-  | 'unpaid'          // nieopłacona
-  | 'overdue'         // po terminie
-  | 'cancelled'       // anulowana
-  | 'refunded'        // zwrócona
+// Invoices
+export type InvoiceStatus =
+  | 'draft' // robocza
+  | 'issued' // wystawiona
+  | 'sent' // wysłana
+  | 'paid' // opłacona
+  | 'partially_paid' // częściowo opłacona
+  | 'unpaid' // nieopłacona
+  | 'overdue' // po terminie
+  | 'cancelled' // anulowana
+  | 'refunded' // zwrócona
 
-export type InvoiceType = 
-  | 'vat'         // Faktura VAT
-  | 'non_vat'     // Faktura bez VAT
-  | 'proforma'    // Faktura pro forma
-  | 'correction'  // Faktura korekta
-  | 'advance'     // Faktura zaliczkowa
-  | 'final'       // Faktura końcowa
-  | 'receipt'     // Paragon
-  | 'other'       // Inny dokument
+export type InvoiceType =
+  | 'vat' // Faktura VAT
+  | 'non_vat' // Faktura bez VAT
+  | 'proforma' // Faktura pro forma
+  | 'correction' // Faktura korekta
+  | 'advance' // Faktura zaliczkowa
+  | 'final' // Faktura końcowa
+  | 'receipt' // Paragon
+  | 'other' // Inny dokument
 
 // Payment status - separate from invoice status
-export type PaymentStatus = 
-  | 'unpaid'          // nieopłacona
-  | 'partially_paid'  // częściowo opłacona
-  | 'paid'            // opłacona
-  | 'overdue'         // po terminie
-  | 'cancelled'       // anulowana
-  | 'refunded'        // zwrócona
+export type PaymentStatus =
+  | 'unpaid' // nieopłacona
+  | 'partially_paid' // częściowo opłacona
+  | 'paid' // opłacona
+  | 'overdue' // po terminie
+  | 'cancelled' // anulowana
+  | 'refunded' // zwrócona
 
 // Accounting/booking status
-export type AccountingStatus = 
-  | 'new'                      // nowa, czeka na przetworzenie
-  | 'ai_processing'            // przetwarzana przez AI
-  | 'ai_recognized'            // rozpoznana przez AI
-  | 'needs_review'             // wymaga przeglądu przez księgową
-  | 'approved_by_accountant'   // zatwierdzona przez księgową
-  | 'booked'                   // zaksięgowana
-  | 'rejected'                 // odrzucona
-  | 'requires_correction'      // wymaga korekty
-  | 'not_booked'               // niezaksięgowana (legacy)
+export type AccountingStatus =
+  | 'new' // nowa, czeka na przetworzenie
+  | 'ai_processing' // przetwarzana przez AI
+  | 'ai_recognized' // rozpoznana przez AI
+  | 'needs_review' // wymaga przeglądu przez księgową
+  | 'approved_by_accountant' // zatwierdzona przez księgową
+  | 'booked' // zaksięgowana
+  | 'rejected' // odrzucona
+  | 'requires_correction' // wymaga korekty
+  | 'not_booked' // niezaksięgowana (legacy)
 
 // KSeF integration status
-export type KsefStatus = 
-  | 'not_applicable'           // nie dotyczy
-  | 'draft'                    // robocza
-  | 'ready_to_send'            // gotowa do wysłania
-  | 'sending'                  // w trakcie wysyłania
-  | 'sent_pending'             // wysłana, oczekiwanie na status
-  | 'accepted'                 // zaakceptowana przez KSeF
-  | 'rejected'                 // odrzucona przez KSeF
-  | 'downloaded_from_ksef'     // pobrana z KSeF
-  | 'duplicate'                // duplikat
-  | 'error'                    // błąd
-  | 'offline'                  // wysyłka offline
-  | 'sent'                     // wysłana (starsze zapisy)
-  | 'not_sent'                 // nie wysłana
-  | 'imported'                 // zaimportowana (starsze zapisy)
+export type KsefStatus =
+  | 'not_applicable' // nie dotyczy
+  | 'draft' // robocza
+  | 'ready_to_send' // gotowa do wysłania
+  | 'sending' // w trakcie wysyłania
+  | 'sent_pending' // wysłana, oczekiwanie na status
+  | 'accepted' // zaakceptowana przez KSeF
+  | 'rejected' // odrzucona przez KSeF
+  | 'downloaded_from_ksef' // pobrana z KSeF
+  | 'duplicate' // duplikat
+  | 'error' // błąd
+  | 'offline' // wysyłka offline
+  | 'sent' // wysłana (starsze zapisy)
+  | 'not_sent' // nie wysłana
+  | 'imported' // zaimportowana (starsze zapisy)
 
 // Invoice direction (perspective)
 export type InvoiceDirection = 'sales' | 'purchase' | 'unknown'
 
 // Invoice source/origin
-export type InvoiceSource = 
-  | 'manual'                   // ręcznie dodana
-  | 'ai'                       // rozpoznana przez AI z pliku
-  | 'ocr'                      // z OCR z pliku (PDF/JPG/PNG)
-  | 'whatsapp'                 // z WhatsAppa
-  | 'ksef'                     // pobrana z KSeF
-  | 'upload'                   // z uploadu pliku
-  | 'import'                   // z importu XML/CSV
-  | 'email'                    // z emaila
+export type InvoiceSource =
+  | 'manual' // ręcznie dodana
+  | 'ai' // rozpoznana przez AI z pliku
+  | 'ocr' // z OCR z pliku (PDF/JPG/PNG)
+  | 'whatsapp' // z WhatsAppa
+  | 'ksef' // pobrana z KSeF
+  | 'upload' // z uploadu pliku
+  | 'import' // z importu XML/CSV
+  | 'email' // z emaila
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Robocza',
@@ -381,9 +391,9 @@ export const INVOICE_SOURCE_LABELS: Record<InvoiceSource, string> = {
 // Invoice document relationships validation
 export interface InvoiceValidation {
   canCreateCorrection: boolean // Can create correction for this invoice
-  canCreateFinal: boolean       // Can create final invoice
-  canBeCorrected: boolean       // This invoice can be corrected
-  canBeUsedAsAdvance: boolean   // Can be used in final invoice
+  canCreateFinal: boolean // Can create final invoice
+  canBeCorrected: boolean // This invoice can be corrected
+  canBeUsedAsAdvance: boolean // Can be used in final invoice
   allowedStatuses: InvoiceStatus[] // Allowed statuses for certain operations
 }
 
@@ -422,22 +432,22 @@ export interface Invoice {
   issue_date: string
   sale_date: string
   due_date: string
-  
+
   // Amounts - keep original field names
   net_amount: number
   vat_amount: number
   gross_amount: number
   currency: string
-  
+
   // Payment tracking
   payment_status?: PaymentStatus
   payment_method?: 'transfer' | 'cash' | 'card' | 'blik' | 'online' | 'other'
   paid_amount?: number
   remaining_amount?: number
-  
+
   // Accounting
   accounting_status?: AccountingStatus
-  
+
   // KSeF integration - expanded fields
   ksef_status?: KsefStatus
   ksef_number?: string
@@ -449,67 +459,67 @@ export interface Invoice {
   ksef_upo?: string
   ksef_upo_url?: string
   ksef_error?: string
-  
+
   // Direction (sprzedażowa/kosztowa)
   direction?: 'sales' | 'purchase' | 'unknown'
-  
+
   // External ID for duplicate detection
   external_id?: string
-  
+
   // Seller/Buyer/Contractor details for KSeF
   seller_name?: string
   seller_nip?: string
   seller_address?: string
-  
+
   buyer_name?: string
   buyer_nip?: string
   buyer_address?: string
-  
+
   contractor_name?: string
   contractor_nip?: string
-  
+
   // File storage
   xml_url?: string
   original_file_url?: string
   pdf_url?: string
-  
+
   // Raw data for KSeF
   raw_ksef_payload?: Record<string, unknown>
   raw_xml?: string
   parser_version?: string
   parser_warnings?: string[]
-  
+
   // Timestamps
   issued_at?: string
   sent_at?: string
   paid_at?: string
   cancelled_at?: string
-  
+
   // Content
   description?: string
   notes?: string
   internal_notes?: string
   items: InvoiceItem[]
-  
+
   // Relations
   related_document_id?: string
   related_whatsapp_message_id?: string
-  
+
   // Correction invoice (korekta) specific
   correction_reason?: string
   corrected_fields?: string[] // List of fields that were corrected
-  corrected_values?: Record<string, { before: unknown, after: unknown }>
-  
+  corrected_values?: Record<string, { before: unknown; after: unknown }>
+
   // Advance invoice (zaliczka) specific
   advance_invoice_ids?: string[] // Invoice IDs that use this advance
   total_advance_amount?: number // Sum of all advance invoices
-  
+
   // Final invoice (faktura końcowa) specific
   advance_invoice_ids_linked?: string[] // Advance invoices included in this final
-  
+
   // Source tracking - expanded to include ksef
   source?: 'manual' | 'ai' | 'whatsapp' | 'ksef' | 'ocr' | 'email' | 'import' | 'upload'
-  
+
   // Audit
   created_by: string
   created_at: string
@@ -527,16 +537,16 @@ export interface InvoiceItem {
   net_amount: number
   vat_amount: number
   gross_amount: number
-  
+
   // Product reference
   product_id?: string
   sku?: string
-  
+
   // Warehouse
   warehouse_affects_stock?: boolean
-  
+
   // Tax codes
-  gtu_code?: string   // GTU_01 - GTU_13
+  gtu_code?: string // GTU_01 - GTU_13
   pkwiu_code?: string // PKWiU classification
 }
 
@@ -553,24 +563,24 @@ export interface Contractor {
   email?: string
   phone?: string
   contact_person?: string
-  
+
   // Defaults
   default_payment_days?: number
   default_currency?: string
-  
+
   // Type flags
   is_customer?: boolean
   is_supplier?: boolean
-  
+
   // Notes
   notes?: string
-  
+
   // Audit
   created_at: string
   updated_at?: string
 }
 
-// ==================== INVOICE PAYMENTS ====================
+// Invoice payments
 export interface InvoicePayment {
   id: string
   invoice_id: string
@@ -585,32 +595,32 @@ export interface InvoicePayment {
   updated_at?: string
 }
 
-// ==================== DOCUMENTS ====================
-export type DocumentStatus = 
-  | 'received'              // odebrany (z WhatsApp lub upload)
-  | 'ai_processing'         // przetwarzany przez AI
-  | 'ai_recognized'         // rozpoznany przez AI
-  | 'needs_description'     // wymaga opisu
-  | 'unreadable'            // nieczytelny
-  | 'needs_approval'        // wymaga zatwierdzenia
-  | 'approved'              // zatwierdzony
-  | 'rejected'              // odrzucony
-  | 'booked'                // zaksięgowany
+// Documents
+export type DocumentStatus =
+  | 'received' // odebrany (z WhatsApp lub upload)
+  | 'ai_processing' // przetwarzany przez AI
+  | 'ai_recognized' // rozpoznany przez AI
+  | 'needs_description' // wymaga opisu
+  | 'unreadable' // nieczytelny
+  | 'needs_approval' // wymaga zatwierdzenia
+  | 'approved' // zatwierdzony
+  | 'rejected' // odrzucony
+  | 'booked' // zaksięgowany
 
-export type DocumentType = 
-  | 'sales_invoice'         // faktura sprzedaży
-  | 'cost_invoice'          // faktura kosztowa
-  | 'receipt'               // paragon
-  | 'cash_report'           // raport z kasy fiskalnej (sprzedaż z kasy)
-  | 'zus_transfer'          // potwierdzenie przelewu ZUS
-  | 'tax_transfer'          // potwierdzenie przelewu podatku
-  | 'bank_statement'        // wyciąg bankowy
-  | 'contract'              // umowa
-  | 'protocol'              // protokół wykonanych prac (podstawa faktury sprzedaży)
-  | 'payroll'               // lista płac
-  | 'unreadable'            // nieczytelny
-  | 'non_accounting'        // nieksięgowy
-  | 'other'                 // inny
+export type DocumentType =
+  | 'sales_invoice' // faktura sprzedaży
+  | 'cost_invoice' // faktura kosztowa
+  | 'receipt' // paragon
+  | 'cash_report' // raport z kasy fiskalnej (sprzedaż z kasy)
+  | 'zus_transfer' // potwierdzenie przelewu ZUS
+  | 'tax_transfer' // potwierdzenie przelewu podatku
+  | 'bank_statement' // wyciąg bankowy
+  | 'contract' // umowa
+  | 'protocol' // protokół wykonanych prac (podstawa faktury sprzedaży)
+  | 'payroll' // lista płac
+  | 'unreadable' // nieczytelny
+  | 'non_accounting' // nieksięgowy
+  | 'other' // inny
 
 export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, string> = {
   received: 'Odebrany',
@@ -648,10 +658,10 @@ export interface Document {
   file_url: string
   file_name: string
   month: string // format: "2026-05"
-  
+
   // Relationships
   related_invoice_id?: string // Reference to Invoice if this is a sales_invoice
-  
+
   // AI extracted data
   ai_invoice_number?: string
   ai_issue_date?: string
@@ -664,7 +674,7 @@ export interface Document {
   ai_currency?: string
   ai_category?: string
   ai_confidence?: number
-  
+
   uploaded_by: string
   approved_by?: string
   approved_at?: string
@@ -672,18 +682,18 @@ export interface Document {
   updated_at: string
 }
 
-// ==================== MONTHLY ACCOUNTING ====================
+// Monthly accounting
 // Status miesiąca - NIE przechowuje kwot podatków (to jest w TaxObligation)
-export type MonthStatus = 
-  | 'waiting_documents'     // Czekamy na dokumenty
-  | 'incomplete'            // Dokumenty niekompletne
-  | 'complete'              // Dokumenty kompletne
-  | 'checking'              // W trakcie sprawdzania
-  | 'needs_clarification'   // Wymaga wyjaśnienia
-  | 'ready_for_approval'    // Gotowe do zatwierdzenia
-  | 'settlement_ready'      // Rozliczenie gotowe
-  | 'client_notified'       // Klient poinformowany
-  | 'closed'                // Miesiąc zamknięty
+export type MonthStatus =
+  | 'waiting_documents' // Czekamy na dokumenty
+  | 'incomplete' // Dokumenty niekompletne
+  | 'complete' // Dokumenty kompletne
+  | 'checking' // W trakcie sprawdzania
+  | 'needs_clarification' // Wymaga wyjaśnienia
+  | 'ready_for_approval' // Gotowe do zatwierdzenia
+  | 'settlement_ready' // Rozliczenie gotowe
+  | 'client_notified' // Klient poinformowany
+  | 'closed' // Miesiąc zamknięty
 
 export const MONTH_STATUS_LABELS: Record<MonthStatus, string> = {
   waiting_documents: 'Czekamy na dokumenty',
@@ -702,39 +712,39 @@ export interface MonthlyAccountingPeriod {
   company_id: string
   month: string // format: "2026-05"
   status: MonthStatus
-  
+
   // Documents counts
   received_documents: number
   missing_documents: number
-  
+
   // Status flags (kwoty są w TaxObligation)
   documents_confirmed: boolean
   documents_confirmed_at?: string
   documents_confirmed_by?: string
-  
+
   notes?: string
   assigned_accountant_id?: string
-  
+
   created_at: string
   updated_at: string
 }
 
-// ==================== APPROVALS ====================
-export type ApprovalStatus = 
-  | 'new'                   // nowe
-  | 'in_progress'           // w trakcie
-  | 'needs_data'            // wymaga danych
-  | 'approved'              // zatwierdzone
-  | 'rejected'              // odrzucone
-  | 'closed'                // zamknięte
+// Approvals
+export type ApprovalStatus =
+  | 'new' // nowe
+  | 'in_progress' // w trakcie
+  | 'needs_data' // wymaga danych
+  | 'approved' // zatwierdzone
+  | 'rejected' // odrzucone
+  | 'closed' // zamknięte
 
-export type ApprovalType = 
-  | 'document'              // dokument do zatwierdzenia
-  | 'draft_invoice'         // faktura robocza
-  | 'client_question'       // pytanie klienta
-  | 'unreadable_document'   // nieczytelny dokument
-  | 'tax_matter'            // sprawa podatkowa
-  | 'ai_handoff'            // przekazane przez AI
+export type ApprovalType =
+  | 'document' // dokument do zatwierdzenia
+  | 'draft_invoice' // faktura robocza
+  | 'client_question' // pytanie klienta
+  | 'unreadable_document' // nieczytelny dokument
+  | 'tax_matter' // sprawa podatkowa
+  | 'ai_handoff' // przekazane przez AI
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   new: 'Nowe',
@@ -751,28 +761,28 @@ export interface Approval {
   approval_type: ApprovalType
   status: ApprovalStatus
   priority: 'low' | 'medium' | 'high' | 'urgent'
-  
+
   title: string
   description?: string
-  
+
   related_document_id?: string
   related_invoice_id?: string
   related_message_id?: string
-  
+
   user_id: string // kto zgłosił
   user?: User
-  
+
   suggested_action?: string
-  
+
   assigned_to?: string
   resolved_by?: string
   resolved_at?: string
-  
+
   created_at: string
   updated_at: string
 }
 
-// ==================== WHATSAPP MESSAGES ====================
+// Whatsapp messages
 // JEDNA DEFINICJA - zgodna z tabelą whatsapp_messages w bazie
 export type MessageDirection = 'incoming' | 'outgoing'
 export type WhatsAppMessageStatus = 'received' | 'sent' | 'delivered' | 'read' | 'failed'
@@ -811,32 +821,28 @@ export interface WhatsAppMessage {
   updated_at?: string
 }
 
-// ==================== AI TASKS ====================
+// Ai tasks
 export type AITaskStatus = 'pending' | 'processing' | 'completed' | 'failed'
-export type AITaskType = 
-  | 'document_recognition'
-  | 'voice_transcription'
-  | 'intent_recognition'
-  | 'invoice_preparation'
-  | 'response_generation'
+export type AITaskType =
+  'document_recognition' | 'voice_transcription' | 'intent_recognition' | 'invoice_preparation' | 'response_generation'
 
 export interface AITask {
   id: string
   task_type: AITaskType
   status: AITaskStatus
-  
+
   input_data: Record<string, unknown>
   output_data?: Record<string, unknown>
   error_message?: string
-  
+
   related_document_id?: string
   related_message_id?: string
-  
+
   created_at: string
   completed_at?: string
 }
 
-// ==================== AI DOCUMENT ANALYSIS ====================
+// Ai document analysis
 export type AIDocumentClass = 'invoice' | 'receipt' | 'contract' | 'bank_statement' | 'payroll' | 'other'
 export type AIAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed'
 export type AIAnalysisType = 'classification' | 'extraction' | 'ocr'
@@ -883,8 +889,8 @@ export interface AIDocumentAnalysis {
   completed_at?: string
 }
 
-// ==================== NOTIFICATIONS ====================
-export type NotificationType = 
+// Notifications
+export type NotificationType =
   | 'document_uploaded'
   | 'document_approved'
   | 'invoice_issued'
@@ -898,20 +904,20 @@ export interface Notification {
   id: string
   user_id: string
   company_id?: string
-  
+
   notification_type: NotificationType
   title: string
   message: string
-  
+
   read: boolean
   read_at?: string
-  
+
   action_url?: string
-  
+
   created_at: string
 }
 
-// ==================== CONVERSATIONS ====================
+// Conversations
 export type ConversationStatus = 'active' | 'archived' | 'resolved'
 
 export interface Conversation {
@@ -931,7 +937,7 @@ export interface Conversation {
   messages?: WhatsAppMessage[]
 }
 
-// ==================== MESSAGE TEMPLATES ====================
+// Message templates
 export type MessageTemplateCategory = 'missing_docs' | 'reminder' | 'greeting' | 'thank_you' | 'custom'
 
 export interface MessageTemplate {
@@ -946,8 +952,8 @@ export interface MessageTemplate {
   updated_at: string
 }
 
-// ==================== ACTIVITY LOG ====================
-export type ActivityAction = 
+// Activity log
+export type ActivityAction =
   | 'invoice_created'
   | 'create_invoice_draft_from_whatsapp'
   | 'invoice_updated'
@@ -968,20 +974,20 @@ export interface ActivityLog {
   company_id: string
   user_id: string
   user?: User
-  
+
   action: ActivityAction
   description: string
-  
+
   related_entity_type?: string
   related_entity_id?: string
-  
+
   metadata?: Record<string, unknown>
-  
+
   created_at: string
 }
 
-// ==================== MISSING DOCUMENTS ====================
-export type MissingDocumentType = 
+// Missing documents
+export type MissingDocumentType =
   | 'sales_invoice'
   | 'cost_invoice'
   | 'zus_transfer'
@@ -1001,7 +1007,7 @@ export interface MissingDocument {
   created_at: string
 }
 
-// ==================== NOTIFICATION HISTORY ====================
+// Notification history
 export type NotificationChannel = 'whatsapp' | 'panel' | 'both'
 export type NotificationHistoryStatus = 'sent' | 'delivered' | 'read' | 'resolved' | 'failed'
 
@@ -1020,8 +1026,21 @@ export interface NotificationHistory {
   resolved_at?: string
 }
 
-// ==================== CLIENT NOTIFICATIONS (Panel) ====================
-export type ClientNotificationType = 'missing_documents' | 'document_received' | 'reminder' | 'system' | 'retention_reminder' | 'bank_uncovered' | 'tax_due' | 'tax_missing_info' | 'policy_reminder' | 'payment_due' | 'contract_reminder' | 'medical_reminder'
+// CLIENT NOTIFICATIONS (Panel)
+export type ClientNotificationType =
+  | 'missing_documents'
+  | 'document_received'
+  | 'reminder'
+  | 'system'
+  | 'retention_reminder'
+  | 'bank_uncovered'
+  | 'tax_due'
+  | 'tax_missing_info'
+  | 'policy_reminder'
+  | 'payment_due'
+  | 'contract_reminder'
+  | 'medical_reminder'
+  | 'wz_without_invoice'
 export type ClientNotificationStatus = 'unread' | 'read' | 'resolved' | 'forwarded'
 
 export interface ClientNotification {
@@ -1048,7 +1067,7 @@ export interface ClientNotification {
   read_at?: string
 }
 
-// ==================== REFERRAL CODES ====================
+// Referral codes
 export interface AccountantReferralCode {
   id: string
   code: string
@@ -1060,8 +1079,8 @@ export interface AccountantReferralCode {
   updated_at: string
 }
 
-// ==================== INTENT PATTERNS ====================
-export type IntentType = 
+// Intent patterns
+export type IntentType =
   | 'ask_zus_due'
   | 'ask_vat_due'
   | 'ask_pit_due'
@@ -1087,7 +1106,7 @@ export interface IntentPattern {
   updated_at: string
 }
 
-// ==================== JDG MVP - ACCOUNTING PROFILE ====================
+// Jdg mvp - accounting profile
 export type TaxationForm =
   | 'skala'
   | 'liniowy'
@@ -1144,8 +1163,8 @@ export interface AccountingProfile {
   updated_at: string
 }
 
-// ==================== JDG MVP - MONTHLY CHECKLIST ====================
-export type JDGMonthStatus = 
+// Jdg mvp - monthly checklist
+export type JDGMonthStatus =
   | 'dokumenty_niekompletne'
   | 'oczekuje_na_klienta'
   | 'dokumenty_przyjete'
@@ -1180,16 +1199,10 @@ export interface MonthlyChecklist {
   updated_at: string
 }
 
-// ==================== JDG MVP - CHECKLIST ITEMS ====================
-export type ChecklistItemStatus = 
-  | 'expected'
-  | 'added'
-  | 'missing'
-  | 'not_applicable'
-  | 'to_clarify'
-  | 'approved'
+// Jdg mvp - checklist items
+export type ChecklistItemStatus = 'expected' | 'added' | 'missing' | 'not_applicable' | 'to_clarify' | 'approved'
 
-export type ChecklistCategory = 
+export type ChecklistCategory =
   | 'sales_invoices'
   | 'cost_invoices'
   | 'bank_documents'
@@ -1238,7 +1251,7 @@ export interface ChecklistItem {
   updated_at: string
 }
 
-// ==================== JDG MVP - FAQ PATTERNS ====================
+// Jdg mvp - faq patterns
 export type FAQCategory = 'zus' | 'taxes' | 'costs' | 'leasing' | 'vat' | 'general'
 
 export const FAQ_CATEGORY_LABELS: Record<FAQCategory, string> = {
@@ -1263,42 +1276,42 @@ export interface FAQPattern {
   updated_at: string
 }
 
-// ==================== AI INTERACTIONS & ANALYTICS ====================
+// Ai interactions & analytics
 
 // Status odpowiedzi AI
-export type AIResponseStatus = 
-  | 'draft_generated'           // AI przygotowało projekt odpowiedzi
+export type AIResponseStatus =
+  | 'draft_generated' // AI przygotowało projekt odpowiedzi
   | 'pending_accountant_approval' // AI nie było wystarczająco pewne i czeka na księgową
-  | 'approved_by_accountant'    // księgowa zaakceptowała odpowiedź bez zmian
-  | 'edited_by_accountant'      // księgowa zmieniła odpowiedź przed wysłaniem
-  | 'rejected_by_accountant'    // księgowa odrzuciła odpowiedź AI
+  | 'approved_by_accountant' // księgowa zaakceptowała odpowiedź bez zmian
+  | 'edited_by_accountant' // księgowa zmieniła odpowiedź przed wysłaniem
+  | 'rejected_by_accountant' // księgowa odrzuciła odpowiedź AI
   | 'marked_good_by_accountant' // księgowa oznaczyła jako dobre (do nauki AI)
   | 'marked_wrong_by_accountant' // księgowa oznaczyła jako błędne (do nauki AI)
-  | 'auto_sent'                 // AI odpowiedziało automatycznie, bo confidence było powyżej progu
-  | 'sent_to_client'            // wysłano do klienta
-  | 'client_confirmed'          // klient potwierdził, że odpowiedź jest pomocna
-  | 'client_questioned'         // klient zakwestionował odpowiedź
-  | 'unresolved'                // sprawa nie została zakończona
+  | 'auto_sent' // AI odpowiedziało automatycznie, bo confidence było powyżej progu
+  | 'sent_to_client' // wysłano do klienta
+  | 'client_confirmed' // klient potwierdził, że odpowiedź jest pomocna
+  | 'client_questioned' // klient zakwestionował odpowiedź
+  | 'unresolved' // sprawa nie została zakończona
 
 // Źródło odpowiedzi
-export type AIAnswerSource = 
-  | 'ai_auto'                   // AI odpowiedziało automatycznie
-  | 'accountant_approved'       // księgowa zatwierdziła bez zmian
-  | 'accountant_edited'         // księgowa poprawiła odpowiedź
-  | 'accountant_manual'         // księgowa napisała własną odpowiedź
+export type AIAnswerSource =
+  | 'ai_auto' // AI odpowiedziało automatycznie
+  | 'accountant_approved' // księgowa zatwierdziła bez zmian
+  | 'accountant_edited' // księgowa poprawiła odpowiedź
+  | 'accountant_manual' // księgowa napisała własną odpowiedź
 
 // Feedback księgowej
-export type AccountantFeedbackType = 
-  | 'approved'                  // zatwierdzono
-  | 'edited'                    // poprawiono
-  | 'rejected'                  // odrzucono
-  | 'marked_wrong'              // oznaczono jako błędne
-  | 'marked_good'               // oznaczono jako dobre
+export type AccountantFeedbackType =
+  | 'approved' // zatwierdzono
+  | 'edited' // poprawiono
+  | 'rejected' // odrzucono
+  | 'marked_wrong' // oznaczono jako błędne
+  | 'marked_good' // oznaczono jako dobre
 
 // Feedback klienta (automatyczna heurystyka)
-export type ClientFeedbackType = 
-  | 'confirmed'                 // dziękuję, ok, rozumiem, super, jasne
-  | 'questioned'                // nie rozumiem, to się nie zgadza, dlaczego, ale, chyba źle
+export type ClientFeedbackType =
+  | 'confirmed' // dziękuję, ok, rozumiem, super, jasne
+  | 'questioned' // nie rozumiem, to się nie zgadza, dlaczego, ale, chyba źle
 
 export const AI_RESPONSE_STATUS_LABELS: Record<AIResponseStatus, string> = {
   draft_generated: 'Wersja robocza',
@@ -1338,30 +1351,30 @@ export interface AIInteraction {
   accountant_user_id?: string
   conversation_id?: string
   message_id?: string
-  
+
   // Wiadomość klienta
   customer_message: string
-  
+
   // Rozpoznanie intencji
   detected_intent?: string
   confidence: number
-  
+
   // Odpowiedzi
   ai_draft_answer?: string
   final_answer_sent?: string
-  
+
   // Źródło i status
   answer_source?: AIAnswerSource
   status: AIResponseStatus
-  
+
   // Feedback
   accountant_feedback?: AccountantFeedbackType
   accountant_feedback_note?: string
   client_feedback?: ClientFeedbackType
-  
+
   // Czas odpowiedzi
   response_time_ms?: number
-  
+
   created_at: string
   updated_at?: string
 }
@@ -1392,14 +1405,14 @@ export interface AIIntentPattern {
   action_key?: string
   priority: number
   is_active: boolean
-  
+
   // Statystyki
   usage_count: number
   avg_confidence: number
   success_rate: number
   wrong_classification_count: number
   last_used_at?: string
-  
+
   created_at: string
   updated_at: string
 }
@@ -1432,18 +1445,75 @@ export const AI_SETTINGS_DEFAULTS = {
 
 // Słowa do ignorowania w analizie fraz
 export const AI_STOP_WORDS = [
-  'i', 'że', 'czy', 'mam', 'jest', 'do', 'na', 'w', 'się', 'mi',
-  'ale', 'to', 'nie', 'co', 'jak', 'tak', 'jeszcze', 'już', 'tylko',
-  'bo', 'z', 'za', 'od', 'po', 'przy', 'bez', 'dla', 'przez', 'o',
-  'a', 'ten', 'ta', 'te', 'ten', 'tej', 'tego', 'tym', 'tych',
+  'i',
+  'że',
+  'czy',
+  'mam',
+  'jest',
+  'do',
+  'na',
+  'w',
+  'się',
+  'mi',
+  'ale',
+  'to',
+  'nie',
+  'co',
+  'jak',
+  'tak',
+  'jeszcze',
+  'już',
+  'tylko',
+  'bo',
+  'z',
+  'za',
+  'od',
+  'po',
+  'przy',
+  'bez',
+  'dla',
+  'przez',
+  'o',
+  'a',
+  'ten',
+  'ta',
+  'te',
+  'ten',
+  'tej',
+  'tego',
+  'tym',
+  'tych',
 ] as const
 
 // Słowa kluczowe do śledzenia w analizie fraz
 export const AI_TRACKED_KEYWORDS = [
-  'ZUS', 'VAT', 'PIT', 'CIT', 'podatek', 'do zapłaty', 'faktura', 'koszt',
-  'leasing', 'samochód', 'paliwo', 'polisa', 'ubezpieczenie', 'ChatGPT',
-  'subskrypcja', 'dokumenty', 'brakuje', 'termin', 'przelew', 'potwierdzenie',
-  'ryczałt', 'KPiR', 'amortyzacja', 'rata', 'kredyt', 'konto', 'bank',
+  'ZUS',
+  'VAT',
+  'PIT',
+  'CIT',
+  'podatek',
+  'do zapłaty',
+  'faktura',
+  'koszt',
+  'leasing',
+  'samochód',
+  'paliwo',
+  'polisa',
+  'ubezpieczenie',
+  'ChatGPT',
+  'subskrypcja',
+  'dokumenty',
+  'brakuje',
+  'termin',
+  'przelew',
+  'potwierdzenie',
+  'ryczałt',
+  'KPiR',
+  'amortyzacja',
+  'rata',
+  'kredyt',
+  'konto',
+  'bank',
 ] as const
 
 // Typy statystyk AI Dashboard
@@ -1458,7 +1528,7 @@ export interface AIDashboardStats {
   aiSuccessRate: number
   topIntent: string
   unknownIntentCount: number
-  
+
   // Trendy (w porównaniu do poprzedniego okresu)
   trends?: {
     messages: number // procent zmiany
@@ -1503,7 +1573,7 @@ export interface AIResponseToImprove {
   accountantFeedback?: AccountantFeedbackType
 }
 
-// ==================== PRODUCTS & SERVICES ====================
+// Products & services
 export type ProductType = 'product' | 'service'
 
 export interface Product {
@@ -1534,7 +1604,7 @@ export const PRODUCT_TYPE_LABELS: Record<ProductType, string> = {
   service: 'Usługa',
 }
 
-// ==================== WAREHOUSE & STOCK ====================
+// Warehouse & stock
 export type StockMovementType = 'in' | 'out' | 'correction' | 'inventory'
 export type SourceDocumentType = 'invoice' | 'purchase_order' | 'manual'
 
@@ -1576,21 +1646,21 @@ export const SOURCE_DOCUMENT_TYPE_LABELS: Record<SourceDocumentType, string> = {
   manual: 'Ręcznie',
 }
 
-// ==================== INSURANCE POLICIES ====================
+// Insurance policies
 export type InsurancePolicyType =
-  | 'oc_auto'           // OC samochód
-  | 'ac_auto'           // AC/Autocasco
-  | 'oc_firm'           // OC firmy / działalności
-  | 'life'              // Na życie
-  | 'property'          // Majątkowe / nieruchomość
-  | 'health'            // Zdrowotne
-  | 'other'             // Inne
+  | 'oc_auto' // OC samochód
+  | 'ac_auto' // AC/Autocasco
+  | 'oc_firm' // OC firmy / działalności
+  | 'life' // Na życie
+  | 'property' // Majątkowe / nieruchomość
+  | 'health' // Zdrowotne
+  | 'other' // Inne
 
 export type InsurancePolicyStatus =
-  | 'active'            // Aktywna
-  | 'expiring_soon'     // Wygasa w ciągu 30 dni
-  | 'expired'           // Wygasła
-  | 'cancelled'         // Anulowana
+  | 'active' // Aktywna
+  | 'expiring_soon' // Wygasa w ciągu 30 dni
+  | 'expired' // Wygasła
+  | 'cancelled' // Anulowana
 
 export const INSURANCE_POLICY_TYPE_LABELS: Record<InsurancePolicyType, string> = {
   oc_auto: 'OC Samochód',
@@ -1612,41 +1682,41 @@ export const INSURANCE_POLICY_STATUS_LABELS: Record<InsurancePolicyStatus, strin
 export interface InsurancePolicy {
   id: string
   company_id: string
-  policy_number: string           // Numer polisy
+  policy_number: string // Numer polisy
   policy_type: InsurancePolicyType
   status: InsurancePolicyStatus
-  insurer_name: string            // Nazwa towarzystwa ubezpieczeniowego (np. PZU, ERGO Hestia)
-  insured_object?: string         // Przedmiot ubezpieczenia (np. nr rejestracyjny auta, adres nieruchomości)
-  vehicle_id?: string | null      // Auto z modułu Pojazdy (koszt polisy liczy się w kosztach auta)
-  start_date: string              // Data początku polisy (YYYY-MM-DD)
-  end_date: string                // Data końca polisy / wygaśnięcia (YYYY-MM-DD)
-  premium_amount: number          // Składka roczna (brutto)
-  premium_frequency: 'monthly' | 'quarterly' | 'annual' | 'one_time'  // Częstotliwość płatności
-  next_payment_date?: string      // Data następnej płatności (YYYY-MM-DD)
-  next_payment_amount?: number    // Kwota następnej raty
-  agent_name?: string             // Imię i nazwisko agenta
-  agent_phone?: string            // Telefon do agenta
-  agent_email?: string            // Email do agenta
-  document_url?: string           // URL do pliku polisy (PDF)
-  notes?: string                  // Notatki
-  reminders_enabled?: boolean     // Przypomnienia 30 i 7 dni przed końcem
+  insurer_name: string // Nazwa towarzystwa ubezpieczeniowego (np. PZU, ERGO Hestia)
+  insured_object?: string // Przedmiot ubezpieczenia (np. nr rejestracyjny auta, adres nieruchomości)
+  vehicle_id?: string | null // Auto z modułu Pojazdy (koszt polisy liczy się w kosztach auta)
+  start_date: string // Data początku polisy (YYYY-MM-DD)
+  end_date: string // Data końca polisy / wygaśnięcia (YYYY-MM-DD)
+  premium_amount: number // Składka roczna (brutto)
+  premium_frequency: 'monthly' | 'quarterly' | 'annual' | 'one_time' // Częstotliwość płatności
+  next_payment_date?: string // Data następnej płatności (YYYY-MM-DD)
+  next_payment_amount?: number // Kwota następnej raty
+  agent_name?: string // Imię i nazwisko agenta
+  agent_phone?: string // Telefon do agenta
+  agent_email?: string // Email do agenta
+  document_url?: string // URL do pliku polisy (PDF)
+  notes?: string // Notatki
+  reminders_enabled?: boolean // Przypomnienia 30 i 7 dni przed końcem
   reminder_month_sent_at?: string | null
   reminder_week_sent_at?: string | null
   document_name?: string | null
-  payment_confirmation_url?: string | null   // Potwierdzenie płatności składki (plik)
+  payment_confirmation_url?: string | null // Potwierdzenie płatności składki (plik)
   payment_confirmation_name?: string | null
   /** Inne dokumenty z „Moje dokumenty” przypięte do polisy (OWU, IPID, klauzule, aneksy) */
   linked_documents?: { id: string; name: string; url: string | null }[]
   payment_confirmed_at?: string | null
-  payment_due_date?: string | null          // Do kiedy dołączyć potwierdzenie („dołączę później”)
+  payment_due_date?: string | null // Do kiedy dołączyć potwierdzenie („dołączę później”)
   payment_reminder_sent_on?: string | null
-  source: 'manual' | 'whatsapp' | 'upload' | 'ai'  // Skąd pochodzi wpis
+  source: 'manual' | 'whatsapp' | 'upload' | 'ai' // Skąd pochodzi wpis
   created_by?: string
   created_at: string
   updated_at: string
 }
 
-// ==================== KSEF IMPORTED INVOICES ====================
+// Ksef imported invoices
 
 export type KsefImportedInvoiceStatus = 'imported' | 'processed' | 'exported'
 export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' | 'Subject3' | 'SubjectAuthorized' // Subject1 = sprzedaż, Subject2 = zakupy, Subject3 = podmiot inny, SubjectAuthorized = podmiot upoważniony
@@ -1654,7 +1724,13 @@ export type KsefInvoiceSubjectType = 'Subject1' | 'Subject2' | 'Subject3' | 'Sub
 export interface KsefImportedInvoice {
   id: string
   /** Wystawca jest też w Kadrach (lib/hr/person-overlap) – tylko na liście Zakupów */
-  person_warning?: { id: string; person: string; contract: string | null; strength: 'sure' | 'likely'; kinds: string[] } | null
+  person_warning?: {
+    id: string
+    person: string
+    contract: string | null
+    strength: 'sure' | 'likely'
+    kinds: string[]
+  } | null
   company_id: string
   ksef_number: string // Numer referencyjny KSeF - UNIQUE
   invoice_number: string // Numer faktury wystawcy
@@ -1669,6 +1745,14 @@ export interface KsefImportedInvoice {
   private_status?: 'owed' | 'settled' | null
   private_by?: string | null // czyj zakup (klucz jak refund_to: u:/e:/w:/p:)
   private_settled_at?: string | null // dzień rozliczenia
+  /** „To nie moja faktura” (faktura z KSeF, która nie dotyczy firmy) i pytanie „Czy to zakup firmy?” */
+  not_mine_at?: string | null
+  not_mine_confirmed_at?: string | null
+  own_check?: 'ask' | 'ours' | null
+  pay_requested_at?: string | null // „Zleć do zapłaty”: kiedy zlecono (null = nie zlecono)
+  pay_requested_by?: string | null
+  pay_requested_by_name?: string | null // kto zlecił (np. administrator), widzi płacący
+  pay_request_note?: string | null
   origin?: string | null // ksef | photo — faktura / paragon dodany zdjęciem (poza KSeF)
   submitted_by?: string | null // kto dodał (zdjęcie / mail); brak = pobrana z KSeF
   email_source?: boolean // tylko w odpowiedzi listy: faktura przyszła mailem na adres firmy
@@ -1689,26 +1773,32 @@ export interface KsefImportedInvoice {
   store_id?: string | null // sklep (invoice_stores)
   project_id?: string | null // projekt (faktura zakupowa: koszt projektu; brak = koszt ogólny)
   cost_split?: boolean // „KILKA”: projekt i kategoria przypisane do każdej pozycji osobno (invoice_line_allocations)
-  
+
   // Metadata from KSeF
   issue_date?: string // Data wystawienia (YYYY-MM-DD)
   invoicing_date?: string // Data wystawienia (ISO timestamp)
   acquisition_date?: string // Data nabycia/pobytu (ISO timestamp)
   permanent_storage_date?: string // Data umieszczenia w magazynie (ISO timestamp)
-  
+
   // Seller/Buyer
   seller_nip: string
   seller_name: string
   buyer_identifier_type?: string // NIP, PESEL, etc
   buyer_identifier_value?: string // ID value (NIP/PESEL)
   buyer_name: string
-  
+
   // Amounts
   net_amount: number
   vat_amount: number
   gross_amount: number
   currency: string // PLN, EUR, etc
-  
+  /** Równowartość w złotych po kursie NBP (kolumny generowane w bazie; przy PLN = kwoty faktury) */
+  net_pln?: number | string | null
+  vat_pln?: number | string | null
+  gross_pln?: number | string | null
+  exchange_rate?: number | string | null
+  exchange_rate_date?: string | null
+
   // Invoice details
   invoicing_mode?: string // Tryb fakturowania
   invoice_type?: string // Typ faktury
@@ -1716,15 +1806,15 @@ export interface KsefImportedInvoice {
   is_self_invoicing?: boolean
   has_attachment?: boolean
   invoice_hash?: string // Hash faktury dla weryfikacji
-  
+
   // Subject type (sales=Subject1, purchases=Subject2)
   subject_type: KsefInvoiceSubjectType
-  
+
   // Local tracking
   status: KsefImportedInvoiceStatus
   notes?: string // User notes
   tags?: string[] // Tags for categorization
-  
+
   // Audit
   imported_at: string
   created_at: string
@@ -1802,8 +1892,7 @@ export interface KsefImportedInvoiceUpdate {
   status?: KsefImportedInvoiceStatus
 }
 
-
-// ==================== HR MODULE ====================
+// Hr module
 
 // Employee
 export interface Employee {
@@ -1839,6 +1928,8 @@ export interface Employee {
   elevated_costs?: boolean
   youth_relief?: boolean
   student?: boolean
+  /** zlecenie: dobrowolne ubezpieczenie chorobowe */
+  voluntary_sickness?: boolean
   /** wykształcenie (staż do wymiaru urlopu) */
   education?: string | null
 }
@@ -1862,6 +1953,16 @@ export interface EmploymentContract {
   is_active: boolean
   termination_date?: string // Date
   termination_reason?: string
+  /** warunki z art. 29 § 1 Kodeksu pracy (Kadry → Umowy → „Nowa umowa o pracę”) */
+  employment_kind?: 'trial' | 'fixed' | 'indefinite' | null
+  contract_date?: string | null
+  sign_place?: string | null
+  position?: string | null
+  work_time?: string | null
+  other_pay?: string | null
+  payment_method?: 'cash' | 'transfer'
+  representative?: string | null
+  notes?: string | null
   created_by?: string
   created_at: string
   updated_at: string
@@ -2031,7 +2132,7 @@ export interface HRDashboardMetrics {
   upcoming_alerts: HRAlert[]
 }
 
-// ==================== PAYROLL MODULE ====================
+// Payroll module
 
 // Payroll List (Główny dokument payroll)
 export interface PayrollList {
@@ -2041,7 +2142,16 @@ export interface PayrollList {
   pay_period_start: string // Date
   pay_period_end: string // Date
   payment_date: string // Date
-  status: 'draft' | 'calculated' | 'ai_reviewed' | 'sent_to_client' | 'client_approved' | 'approved_by_accountant' | 'paid' | 'booked' | 'archived'
+  status:
+    | 'draft'
+    | 'calculated'
+    | 'ai_reviewed'
+    | 'sent_to_client'
+    | 'client_approved'
+    | 'approved_by_accountant'
+    | 'paid'
+    | 'booked'
+    | 'archived'
   total_gross: number
   total_net: number
   total_company_contributions: number
@@ -2059,36 +2169,37 @@ export interface PayrollEntry {
   employee_id: string
   contract_id?: string
   contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b'
-  civil_law_type?: 'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
-  
+  civil_law_type?:
+    'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
+
   // Gross salary
   gross_salary: number
   bonuses: number
   other_earnings: number
-  
+
   // ZUS calculations
   zus_employee: number
   zus_employer: number
   zus_ppk: number
-  
+
   // PIT
   pit_tax: number
   pit_tax_advanced: number
-  
+
   // PFRON
   pfron_contribution: number
-  
+
   // Deductions
   health_insurance: number
   social_security: number
   other_deductions: number
-  
+
   // Net salary
   net_salary: number
-  
+
   // Costs (for task_order)
   costs_amount?: number
-  
+
   status: 'draft' | 'calculated' | 'approved' | 'paid' | 'rejected'
   notes?: string
   created_by?: string
@@ -2100,7 +2211,8 @@ export interface PayrollEntry {
 export interface SalaryCalculationRequest {
   gross_salary: number
   contract_type: 'employment_contract' | 'civil_law' | 'task_order' | 'b2b'
-  civil_law_type?: 'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
+  civil_law_type?:
+    'full_zus' | 'healthcare_only' | 'no_contributions' | 'student' | 'pensioner' | 'self_employed' | 'foreign'
   pay_month: number
   pay_year: number
   bonuses?: number
@@ -2198,7 +2310,7 @@ export interface PayrollSettings {
   id: string
   company_id: string
   year: number
-  
+
   // ZUS rates (percentages)
   zus_pension_employee: number
   zus_pension_employer: number
@@ -2208,19 +2320,19 @@ export interface PayrollSettings {
   zus_unemployment_employee: number
   zus_unemployment_employer: number
   zus_accident_employer: number
-  
+
   // PPK rates
   ppk_employee_rate: number
   ppk_employer_rate: number
-  
+
   // PIT thresholds
   pit_annual_threshold: number
   pit_basic_rate: number
   pit_high_rate: number
-  
+
   // PFRON threshold
   pfron_threshold: number
-  
+
   notes?: string
   created_by?: string
   created_at: string
@@ -2233,15 +2345,23 @@ export interface PayrollAiValidation {
   company_id: string
   payroll_entry_id?: string
   payroll_list_id?: string
-  
-  validation_type: 'salary_increase' | 'unexpected_deduction' | 'missing_contributions' | 'incomplete_data' | 'contract_mismatch' | 'calculation_error' | 'duplicate_entry' | 'threshold_exceeded'
+
+  validation_type:
+    | 'salary_increase'
+    | 'unexpected_deduction'
+    | 'missing_contributions'
+    | 'incomplete_data'
+    | 'contract_mismatch'
+    | 'calculation_error'
+    | 'duplicate_entry'
+    | 'threshold_exceeded'
   severity: 'info' | 'warning' | 'error'
   message: string
   suggested_action?: string
   is_resolved: boolean
   resolved_at?: string
   resolved_by?: string
-  
+
   created_at: string
   updated_at: string
 }
@@ -2252,11 +2372,11 @@ export interface PayrollAuditLog {
   company_id: string
   payroll_entry_id?: string
   payroll_list_id?: string
-  
+
   action: 'created' | 'modified' | 'deleted' | 'status_changed' | 'approved' | 'paid'
   entity_type: string
   changes?: Record<string, any>
-  
+
   changed_by?: string
   changed_at: string
   ip_address?: string
@@ -2268,14 +2388,14 @@ export interface PayrollApproval {
   id: string
   company_id: string
   payroll_list_id: string
-  
+
   role: 'payroll_creator' | 'payroll_reviewer' | 'accountant' | 'company_owner'
   user_id?: string
-  
+
   status: 'pending' | 'approved' | 'rejected'
   feedback?: string
   approved_at?: string
-  
+
   created_at: string
   updated_at: string
 }
@@ -2290,4 +2410,3 @@ export interface PayrollDashboard {
   recent_validations: PayrollAiValidation[]
   upcoming_declarations: (ZusDeclaration | PitDeclaration | PpkDeclaration | PfronDeclaration)[]
 }
-

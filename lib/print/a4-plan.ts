@@ -23,7 +23,12 @@ export type PageSlice = { from: number; to: number; head: number | null }
  * – granica nie bliżej niż 30% strony od jej początku (bez prawie pustych kartek);
  *   gdy nic się nie mieści (bardzo wysoki blok), cięcie na pełnej wysokości strony.
  */
-export function planA4Pages(total: number, pageHeight: number, candidates: number[], heads: RepeatHead[] = []): PageSlice[] {
+export function planA4Pages(
+  total: number,
+  pageHeight: number,
+  candidates: number[],
+  heads: RepeatHead[] = [],
+): PageSlice[] {
   const pages: PageSlice[] = []
   if (!(pageHeight > 0) || !(total > 0)) return [{ from: 0, to: Math.max(total, 0), head: null }]
   let start = 0
@@ -37,7 +42,9 @@ export function planA4Pages(total: number, pageHeight: number, candidates: numbe
       pages.push({ from: start, to: total, head })
       break
     }
-    const fit = candidates.filter(y => y > start + avail * 0.3 && y <= limit && !heads.some(h => Math.abs(y - h.headBottom) <= 1))
+    const fit = candidates.filter(
+      y => y > start + avail * 0.3 && y <= limit && !heads.some(h => Math.abs(y - h.headBottom) <= 1),
+    )
     const end = fit.length ? fit[fit.length - 1] : limit
     pages.push({ from: start, to: end, head })
     start = end
@@ -50,7 +57,11 @@ export function planA4Pages(total: number, pageHeight: number, candidates: numbe
  * `data-pdf-break` i granice bloków `data-pdf-block` – ale nigdy w środku bloku (np. podsumowania stawek
  * czy szczegółów płatności). Uwzględnia pomniejszenie podglądu (na telefonie kartka jest zmniejszona).
  */
-export function measureBreaks(root: HTMLElement): { total: number; candidates: number[]; heads: (RepeatHead & { table: number; left: number; width: number })[] } {
+export function measureBreaks(root: HTMLElement): {
+  total: number
+  candidates: number[]
+  heads: (RepeatHead & { table: number; left: number; width: number })[]
+} {
   const rect = root.getBoundingClientRect()
   const total = root.offsetHeight
   const scale = total ? rect.height / total || 1 : 1
@@ -70,7 +81,9 @@ export function measureBreaks(root: HTMLElement): { total: number; candidates: n
     ys.add(Math.round(y(r.top)))
     if (n.tagName === 'TR') ys.add(Math.round(y(r.bottom)))
   })
-  const candidates = [...ys].filter(v => v > 0 && !blocks.some(([a, b]) => v > a + 1 && v < b - 1)).sort((a, b) => a - b)
+  const candidates = [...ys]
+    .filter(v => v > 0 && !blocks.some(([a, b]) => v > a + 1 && v < b - 1))
+    .sort((a, b) => a - b)
   const heads: (RepeatHead & { table: number; left: number; width: number })[] = []
   root.querySelectorAll<HTMLTableElement>('table[data-repeat-head]').forEach((t, table) => {
     if (!t.tHead) return

@@ -1,0 +1,25 @@
+/** Teksty „Skrzynki e-mail” w Dostępach firmy. W wersjach SK/UA ten plik jest w języku wersji. */
+export const TMT = {
+  title: 'Skrzynki e-mail',
+  hint: 'Wybierz skrzynki, które ta osoba ma widzieć w Poczcie. Hasła nie poznaje.',
+  hintInvite: 'Osoba zobaczy wybrane skrzynki w Poczcie po przyjęciu zaproszenia. Hasła nie poznaje.',
+  noMailboxes:
+    'Nie masz w tej firmie swojej skrzynki. Podłącz ją w Poczcie albo, gdy masz ją w innej firmie, zaznacz tę firmę w „Pokazuj w firmach”.',
+  openMail: 'Otwórz Pocztę',
+  levels: { none: 'Brak dostępu', view: 'Tylko podgląd', full: 'Pełny dostęp' },
+  levelsHint: '„Tylko podgląd” = czyta maile i pobiera załączniki. „Pełny dostęp” = także wysyła i usuwa.',
+  sharedBy: (name: string) => `podłączona przez: ${name}`,
+  notMine: 'Dostęp zmienia osoba, która podłączyła tę skrzynkę',
+  owner: 'Właściciel skrzynki',
+  elsewhere: (company: string) => `udostępniona już w firmie ${company}`,
+  elsewhereUnknown: 'udostępniona już w innej firmie',
+  miskAddress: 'Adres MiSK firmy',
+  saved: (name: string) => `Zapisano dostęp do skrzynki: ${name}`,
+  savedWithError: (error: string) => `Uprawnienia zapisane, ale skrzynek nie udało się zapisać: ${error}`,
+  inviteMailboxes: 'skrzynki',
+  historyMailbox: 'Skrzynka',
+  errNotMember: 'Ta osoba nie ma dostępu do firmy',
+  errNotMine: 'Udostępniać skrzynkę może tylko osoba, która ją podłączyła',
+  errElsewhere: 'Ta skrzynka jest już udostępniona osobom z innej firmy. Najpierw odbierz tam dostęp.',
+  errLimit: 'Do jednej skrzynki może mieć dostęp najwyżej 30 osób',
+}

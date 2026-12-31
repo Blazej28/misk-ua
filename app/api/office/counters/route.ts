@@ -1,16 +1,27 @@
+import { safeErrorText } from '@/lib/security/safe-error'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireAccountantPanel } from '@/lib/auth/company-access'
 import { monthRange } from '@/lib/months'
 import { officeCompanies } from '@/lib/office/server'
 import { officeContext } from '@/lib/office/time-server'
+import { officeRows, officeView } from '@/lib/office/office-rows'
 import { countsByCompany, documentsTotal, feePerDocument, sanitizeHidden } from '@/lib/office/counters-core'
+import { rowsIn } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+type FeeRow = {
+  company_id: string
+  monthly_fee: number | null
+  office_key: string
+  updated_by: string | null
+  updated_at: string
+}
 const NO_STORE = { 'Cache-Control': 'no-store' }
-const err = (status: number, error: string) => NextResponse.json({ error }, { status, headers: NO_STORE })
+const err = (status: number, error: string) =>
+  NextResponse.json({ error: safeErrorText(error) }, { status, headers: NO_STORE })
 
 /**
  * GET /api/office/counters?month=YYYY-MM&office=<firma biura> – liczniki dokumentów każdego klienta biura w miesiącu
@@ -38,16 +49,44 @@ export async function GET(request: NextRequest) {
 
   const [counts, fees] = await Promise.all([
     supabase.rpc('office_document_counters', { company_ids: ids, d_from: from, d_to: to }),
-    owner ? supabase.from('office_client_settings').select('company_id, monthly_fee').in('company_id', ids) : Promise.resolve({ data: [] as { company_id: string; monthly_fee: number | null }[] }),
+    owner
+      ? rowsIn(
+          ids,
+          part =>
+            supabase
+              .from('office_client_settings')
+              .select('company_id, monthly_fee, office_key, updated_by, updated_at')
+              .in('company_id', part),
+          { key: ['company_id', 'office_key'] },
+        )
+      : Promise.resolve({ data: [] as FeeRow[], error: null }),
   ])
   if (counts.error) return err(500, counts.error.message)
+  if (fees.error) return err(500, fees.error.message)
+  // Klient dwóch biur: opłata tego biura
+  const myFees = owner
+    ? await officeRows(
+        await officeView(u.user.id, ids, { requested: office, all: u.scope === null }),
+        fees.data as FeeRow[] | null,
+        f => f.company_id,
+      )
+    : []
   const byCompany = countsByCompany(ids, (counts.data ?? []) as { company_id: string; counter: string; n: number }[])
-  const feeOf = new Map(((fees.data ?? []) as { company_id: string; monthly_fee: number | null }[]).map(f => [f.company_id, f.monthly_fee == null ? null : Number(f.monthly_fee)]))
+  const feeOf = new Map(myFees.map(f => [f.company_id, f.monthly_fee == null ? null : Number(f.monthly_fee)]))
   const clients = companies
     .map(c => {
       const fee = owner ? (feeOf.get(c.id) ?? null) : null
       const documents = documentsTotal(byCompany[c.id])
-      return { company_id: c.id, name: c.name, nip: c.nip, tax_form: c.tax_form, counts: byCompany[c.id], documents, fee, fee_per_document: feePerDocument(fee, documents) }
+      return {
+        company_id: c.id,
+        name: c.name,
+        nip: c.nip,
+        tax_form: c.tax_form,
+        counts: byCompany[c.id],
+        documents,
+        fee,
+        fee_per_document: feePerDocument(fee, documents),
+      }
     })
     .sort((a, b) => b.documents - a.documents || a.name.localeCompare(b.name, 'pl'))
   return NextResponse.json({ month, hidden, can_see_fee: owner, clients }, { headers: NO_STORE })
@@ -62,7 +101,10 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
   const { error } = await supabase
     .from('office_time_settings')
-    .upsert({ user_id: u.user.id, hidden_counters: hidden, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    .upsert(
+      { user_id: u.user.id, hidden_counters: hidden, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id' },
+    )
   if (error) return err(500, error.message)
   return NextResponse.json({ ok: true, hidden })
 }

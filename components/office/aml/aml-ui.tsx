@@ -5,13 +5,18 @@ import type { CardStatus, RiskLevel } from '@/lib/aml/core'
 import { AML_COUNTRY, AML_T } from '@/lib/aml/texts'
 
 export async function amlApi<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+  const res = await fetch(url, {
+    cache: 'no-store',
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json.success === false) throw new Error(json.error || AML_T.errors.load)
   return json as T
 }
 
-export const fmtDay = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(AML_COUNTRY.locale) : '—')
+export const fmtDay = (d: string | null | undefined) =>
+  d ? new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(AML_COUNTRY.locale) : '—'
 
 export const money = (n: number, currency: string = AML_COUNTRY.homeCurrency) =>
   new Intl.NumberFormat(AML_COUNTRY.locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)

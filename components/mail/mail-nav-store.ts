@@ -10,7 +10,7 @@ import type { MailAccountPublic, MailFolder } from '@/lib/mail/types'
  */
 export type MailScope = 'company' | 'private'
 
-/** Wirtualna skrzynka „Adres MiSK firmy” (maile przyjęte na …@dokumenty…, bez IMAP). */
+/** Wirtualna skrzynka „Adres MiSK firmy” (maile przyjęte na …@pl.misk.work, bez IMAP). */
 export const MISK_INBOX_ID = 'misk-inbox'
 export interface MiskInboxInfo {
   address: string
@@ -32,7 +32,15 @@ export interface MailNavState {
   live: boolean
 }
 
-const blank = (ctx: string | null = null): MailNavState => ({ ctx, accounts: null, folders: {}, accountId: null, folder: null, misk: null, live: false })
+const blank = (ctx: string | null = null): MailNavState => ({
+  ctx,
+  accounts: null,
+  folders: {},
+  accountId: null,
+  folder: null,
+  misk: null,
+  live: false,
+})
 const states: Record<MailScope, MailNavState> = { company: blank(), private: blank() }
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
@@ -44,7 +52,10 @@ const subscribe = (l: () => void) => {
 
 export const getMailNav = (scope: MailScope) => states[scope]
 
-export function setMailNav(scope: MailScope, patch: Partial<MailNavState> | ((s: MailNavState) => Partial<MailNavState>)) {
+export function setMailNav(
+  scope: MailScope,
+  patch: Partial<MailNavState> | ((s: MailNavState) => Partial<MailNavState>),
+) {
   const cur = states[scope]
   const p = typeof patch === 'function' ? patch(cur) : patch
   if (!(Object.keys(p) as (keyof MailNavState)[]).some(k => p[k] !== cur[k])) return
@@ -57,7 +68,11 @@ export function ensureMailCtx(scope: MailScope, ctx: string) {
   if (states[scope].ctx !== ctx) setMailNav(scope, { ...blank(ctx), live: states[scope].live })
 }
 
-export function setMailFolders(scope: MailScope, accountId: string, fn: MailFolder[] | ((cur: MailFolder[]) => MailFolder[])) {
+export function setMailFolders(
+  scope: MailScope,
+  accountId: string,
+  fn: MailFolder[] | ((cur: MailFolder[]) => MailFolder[]),
+) {
   setMailNav(scope, s => {
     const cur = s.folders[accountId] ?? []
     const next = typeof fn === 'function' ? fn(cur) : fn
@@ -66,7 +81,11 @@ export function setMailFolders(scope: MailScope, accountId: string, fn: MailFold
 }
 
 export function useMailNav(scope: MailScope) {
-  return useSyncExternalStore(subscribe, () => states[scope], () => states[scope])
+  return useSyncExternalStore(
+    subscribe,
+    () => states[scope],
+    () => states[scope],
+  )
 }
 
 export const mailPath = (scope: MailScope) => (scope === 'private' ? '/prywatne/poczta' : '/poczta')
