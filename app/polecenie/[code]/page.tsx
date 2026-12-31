@@ -159,7 +159,7 @@ export default async function ReferralWelcomePage({
               </Link>
             </p>
             <p className="text-sm">
-              <Link href="/dla-firm" className="font-medium text-emerald-700 underline underline-offset-2">
+              <Link href="/funktsii/dlia-firm" className="font-medium text-emerald-700 underline underline-offset-2">
                 Zobacz, co potrafi MiSK
               </Link>
             </p>

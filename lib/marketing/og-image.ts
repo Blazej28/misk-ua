@@ -18,13 +18,16 @@ export const OG_SLOGAN: Record<OgAudience, string> = {
   firma: 'MiSK – Twój portfel biznesowy',
 }
 
-export function ogImage(lang: OgLang = 'pl', alt?: string, audience: OgAudience = 'firma') {
+/** Tekst alternatywny karty ukraińskiej (domyślnej w tym repo). */
+const OG_SLOGAN_UA = 'MiSK – ваш бізнес-портфель'
+
+export function ogImage(lang: OgLang = 'ua', alt?: string, audience: OgAudience = 'firma') {
   const file = lang === 'pl' ? `misk-pl-${audience}` : `misk-${lang}`
   return {
     url: `${OG_IMAGE_ORIGIN}/images/og/${file}.jpg`,
     width: 1200,
     height: 630,
-    alt: alt ?? (lang === 'pl' ? OG_SLOGAN[audience] : OG_SLOGAN.firma),
+    alt: alt ?? (lang === 'pl' ? OG_SLOGAN[audience] : OG_SLOGAN_UA),
     type: 'image/jpeg',
   }
 }

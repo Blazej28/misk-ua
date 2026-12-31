@@ -37,7 +37,7 @@ const PUBLIC_LIGHT_PREFIXES = [
  * Strony publiczne z menu „Funkcje · Księgowi · Firmy …”: mają własny przełącznik jasny/ciemny w menu
  * (domyślnie jasny), niezależny od motywu wybranego w programie.
  */
-const PUBLIC_SITE_PREFIXES = ['/welcome', '/o-nas', '/demo', '/funkcje', '/samouczki']
+const PUBLIC_SITE_PREFIXES = ['/welcome', '/o-nas', '/demo', '/funktsii', '/instruktsii']
 
 /** Klucz w przeglądarce dla motywu stron publicznych (osobny od motywu programu). */
 export const SITE_THEME_STORAGE = 'misk-site-theme'
