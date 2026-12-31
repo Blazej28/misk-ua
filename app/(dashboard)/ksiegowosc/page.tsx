@@ -1,6 +1,7 @@
 'use client'
 
 import { APP_LOCALE } from '@/lib/country'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
@@ -432,7 +433,7 @@ export default function GeneralLedgerPage() {
           <TabsTrigger value="turnover">Obroty i salda</TabsTrigger>
           <TabsTrigger value="ledger">Konto</TabsTrigger>
           <TabsTrigger value="accounts">Plan kont</TabsTrigger>
-          <TabsTrigger value="ksef">Różnice z KSeF</TabsTrigger>
+          {KSEF_ENABLED && <TabsTrigger value="ksef">Różnice z KSeF</TabsTrigger>}
           <TabsTrigger value="rmk">RMK</TabsTrigger>
           <TabsTrigger value="periods">Zamknięcie miesięcy</TabsTrigger>
         </TabsList>

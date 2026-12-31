@@ -7,6 +7,7 @@ import EN from './dict/en'
 import DE from './dict/de'
 import RU from './dict/ru'
 import UK from './dict/uk'
+import UK_FILE from './static/uk.json'
 import { AI_MODELS } from '@/lib/ai/models'
 
 /**
@@ -24,7 +25,7 @@ const CATALOG = new Set(catalog.keys)
 const GROUP_OF = new Map<string, number>()
 catalog.groups.forEach((g, i) => g.keys.forEach(k => GROUP_OF.has(k) || GROUP_OF.set(k, i)))
 
-const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: UK }
+const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: { ...(UK_FILE as Dict), ...UK } }
 const MODELS = [process.env.I18N_MODEL || AI_MODELS.smart, AI_MODELS.fast]
 
 /**
@@ -155,6 +156,8 @@ export async function storedTranslations(lang: TargetLanguage): Promise<Dict> {
 
 /** Pełny słownik języka dla przeglądarki: zapisane tłumaczenia + ręczny słownik (ma pierwszeństwo). */
 export async function fullDictionary(lang: TargetLanguage): Promise<Dict> {
+  // Ukraiński jest w całości w repo (lib/i18n/static/uk.json + lib/i18n/dict/uk.ts), bez tabeli w bazie
+  if (lang === 'uk') return STATIC.uk
   const stored = await storedTranslations(lang)
   const out: Dict = {}
   for (const [k, v] of Object.entries(stored)) if (CATALOG.has(k)) out[k] = v

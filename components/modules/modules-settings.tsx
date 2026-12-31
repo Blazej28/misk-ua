@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, Search, Sparkles, X } from 'lucide-react'
+import { IS_UA } from '@/lib/country'
 import { MODULES, isSuperAdminOnlyModule, moduleLabel, type ModuleKey } from '@/lib/modules'
 import {
   findModules,
@@ -176,9 +177,10 @@ export function ModulesSettings({ companyId, access }: { companyId: string; acce
     const id = `module-${group}-${m.key}`
     const long = m.hint.length > LONG_HINT
     const expanded = open.includes(m.key)
-    const price = plans && PRICE_BADGE[modulePricing(m.key, plans)]
+    // W UA nie ma jeszcze cennika w hrywnach: wszystkie moduły są w cenie, więc bez znaczka z ceną.
+    const price = !IS_UA && plans && PRICE_BADGE[modulePricing(m.key, plans)]
     const plan = plans?.[m.key]
-    const included = plan && includedLabel(plan)
+    const included = !IS_UA && plan && includedLabel(plan)
     const status = advice?.addonStatus[m.key]
     const statusNote = status ? STATUS_NOTE[status] : null
     return (
@@ -295,9 +297,11 @@ export function ModulesSettings({ companyId, access }: { companyId: string; acce
             Faktury, KSeF, koszty, VAT i JPK, podatki i ZUS, dokumenty i bank działają zawsze. Wyłączenie modułu chowa
             go wszystkim osobom w firmie oprócz księgowej; dane zostają.
           </p>
-          <p className="text-xs text-muted-foreground">
-            {`Płatny moduł: 2 miesiące za darmo, potem ${ADDON_PRICES_LINE}. Nic nie płacisz, dopóki nie klikniesz „Zostaję z modułem” w „Pakiet MiSK”.`}
-          </p>
+          {!IS_UA && (
+            <p className="text-xs text-muted-foreground">
+              {`Płatny moduł: 2 miesiące za darmo, potem ${ADDON_PRICES_LINE}. Nic nie płacisz, dopóki nie klikniesz „Zostaję z modułem” w „Pakiet MiSK”.`}
+            </p>
+          )}
         </div>
         {recommended.length > 0 && (
           <section aria-labelledby="moduly-polecane" className="border-b">

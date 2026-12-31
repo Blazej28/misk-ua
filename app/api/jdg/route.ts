@@ -657,14 +657,14 @@ async function generateChecklistItems(
       {
         checklist_id: checklistId,
         category: 'zus',
-        name: 'Deklaracja ZUS DRA',
+        name: 'Розрахунок ЄСВ',
         status: 'expected',
         auto_generated: true,
       },
       {
         checklist_id: checklistId,
         category: 'zus',
-        name: 'Potwierdzenie przelewu ZUS',
+        name: 'Підтвердження сплати ЄСВ',
         status: 'expected',
         auto_generated: true,
       },
@@ -675,7 +675,7 @@ async function generateChecklistItems(
       items.push({
         checklist_id: checklistId,
         category: 'taxes',
-        name: 'JPK_V7',
+        name: 'Декларація з ПДВ',
         status: 'expected',
         auto_generated: true,
       })
@@ -749,7 +749,7 @@ async function generateChecklistItems(
     items.push({
       checklist_id: checklistId,
       category: 'zus',
-      name: 'Deklaracja ZUS DRA',
+      name: 'Розрахунок ЄСВ',
       status: 'expected',
       auto_generated: true,
     })

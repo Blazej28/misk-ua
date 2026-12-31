@@ -9,6 +9,7 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "i18n:missing": "node scripts/i18n-missing.mjs",
     "i18n:dict": "node scripts/i18n-dict.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

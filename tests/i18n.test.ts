@@ -11,6 +11,7 @@ import EN from '@/lib/i18n/dict/en'
 import DE from '@/lib/i18n/dict/de'
 import RU from '@/lib/i18n/dict/ru'
 import UK from '@/lib/i18n/dict/uk'
+import UK_FILE from '@/lib/i18n/static/uk.json'
 import catalog from '@/lib/i18n/catalog.json'
 
 describe('języki interfejsu', () => {
@@ -23,6 +24,21 @@ describe('języki interfejsu', () => {
     expect(cleanUiLanguage('de')).toBe('uk')
     expect(cleanUiLanguage('fr')).toBe('uk')
     expect(cleanUiLanguage(null)).toBe('uk')
+  })
+
+  it('tłumaczy napis sklejony z nazwą (wzór z {x})', () => {
+    const dict = { 'Zwiń: {x}': 'Згорнути: {x}', 'Do zapłaty': 'До сплати' }
+    expect(translateText('Zwiń: Do zapłaty', dict)).toBe('Згорнути: До сплати')
+    expect(translateText('Zwiń: ABC', dict)).toBe('Згорнути: ABC')
+    expect(translateText('Zwiń: Do zapłaty', { 'Do zapłaty': 'x' })).toBeNull()
+  })
+
+  it('cały słownik ukraiński ma tyle samo liczb {n} co napis źródłowy albo żadnej', () => {
+    const count = (x: string) => x.split('{n}').length - 1
+    const bad = Object.entries(UK_FILE as Record<string, string>).filter(
+      ([k, v]) => count(v) > 0 && count(v) !== count(k),
+    )
+    expect(bad).toEqual([])
   })
 
   it('dzieli napis na znaki dookoła i rdzeń', () => {
@@ -48,7 +64,7 @@ describe('języki interfejsu', () => {
     expect(DE['Wyloguj się']).toBe('Abmelden')
     expect(RU['Faktury']).toBe('Счета-фактуры')
     expect(Object.keys(UK).sort()).toEqual(Object.keys(EN).sort())
-    expect(UK['Faktury']).toBe('Рахунки-фактури')
+    expect(UK['Faktury']).toBe('Рахунки')
     expect(UK['Wyloguj się']).toBe('Вийти')
   })
 

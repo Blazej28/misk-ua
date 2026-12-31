@@ -3,7 +3,7 @@
 import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
-import { APP_LOCALE } from '@/lib/country'
+import { APP_LOCALE, IS_UA } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -458,38 +458,45 @@ function NumberingTab({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Recycle className="h-4 w-4" /> Numer BDO
+            <Recycle className="h-4 w-4" /> {IS_UA ? 'Numer EORI' : 'Numer BDO'}
           </CardTitle>
           <CardDescription>
-            Numer rejestrowy z Bazy danych o odpadach. Firma wpisana do rejestru BDO musi go podawać na fakturach, więc
-            drukujemy go pod NIP-em sprzedawcy i wysyłamy do KSeF.
+            {IS_UA
+              ? 'Номер для зовнішньоекономічної діяльності з ЄС. Друкується на рахунках.'
+              : 'Numer rejestrowy z Bazy danych o odpadach. Firma wpisana do rejestru BDO musi go podawać na fakturach, więc drukujemy go pod NIP-em sprzedawcy i wysyłamy do KSeF.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Numer rejestrowy BDO</Label>
-            <Input
-              aria-label="Numer rejestrowy BDO"
-              inputMode="numeric"
-              maxLength={11}
-              placeholder="np. 000673271"
-              value={s.bdo_number ?? ''}
-              onChange={e => set('bdo_number', e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">9 cyfr. Zostaw puste, jeśli firmy nie ma w rejestrze BDO.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Sprawdź w rejestrze</Label>
-            <Button variant="outline" asChild>
-              <a href={bdoRegistryUrl(companyNip)} target="_blank" rel="noreferrer">
-                <ExternalLink className="mr-2 h-4 w-4" /> Szukaj po NIP w rejestrze BDO
-              </a>
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim
-              NIP-em.
-            </p>
-          </div>
+          {!IS_UA && (
+            <>
+              <div className="space-y-1.5">
+                <Label>Numer rejestrowy BDO</Label>
+                <Input
+                  aria-label="Numer rejestrowy BDO"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="np. 000673271"
+                  value={s.bdo_number ?? ''}
+                  onChange={e => set('bdo_number', e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  9 cyfr. Zostaw puste, jeśli firmy nie ma w rejestrze BDO.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Sprawdź w rejestrze</Label>
+                <Button variant="outline" asChild>
+                  <a href={bdoRegistryUrl(companyNip)} target="_blank" rel="noreferrer">
+                    <ExternalLink className="mr-2 h-4 w-4" /> Szukaj po NIP w rejestrze BDO
+                  </a>
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim
+                  NIP-em.
+                </p>
+              </div>
+            </>
+          )}
           <div className="space-y-1.5">
             <Label>Numer EORI</Label>
             <Input
@@ -500,7 +507,9 @@ function NumberingTab({
               onChange={e => set('eori_number', e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Dla firm w handlu poza UE (cło). Trafia do KSeF przy sprzedawcy. Zostaw puste, jeśli firma nie ma EORI.
+              {IS_UA
+                ? 'Залиште порожнім, якщо компанія не має EORI.'
+                : 'Dla firm w handlu poza UE (cło). Trafia do KSeF przy sprzedawcy. Zostaw puste, jeśli firma nie ma EORI.'}
             </p>
           </div>
         </CardContent>

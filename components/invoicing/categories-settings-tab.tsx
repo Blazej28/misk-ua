@@ -254,7 +254,7 @@ export function CategoriesSettingsTab({
               <span className="mt-2 flex items-start gap-1.5 text-foreground">
                 <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" />
                 <span>
-                  Lista dobrana do branży firmy: {fit.industry} (wg PKD).
+                  Lista dobrana do branży firmy: {fit.industry} (за КВЕД).
                   {fit.ai &&
                     ' AI samo przypisuje kategorie nowym fakturom zakupowym z KSeF – takie faktury mają znaczek ✦. Gdy poprawisz kategorię, AI weźmie to pod uwagę przy kolejnych.'}
                 </span>

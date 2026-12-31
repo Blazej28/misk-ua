@@ -47,14 +47,14 @@ const dict: Record<string, string> = {
     'Приватне авто підприємця: витратою є 20% суми. Це зберігає «Podziel na auta» (20% у витратах',
   'Automatyczna odpowiedź': 'Автоматична відповідь',
   'Automatyczne pobieranie włącza właściciel albo administrator firmy':
-    'Автоматичне завантаження вмикає власник або адміністратор фірми',
+    'Автоматичне завантаження вмикає власник або адміністратор компанії',
   'Automatyczne przekazywanie danych': 'Автоматичне передавання даних',
   'Automatycznie (protokolant tego zleceniodawcy': 'Автоматично (укладач цього замовника',
   'BHP i badania': 'Охорона праці',
   'BHP i obowiązki': "Охорона праці та обов'язки",
   'BHP i obowiązki Twojej branży': "Охорона праці та обов'язки вашої галузі",
   'BHP i obowiązki branży': "Охорона праці та обов'язки галузі",
-  'BHP i obowiązki firmy': "Охорона праці та обов'язки фірми",
+  'BHP i obowiązki firmy': "Охорона праці та обов'язки компанії",
   BRUTTO: 'БРУТТО',
   'Badania lekarskie pracowników': 'Медогляди працівників',
   'Badania techniczne aut': 'Техогляд авто',
@@ -76,14 +76,14 @@ const dict: Record<string, string> = {
   'Bez ważnego badania auto nie może jeździć. Wpisz najbliższy termin, a terminy każdego auta prowadź w Pojazdach':
     'Без чинного техогляду авто не може їздити. Впишіть найближчий термін, а терміни кожного авто ведіть в автомобілях програми',
   'Bez ważnego orzeczenia nie wolno dopuścić nikogo do pracy. Badania są przed startem, potem okresowo i po chorobie dłuższej niż 30 dni. Płaci firma':
-    'Без чинного висновку лікаря нікого не можна допускати до роботи. Огляди проводяться перед початком, потім періодично і після хвороби довшої за 30 днів. Платить фірма',
+    'Без чинного висновку лікаря нікого не можна допускати до роботи. Огляди проводяться перед початком, потім періодично і після хвороби довшої за 30 днів. Платить компанія',
   'Bez zlecenia': 'Без замовлення',
   'Bezpieczeństwo pracy (BHP': 'Охорона праці (BHP',
   'Bilans miesiąca': 'Баланс місяця',
   Biuro: 'Бюро',
   'Biuro oznaczyło ten okres jako rozliczony inną fakturą': 'Бюро позначило цей період як розрахований іншим рахунком',
   'Biuro rachunkowe': 'Бухгалтерське бюро',
-  'Brak NIP': 'Немає NIP',
+  'Brak NIP': 'Немає коду',
   'Brak adresów dla tego wyboru': 'Немає адрес для цього вибору',
   'Brak danych': 'Немає даних',
   'Brak faktur do wyboru': 'Немає рахунків для вибору',
@@ -92,7 +92,7 @@ const dict: Record<string, string> = {
   'Brak operacji z banku. Przy KPiR i ryczałcie wyciąg nie jest wymagany':
     'Операцій банку немає. Для KPiR і ryczałt виписка не потрібна',
   'Brak operacji. Ustaw formę księgowości firmy, żeby wiedzieć, czy wyciąg jest potrzebny':
-    'Операцій немає. Вкажіть форму обліку фірми, щоб знати, чи потрібна виписка',
+    'Операцій немає. Вкажіть форму обліку компанії, щоб знати, чи потрібна виписка',
   'Brak osób – dodaj pracownika poniżej': 'Немає людей – додайте працівника нижче',
   'Brak otwartych braków, alarmów i dokumentów do sprawdzenia':
     'Немає відкритих нестач, попереджень і документів для перевірки',
@@ -125,14 +125,14 @@ const dict: Record<string, string> = {
   Było: 'Було',
   'Będziemy przypominać o tym rachunku': 'Ми нагадуватимемо про цей рахунок',
   'Będziesz w tej firmie Księgową. Właścicielem jest klient. Swoją firmę dodasz przyciskiem „Dodaj własną firmę”. Wprowadź NIP, aby pobrać dane z CEIDG/GUS':
-    'У цій компанії ви будете бухгалтером. Власник — клієнт. Свою компанію додайте кнопкою «Додати власну компанію». Введіть NIP, щоб отримати дані з CEIDG/GUS',
+    'У цій компанії ви будете бухгалтером. Власник — клієнт. Свою компанію додайте кнопкою «Додати власну компанію». Введіть код, щоб отримати дані з CEIDG/GUS',
   Błąd: 'Помилка',
   'Błąd wysyłki': 'Помилка надсилання',
   'Błędna płatność': 'Помилковий платіж',
   'Błędne płatności': 'Помилкові платежі',
   'Błędny adres': 'Неправильна адреса',
   'Cała firma': 'Уся компанія',
-  'Cena brutto': 'Ціна брутто',
+  'Cena brutto': 'Ціна з ПДВ',
   'Cena ma być widoczna przy towarze albo w cenniku usług. Przy obniżce pokaż też najniższą cenę z 30 dni przed nią':
     'Ціну має бути видно біля товару або в прайсі послуг. При знижці покажіть і найнижчу ціну за 30 днів до неї',
   Cennik: 'Прайс-лист',
@@ -144,7 +144,7 @@ const dict: Record<string, string> = {
   'Certyfikaty do klimatyzacji i chłodnictwa': 'Сертифікати для кондиціонерів і холодильного обладнання',
   'Chcesz moduł, którego firma jeszcze nie ma': 'Хочете модуль, якого в компанії ще немає',
   'Chcesz tylko zobaczyć, jak działa program? Otwórz testową firmę: wszystkie moduły, fikcyjne dane, bez powodu wejścia':
-    'Хочете лише подивитися, як працює програма? Відкрийте тестову фірму: усі модулі, вигадані дані, без зазначення причини входу',
+    'Хочете лише подивитися, як працює програма? Відкрийте тестову компанію: усі модулі, вигадані дані, без зазначення причини входу',
   'Checklisty JDG': 'Чек-листи ФОП',
   'Chowa też ikonę MiSKi w rogu ekranu': 'Ховає й значок MiSKa в куті екрана',
   Ciemny: 'Темна',
@@ -155,7 +155,7 @@ const dict: Record<string, string> = {
   'Co do zasady jest zakazany. Wyjątki to niedziele handlowe i wymienione w ustawie sklepy, np. gdy za ladą stoi sam właściciel':
     'Як правило, заборонена. Винятки: торгові неділі та вказані в законі магазини, наприклад коли за прилавком сам власник',
   'Co jest do zapłaty': 'Що треба сплатити',
-  'Co jest w Twojej firmie': 'Що є у вашій фірмі',
+  'Co jest w Twojej firmie': 'Що є у вашій компанії',
   'Co kupiono': 'Що куплено',
   'Co ma pokazywać': 'Що має показувати',
   'Co przyjmujesz': 'Що приймаєте',
@@ -170,12 +170,12 @@ const dict: Record<string, string> = {
   'Cofnij zwrot': 'Скасувати повернення',
   'Cofnięto sprzedaż': 'Продажі скасовано',
   'Cofnięto zatwierdzenie': 'Затвердження скасовано',
-  'Cofnięto. Faktury znów mają stan sprzed zmiany': 'Скасовано. Фактури повернулися до попереднього стану',
+  'Cofnięto. Faktury znów mają stan sprzed zmiany': 'Скасовано. Рахунки повернулися до попереднього стану',
   'Cyberbezpieczeństwo (NIS': 'Кібербезпека (NIS',
   'Czas do faktury': 'Час до рахунку',
   'Czas jazdy i odpoczynku': 'Час водіння та відпочинку',
   'Czas liczony sam przy pracy w firmie klienta (licznik u góry ekranu); na fakturę trafia dopiero po zatwierdzeniu':
-    'Час рахується сам під час роботи у фірмі клієнта (лічильник угорі екрана); до рахунку потрапляє лише після затвердження',
+    'Час рахується сам під час роботи у компанії клієнта (лічильник угорі екрана); до рахунку потрапляє лише після затвердження',
   'Czas pracy na zleceniach': 'Робочий час за замовленнями',
   'Czas w programie (h': 'Час у програмі (год',
   'Czas w programie bez zatwierdzenia': 'Час у програмі без затвердження',
@@ -202,7 +202,7 @@ const dict: Record<string, string> = {
     'Датчик диму має бути в кожній кімнаті для гостей, а датчик чадного газу там, де горить газ, дрова чи інше паливо. Є нечисленні винятки',
   'Czujki dymu i czadu w pokojach': 'Датчики диму та чадного газу в кімнатах',
   Czwartek: 'Четвер',
-  'Czy to zakup firmy': 'Це покупка фірми',
+  'Czy to zakup firmy': 'Це покупка компанії',
   'Czym się zajmujesz': 'Чим ви займаєтеся',
   'Czym się zajmujesz i czego potrzebujesz? (opcjonalnie': "Чим ви займаєтеся і що вам потрібно? (необов'язково",
   Czynności: 'Дії',
@@ -225,7 +225,7 @@ const dict: Record<string, string> = {
   'Dane do przelewu': 'Дані для переказу',
   'Dane do wysyłki do urzędu': 'Дані для надсилання до податкової',
   'Dane firm, które prowadzisz': 'Дані компаній, які ви ведете',
-  'Dane firmy': 'Дані фірми',
+  'Dane firmy': 'Дані компанії',
   'Dane producenta przy ofercie w internecie': 'Дані виробника в інтернет-пропозиції',
   'Dane są fikcyjne i nic nie jest wysyłane naprawdę': 'Дані вигадані, і нічого не надсилається насправді',
   Dania: 'Страви',
@@ -258,11 +258,11 @@ const dict: Record<string, string> = {
   'Dla biura rachunkowego i jego klientów. Każdy widzi to, co do niego należy':
     'Для бухгалтерських бюро та їхніх клієнтів. Кожен бачить те, що стосується саме його',
   'Dla dzieci': 'Для дітей',
-  'Dla klienta netto': 'Для клієнта нетто',
+  'Dla klienta netto': 'Для клієнта без ПДВ',
   'Dla tego profilu nie ma dodatkowych zasad': 'Для цього профілю додаткових правил немає',
   'Dni do rozliczenia': 'Дні до оплати',
   'Do 100 pracowników wystarczy umowa ze specjalistą z zewnątrz albo przeszkolony pracownik. W małej firmie po odpowiednim szkoleniu możesz robić to sam':
-    'До 100 працівників достатньо договору із зовнішнім фахівцем або навченого працівника. У малій фірмі після відповідного навчання ви можете робити це самі',
+    'До 100 працівників достатньо договору із зовнішнім фахівцем або навченого працівника. У малій компанії після відповідного навчання ви можете робити це самі',
   'Do czego Ci się przyda (nieobowiązkowe': 'Для чого він вам потрібен (необов’язково',
   'Do decyzji': 'Потребує рішення',
   'Do jednej skrzynki może mieć dostęp najwyżej 30 osób': 'До однієї скриньки можуть мати доступ щонайбільше 30 осіб',
@@ -349,7 +349,7 @@ const dict: Record<string, string> = {
   Dodatkowe: 'Додатково',
   'Dodatkowe moduły': 'Додаткові модулі',
   'Dokończ poniższe kroki albo wpisz, dlaczego zamykasz miesiąc mimo to. Powód zostanie przy zamkniętym miesiącu i zobaczy go też właściciel firmy':
-    'Завершіть кроки нижче або напишіть, чому ви все одно закриваєте місяць. Причина залишиться при закритому місяці, її побачить і власник фірми',
+    'Завершіть кроки нижче або напишіть, чому ви все одно закриваєте місяць. Причина залишиться при закритому місяці, її побачить і власник компанії',
   'Dokument przeanalizowany ponownie': 'Документ проаналізовано ще раз',
   'Dokument zabezpieczenia przed wybuchem': 'Документ про захист від вибуху',
   'Dokumentacja BHP i badania': 'Охорона праці та медогляди',
@@ -367,7 +367,7 @@ const dict: Record<string, string> = {
   'Domyślnie wyłączone: w JDG (KPiR, ryczałt, karta) księgowa nie potrzebuje sald ani wyciągów':
     'Типово вимкнено: для ФОП (єдиний податок) бухгалтеру не потрібні залишки й виписки',
   'Domyślnie włączone: firma ma pełną księgowość, więc księgowa księguje wyciągi':
-    'Типово увімкнено: фірма веде повний бухоблік, тож бухгалтер проводить виписки',
+    'Типово увімкнено: компанія веде повний бухоблік, тож бухгалтер проводить виписки',
   'Dopasuj demo': 'Підібрати демо',
   'Dopasuj wydatek do faktury': 'Зіставити витрату з рахунком',
   'Dopisane brakujące operacje': 'Додано відсутніх операцій',
@@ -428,19 +428,19 @@ const dict: Record<string, string> = {
   'Ewidencja czasu pracy': 'Облік робочого часу',
   'Ewidencja czasu pracy kierowców': 'Облік робочого часу водіїв',
   'Ewidencja przychodów (ryczałt': 'Облік доходів (єдиний податок',
-  'Faktura czeka na opis w firmie': 'Рахунок очікує опису у фірмі',
+  'Faktura czeka na opis w firmie': 'Рахунок очікує опису у компанії',
   'Faktura do tego protokołu jest już wystawiona – protokołu nie można zmienić':
     'Рахунок за цим протоколом уже виставлено — протокол не можна змінити',
   'Faktura dodana zdjęciem (poza KSeF), pokazana w szablonie MiSK':
     'Рахунок, доданий фото (поза KSeF), показано в шаблоні MiSK',
   'Faktura dwujęzyczna ma etykiety pól po polsku i w drugim języku (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající':
-    'У двомовному рахунку назви полів польською і другою мовою (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající',
+    'У двомовному рахунку назви полів українською і другою мовою (напр. «Продавець / Verkäufer», «Продавець / Seller», «Продавець / Prodávající',
   'Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i w drugim języku: niemieckim, angielskim albo czeskim (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”), a kwotę słownie w obu językach. Treść pozycji i waluta zostają takie, jak je wpiszesz. To ustawienie domyślne dla nowych faktur; na każdej fakturze możesz je zmienić w opcjach płatności':
-    'У двомовному рахунку всі назви полів польською і другою мовою: німецькою, англійською або чеською (напр. «Sprzedawca / Verkäufer», «Sprzedawca / Seller», «Sprzedawca / Prodávající»), а сума прописом — обома мовами. Позиції та валюта залишаються такими, як ви їх ввели. Це значення за замовчуванням для нових рахунків; у кожному рахунку його можна змінити в параметрах оплати',
+    'У двомовному рахунку всі назви полів українською і другою мовою: німецькою, англійською або чеською (напр. «Продавець / Verkäufer», «Продавець / Seller», «Продавець / Prodávající»), а сума прописом — обома мовами. Позиції та валюта залишаються такими, як ви їх ввели. Це значення за замовчуванням для нових рахунків; у кожному рахунку його можна змінити в параметрах оплати',
   'Faktura jest już zaksięgowana albo zapłacona, więc zostaje w kosztach, dopóki nie potwierdzisz zgłoszenia':
-    'Фактуру вже проведено або оплачено, тому вона залишається у витратах, доки ви не підтвердите повідомлення',
+    'Рахунок вже проведено або оплачено, тому вона залишається у витратах, доки ви не підтвердите повідомлення',
   'Faktura jest już zapłacona, ale tej płatności nie ma na koncie firmy. Możliwe, że to prywatny zakup, a faktura poszła na firmę, bo w sklepie był zapisany jej NIP':
-    'Рахунок уже оплачено, але цього платежу немає на рахунку фірми. Можливо, це приватна покупка, а рахунок виставлено на фірму, бо в магазині був збережений її NIP',
+    'Рахунок уже оплачено, але цього платежу немає на рахунку компанії. Можливо, це приватна покупка, а рахунок виставлено на компанію, бо в магазині був збережений її код',
   'Faktura jest podzielona na auta. Auta zmienisz w „Paliwo i koszty aut” → „Zmień podział':
     'Рахунок поділено на авто. Змінити авто можна в «Paliwo i koszty aut» → «Zmień podział',
   'Faktura kosztowa (zakup': 'Вхідний рахунок (закупівля',
@@ -451,7 +451,7 @@ const dict: Record<string, string> = {
   'Faktura ma inne kwoty niż specyfikacja': 'Суми в рахунку відрізняються від специфікації',
   'Faktura może być na jeden projekt albo na kilka. Kwoty podpowiadamy z kosztów usług w wybranym miesiącu, możesz je zmienić':
     'Рахунок може стосуватися одного проєкту або кількох. Суми пропонуємо за вартістю сервісів за вибраний місяць, їх можна змінити',
-  'Faktura netto': 'Рахунок нетто',
+  'Faktura netto': 'Рахунок без ПДВ',
   'Faktura odpięta od protokołu': "Рахунок відв'язано від протоколу",
   'Faktura podpięta do protokołu': "Рахунок прив'язано до протоколу",
   'Faktura połączona': 'Рахунок пов’язано',
@@ -461,7 +461,7 @@ const dict: Record<string, string> = {
   'Faktura wskazuje konto faktora, a nie sprzedawcy. Sprawdź dane na fakturze i zrób przelew na konto poniżej':
     'У рахунку вказано рахунок фактора, а не продавця. Перевірте дані та зробіть переказ на рахунок нижче',
   'Faktura wystawiona pomyłkowo albo na zły NIP. Razem z korektą daje 0 zł':
-    'Рахунок виставлено помилково або на неправильний NIP. Разом із коригуванням дає 0 zł',
+    'Рахунок виставлено помилково або на неправильний код. Разом із коригуванням дає 0 грн',
   'Faktura z Zakupów': 'Рахунок із Закупівель',
   'Faktura za ten okres już jest. Druga nie powstała': 'Рахунок за цей період уже є. Другий не створено',
   'Faktura zakupu': 'Рахунок на купівлю',
@@ -474,13 +474,13 @@ const dict: Record<string, string> = {
   'Faktura została anulowana albo ukryta, cofnięto jej księgowanie albo zmieniono miesiąc. Zrób storno dowodu w Dzienniku':
     'Рахунок анульовано або приховано, його проведення скасовано або змінено місяць. Зробіть сторно документа в Журналі',
   'Fakturowanie biura': 'Рахунки бюро',
-  Faktury: 'Рахунки-фактури',
+  Faktury: 'Рахунки',
   'Faktury cykliczne': 'Регулярні рахунки',
   'Faktury i podatki': 'Рахунки і податки',
   'Faktury i sprzedaż': 'Рахунки і продажі',
   'Faktury kosztowe': 'Рахунки на витрати',
   'Faktury sprzedaży': 'Рахунки на продаж',
-  'Faktury wystawione przed dniem': 'Фактури, виставлені до',
+  'Faktury wystawione przed dniem': 'Рахунки, виставлені до',
   'Faktury z KSeF': 'Рахунки з KSeF',
   'Faktury z KSeF do przejrzenia': 'Рахунки з KSeF для перегляду',
   'Faktury z KSeF same trafiają do biura': 'Рахунки з KSeF автоматично надходять до бюро',
@@ -496,24 +496,24 @@ const dict: Record<string, string> = {
   Filtruj: 'Фільтр',
   Firma: 'Компанія',
   'Firma biura wystawia faktury klientom i sama nie liczy się jako klient. Wybierz swoje biuro, a nie firmę, którą obsługujesz. Firmy klientów zostają bez zmian':
-    'Фірма бюро виставляє рахунки клієнтам і сама не рахується як клієнт. Виберіть своє бюро, а не фірму, яку ви обслуговуєте. Фірми клієнтів залишаються без змін',
+    'Компанія бюро виставляє рахунки клієнтам і сама не рахується як клієнт. Виберіть своє бюро, а не компанію, яку ви обслуговуєте. Компанії клієнтів залишаються без змін',
   'Firma jest oznaczona jako zwolniona z VAT, a faktura ma podatek VAT. Wykazany podatek trzeba będzie zapłacić do urzędu. Wybierz stawkę „zw” albo potwierdź, że faktura ma mieć VAT':
-    'Фірму позначено як звільнену від ПДВ, а в рахунку є ПДВ. Вказаний податок доведеться сплатити до податкової. Виберіть ставку «zw» або підтвердьте, що рахунок має бути з ПДВ',
+    'Компанію позначено як звільнену від ПДВ, а в рахунку є ПДВ. Вказаний податок доведеться сплатити до податкової. Виберіть ставку «zw» або підтвердьте, що рахунок має бути з ПДВ',
   'Firma jest zwolniona z VAT, więc nic nie odlicza. Wybór decyduje tylko o koszcie: auto także prywatnie 75%, auto tylko firmowe':
-    'Фірма звільнена від ПДВ і нічого не відраховує. Вибір впливає лише на витрати: авто також для особистих цілей 75%, лише для фірми',
+    'Компанія звільнена від ПДВ і нічого не відраховує. Вибір впливає лише на витрати: авто також для особистих цілей 75%, лише для компанії',
   'Firma napisała coś nowego. Przeczytaj i wyślij odpowiedź jeszcze raz':
-    'Фірма написала щось нове. Прочитайте й надішліть відповідь ще раз',
+    'Компанія написала щось нове. Прочитайте й надішліть відповідь ще раз',
   'Firma nie dała jeszcze zgody. Odpowiedz na pytanie, bez oferty i cen':
-    'Фірма ще не дала згоди. Дайте відповідь на запитання, без пропозиції та цін',
+    'Компанія ще не дала згоди. Дайте відповідь на запитання, без пропозиції та цін',
   'Firma o tym NIP jest już w MiSK. Jeśli w niej pracujesz, dokończ zakładanie konta: po potwierdzeniu e-maila kodem wyślemy jej właścicielowi prośbę o dołączenie Ciebie':
-    'Компанія з цим NIP вже є в MiSK. Якщо ви в ній працюєте, завершіть реєстрацію: після підтвердження e-mail кодом ми надішлемо її власнику прохання додати вас',
-  'Firma się zgadza, wyślij ofertę': 'Фірма згодна, надіслати пропозицію',
+    'Компанія з цим код вже є в MiSK. Якщо ви в ній працюєте, завершіть реєстрацію: після підтвердження e-mail кодом ми надішлемо її власнику прохання додати вас',
+  'Firma się zgadza, wyślij ofertę': 'Компанія згодна, надіслати пропозицію',
   'Firma zatwierdziła już ten protokół – usunąć go może tylko firma':
     'Компанія вже затвердила цей протокол — видалити його може лише компанія',
   'Firma, która zatrudnia co najmniej 10 osób, musi spisać zasady zapobiegania mobbingowi i dyskryminacji: osobno albo w regulaminie pracy':
-    'Фірма, де зайнято щонайменше 10 осіб, має записати правила проти мобінгу та дискримінації: окремо або в правилах трудового розпорядку',
-  'Firma: rękojmia': 'Фірма: законна гарантія',
-  'Firma: wszystko': 'Фірма: усі',
+    'Компанія, де зайнято щонайменше 10 осіб, має записати правила проти мобінгу та дискримінації: окремо або в правилах трудового розпорядку',
+  'Firma: rękojmia': 'Компанія: законна гарантія',
+  'Firma: wszystko': 'Компанія: усі',
   Firmy: 'Компанії',
   'Firmy powiązane i ceny transferowe': "Пов'язані компанії та трансфертні ціни",
   'Formy opodatkowania': 'Форми оподаткування',
@@ -525,7 +525,7 @@ const dict: Record<string, string> = {
   'Gdy kwota się zmieni, wpisz tu datę końca i dodaj nowy przychód, a poprzednie miesiące się nie zmienią':
     'Якщо сума зміниться, вкажіть тут дату завершення й додайте новий дохід, попередні місяці не зміняться',
   'Gdy nie masz loginu albo potrzebuje go inna osoba z firmy. Orlen wymaga formy pisemnej: wydrukuj, podpisz i wyślij na portalflota@orlen.pl':
-    'Якщо у вас немає логіна або він потрібен іншій особі з фірми. Orlen вимагає письмової форми: роздрукуйте, підпишіть і надішліть на portalflota@orlen.pl',
+    'Якщо у вас немає логіна або він потрібен іншій особі з компанії. Orlen вимагає письмової форми: роздрукуйте, підпишіть і надішліть на portalflota@orlen.pl',
   'Gdy sprzedajesz lodówkę czy laptop, bezpłatnie przyjmij od klienta stary sprzęt tego samego rodzaju. Przy dostawie do domu odbierz go z domu':
     'Продаючи холодильник чи ноутбук, безкоштовно прийміть від клієнта стару техніку того самого виду. При доставці додому заберіть її з дому',
   'Gdy w obiekcie stale przebywa ponad 50 osób, sprawdź ewakuację w praktyce co najmniej raz na 2 lata i wcześniej zawiadom straż pożarną':
@@ -536,10 +536,10 @@ const dict: Record<string, string> = {
     'Якщо у вас понад 100 працівників, ви створюєте службу охорони праці: особу або відділ, що займається лише цим або поєднує з іншою роботою',
   'Gdy zdarzy się wypadek przy pracy': 'Якщо стався нещасний випадок на роботі',
   'Gdy zlecasz przewóz innym firmom i na tym zarabiasz, potrzebujesz licencji spedycyjnej':
-    'Якщо ви доручаєте перевезення іншим фірмам і на цьому заробляєте, потрібна експедиторська ліцензія',
+    'Якщо ви доручаєте перевезення іншим компаніям і на цьому заробляєте, потрібна експедиторська ліцензія',
   Gdzie: 'Де',
   'Gdzie projekt ma domenę, serwer, bazę czy tokeny i ile to kosztuje. To podgląd: do kosztów firmy i wyniku projektu wchodzi faktura z Zakupów, więc nic nie liczy się dwa razy':
-    'Де в проєкту домен, сервер, база чи токени і скільки це коштує. Це огляд: у витрати фірми та результат проєкту входить рахунок із Закупівель, тому нічого не рахується двічі',
+    'Де в проєкту домен, сервер, база чи токени і скільки це коштує. Це огляд: у витрати компанії та результат проєкту входить рахунок із Закупівель, тому нічого не рахується двічі',
   'GitHub → Settings → Developer settings → Fine-grained tokens. Uprawnienie do odczytu: „Plan” (konto osobiste) albo „Administration” (organizacja':
     'GitHub → Settings → Developer settings → Fine-grained tokens. Право читання: «Plan» (особистий акаунт) або «Administration» (організація',
   'Godziny na zleceniu': 'Години за договором доручення',
@@ -577,7 +577,7 @@ const dict: Record<string, string> = {
   'IBAN у рахунках і для зіставлення оплат': 'IBAN у рахунках і для зіставлення оплат',
   'IT i usługi cyfrowe': 'IT та цифрові послуги',
   'Igły i zakrwawione materiały z gabinetu wrzucaj do oznakowanych pojemników, najwyżej do 2/3 wysokości, i oddawaj uprawnionej firmie. Sprawdź też wpis do BDO':
-    "Голки та матеріали з кров'ю з кабінету складайте в марковані контейнери, щонайбільше на 2/3 висоти, і здавайте уповноваженій фірмі. Перевірте також запис у BDO",
+    "Голки та матеріали з кров'ю з кабінету складайте в марковані контейнери, щонайбільше на 2/3 висоти, і здавайте уповноваженій компанії. Перевірте також запис у BDO",
   'Ikona czapki w górnym pasku otwiera listę samouczków (na telefonie: „Samouczki” w menu pod Twoimi inicjałami). Przełącz się na Tryb użytkownika, żeby zobaczyć samouczki klienta (faktura, KSeF, dokumenty':
     'Значок шапочки на верхній панелі відкриває список уроків (на телефоні: «Уроки» в меню під вашими ініціалами). Перейдіть у режим користувача, щоб побачити уроки клієнта (рахунок, KSeF, документи',
   'Ile godzin': 'Скільки годин',
@@ -622,7 +622,7 @@ const dict: Record<string, string> = {
   Jasny: 'Світла',
   'Jeden przycisk pobierze plik i otworzy podpis.gov.pl. Tam przeciągnij pobrany plik na stronę, podpisz i pobierz podpisany':
     'Одна кнопка завантажить файл і відкриє podpis.gov.pl. Перетягніть туди завантажений файл, підпишіть і завантажте підписаний',
-  'Jedna płatność, kilka faktur': 'Один платіж, кілька фактур',
+  'Jedna płatność, kilka faktur': 'Один платіж, кілька рахунків',
   'Jedna z rozliczanych zaliczek jest anulowana. Otwórz szkic i wybierz zaliczki jeszcze raz':
     'Один з авансів анульовано. Відкрийте чернетку й виберіть аванси ще раз',
   'Jednoosobowa działalność – zawsze ta sama osoba': 'ФОП – завжди та сама особа',
@@ -638,7 +638,7 @@ const dict: Record<string, string> = {
   'Jeśli dajesz klientom torby z tworzywa objęte opłatą, pobierz opłatę recyklingową i zgłoś się do BDO':
     'Якщо ви даєте клієнтам пакети, за які належить плата, стягуйте збір за переробку та зареєструйтеся в BDO',
   'Jeśli firma poprosi potem o usunięcie, i tak trafi do zablokowanych':
-    'Якщо фірма потім попросить про видалення, вона все одно потрапить до заблокованих',
+    'Якщо компанія потім попросить про видалення, вона все одно потрапить до заблокованих',
   'Jeśli konto': 'Якщо обліковий запис',
   'Jeśli przelew był dziś albo wczoraj, bank zmienił już saldo, a operację udostępnia zwykle w ciągu kilku godzin – MiSK pobierze ją sama. Starszą różnicę wyjaśni wgranie wyciągu z banku':
     "Якщо переказ був сьогодні або вчора, банк уже змінив залишок, а операцію зазвичай передає протягом кількох годин – MiSK завантажить її сама. Давнішу різницю допоможе з'ясувати завантаження банківської виписки",
@@ -662,7 +662,7 @@ const dict: Record<string, string> = {
   'Karty paliwowe': 'Паливні картки',
   'Kasa fiskalna': 'Касовий апарат',
   'Kask, buty, rękawice, okulary czy szelki kupuje firma. Ustal, co należy się na danym stanowisku, i zapisuj, co komu wydano':
-    "Каску, взуття, рукавиці, окуляри чи страхувальну прив'язь купує фірма. Визначте, що належить на кожному місці, і записуйте, що кому видано",
+    "Каску, взуття, рукавиці, окуляри чи страхувальну прив'язь купує компанія. Визначте, що належить на кожному місці, і записуйте, що кому видано",
   Katalog: 'Каталог',
   Kategoria: 'Категорія',
   'Kategorie kosztów': 'Категорії витрат',
@@ -710,17 +710,17 @@ const dict: Record<string, string> = {
     'Натисніть «Новий вид», напр. 10 відвідувань на 60 днів або місяць без обмежень',
   'Kliknij „Sprzedaj karnet': 'Натисніть «Продати абонемент',
   'Klucz albo hasło': 'Ключ або пароль',
-  'Klucz dodaje tylko właściciel albo administrator firmy': 'Ключ додає лише власник або адміністратор фірми',
+  'Klucz dodaje tylko właściciel albo administrator firmy': 'Ключ додає лише власник або адміністратор компанії',
   'Klucz jest za długi': 'Ключ задовгий',
   'Klucz zapisujemy zaszyfrowany i używamy tylko do odczytu kosztów':
     'Ключ зберігається зашифрованим і використовується лише для читання витрат',
   'Klucze i hasła': 'Ключі та паролі',
-  'Klucze widzi tylko właściciel albo administrator firmy': 'Ключі бачить лише власник або адміністратор фірми',
-  'Klucze widzi tylko właściciel i administrator firmy': 'Ключі бачать лише власник та адміністратор фірми',
+  'Klucze widzi tylko właściciel albo administrator firmy': 'Ключі бачить лише власник або адміністратор компанії',
+  'Klucze widzi tylko właściciel i administrator firmy': 'Ключі бачать лише власник та адміністратор компанії',
   'Kod QR banków działa tylko dla polskich kont. Skopiuj dane poniżej':
     'Банківські QR-коди працюють лише для польських рахунків. Скопіюйте дані нижче',
   'Kod QR banków działa tylko dla złotówek. Skopiuj dane poniżej':
-    'Банківські QR-коди працюють лише для злотих. Скопіюйте дані нижче',
+    'Банківські QR-коди працюють лише для гривень. Скопіюйте дані нижче',
   'Kod QR robi zwykły przelew, a tę fakturę trzeba zapłacić podzielonym. W banku wybierz przelew podzielony i skopiuj dane poniżej':
     'QR-код створює звичайний переказ, а цей рахунок треба сплатити розділеним. Виберіть у банку розділений платіж і скопіюйте дані нижче',
   'Kod i repozytorium': 'Код і репозиторій',
@@ -732,7 +732,7 @@ const dict: Record<string, string> = {
   'Kolejka spraw': 'Черга справ',
   'Kolejny karnet': 'Наступний абонемент',
   'Kolejny mail bez odpowiedzi firmy może zostać uznany za spam. Grozi za to skarga i kara. Dotyczy adresów':
-    'Ще один лист без відповіді фірми можуть вважати спамом. За це загрожують скарга і штраф. Стосується адрес',
+    'Ще один лист без відповіді компанії можуть вважати спамом. За це загрожують скарга і штраф. Стосується адрес',
   'Kolor firmy': 'Колір компанії',
   'Kolor menu, przycisków i akcentów, który widzisz tylko Ty, we wszystkich swoich firmach. Jasny albo ciemny wygląd wybierzesz w menu konta → „Motyw':
     'Колір меню, кнопок і акцентів, який бачите лише ви, в усіх своїх компаніях. Світлий або темний вигляд обирається в меню акаунта → «Тема',
@@ -754,17 +754,17 @@ const dict: Record<string, string> = {
   'Konta testowe (tryb demo': 'Тестові акаунти (демо-режим',
   'Kontakt z księgową bez maili': 'Зв’язок із бухгалтером без листів',
   'Konto albo organizacja': 'Акаунт або організація',
-  'Konto biura i panel księgowej: {n} zł': 'Акаунт бюро і панель бухгалтера: {n} злотих',
+  'Konto biura i panel księgowej: {n} zł': 'Акаунт бюро і панель бухгалтера: {n} гривень',
   'Konto biura rachunkowego: wszystkie funkcje w cenie (kadry i płace, KPiR, ryczałt, pełna księgowość, JPK, KSeF). Nie wybierasz pakietu. Płacisz 11% netto od faktur, które wystawisz w MiSK swoim klientom, na koniec miesiąca. Kwoty są w Panelu księgowej na karcie „Twoja opłata za MiSK':
     'Акаунт бухгалтерського бюро: усі функції включені (кадри та зарплата, KPiR, ричалт, повний облік, JPK, KSeF). Пакет обирати не потрібно. Ви платите 11% нетто від рахунків, які виставите клієнтам у MiSK, наприкінці місяця. Суми видно в панелі бухгалтера на картці «Ваша плата за MiSK',
   'Konto biura za 0 zł. Płacisz 11% netto tylko od faktur, które wystawisz klientom w MiSK, na koniec miesiąca':
-    'Акаунт бюро коштує 0 злотих. Ви платите 11% нетто лише від рахунків, які виставите клієнтам у MiSK, наприкінці місяця',
+    'Акаунт бюро коштує 0 гривень. Ви платите 11% без ПДВ лише від рахунків, які виставите клієнтам у MiSK, наприкінці місяця',
   'Konto biura: wszystko w cenie': 'Акаунт бюро: усе включено',
   'Konto potwierdzone, pokaż kod': 'Рахунок підтверджено, показати код',
   'Konto potwierdzone, pokaż numer': 'Рахунок підтверджено, показати номер',
   'Konto prywatne': 'Приватний обліковий запис',
   'Konto prywatne: rachunki, budżet domowy i własny PIT':
-    'Приватний обліковий запис: рахунки, домашній бюджет і власний PIT',
+    'Приватний обліковий запис: рахунки, домашній бюджет і власний ПДФО',
   'Konto w portalu FLOTA': 'Обліковий запис на порталі FLOTA',
   Kontrahenci: 'Контрагенти',
   'Kontrole maszyn i narzędzi': 'Перевірки машин та інструментів',
@@ -787,26 +787,26 @@ const dict: Record<string, string> = {
   'Korygowana faktura zaliczkowa jest anulowana': 'Авансовий рахунок, що коригується, анульовано',
   'Kosmetyki: osoba odpowiedzialna i etykiety': 'Косметика: відповідальна особа та етикетки',
   'Koszt 1 km': 'Вартість 1 км',
-  'Koszt godziny (zł': 'Вартість години (зл',
+  'Koszt godziny (zł': 'Вартість години (грн',
   'Koszt jest zaniżony, a część składników nie zeszła z magazynu':
     'Собівартість занижена, частину інгредієнтів не списано зі складу',
-  'Koszt netto': 'Собівартість нетто',
+  'Koszt netto': 'Собівартість без ПДВ',
   'Koszt paliwa': 'Вартість палива',
   'Koszt podatkowy': 'Податкова витрата',
   'Koszt robocizny': 'Вартість роботи',
   'Koszt składników': 'Вартість інгредієнтів',
   'Koszt usług': 'Вартість сервісів',
   Koszty: 'Витрати',
-  'Koszty (zakupy brutto, wypłaty': 'Витрати (закупівлі брутто, виплати',
-  'Koszty (zakupy netto, wypłaty': 'Витрати (закупівлі нетто, виплати',
-  'Koszty brutto': 'Витрати брутто',
+  'Koszty (zakupy brutto, wypłaty': 'Витрати (закупівлі з ПДВ, виплати',
+  'Koszty (zakupy netto, wypłaty': 'Витрати (закупівлі без ПДВ, виплати',
+  'Koszty brutto': 'Витрати з ПДВ',
   'Koszty były pobierane przed chwilą. Spróbuj za minutę': 'Витрати завантажувалися щойно. Спробуйте за хвилину',
   'Koszty małżonka': 'Витрати чоловіка або дружини',
   'Koszty miesięczne': 'Витрати за місяцями',
-  'Koszty netto': 'Витрати нетто',
+  'Koszty netto': 'Витрати без ПДВ',
   'Koszty po miesiącach': 'Витрати за місяцями',
   'Koszty usług z kart projektów (serwery, domeny, tokeny), w złotych. Bieżący miesiąc jeszcze rośnie':
-    'Вартість сервісів із проєктів (сервери, домени, токени), у злотих. Поточний місяць ще зростає',
+    'Вартість сервісів із проєктів (сервери, домени, токени), у гривень. Поточний місяць ще зростає',
   'Koszty z miesiąca': 'Витрати за місяць',
   'Koszty z sekcji „Usługi i koszty” projektu': 'Витрати з розділу проєкту «Сервіси та витрати',
   'Księgi spółki nie są uzupełnione za ten miesiąc, więc nie ma zaliczki. Kwota pojawi się po zaksięgowaniu miesiąca':
@@ -816,7 +816,7 @@ const dict: Record<string, string> = {
   'Księgowa prosi o dokumenty': 'Бухгалтер просить документи',
   'Księgowa widzi ten rachunek': 'Бухгалтер бачить цей рахунок',
   'Księgowa widzi wtedy kafelek, saldo, historię operacji i wyciągi tego rachunku. Bez tego nie widzi ich nigdzie w programie (także MiSKA nie poda jej salda':
-    'Бухгалтер тоді бачить плитку, залишок, історію операцій і виписки цього рахунку. Без цього він не бачить їх ніде в програмі (і MiSKA не назве йому залишок',
+    'Бухгалтер тоді бачить плитку, залишок, історію операцій і виписки цього рахунку. Без цього він не бачить їх ніде в програмі (і MiSKa не назве йому залишок',
   Księgowość: 'Бухгалтерія',
   'Księgowość (podgląd': 'Бухгалтерія (перегляд',
   'Księgowość Twojej firmy': 'Бухгалтерія вашої компанії',
@@ -830,30 +830,30 @@ const dict: Record<string, string> = {
     'Хтось саме змінює касу. Оновіть сторінку та введіть залишок ще раз',
   'Ktoś właśnie zmienił to wypożyczenie. Odśwież stronę': 'Хтось щойно змінив цей прокат. Оновіть сторінку',
   'Ktoś właśnie zmienił to zlecenie. Odśwież stronę': 'Хтось щойно змінив це замовлення. Оновіть сторінку',
-  'Która firma to Twoje biuro': 'Яка фірма – ваше бюро',
+  'Która firma to Twoje biuro': 'Яка компанія – ваше бюро',
   'Które moduły są płatne, a które darmowe': 'Які модулі платні, а які безкоштовні',
   Kwiecień: 'Квітень',
   Kwota: 'Сума',
-  'Kwota brutto': 'Сума брутто',
+  'Kwota brutto': 'Сума з ПДВ',
   'Kwota dopisuje się sama w każdym okresie. Zmiana kwoty działa od bieżącego miesiąca':
     'Сума додається сама в кожному періоді. Зміна суми діє з поточного місяця',
   'Kwota kaucji': 'Сума застави',
-  'Kwota na rękę (zł': 'Сума на руки (зл',
+  'Kwota na rękę (zł': 'Сума на руки (грн',
   'Kwota następnej płatności nie może być ujemna': 'Сума наступного платежу не може бути від’ємною',
   'Kwota następnej płatności: kwota jest za duża': 'Сума наступного платежу: завелика',
   'Kwota następnej płatności: wpisz kwotę liczbą, np': 'Сума наступного платежу: введіть числом, напр',
   'Kwota wpisana ręcznie zostaje i nie zmienia jej automat': 'Введена вручну сума залишається, автоматика її не змінює',
   'Kwota za wybrany miesiąc i, jeśli chcesz, zużycie (np. tokeny':
     'Сума за вибраний місяць і, якщо хочете, використання (напр. токени',
-  'Kwota zwrotu albo obniżki brutto': 'Сума повернення або знижки брутто',
-  'Kwoty netto, VAT osobno': 'Суми нетто, ПДВ окремо',
+  'Kwota zwrotu albo obniżki brutto': 'Сума повернення або знижки з ПДВ',
+  'Kwoty netto, VAT osobno': 'Суми без ПДВ, ПДВ окремо',
   'Kwotę i zużycie wpisujesz przy wybranym miesiącu na liście usług':
     'Суму та використання вводите для вибраного місяця у списку сервісів',
   'LPG (gaz': 'LPG (газ',
   'Leasing lub najem': 'Лізинг або оренда',
   'Leasing lub najem auta': 'Лізинг або оренда авто',
   'Leasing: uzupełnij w Pojazdach umowę i wartość auta. Od 2026 r. limit to 100 000 zł, przy emisji poniżej 50 g CO₂/km 150 000 zł, przy elektrycznym 225 000 zł':
-    'Лізинг: заповніть договір і вартість авто в розділі «Транспорт». З 2026 р. ліміт 100 000 злотих, при викидах нижче 50 г CO₂/км 150 000, для електромобіля',
+    'Лізинг: заповніть договір і вартість авто в розділі «Транспорт». З 2026 р. ліміт 100 000 гривень, при викидах нижче 50 г CO₂/км 150 000, для електромобіля',
   'Leczenie i rehabilitacja': 'Лікування та реабілітація',
   'Leczyć i rehabilitować można dopiero po wpisie do rejestru. Potrzebne jest też ubezpieczenie OC':
     'Лікувати й реабілітувати можна лише після запису до реєстру. Потрібне також страхування відповідальності',
@@ -868,8 +868,8 @@ const dict: Record<string, string> = {
   'Licznik razem': 'Разом за лічильником',
   'Liczniki dokumentów': 'Лічильники документів',
   'Liczone wg przepisów: przychód w dniu sprzedaży (nie później niż w dniu wystawienia faktury), koszt w dniu zaksięgowania (przed zaksięgowaniem: data faktury), zaliczka narastająco minus zaliczki za poprzednie miesiące. Wypłaty z list płac, a gdy ich nie ma, w spółce na CIT szacowane ze składek ZUS. Bez strat z lat ubiegłych i kosztów, których nie ma w programie, więc kwota od księgowej może być inna':
-    'Рахується за законом: дохід у день продажу (не пізніше дати рахунку), витрата в день проведення (до проведення: дата рахунку), аванс наростаючим підсумком мінус аванси за попередні місяці. Виплати беруться з відомостей, а якщо їх немає, у компанії на CIT оцінюються за внесками ZUS. Без збитків минулих років і витрат, яких немає в програмі, тому сума від бухгалтерки може відрізнятися',
-  'Liczę faktury': 'Рахую фактури',
+    'Рахується за законом: дохід у день продажу (не пізніше дати рахунку), витрата в день проведення (до проведення: дата рахунку), аванс наростаючим підсумком мінус аванси за попередні місяці. Виплати беруться з відомостей, а якщо їх немає, у компанії на податок на прибуток оцінюються за внесками ЄСВ. Без збитків минулих років і витрат, яких немає в програмі, тому сума від бухгалтерки може відрізнятися',
+  'Liczę faktury': 'Рахую рахунки',
   'Limity roczne': 'Річні ліміти',
   'Limity roczne klientów': 'Річні ліміти клієнтів',
   'Link dla klienta': 'Посилання для клієнта',
@@ -931,9 +931,9 @@ const dict: Record<string, string> = {
   'Menu boczne': 'Бічне меню',
   'Menu dla miejsca pod kursorem (faktura, menu, ekran': 'Меню для місця під курсором (рахунок, меню, екран',
   'Menu pokazuje działy księgowości pasujące do formy prawnej, opodatkowania i VAT firmy. Zmienisz je w danych firmy':
-    'Меню показує розділи обліку, що відповідають формі фірми, оподаткуванню і ПДВ. Змінити можна в даних фірми',
+    'Меню показує розділи обліку, що відповідають формі компанії, оподаткуванню і ПДВ. Змінити можна в даних компанії',
   'Menu pokazuje działy pasujące do formy prawnej, opodatkowania i VAT firmy':
-    'Меню показує розділи за формою фірми, оподаткуванням і ПДВ',
+    'Меню показує розділи за формою компанії, оподаткуванням і ПДВ',
   'Menu przeglądarki: Shift + prawy przycisk': 'Меню браузера: Shift + права кнопка',
   'MiSK nie pyta o hasło do portalu. Logujesz się tylko na stronie operatora':
     'MiSK не запитує пароль від порталу. Ви входите лише на сайті оператора',
@@ -944,12 +944,12 @@ const dict: Record<string, string> = {
   'MiSK pobiera koszt raz dziennie. Od razu po zapisaniu pobierze trzy ostatnie miesiące':
     'MiSK завантажує вартість раз на день. Одразу після збереження завантажить три останні місяці',
   'MiSK sam znajdzie kolumny z adresem, nazwą firmy, miastem i źródłem kontaktu, np. „Strona':
-    'MiSK сам знайде стовпці з адресою, назвою фірми, містом і джерелом контакту, наприклад «Сайт',
+    'MiSK сам знайде стовпці з адресою, назвою компанії, містом і джерелом контакту, наприклад «Сайт',
   'MiSK wpisze to w mailu, np. „Adres mam ze strony firma.pl':
     'MiSK вкаже це в листі, наприклад «Адресу взято із сайту firma.pl',
   'MiSKa analizuje odpowiedź': 'MiSKa аналізує відповідь',
   'MiSKa dopyta o to, czego jeszcze nie wie. Potem pokaże moduły dobrane do Twojej firmy':
-    'MiSKa запитає про те, чого ще не знає. Потім покаже модулі, підібрані для вашої фірми',
+    'MiSKa запитає про те, чого ще не знає. Потім покаже модулі, підібрані для вашої компанії',
   'MiSKa i zestawienia': 'MiSKa і звіти',
   'MiSKa proponuje': 'MiSKa пропонує',
   'MiSKa proponuje dodatkowe moduły': 'MiSKa пропонує додаткові модулі',
@@ -970,7 +970,7 @@ const dict: Record<string, string> = {
   'Moje dokumenty → Umowy': 'Мої документи → Договори',
   'Moje polisy': 'Мої поліси',
   'Montaż i serwis urządzeń z gazami fluorowanymi wymaga certyfikatu osoby i certyfikatu firmy. Do klimatyzacji w autach potrzebne jest zaświadczenie o szkoleniu':
-    'Монтаж і сервіс обладнання з фторованими газами потребують сертифіката особи та сертифіката фірми. Для автомобільних кондиціонерів потрібна довідка про навчання',
+    'Монтаж і сервіс обладнання з фторованими газами потребують сертифіката особи та сертифіката компанії. Для автомобільних кондиціонерів потрібна довідка про навчання',
   'Motoryzacja (warsztaty, wulkanizacja, detailing': 'Автобізнес (сервіси, шиномонтаж, детейлінг',
   'Motyw testowy': 'Тестова тема',
   'Może później': 'Можливо, пізніше',
@@ -986,8 +986,8 @@ const dict: Record<string, string> = {
   'Mężczyzna: do 30 kg przy pracy stałej i 50 kg dorywczo. Kobieta: do 12 kg i 20 kg. Cięższe rzeczy przenoś w kilka osób albo wózkiem':
     'Чоловік: до 30 кг при постійній роботі та 50 кг зрідка. Жінка: до 12 кг і 20 кг. Важче переносьте разом або на візку',
   NETTO: 'НЕТТО',
-  'NIP (gdy faktura na firmę': 'NIP (якщо рахунок на фірму',
-  'NIP sprzedawcy': 'NIP продавця',
+  'NIP (gdy faktura na firmę': 'Код (якщо рахунок на компанію',
+  'NIP sprzedawcy': 'Код продавця',
   'NIP zleceniodawcy': 'Код замовника (ЄДРПОУ/РНОКПП',
   'Na co uważać': 'На що зважати',
   'Na dziś': 'На сьогодні',
@@ -996,9 +996,9 @@ const dict: Record<string, string> = {
   'Na fakturze jest numer rejestracyjny, którego nie ma w Pojazdach. Dodaj auto albo zostaw w grupie':
     'У рахунку є номер авто, якого немає в розділі «Транспорт». Додайте авто або залиште в групі',
   'Na fakturze nie będzie numeru konta, więc klient nie dowie się, gdzie zrobić przelew':
-    'У рахунку-фактурі не буде номера банківського рахунку, тож клієнт не знатиме, куди переказати гроші',
+    'У рахунку не буде номера банківського рахунку, тож клієнт не знатиме, куди переказати гроші',
   'Na fakturze nie ma NIP-u firmy – sprawdź, czy to zakup firmy, a nie osoby prywatnej':
-    'У рахунку немає NIP фірми – перевірте, що це покупка фірми, а не приватної особи',
+    'У рахунку немає коду компанії – перевірте, що це покупка компанії, а не приватної особи',
   'Na fakturze nie ma adresu e-mail sprzedawcy': 'У рахунку немає адреси e-mail продавця',
   'Na fakturze nie ma numeru konta': 'У рахунку немає номера банківського рахунку',
   'Na fakturze są też inne pozycje niż paliwo. Rozdziela je „Podziel na auta':
@@ -1043,7 +1043,7 @@ const dict: Record<string, string> = {
   'Najpierw wpisz osobę odpowiedzialną za AML i kliknij „Zapisz':
     'Спочатку вкажіть відповідальну за AML особу і натисніть «Зберегти',
   'Najpierw wybierz firmę u góry ekranu, potem podłącz skrzynkę':
-    'Спочатку виберіть фірму вгорі екрана, потім підключіть поштову скриньку',
+    'Спочатку виберіть компанію вгорі екрана, потім підключіть поштову скриньку',
   'Najwyżej 9 godzin jazdy dziennie (dwa razy w tygodniu 10) i 56 godzin w tygodniu. Po 4,5 godziny jazdy 45 minut przerwy, a w ciągu doby 11 godzin odpoczynku':
     'Не більше 9 годин за кермом на день (двічі на тиждень 10) і 56 годин на тиждень. Після 4,5 години їзди 45 хвилин перерви, а за добу 11 годин відпочинку',
   'Należności od klientów': 'Заборгованість клієнтів',
@@ -1073,7 +1073,7 @@ const dict: Record<string, string> = {
   'Nazwa sprzętu': 'Назва техніки',
   'Nazwa zleceniodawcy': 'Назва замовника',
   'Nazwa, adres albo nazwa pozycji. Kwoty bez zmian': 'Назва, адреса або назва позиції. Суми без змін',
-  'Nazwa, adres i NIP, pobieranie z GUS': 'Назва, адреса та NIP, завантаження з GUS',
+  'Nazwa, adres i NIP, pobieranie z GUS': 'Назва, адреса та код, завантаження з GUS',
   'Nazwisko małżonka': 'Прізвище чоловіка або дружини',
   'Nazwisko podatnika': 'Прізвище платника податку',
   'Nazwisko, telefon albo numer karnetu': 'Прізвище, телефон або номер абонемента',
@@ -1092,7 +1092,7 @@ const dict: Record<string, string> = {
   'Nie będziemy przypominać o tym rachunku': 'Ми не нагадуватимемо про цей рахунок',
   'Nie do księgowania': 'Не для обліку',
   'Nie dotyczy': 'Не стосується',
-  'Nie dotyczy tej firmy': 'Не стосується цієї фірми',
+  'Nie dotyczy tej firmy': 'Не стосується цієї компанії',
   'Nie dziel': 'Не ділити',
   'Nie jesteś członkiem tej firmy. Widzisz ją i edytujesz jako superadmin, a wejście jest zapisane w dzienniku':
     'Ви не є учасником цієї компанії. Ви бачите й редагуєте її як суперадмін, а вхід записано в журнал',
@@ -1121,7 +1121,7 @@ const dict: Record<string, string> = {
   'Nie masz teraz czasu? Wejdź do panelu, a opis dokończysz z pulpitu':
     'Зараз немає часу? Увійдіть до панелі, а опис завершите з робочого столу',
   'Nie masz w tej firmie swojej skrzynki. Podłącz ją w Poczcie albo, gdy masz ją w innej firmie, zaznacz tę firmę w „Pokazuj w firmach':
-    'У вас немає своєї скриньки в цій фірмі. Підключіть її в Пошті або, якщо вона є в іншій фірмі, позначте цю фірму в «Показувати у фірмах',
+    'У вас немає своєї скриньки в цій компанії. Підключіть її в Пошті або, якщо вона є в іншій компанії, позначте цю компанію в «Показувати у компаніях',
   'Nie może wykonywać prac z listy zabronionych, np. dźwigać ciężarów. Zmień jej zadania, a gdy się nie da, zwolnij ją z pracy z zachowaniem wynagrodzenia':
     'Вона не може виконувати роботи зі списку заборонених, наприклад піднімати важке. Змініть її завдання, а якщо не можна, звільніть від роботи зі збереженням оплати',
   'Nie musisz wystawiać faktury końcowej. Wpisz dzień wydania towaru albo wykonania usługi, a całe zamówienie będzie przychodem w tym dniu':
@@ -1145,7 +1145,7 @@ const dict: Record<string, string> = {
   'Nie udało się dodać pracownika': 'Не вдалося додати працівника',
   'Nie udało się odczytać pliku': 'Не вдалося прочитати файл',
   'Nie udało się odszyfrować klucza': 'Не вдалося розшифрувати ключ',
-  'Nie udało się otworzyć testowego panelu. Spróbuj ponownie': 'Не вдалося відкрити тестову фірму. Спробуйте ще раз',
+  'Nie udało się otworzyć testowego panelu. Spróbuj ponownie': 'Не вдалося відкрити тестову компанію. Спробуйте ще раз',
   'Nie udało się oznaczyć: {n}. Spróbuj jeszcze raz': 'Не вдалося позначити: {n}. Спробуйте ще раз',
   'Nie udało się pobrać rozliczenia aut': 'Не вдалося завантажити розрахунок авто',
   'Nie udało się pobrać treści tego maila': 'Не вдалося завантажити вміст цього листа',
@@ -1191,7 +1191,7 @@ const dict: Record<string, string> = {
     'Позицій рахунку не видно, тому перевірте вид палива в перегляді',
   'Nie wiem, skąd się wzięła. Trzeba zapytać sprzedawcę': 'Не знаю, звідки він узявся. Треба запитати продавця',
   'Nie wpuszczaj osób poniżej 18 lat, wywieś ostrzeżenie o ryzyku i nie reklamuj opalania. Kary sięgają 50 000 zł':
-    'Не пускайте осіб до 18 років, повісьте попередження про ризик і не рекламуйте засмагу. Штрафи до 50 000 злотих',
+    'Не пускайте осіб до 18 років, повісьте попередження про ризик і не рекламуйте засмагу. Штрафи до 50 000 гривень',
   'Nie wszystkie kroki są zrobione': 'Не всі кроки виконано',
   'Nie wszystkie kroki są zrobione. Dokończ je albo podaj powód zamknięcia':
     'Не всі кроки виконано. Завершіть їх або вкажіть причину закриття',
@@ -1202,7 +1202,7 @@ const dict: Record<string, string> = {
   'Nie zgadzam się': 'Не погоджуюся',
   'Nie znalazłem adresów e-mail': 'Адреси e-mail не знайдено',
   'Nie znaleziono firmy': 'Компанію не знайдено',
-  'Nie znaleziono tego klienta wśród Twoich firm': 'Цього клієнта не знайдено серед ваших фірм',
+  'Nie znaleziono tego klienta wśród Twoich firm': 'Цього клієнта не знайдено серед ваших компаній',
   'Nie znam tej faktury': 'Я не знаю цей рахунок',
   'Nie znamy auta, więc ostrożnie': 'Авто невідоме, тому обережно',
   'Nie znamy auta. Odliczenie VAT jak przy ostatniej fakturze od tego dostawcy':
@@ -1242,7 +1242,7 @@ const dict: Record<string, string> = {
   'Nowy układ': 'Новий вигляд',
   'Nowy widok: specyfikacja faktury': 'Новий вигляд: специфікація рахунку',
   'Np. firma remontowa, {n} osób, chcę pilnować kosztów budów i faktur z KSeF':
-    "Напр. ремонтна фірма, {n} осіб, хочу стежити за витратами на об'єктах і рахунками з KSeF",
+    "Напр. ремонтна компанія, {n} осіб, хочу стежити за витратами на об'єктах і рахунками з KSeF",
   'Np. mam salon fryzjerski i {n} pracowników, potrzebuję kalendarza wizyt, magazynu i faktur do KSeF':
     'Напр. маю перукарню і {n} працівників, потрібні календар візитів, склад і рахунки до KSeF',
   'Np. nota odsetkowa, korekta albo dopłata do innej faktury (albo kilku) – połącz je, żeby było widać razem':
@@ -1265,9 +1265,9 @@ const dict: Record<string, string> = {
   'Numeracja, konta, przypomnienia, koszty': 'Нумерація, рахунки, нагадування, витрати',
   'Numery kontaktowe firmy': 'Контактні номери компанії',
   'Numery telefonów': 'Номери телефонів',
-  'O Twojej firmie': 'Про вашу фірму',
+  'O Twojej firmie': 'Про вашу компанію',
   'OC i NNW idą w koszty w całości, AC tylko w proporcji 150 000 zł do wartości auta':
-    'OC і NNW ідуть у витрати повністю, AC лише в пропорції 150 000 злотих до вартості авто',
+    'OC і NNW ідуть у витрати повністю, AC лише в пропорції 150 000 гривень до вартості авто',
   'Obniżenie ceny': 'Зниження ціни',
   'Obowiązki i terminy': "Обов'язки та строки",
   'Obsługa klientów': 'Обслуговування клієнтів',
@@ -1281,7 +1281,7 @@ const dict: Record<string, string> = {
     'Від 50 осіб, рахуючи й інші договори, крім трудового, встановіть процедуру повідомлень про порушення та особу, яка їх приймає',
   'Od 50 pracowników regulaminy są obowiązkowe, chyba że te sprawy ustala układ zbiorowy':
     "Від 50 працівників ці правила обов'язкові, якщо питання не вирішує колективний договір",
-  'Od firm w MiSK': 'Від фірм у MiSK',
+  'Od firm w MiSK': 'Від компаній у MiSK',
   'Od kiedy': 'Відколи',
   'Od klientów': 'Від клієнтів',
   'Od ostatniej zaliczki rozliczonej przez księgową': 'Від останнього авансу, розрахованого бухгалтеркою',
@@ -1345,7 +1345,7 @@ const dict: Record<string, string> = {
   'Opis (nieobowiązkowo': 'Опис (необов’язково',
   'Opis (np. zabieg': 'Опис (напр. процедура',
   'Opis dla księgowej (nieobowiązkowo': "Опис для бухгалтера (необов'язково",
-  'Opis firmy': 'Опис фірми',
+  'Opis firmy': 'Опис компанії',
   'Opis operacji dla księgowej': 'Опис операції для бухгалтера',
   'Opis wady': 'Опис недоліку',
   'Opis zakupu': 'Опис покупки',
@@ -1357,7 +1357,7 @@ const dict: Record<string, string> = {
     'Опишіть, як ви стежите за температурою, чистотою, поставками і термінами, та записуйте перевірки. Санепід питає ці документи насамперед',
   'Opowiedz od nowa': 'Розповісти заново',
   'Opowiedz własnymi słowami, jak działa Twoja firma. Na tej podstawie MiSKa dobierze moduły. Ten opis liczy się bardziej niż kod PKD':
-    'Розкажіть своїми словами, як працює ваша фірма. На цій основі MiSKa підбере модулі. Цей опис важливіший за код PKD',
+    'Розкажіть своїми словами, як працює ваша компанія. На цій основі MiSKa підбере модулі. Цей опис важливіший за код КВЕД',
   'Opłata bankowa': 'Банківська комісія',
   'Opłata biura za MiSK': 'Плата бюро за MiSK',
   'Opłata za torby foliowe': 'Плата за пластикові пакети',
@@ -1389,12 +1389,12 @@ const dict: Record<string, string> = {
   'Ostatnie {n} miesięcy': 'Останні {n} місяців',
   'Otwieram fakturę wystawioną w aplikacji': 'Відкриваю рахунок, виставлений у програмі',
   'Otwieram panel': 'Відкриваю панель',
-  'Otwieram testową firmę': 'Відкриваю тестову фірму',
+  'Otwieram testową firmę': 'Відкриваю тестову компанію',
   Otwórz: 'Відкрити',
   'Otwórz Aplikację Podatnika KSeF': 'Відкрити Застосунок платника податків KSeF',
   'Otwórz Pocztę': 'Відкрити Пошту',
   'Otwórz braki': 'Відкрити відсутнє',
-  'Otwórz faktury': 'Відкрити фактури',
+  'Otwórz faktury': 'Відкрити рахунки',
   'Otwórz fakturę': 'Відкрити рахунок',
   'Otwórz formularz Shella': 'Відкрити форму Shell',
   'Otwórz i wydrukuj': 'Відкрити і роздрукувати',
@@ -1407,16 +1407,16 @@ const dict: Record<string, string> = {
   'Otwórz w nowej karcie': 'Відкрити в новій вкладці',
   'Otwórz w poczcie': 'Відкрити в пошті',
   'Oznacz naraz wszystkie niezapłacone faktury sprzed wybranego dnia jako zapłacone':
-    'Позначити одразу всі неоплачені фактури до вибраного дня як оплачені',
+    'Позначити одразу всі неоплачені рахунки до вибраного дня як оплачені',
   'Oznaczono jako zapłacone': 'Позначено як сплачене',
   'PDF, XML i wysyłka są na ekranie faktury': 'PDF, XML і надсилання є на екрані рахунку',
   'PESEL dziecka': 'PESEL дитини',
   'PESEL małżonka': 'PESEL чоловіка або дружини',
   Pakiet: 'Пакет',
-  'Pakiet Firma: {n} zł netto miesięcznie': 'Пакет Firma: {n} злотих нетто на місяць',
-  'Pakiet Mała spółka: {n} zł netto miesięcznie': 'Пакет Mała spółka: {n} злотих нетто на місяць',
-  'Pakiet Mały biznes: {n} zł netto miesięcznie': 'Пакет Mały biznes: {n} злотих нетто на місяць',
-  'Pakiet Premium: {n} zł netto miesięcznie': 'Пакет Premium: {n} злотих нетто на місяць',
+  'Pakiet Firma: {n} zł netto miesięcznie': 'Пакет Firma: {n} гривень без ПДВ на місяць',
+  'Pakiet Mała spółka: {n} zł netto miesięcznie': 'Пакет Mała spółka: {n} гривень без ПДВ на місяць',
+  'Pakiet Mały biznes: {n} zł netto miesięcznie': 'Пакет Mały biznes: {n} гривень без ПДВ на місяць',
+  'Pakiet Premium: {n} zł netto miesięcznie': 'Пакет Premium: {n} гривень без ПДВ на місяць',
   'Paliwo i koszty aut': 'Пальне і витрати на авто',
   'Paliwo, serwis, eksploatacja': 'Пальне, сервіс, експлуатація',
   'Panel inwestora': 'Панель інвестора',
@@ -1431,13 +1431,13 @@ const dict: Record<string, string> = {
   'Paragon (zakup': 'Чек (закупівля',
   'Paragon bez opisu': 'Чек без опису',
   'Paragon z NIP z 2027 r.: poproś sprzedawcę o fakturę w KSeF. VAT z samego paragonu nie jest odliczony, dopóki nie zdecyduje księgowa':
-    'Чек з NIP від 2027 р.: попросіть у продавця рахунок у KSeF. ПДВ з самого чека не відраховується, доки не вирішить бухгалтер',
+    'Чек з код від 2027 р.: попросіть у продавця рахунок у KSeF. ПДВ з самого чека не відраховується, доки не вирішить бухгалтер',
   'Paragony i gwarancje': 'Чеки та гарантії',
   'Paragony i gwarancje będą dostępne za chwilę (trwa aktualizacja bazy':
     'Чеки та гарантії скоро будуть доступні (триває оновлення бази',
   'Paragony i inne dokumenty z Moich dokumentów': 'Чеки та інші документи з Моїх документів',
   'Parking i opłaty drogowe': 'Паркування і дорожні збори',
-  'Pasuje do PKD': 'Відповідає коду PKD',
+  'Pasuje do PKD': 'Відповідає коду КВЕД',
   'Pasują do Twojego opisu. Sprawdź je przez 2 miesiące za darmo. Potem zdecydujesz, które zostają':
     'Вони підходять до вашого опису. Пробуйте їх 2 місяці безкоштовно, а потім вирішите, які залишити',
   Pasujące: 'Відповідні',
@@ -1452,7 +1452,7 @@ const dict: Record<string, string> = {
   'Pierwsze imię małżonka': 'Ім’я чоловіка або дружини',
   'Pierwsze imię podatnika': 'Ім’я платника податку',
   'Pierwszy mail pyta firmę o zgodę. Gdy odpisze TAK, MiSK od razu wysyła ofertę. Bez odpowiedzi nie pisze ponownie':
-    'Перший лист просить у фірми згоду. Коли вона відповість ТАК, MiSK одразу надішле пропозицію. Без відповіді він більше не пише',
+    'Перший лист просить у компанії згоду. Коли вона відповість ТАК, MiSK одразу надішле пропозицію. Без відповіді він більше не пише',
   Pilne: 'Терміново',
   'Pionowe ściany bez umocnienia wolno zostawić najwyżej do 1 metra głębokości i tylko w zwartym gruncie. Głębiej rób skarpę albo szalunek i zapewnij zejście':
     'Вертикальні стінки без кріплення можна залишити щонайбільше до 1 метра глибини і лише в щільному ґрунті. Глибше робіть укіс або кріплення і забезпечте спуск',
@@ -1487,7 +1487,7 @@ const dict: Record<string, string> = {
   'Pobierz PDF i otwórz podpis.gov.pl': 'Завантажити PDF і відкрити podpis.gov.pl',
   'Pobierz dane': 'Отримати дані',
   'Pobierz kody PKD firmy, a na początku listy pokażemy moduły pasujące do jej działalności':
-    'Завантажте коди PKD фірми, і на початку списку ми покажемо відповідні модулі',
+    'Завантажте коди КВЕД компанії, і на початку списку ми покажемо відповідні модулі',
   'Pobierz nowy plik i otwórz gov.pl': 'Завантажити новий файл і відкрити gov.pl',
   'Pobierz oryginał': 'Завантажити оригінал',
   'Pobierz sam plik': 'Завантажити лише файл',
@@ -1511,11 +1511,11 @@ const dict: Record<string, string> = {
   'Podatek od tego dochodu': 'Податок з цього доходу',
   'Podatki do wysłania': 'Податки до надсилання',
   'Podatki do zapłaty': 'Податки до сплати',
-  'Podatki i ZUS': 'Податки і ZUS',
-  'Podatki i ZUS do zapłaty': 'Податки й ZUS до сплати',
+  'Podatki i ZUS': 'Податки і ЄСВ',
+  'Podatki i ZUS do zapłaty': 'Податки й ЄСВ до сплати',
   'Podatki i ZUS: po terminie i płatne w 5 dni roboczych':
-    'Податки і ZUS: прострочено та до сплати протягом 5 робочих днів',
-  'Podatki i ZUS: po terminie i płatne w 7 dni': 'Податки та ZUS: прострочені та до сплати протягом 7 днів',
+    'Податки і ЄСВ: прострочено та до сплати протягом 5 робочих днів',
+  'Podatki i ZUS: po terminie i płatne w 7 dni': 'Податки та ЄСВ: прострочені та до сплати протягом 7 днів',
   'Podatki i składki': 'Податки та внески',
   'Podejrzenie oszustwa': 'Підозра на шахрайство',
   'Podepnij fakturę': "Прив'язати рахунок",
@@ -1562,8 +1562,8 @@ const dict: Record<string, string> = {
   'Pokaż więcej': 'Показати більше',
   'Pokaż wszystkie maile': 'Показати всі листи',
   'Pokoje i apartamenty zgłoś do ewidencji w gminie przed przyjęciem gości. Od 7.01.2027 do zgłoszenia dołącz regulamin i dowód opłaty 40 zł. Masz już wpis? Zanieś regulamin do gminy do 7.05.2027, inaczej wpis może stracić ważność. Opinia przeciwpożarowa: w budynkach używanych przed 7.01.2027 do 1.01.2030, w nowych od razu. Za noclegi bez wpisu grozi kara do 50 000 zł. Nazwy takie jak hotel czy pensjonat wymagają decyzji marszałka województwa':
-    'Кімнати й апартаменти зареєструйте в гміні до приймання гостей. Від 7.01.2027 додайте до заяви правила проживання та підтвердження оплати 40 злотих. Запис уже є? Подайте правила до гміни до 7.05.2027, інакше запис може втратити чинність. Висновок про пожежну безпеку: для будівель, які використовувалися до 7.01.2027, до 1.01.2030, для нових одразу. За розміщення гостей без запису загрожує штраф до 50 000 злотих. Назви на кшталт готелю чи пансіонату потребують рішення маршалка воєводства',
-  'Polecane dla Twojej firmy': 'Рекомендовано для вашої фірми',
+    'Кімнати й апартаменти зареєструйте в гміні до приймання гостей. Від 7.01.2027 додайте до заяви правила проживання та підтвердження оплати 40 гривень. Запис уже є? Подайте правила до гміни до 7.05.2027, інакше запис може втратити чинність. Висновок про пожежну безпеку: для будівель, які використовувалися до 7.01.2027, до 1.01.2030, для нових одразу. За розміщення гостей без запису загрожує штраф до 50 000 гривень. Назви на кшталт готелю чи пансіонату потребують рішення маршалка воєводства',
+  'Polecane dla Twojej firmy': 'Рекомендовано для вашої компанії',
   'Polisa ubezpieczeniowa': 'Страховий поліс',
   'Pomiary hałasu, pyłu i drgań': 'Вимірювання шуму, пилу та вібрації',
   'Pomoc i wsparcie': 'Допомога і підтримка',
@@ -1609,14 +1609,14 @@ const dict: Record<string, string> = {
   'Potrzebne przy zarobkowym przewozie autami powyżej 3,5 t, a za granicą już powyżej 2,5 t. Zmiany danych zgłoś w 28 dni':
     'Потрібен для платних перевезень авто понад 3,5 т, а за кордон уже понад 2,5 т. Про зміни даних повідомляйте протягом 28 днів',
   'Potrzebne tylko do pliku zeznania. Podpowiedzi pochodzą z ustawień firmy, więc sprawdź je przed wysyłką':
-    'Потрібні лише для файлу декларації. Підказки взято з налаштувань фірми, перевірте їх перед надсиланням',
+    'Потрібні лише для файлу декларації. Підказки взято з налаштувань компанії, перевірте їх перед надсиланням',
   'Potrzebny tam, gdzie zbierają się łatwopalne opary, gaz albo pył. Opisz strefy zagrożenia, oznakuj je i dobierz odpowiedni sprzęt':
     'Потрібен там, де накопичуються займисті пари, газ або пил. Опишіть небезпечні зони, позначте їх і підберіть відповідне обладнання',
   'Potrzebujesz przeszkolonych ludzi, planu prac, ochrony dróg oddechowych i sposobu na mokre usuwanie. Odpad oddaj uprawnionej firmie':
-    'Потрібні навчені люди, план робіт, захист дихання та спосіб мокрого видалення. Відходи передайте уповноваженій фірмі',
+    'Потрібні навчені люди, план робіт, захист дихання та спосіб мокрого видалення. Відходи передайте уповноваженій компанії',
   Potwierdź: 'Підтвердити',
   'Potwierdź i dołącz': 'Підтвердити та приєднатися',
-  'Potwierdź: to nie faktura firmy': 'Підтвердити: це не рахунок фірми',
+  'Potwierdź: to nie faktura firmy': 'Підтвердити: це не рахунок компанії',
   Powiadomienia: 'Сповіщення',
   'Powiedz klientom i pracownikom, po co masz ich dane. Prowadź rejestr czynności, podpisz umowy powierzenia i ogranicz dostęp do danych':
     'Повідомте клієнтам і працівникам, навіщо вам їхні дані. Ведіть реєстр обробки, підпишіть договори доручення та обмежте доступ до даних',
@@ -1638,13 +1638,13 @@ const dict: Record<string, string> = {
   'Pozycja dopisana przez biuro jednorazowo do tej faktury': 'Позиція, додана бюро одноразово до цього рахунку',
   'Pozycja wróciła do menu': 'Пункт повернувся в меню',
   'Pozycja „Program polecający” w menu pod MiSKĄ: własny link polecający, polecone firmy i prowizje. Każda osoba widzi tylko swoje polecenia. Wyłączenie chowa pozycję w menu tej firmy; naliczone prowizje zostają':
-    'Пункт «Реферальна програма» в меню під MiSKA: власне реферальне посилання, рекомендовані компанії та комісії. Кожен бачить лише свої рекомендації. Вимкнення ховає пункт у меню цієї компанії; нараховані комісії залишаються',
+    'Пункт «Реферальна програма» в меню під MiSKa: власне реферальне посилання, рекомендовані компанії та комісії. Кожен бачить лише свої рекомендації. Вимкнення ховає пункт у меню цієї компанії; нараховані комісії залишаються',
   'Pozycje mają różne stawki VAT – połącz tylko pozycje z tą samą stawką':
     'Позиції мають різні ставки ПДВ – об’єднуйте лише позиції з однаковою ставкою',
   'Połącz bank albo wgraj wyciąg': 'Підключіть банк або завантажте виписку',
   'Połącz prywatny rachunek („Połącz z bankiem”) albo wgraj wyciąg z konta lub karty. Zaznacz zakupy na liście i kliknij „Dodaj do wydatków”, a policzą się w budżecie. Wyciągi widzisz tylko Ty, księgowa ich nie widzi':
     'Підключіть приватний рахунок («Połącz z bankiem») або завантажте виписку з рахунку чи картки. Позначте покупки у списку й натисніть «Додати до витрат», і вони потраплять у бюджет. Виписки бачите лише Ви, бухгалтер їх не бачить',
-  'Połącz z fakturami': 'Пов’язати з фактурами',
+  'Połącz z fakturami': 'Пов’язати з рахунками',
   'Połącz z fakturą': 'Пов’язати з рахунком',
   'Połącz z operatorem': 'Підключити оператора',
   'Połącz z operatorem kart': 'Підключення до оператора карток',
@@ -1652,10 +1652,10 @@ const dict: Record<string, string> = {
   'Połącz zaznaczone ({n': 'Пов’язати позначені ({n',
   'Połączenia z innymi usługami': 'Підключення до інших сервісів',
   'Połączenie z portalem zmienia tylko właściciel albo administrator firmy':
-    'Підключення до порталу змінює лише власник або адміністратор фірми',
-  'Połączone płatności: {n}. Ich faktury są zapłacone': 'Пов’язано платежів: {n}. Їхні фактури оплачені',
+    'Підключення до порталу змінює лише власник або адміністратор компанії',
+  'Połączone płatności: {n}. Ich faktury są zapłacone': 'Пов’язано платежів: {n}. Їхні рахунки оплачені',
   'Połączono pozycje w jedną': 'Позиції об’єднано в одну',
-  'Połączono płatność z fakturami: {n': 'Платіж пов’язано з фактурами: {n',
+  'Połączono płatność z fakturami: {n': 'Платіж пов’язано з рахунками: {n',
   'Połączono z fakturą': "Пов'язано з рахунком",
   'Pośrednictwo w przewozie (spedycja': 'Посередництво в перевезеннях (експедиція',
   'Praca na dworze': 'Робота надворі',
@@ -1688,7 +1688,7 @@ const dict: Record<string, string> = {
   Produkcja: 'Виробництво',
   'Produkcja albo import kosmetyków': 'Виробництво або імпорт косметики',
   'Produkty i usługi': 'Товари та послуги',
-  'Profil zapisany. Lista jest dopasowana do Twojej firmy': 'Профіль збережено. Список підібрано під вашу фірму',
+  'Profil zapisany. Lista jest dopasowana do Twojej firmy': 'Профіль збережено. Список підібрано під вашу компанію',
   'Program polecający': 'Реферальна програма',
   'Program przypomina o wyciągu z tego rachunku. Kliknij, żeby wyłączyć':
     'Програма нагадує про виписку за цим рахунком. Натисніть, щоб вимкнути',
@@ -1701,7 +1701,7 @@ const dict: Record<string, string> = {
   'Protokół (odbioru / wykonanych prac': 'Акт / протокол (приймання / виконаних робіт',
   'Protokół usunięty': 'Протокол видалено',
   'Prowadź ją dla każdego kierowcy, poinformuj go o przepisach o czasie pracy i odbierz oświadczenie o pracy w innych firmach':
-    'Ведіть його для кожного водія, повідомте йому правила робочого часу та візьміть заяву про роботу в інших фірмах',
+    'Ведіть його для кожного водія, повідомте йому правила робочого часу та візьміть заяву про роботу в інших компаніях',
   'Prowadź ją osobno dla każdego pracownika: godziny, nadgodziny, noce, wolne i choroby. Udostępnij ją, gdy pracownik poprosi':
     'Ведіть його окремо для кожного працівника: години, понаднормові, ночі, вихідні та хвороби. Покажіть його, коли працівник попросить',
   'Prośba czeka na decyzję szefa': 'Прохання чекає на рішення керівника',
@@ -1722,12 +1722,12 @@ const dict: Record<string, string> = {
   'Przed ustawieniem dźwigu, rusztowania albo składu materiałów sprawdź bezpieczną odległość od przewodów. Zależy od napięcia linii':
     'Перед встановленням крана, риштувань або складу матеріалів перевірте безпечну відстань до проводів. Вона залежить від напруги лінії',
   'Przed zakupem podaj dane firmy, pełną cenę z dostawą, zasady reklamacji i zwrotu. Konsument może odstąpić od umowy w 14 dni bez podania przyczyny':
-    'До покупки вкажіть дані фірми, повну ціну з доставкою, правила рекламації та повернення. Споживач може відмовитися від договору за 14 днів без пояснення причин',
+    'До покупки вкажіть дані компанії, повну ціну з доставкою, правила рекламації та повернення. Споживач може відмовитися від договору за 14 днів без пояснення причин',
   'Przedstawiciel zleceniodawcy': 'Представник замовника',
   'Przedstawiciel zleceniodawcy na protokole': 'Представник замовника в протоколі',
   'Przeglądy budynku, gazu, kominów i prądu': 'Перевірки будівлі, газу, димоходів та електрики',
   Przejechane: 'Пробіг',
-  'Przejrzyj faktury': 'Переглянути фактури',
+  'Przejrzyj faktury': 'Переглянути рахунки',
   'Przelewy własne': 'Власні перекази',
   'Przeniesienie praw do kodu, grafiki albo tekstu bez pisemnej umowy jest nieważne. Sprawdź umowy z klientami i podwykonawcami':
     'Передача прав на код, графіку чи текст без письмового договору недійсна. Перевірте договори з клієнтами та підрядниками',
@@ -1745,7 +1745,7 @@ const dict: Record<string, string> = {
     'Перепишіть зі звіту каси, скільки порцій продано. Інгредієнти спишуться зі складу за рецептурами',
   'Przeprowadzę Cię krok po kroku przez konto prywatne': 'Проведу Вас крок за кроком приватним обліковим записом',
   'Przepływy finansowe': 'Фінансові потоки',
-  'Przepływy z innymi rachunkami firmy': 'Перекази з іншими рахунками фірми',
+  'Przepływy z innymi rachunkami firmy': 'Перекази з іншими рахунками компанії',
   'Przewóz albo sprzedaż paliw': 'Перевезення або продаж пального',
   'Przewóz odpadów': 'Перевезення відходів',
   'Przewóz osób': 'Перевезення осіб',
@@ -1814,17 +1814,17 @@ const dict: Record<string, string> = {
   'Płacisz tylko za te, przy których klikniesz „Zostaję z modułem”. Pozostałe same się wyłączą, a dane zostaną':
     'Ви платите лише за ті, де натиснете «Залишаю модуль». Решта вимкнеться сама, а дані залишаться',
   Płatne: 'Платні',
-  'Płatne: {n} zł netto miesięcznie za moduł': 'Платні: {n} zł нетто на місяць за модуль',
+  'Płatne: {n} zł netto miesięcznie za moduł': 'Платні: {n} грн без ПДВ на місяць за модуль',
   'Płatności Allegro z wyciągu, które pasują do kilku faktur naraz':
-    'Платежі Allegro з виписки, які відповідають одразу кільком фактурам',
+    'Платежі Allegro з виписки, які відповідають одразу кільком рахункам',
   'Płatności kartą': 'Оплати карткою',
   Płatność: 'Оплата',
   'Płatność do dnia miesiąca': 'Оплата до числа',
   Płatny: 'Платний',
   'Płatny moduł: {n} miesiące za darmo, potem {n} moduł {n} zł, {n} moduły {n} zł, {n} modułów {n} zł netto miesięcznie. Nic nie płacisz, dopóki nie klikniesz „Zostaję z modułem” w „Pakiet MiSK':
-    'Платний модуль: {n} місяці безкоштовно, потім {n} модуль {n} zł, {n} модулі {n} zł, {n} модулів {n} zł нетто на місяць. Ви нічого не платите, доки не натиснете «Залишаю модуль» у «Pakiet MiSK',
+    'Платний модуль: {n} місяці безкоштовно, потім {n} модуль {n} грн, {n} модулі {n} грн, {n} модулів {n} грн без ПДВ на місяць. Ви нічого не платите, доки не натиснете «Залишаю модуль» у «Pakiet MiSK',
   'Płatny w każdym pakiecie': 'Платний у кожному пакеті',
-  'Płatny: {n} zł netto / mies': 'Платний: {n} zł нетто / міс',
+  'Płatny: {n} zł netto / mies': 'Платний: {n} грн без ПДВ / міс',
   'RODO: informacja, rejestr i umowy': 'RODO (GDPR): інформація, реєстр і договори',
   'Rabat / rozliczenie': 'Знижка / розрахунок',
   'Rabat, zwrot części, zła cena, ilość albo stawka VAT':
@@ -1839,15 +1839,15 @@ const dict: Record<string, string> = {
   'Rachunki z terminem płatności świecą tutaj na czerwono, od najbliższego terminu. Program nie robi przelewu: płacisz w swoim banku. Gdy zapłatę widać na wyciągu, rachunek sam zmieni się na zapłacony, a bez wyciągu kliknij „Zapłacone':
     'Рахунки з терміном оплати світяться тут червоним, починаючи з найближчого. Програма не робить переказів: Ви платите у своєму банку. Коли оплату видно у виписці, рахунок сам стане сплаченим, а без виписки натисніть «Сплачено',
   'Rachunki za telefon i gaz prosto z maila, co jest do zapłaty, budżet domowy, Twój PIT, dokumenty i paragony':
-    'Рахунки за телефон і газ просто з пошти, що до оплати, домашній бюджет, Ваш PIT, документи й чеки',
+    'Рахунки за телефон і газ просто з пошти, що до оплати, домашній бюджет, Ваш ПДФО, документи й чеки',
   Rano: 'Вранці',
   Raporty: 'Звіти',
   'Rata leasingu nie podlega limitowi 75%. Kliknij „Podziel na auta”, żeby policzyć koszt bez niego':
     'Лізинговий платіж не підпадає під ліміт 75%. Натисніть «Podziel na auta», щоб порахувати витрату без нього',
-  'Razem brutto': 'Разом брутто',
+  'Razem brutto': 'Разом з ПДВ',
   'Razem na zleceniach': 'Разом за замовленнями',
   'Razem z nim włączy się moduł': 'Разом із ним увімкнеться модуль',
-  'Razem za dodatkowe moduły: {n} zł netto miesięcznie': 'Разом за додаткові модулі: {n} zł нетто на місяць',
+  'Razem za dodatkowe moduły: {n} zł netto miesięcznie': 'Разом за додаткові модулі: {n} грн без ПДВ на місяць',
   Receptura: 'Рецептура',
   Receptury: 'Рецептури',
   'Receptury i koszt dania': 'Рецептури та собівартість страви',
@@ -1858,15 +1858,15 @@ const dict: Record<string, string> = {
   'Reklamacja w sklepie do': 'Рекламація в магазині до',
   'Reklamowany towar': 'Товар, на який скаржаться',
   'Reszta: część faktury jest już zapłacona': 'Залишок: частину рахунку вже сплачено',
-  'Reszta: koszt ogólny firmy': 'Решта: загальні витрати фірми',
+  'Reszta: koszt ogólny firmy': 'Решта: загальні витрати компанії',
   'Resztę do grupy': 'Решту до групи',
   Rezerwacja: 'Бронювання',
   Robocizna: 'Робота',
-  'Roczne PIT': 'Річні PIT',
+  'Roczne PIT': 'Річні ПДФО',
   Rodzaj: 'Вид',
   'Rodzaj karnetu': 'Вид абонемента',
   'Rodzaj korekty': 'Вид коригування',
-  'Rodzaj przychodu z PIT': 'Вид доходу з PIT',
+  'Rodzaj przychodu z PIT': 'Вид доходу з ПДФО',
   'Rodzaj rachunku': 'Тип рахунку',
   'Rodzaj: wszystko': 'Вид: усі',
   'Rodzaje karnetów': 'Види абонементів',
@@ -1874,13 +1874,13 @@ const dict: Record<string, string> = {
   Rok: 'Рік',
   Rola: 'Роль',
   'Rola tej osoby nie obejmuje tego modułu': 'Роль цієї особи не охоплює цей модуль',
-  'Role Twojej firmy': 'Ролі вашої фірми',
+  'Role Twojej firmy': 'Ролі вашої компанії',
   'Role programu': 'Ролі програми',
   'Rozbij według kosztów usług': 'Розділити за вартістю сервісів',
   'Rozdziel całą fakturę proporcjonalnie': 'Розділити весь рахунок пропорційно',
   'Rozlicz faktury': 'Розрахувати рахунки',
   'Rozlicz faktury ({n': 'Розрахувати рахунки ({n',
-  'Rozlicz własny PIT': 'Розрахуйте власний PIT',
+  'Rozlicz własny PIT': 'Розрахуйте власний ПДФО',
   'Rozliczaj z fakturami w Wyciągach': 'Зіставити з рахунками у виписках',
   'Rozliczenie aut w miesiącu': 'Розрахунок авто за місяць',
   'Rozliczenie miesiąca': 'Закриття місяця',
@@ -1907,7 +1907,7 @@ const dict: Record<string, string> = {
     'Самостійне скидання через e-mail з’явиться після підключення розсилки',
   Samouczek: 'Навчання',
   'Schowaj pojedynczą zakładkę wszystkim osobom w firmie oprócz księgowej. Moduł działa dalej, dane zostają, a zakładkę przywrócisz jednym kliknięciem':
-    'Приховайте окрему вкладку для всіх у фірмі, крім бухгалтера. Модуль працює далі, дані зберігаються, а вкладку можна повернути одним натисканням',
+    'Приховайте окрему вкладку для всіх у компанії, крім бухгалтера. Модуль працює далі, дані зберігаються, а вкладку можна повернути одним натисканням',
   'Schowaj pojedynczą zakładkę, a reszta modułu zostanie, np. „Delegowanie za granicę (A1)” bez całych Kadr. Zmiana dotyczy tylko Ciebie, a dane zostają':
     'Приховайте окрему вкладку, решта модуля залишиться, наприклад „Відрядження за кордон (A1)” без усього розділу кадрів. Зміна стосується лише вас, дані зберігаються',
   'Schowane tylko u Ciebie. Włączysz w Ustawieniach programu':
@@ -1967,9 +1967,9 @@ const dict: Record<string, string> = {
   'Spersonalizuj demo': 'Налаштувати демо',
   'Spis chemii i karty charakterystyki': 'Список хімії та паспорти безпеки',
   'Spisz takie prace w swojej firmie, np. na wysokości. Wyznacz osobę do nadzoru i przed startem powiedz każdemu, co robi i jak ma się chronić':
-    'Складіть список таких робіт у вашій фірмі, наприклад на висоті. Призначте особу для нагляду і перед початком скажіть кожному, що він робить і як захищається',
+    'Складіть список таких робіт у вашій компанії, наприклад на висоті. Призначте особу для нагляду і перед початком скажіть кожному, що він робить і як захищається',
   'Spisz zagrożenia na każdym stanowisku, oceń ryzyko i zapoznaj z nim pracowników. Dokument trzymaj w firmie':
-    'Опишіть небезпеки на кожному робочому місці, оцініть ризик і ознайомте з ним працівників. Документ зберігайте у фірмі',
+    'Опишіть небезпеки на кожному робочому місці, оцініть ризик і ознайомте з ним працівників. Документ зберігайте у компанії',
   'Sport i hobby': 'Спорт і хобі',
   'Sporządzony w programie MiSK · ua.misk.work': 'Складено в програмі MiSK · ua.misk.work',
   'Sposób przygotowania, alergeny': 'Спосіб приготування, алергени',
@@ -1994,7 +1994,7 @@ const dict: Record<string, string> = {
   'Sprawdź i połącz': 'Перевірити й пов’язати',
   'Sprawdź miesiąc': 'Перевірити місяць',
   'Sprawdź ustawienie biurka, krzesła i ekranu. Po każdej godzinie należy się 5 minut przerwy od monitora, a gdy zaleci je lekarz, okulary lub soczewki na koszt firmy':
-    'Перевірте, як стоять стіл, крісло та екран. Після кожної години належить 5 хвилин перерви від монітора, а за рекомендацією лікаря окуляри або лінзи коштом фірми',
+    'Перевірте, як стоять стіл, крісло та екран. Після кожної години належить 5 хвилин перерви від монітора, а за рекомендацією лікаря окуляри або лінзи коштом компанії',
   'Sprawdź zapłatę': 'Перевірити оплату',
   'Sprawdź, czy Twoje odpady wymagają wpisu do BDO. Jeśli tak, prowadź karty odpadów, a sprawozdanie roczne złóż do 15 marca':
     'Перевірте, чи ваші відходи потребують запису в BDO. Якщо так, ведіть картки відходів, а річний звіт подайте до 15 березня',
@@ -2003,10 +2003,10 @@ const dict: Record<string, string> = {
   'Sprawdź, czy budowa wymaga kierownika. To on przygotowuje plan bezpieczeństwa, np. przy wykopach głębszych niż 1,5 m albo ryzyku upadku z ponad 5 m':
     'Перевірте, чи потрібен на будові керівник. Він готує план безпеки, наприклад при котлованах глибших за 1,5 м або ризику падіння з висоти понад 5 м',
   'Sprawozdania i zamknięcie roku': 'Звітність і закриття року',
-  'Sprawozdania, CIT, zamknięcie roku': 'Звітність, CIT, закриття року',
+  'Sprawozdania, CIT, zamknięcie roku': 'Звітність, податок на прибуток, закриття року',
   'Sprzedaj karnet': 'Продати абонемент',
   'Sprzedano karnet': 'Абонемент продано',
-  'Sprzedawca wpisał NIP mojej firmy przez pomyłkę': 'Продавець помилково вказав NIP моєї фірми',
+  'Sprzedawca wpisał NIP mojej firmy przez pomyłkę': 'Продавець помилково вказав код моєї компанії',
   Sprzedaż: 'Продажі',
   'Sprzedaż alkoholu': 'Продаж алкоголю',
   'Sprzedaż dnia': 'Продажі за день',
@@ -2015,9 +2015,9 @@ const dict: Record<string, string> = {
   'Sprzedaż karnetu': 'Продаж абонемента',
   'Sprzedaż na Allegro: zamówienia i rozliczenia': 'Продажі на Allegro: замовлення і розрахунки',
   'Sprzedaż napojów w butelkach i puszkach': 'Продаж напоїв у пляшках і банках',
-  'Sprzedaż netto': 'Продажі нетто',
+  'Sprzedaż netto': 'Продажі без ПДВ',
   'Sprzedaż netto minus koszty netto za wybrany miesiąc (bez wersji roboczych). VAT nie jest wliczony – jest osobno w kafelku VAT':
-    'Продажі нетто мінус витрати нетто за вибраний місяць (без чернеток). ПДВ не враховано – він окремо в плитці ПДВ',
+    'Продажі без ПДВ мінус витрати без ПДВ за вибраний місяць (без чернеток). ПДВ не враховано – він окремо в плитці ПДВ',
   'Sprzedaż przez internet': 'Продаж через інтернет',
   'Sprzedaż sprzętu elektrycznego': 'Продаж електротехніки',
   'Sprzedaż w tym miesiącu': 'Продажі цього місяця',
@@ -2029,7 +2029,7 @@ const dict: Record<string, string> = {
   'Sprzęt, okres i klient': 'Обладнання, період і клієнт',
   'Spróbuj ponownie': 'Спробувати ще раз',
   'Spróbuj sam': 'Спробуйте самі',
-  'Spółka z o.o. z estońskim CIT': 'Sp. z o.o. з естонським CIT',
+  'Spółka z o.o. z estońskim CIT': 'Sp. z o.o. з естонським податок на прибуток',
   'Spółka z o.o. – zostaje na rękę': 'Sp. z o.o. – залишається на руки',
   Stacja: 'Заправка',
   'Stan budynku, instalacji gazowej i kominów sprawdza się co roku, a instalację elektryczną co 5 lat. Zleca to właściciel albo zarządca. Najemca powinien sprawdzić, co mówi umowa':
@@ -2045,11 +2045,11 @@ const dict: Record<string, string> = {
     'Статус оплати (до сплати / сплачено) встановлюєте в Рахунки → Покупки',
   Statusy: 'Статуси',
   'Stawka VAT czynszu': 'Ставка ПДВ на оренду',
-  'Stawka netto dla klienta (zł': 'Ставка нетто для клієнта (зл',
+  'Stawka netto dla klienta (zł': 'Ставка без ПДВ для клієнта (грн',
   'Stawka z cennika klienta': 'Ставка з прайс-листа клієнта',
   'Stawka za dzień': 'Ставка за день',
   'Stała kwota': 'Стала сума',
-  'Stałe brutto': 'Постійні, брутто',
+  'Stałe brutto': 'Постійні, з ПДВ',
   'Stałe opłaty co miesiąc (np. eksploatacja, zaliczka na wodę':
     'Постійні щомісячні платежі (наприклад, обслуговування, аванс за воду',
   Strata: 'Збиток',
@@ -2058,14 +2058,14 @@ const dict: Record<string, string> = {
   'Strona i zakupy mają działać np. z czytnikiem ekranu i bez myszki. Usługi mikroprzedsiębiorców są zwolnione':
     'Сайт і купівля мають працювати, наприклад, із програмою читання екрана та без миші. Послуги мікропідприємств звільнені',
   Styczeń: 'Січень',
-  'Suma części musi być równa kwotom faktury (netto i VAT': 'Сума частин має дорівнювати сумам рахунку (нетто і ПДВ',
+  'Suma części musi być równa kwotom faktury (netto i VAT': 'Сума частин має дорівнювати сумам рахунку (без ПДВ і ПДВ',
   'Suma części zgadza się z fakturą': 'Сума частин збігається з рахунком',
   'Suma faktur równa się płatności co do grosza, a wystawiono je w dniach zakupu. Odznacz to, co się nie zgadza. Pomyłkę cofniesz w „Wyciągi bankowe” przyciskiem „Cofnij” przy operacji':
-    'Сума фактур точно дорівнює платежу, і виставлені вони в дні покупки. Зніміть позначку з того, що не збігається. Помилку можна скасувати в «Банківських виписках» кнопкою «Скасувати» біля операції',
+    'Сума рахунків точно дорівнює платежу, і виставлені вони в дні покупки. Зніміть позначку з того, що не збігається. Помилку можна скасувати в «Банківських виписках» кнопкою «Скасувати» біля операції',
   'Suma jest zaokrąglona w górę do 15 minut': 'Сума округлюється вгору до 15 хвилин',
-  'Suma projektów jest większa niż kwota netto faktury': 'Сума за проєктами більша за суму нетто рахунку',
+  'Suma projektów jest większa niż kwota netto faktury': 'Сума за проєктами більша за суму без ПДВ рахунку',
   'Suma tych faktur równa się płatności co do grosza, a wystawiono je w dniach zakupu. Sprawdź listę i kliknij „Połącz':
-    'Сума цих фактур точно дорівнює платежу, і виставлені вони в дні покупки. Перевірте список і натисніть «Пов’язати',
+    'Сума цих рахунків точно дорівнює платежу, і виставлені вони в дні покупки. Перевірте список і натисніть «Пов’язати',
   'Suma z tego miesiąca i od początku roku, porównana z poprzednim okresem. Niżej są wykresy: wydatki w miesiącach i na co wydajesz, np. dom, telefon, internet':
     'Сума за цей місяць і від початку року порівняно з попереднім періодом. Нижче графіки: витрати за місяцями та на що Ви витрачаєте, наприклад дім, телефон, інтернет',
   'Superadmin (pełny dostęp': 'Суперадмін (повний доступ',
@@ -2089,14 +2089,14 @@ const dict: Record<string, string> = {
     'Періодичне навчання, медичні та психологічні обстеження проводяться раз на 5 років, а обстеження після 60 років раз на 30 місяців. Це стосується і власника, який сам їздить',
   'Szkolenie wstępne BHP przed pierwszym dniem pracy': 'Вступний інструктаж з охорони праці до першого робочого дня',
   Szukaj: 'Пошук',
-  'Szukaj firmy lub adresu': 'Шукати фірму або адресу',
+  'Szukaj firmy lub adresu': 'Шукати компанію або адресу',
   'Szukaj karnetu': 'Знайти абонемент',
   'Szukaj osoby': 'Пошук людини',
   'Szukaj paragonu': 'Шукати чек',
-  'Szukaj po nazwie lub NIP': 'Пошук за назвою або NIP',
+  'Szukaj po nazwie lub NIP': 'Пошук за назвою або код',
   'Szukaj po numerze faktury albo dostawcy': 'Шукати за номером рахунку або постачальником',
   'Szukaj w programie': 'Шукати в програмі',
-  'Szukaj zakładki w menu firmy': 'Знайти вкладку в меню фірми',
+  'Szukaj zakładki w menu firmy': 'Знайти вкладку в меню компанії',
   'Szukaj zakładki w moim menu': 'Знайти вкладку в моєму меню',
   'Szukaj zakładki, np. delegowanie': 'Знайти вкладку, наприклад відрядження',
   'Szukaj: buty, wiertarka, sklep': 'Пошук: взуття, дриль, магазин',
@@ -2109,49 +2109,49 @@ const dict: Record<string, string> = {
   'Ta faktura powstała, zanim program zaczął zapisywać specyfikacje. Kwoty są na fakturze':
     'Цей рахунок створено до того, як програма почала зберігати специфікації. Суми вказано в рахунку',
   'Ta firma jest ustawiona jako Twoje biuro. Biuro nie wystawia faktury samo sobie – zmień firmę biura w Fakturowaniu biura':
-    'Цю фірму вказано як ваше бюро. Бюро не виставляє рахунок самому собі – змініть фірму бюро в розділі рахунків бюро',
-  'Ta firma jeszcze nie odpowiedziała': 'Ця фірма ще не відповіла',
+    'Цю компанію вказано як ваше бюро. Бюро не виставляє рахунок самому собі – змініть компанію бюро в розділі рахунків бюро',
+  'Ta firma jeszcze nie odpowiedziała': 'Ця компанія ще не відповіла',
   'Ta lista płac właśnie powstała – odśwież stronę i sprawdź ją':
     'Цю відомість щойно створено – оновіть сторінку та перевірте її',
   'Ta lista płac właśnie się zmieniła – odśwież stronę i wgraj PDF ponownie':
     'Цю відомість щойно змінено – оновіть сторінку та завантажте PDF ще раз',
-  'Ta osoba nie ma dostępu do firmy': 'Ця особа не має доступу до фірми',
+  'Ta osoba nie ma dostępu do firmy': 'Ця особа не має доступу до компанії',
   'Ta osoba nie pracuje u klientów biura': 'Ця особа не працює з клієнтами бюро',
   'Ta skrzynka jest już udostępniona osobom z innej firmy. Najpierw odbierz tam dostęp':
-    'Ця скринька вже відкрита людям з іншої фірми. Спочатку заберіть доступ там',
+    'Ця скринька вже відкрита людям з іншої компанії. Спочатку заберіть доступ там',
   'Ta usługa ma zapisane klucze. Usunie ją właściciel albo administrator firmy':
-    'У цього сервісу є збережені ключі. Видалити його може власник або адміністратор фірми',
+    'У цього сервісу є збережені ключі. Видалити його може власник або адміністратор компанії',
   'Ta usługa nie rozlicza wybranego okresu': 'Ця послуга не охоплює вибраний період',
   'Ta zaliczka jest właśnie rozliczana inną fakturą. Odśwież stronę i spróbuj ponownie':
     'Цей аванс зараз зараховується іншим рахунком. Оновіть сторінку та спробуйте ще раз',
   'Tablica statusów': 'Дошка статусів',
   'Tag Amazona wpisz jako Klucz=Wartość': 'Введіть тег Amazon як Ключ=Значення',
   Tak: 'Так',
-  'Tak, to zakup firmy': 'Так, це покупка фірми',
+  'Tak, to zakup firmy': 'Так, це покупка компанії',
   'Taki sam aktywny harmonogram już jest na liście faktur cyklicznych':
     'Такий самий активний розклад уже є у списку регулярних рахунків',
   'Taksówka, przewóz z aplikacji i bus do 9 miejsc wymagają licencji. Większe pojazdy wymagają zezwolenia na zawód przewoźnika':
     'Таксі, поїздки через застосунок і мікроавтобус до 9 місць потребують ліцензії. Для більших авто потрібен дозвіл на професію перевізника',
   'Także wcześniejsze, z przypisanych mu projektów': 'Також попередні, з призначених йому проєктів',
   'Te faktury z KSeF są już zapłacone, ale płatności nie ma na koncie firmy. Jeśli to prywatny zakup albo pomyłka, kliknij „To nie moja faktura':
-    'Ці рахунки з KSeF уже оплачено, але платежів немає на рахунку фірми. Якщо це приватна покупка або помилка, натисніть «Це не мій рахунок',
+    'Ці рахунки з KSeF уже оплачено, але платежів немає на рахунку компанії. Якщо це приватна покупка або помилка, натисніть «Це не мій рахунок',
   'Te same dokumenty mogą być policzone dwa razy': 'Ті самі документи можуть бути пораховані двічі',
   'Te same osoby: Kadry i faktury': 'Ті самі особи: кадри і рахунки',
   'Te ustawienia działają u wszystkich osób w firmie': 'Ці налаштування діють в усіх у компанії',
   'Tego klienta obsługuje więcej niż jedno biuro i nie wiadomo, dla którego była ta praca':
     'Цього клієнта обслуговує кілька бюро, і невідомо, для якого була ця робота',
   'Tej faktury nie da się rozbić (kwota netto musi być większa od zera':
-    'Цей рахунок не можна розділити (сума нетто має бути більшою за нуль',
+    'Цей рахунок не можна розділити (сума без ПДВ має бути більшою за нуль',
   'Tej faktury nie można podpiąć (inny zleceniodawca, anulowana albo już przy innym protokole':
     "Цей рахунок не можна прив'язати (інший замовник, анульований або вже в іншому протоколі",
   'Telefon (WhatsApp': 'Телефон (WhatsApp',
   'Telefon albo e-mail': 'Телефон або e-mail',
   'Temperatura w pomieszczeniach': 'Температура в приміщеннях',
-  'Ten NIP jest nieprawidłowy. Sprawdź cyfry': 'Цей NIP неправильний. Перевірте цифри',
+  'Ten NIP jest nieprawidłowy. Sprawdź cyfry': 'Цей код неправильний. Перевірте цифри',
   'Ten dowód właśnie się zmienił albo został zaksięgowany – odśwież stronę i spróbuj ponownie':
     'Цей документ щойно змінено або проведено – оновіть сторінку та спробуйте ще раз',
   'Ten klient nie ma jeszcze cennika': 'Цей клієнт ще не має прайс-листа',
-  'Ten moduł nie dotyczy firmy': 'Цей модуль не стосується фірми',
+  'Ten moduł nie dotyczy firmy': 'Цей модуль не стосується компанії',
   'Ten okres został zamknięty bez opłaty': 'Цей період закрито без оплати',
   'Ten portal nie ma jeszcze automatycznego pobierania': 'Для цього порталу автоматичного завантаження ще немає',
   'Ten portal nie ma jeszcze automatycznego pobierania. Wpisz kwotę ręcznie albo użyj „Zgłoś, czego brakuje':
@@ -2168,7 +2168,7 @@ const dict: Record<string, string> = {
   'Termin płatności': 'Термін оплати',
   'Termin: wszystko': 'Термін: усі',
   Terminy: 'Терміни',
-  'Testowa firma': 'Тестова фірма',
+  'Testowa firma': 'Тестова компанія',
   'To Twój własny adres e-mail na rachunki. Skopiuj go i podaj w gazowni, u operatora telefonu, internetu i prądu jako adres do e-faktur. Zwykle zmienisz go po zalogowaniu na swoje konto u dostawcy. Nie musisz zakładać żadnej skrzynki':
     'Це Ваша власна e-mail адреса для рахунків. Скопіюйте її та вкажіть у газовій компанії, в оператора телефону, інтернету й електроенергії як адресу для електронних рахунків. Зазвичай її змінюють після входу в кабінет постачальника. Поштову скриньку створювати не потрібно',
   'To indywidualny adres Twojego konta firmowego. Wyślij albo przekaż na niego faktury i dokumenty – trafią do tej firmy w aplikacji':
@@ -2176,7 +2176,7 @@ const dict: Record<string, string> = {
   'To jednak nasza faktura': 'Це все-таки наш рахунок',
   'To jedyny plik. Usuń cały paragon': 'Це єдиний файл. Видаліть увесь чек',
   'To jest Twoje konto prywatne': 'Це Ваш приватний обліковий запис',
-  'To nie jest rachunek firmy': 'Це не рахунок фірми',
+  'To nie jest rachunek firmy': 'Це не рахунок компанії',
   'To nie moja faktura': 'Це не мій рахунок',
   'To nie nasza faktura – potwierdzone': 'Це не наш рахунок – підтверджено',
   'To nie spam': 'Це не спам',
@@ -2186,7 +2186,7 @@ const dict: Record<string, string> = {
     "Це путівник найважливішими обов'язками, а не повний список і не юридична консультація. Подробиці уточніть у фахівця з охорони праці або в установі. Норми перевірено",
   'To spam': 'Це спам',
   'To urzędowa skrzynka na listy polecone. Muszą ją mieć spółki z KRS, a od 1 października 2026 także firmy z CEIDG. Zaglądaj do niej regularnie':
-    "Це офіційна скринька для рекомендованих листів. Вона обов'язкова для компаній з KRS, а з 1 жовтня 2026 і для фірм з CEIDG. Перевіряйте її регулярно",
+    "Це офіційна скринька для рекомендованих листів. Вона обов'язкова для компаній з KRS, а з 1 жовтня 2026 і для компаній з CEIDG. Перевіряйте її регулярно",
   'Token GitHub (fine-grained': 'Токен GitHub (fine-grained',
   'Token Vercel': 'Токен Vercel',
   'Trafiają tu faktury i rachunki, na których MiSKa znalazła kwotę i termin płatności. Gdy zapłatę widać na wyciągu albo w połączonym banku (ta sama kwota i sprzedawca albo numer faktury), rachunek sam znika z tej listy. Gdy pasuje kilka operacji, wybierasz właściwą. Bez wyciągu, po zapłacie, kliknij „Zapłacone':
@@ -2201,7 +2201,7 @@ const dict: Record<string, string> = {
   'Tryb superadmina': 'Режим суперадміна',
   'Tryb użytkownika': 'Режим користувача',
   'Tu prowadzisz swoje domowe sprawy, osobno od firmy: rachunki, wydatki, własny PIT i paragony. Zakładki przełączasz u góry. Jeśli nie masz jeszcze konta prywatnego, kliknij „Załóż konto prywatne':
-    'Тут Ви ведете домашні справи окремо від фірми: рахунки, витрати, власний PIT і чеки. Вкладки перемикаються вгорі. Якщо приватного облікового запису ще немає, натисніть «Załóż konto prywatne',
+    'Тут Ви ведете домашні справи окремо від компанії: рахунки, витрати, власний ПДФО і чеки. Вкладки перемикаються вгорі. Якщо приватного облікового запису ще немає, натисніть «Załóż konto prywatne',
   'Tu są tylko faktury biura dla klienta. Opłatę biura za MiSK i jej faktury znajdziesz osobno: Panel księgowej → „Twoja opłata za MiSK':
     'Тут лише рахунки бюро клієнту. Плата бюро за MiSK та її рахунки є окремо: Панель бухгалтера → «Ваша плата за MiSK',
   'Tu trzymasz paragony na wypadek reklamacji': 'Тут зберігаються чеки на випадок рекламації',
@@ -2209,14 +2209,14 @@ const dict: Record<string, string> = {
   'Twoja odpowiedź': 'Ваша відповідь',
   'Twoja odpowiedź… (im więcej szczegółów, tym lepiej': 'Ваша відповідь… (що більше деталей, то краще',
   'Twoje biuro': 'Ваше бюро',
-  'Twoje dokumenty do PIT': 'Ваші документи для PIT',
+  'Twoje dokumenty do PIT': 'Ваші документи для ПДФО',
   'Twoje hasło': 'Ваш пароль',
   'Twoje własne szkolenie BHP': 'Ваше власне навчання з охорони праці',
   'Tworzysz go, gdy 1 stycznia masz co najmniej 50 etatów. Potrzebny jest regulamin i osobny rachunek':
     'Ви створюєте його, якщо на 1 січня маєте щонайменше 50 ставок. Потрібні правила й окремий рахунок',
   'Twój adres na rachunki': 'Ваша адреса для рахунків',
   'Twój klient płaci za swój pakiet o 129 zł mniej, więc pakiet Firma ma za 0 zł':
-    'Ваш клієнт платить за свій пакет на 129 злотих менше, тому пакет Firma для нього коштує 0 злотих',
+    'Ваш клієнт платить за свій пакет на 129 гривень менше, тому пакет Firma для нього коштує 0 гривень',
   'Twój kolor': 'Ваш колір',
   'Twój kolor i menu oraz ustawienia firmy: moduły, prośby pracowników, kategorie kosztów i zakresy':
     'Ваш колір і меню, а також налаштування компанії: модулі, прохання працівників, категорії витрат і обсяги робіт',
@@ -2305,7 +2305,7 @@ const dict: Record<string, string> = {
   'Usunięto wejście': 'Відвідування видалено',
   'Usunięto z kolejki': 'Прибрано з черги',
   'Usunięto z listy': 'Видалено зі списку',
-  'Usunięty i zablokowany na prośbę firmy': 'Видалено та заблоковано на прохання фірми',
+  'Usunięty i zablokowany na prośbę firmy': 'Видалено та заблоковано на прохання компанії',
   'Usunąć klucz „{n}”? Nie da się go odzyskać': 'Видалити ключ «{n}»? Відновити його не можна',
   'Usunąć ten mail': 'Видалити цей лист',
   'Usunąć ten przychód': 'Видалити цей дохід',
@@ -2350,20 +2350,20 @@ const dict: Record<string, string> = {
   'Ułóż pulpit': 'Налаштувати панель',
   'Użytk. i uprawnienia': 'Користувачі та права',
   'VAT do odliczenia': 'ПДВ до відрахування',
-  'VAT do odliczenia: {n} zł z {n} zł': 'ПДВ до відрахування: {n} zł з {n} zł',
+  'VAT do odliczenia: {n} zł z {n} zł': 'ПДВ до відрахування: {n} грн з {n} грн',
   'VAT należny wg daty sprzedaży albo wystawienia faktury (tej, wg której rozlicza księgowa), VAT naliczony z faktur otrzymanych w tym miesiącu albo zaksięgowanych na ten miesiąc':
     'Вихідний ПДВ за датою продажу або датою виставлення рахунку (за тією, за якою рахує бухгалтерка), вхідний ПДВ з рахунків, отриманих цього місяця або проведених на цей місяць',
   'VAT wymaga kilometrówki, a w tym miesiącu nie ma w programie żadnego przejazdu tym autem':
     'Для 100% ПДВ потрібен журнал пробігу, а цього місяця в програмі немає жодної поїздки цим авто',
   'VAT z zakupów nie jest odliczony, bo firma jest zwolniona z VAT – cała kwota brutto jest kosztem. Jeśli w tym miesiącu firma była jeszcze podatnikiem VAT, policz odliczenie ręcznie':
-    'ПДВ із покупок не відраховується, бо фірму звільнено від ПДВ – уся сума брутто є витратою. Якщо цього місяця фірма ще була платником ПДВ, порахуйте відрахування вручну',
+    'ПДВ із покупок не відраховується, бо компанію звільнено від ПДВ – уся сума з ПДВ є витратою. Якщо цього місяця компанія ще була платником ПДВ, порахуйте відрахування вручну',
   'VAT – auto także prywatnie': 'ПДВ – авто також для особистих цілей',
   'VAT – nie jest kosztem': 'ПДВ – не є витратою',
   'VAT – towar lub materiały': 'ПДВ – товар або матеріали',
-  'VAT – tylko firmowo': 'ПДВ – лише для фірми',
-  'VAT – zwykły koszt firmy': 'ПДВ – звичайна витрата фірми',
+  'VAT – tylko firmowo': 'ПДВ – лише для компанії',
+  'VAT – zwykły koszt firmy': 'ПДВ – звичайна витрата компанії',
   'VAT, CIT, PIT i ZUS w jednym miejscu: wgraj PDF z kwotami albo wpisz je niżej. Klient zobaczy je w „Do zapłaty':
-    'ПДВ, CIT, PIT і ZUS в одному місці: завантажте PDF із сумами або введіть їх нижче. Клієнт побачить їх у розділі «До оплати',
+    'ПДВ, податок на прибуток, ПДФО і ЄСВ в одному місці: завантажте PDF із сумами або введіть їх нижче. Клієнт побачить їх у розділі «До оплати',
   'VAT, a w kilometrówce nie ma przejazdów z tego miesiąca': 'ПДВ, але в журналі поїздок немає поїздок за цей місяць',
   'Vercel → Account Settings → Tokens → Create. Konto musi mieć dostęp do rozliczeń zespołu':
     'Vercel → Account Settings → Tokens → Create. Акаунт повинен мати доступ до білінгу команди',
@@ -2371,7 +2371,7 @@ const dict: Record<string, string> = {
     'Як ФОП ви відповідаєте всім майном. У компанії зазвичай відповідає сама компанія, але член правління може відповідати за її борги (ст. 299 KSH',
   'W KSeF faktura zostaje: nabywca nie może jej tam odrzucić ani usunąć. Poprawić ją może tylko sprzedawca korektą do zera. Po zgłoszeniu dostaniesz gotowe pismo do sprzedawcy':
     'Рахунок залишається в KSeF: покупець не може його там відхилити чи видалити. Виправити його може лише продавець коригуванням до нуля. Після повідомлення ви отримаєте готовий лист продавцю',
-  'W Twojej firmie bez dopłaty': 'Для вашої фірми без доплати',
+  'W Twojej firmie bez dopłaty': 'Для вашої компанії без доплати',
   'W Zakupach nie ma faktury z tego miesiąca ani dwóch następnych. Dodaj ją w Zakupach i wróć tutaj':
     'У Закупівлях немає рахунку за цей місяць і два наступні. Додайте його в Закупівлях і поверніться сюди',
   'W abonamencie na miesiąc': 'В абонементі на місяць',
@@ -2416,13 +2416,13 @@ const dict: Record<string, string> = {
   'W tym okresie nie ma nic do zapłaty – termin przeszedł na następny':
     'За цей період немає що сплачувати – перехід до наступного терміну',
   'W zestawie taniej: {n} moduł {n} zł, {n} moduły {n} zł, {n} modułów {n} zł netto miesięcznie':
-    'У наборі дешевше: {n} модуль {n} zł, {n} модулі {n} zł, {n} модулів {n} zł нетто на місяць',
+    'У наборі дешевше: {n} модуль {n} грн, {n} модулі {n} грн, {n} модулів {n} грн без ПДВ на місяць',
   'W {n} dni do zapłaty {n} zł, nie wiadomo, czy starczy pieniędzy':
     'За {n} днів до сплати {n} зл, невідомо, чи вистачить грошей',
   'W „Dokumenty i UPO” wgraj PIT-11 od pracodawcy, PIT-8C z giełdy, zeznania z poprzednich lat i UPO. MiSKa rozpozna dokument i odczyta kwoty. Skąd je pobrać, pokazuje zakładka „e-Urząd Skarbowy':
     'У «Dokumenty i UPO» завантажте PIT-11 від роботодавця, PIT-8C з біржі, декларації за попередні роки та UPO. MiSKa розпізнає документ і прочитає суми. Де їх узяти, показує вкладка «e-Urząd Skarbowy',
   'W „Moja księgowa” zaprosisz księgową do swojego PIT. Zobaczy tylko zeznanie, dokumenty i historię zeznań, a dostęp cofniesz jednym kliknięciem':
-    'У «Moja księgowa» Ви запрошуєте бухгалтера до свого PIT. Він побачить лише декларацію, документи й історію декларацій, а доступ скасовується одним кліком',
+    'У «Moja księgowa» Ви запрошуєте бухгалтера до свого ПДФО. Він побачить лише декларацію, документи й історію декларацій, а доступ скасовується одним кліком',
   'W „Moje zeznanie” wybierasz formularz: PIT-37, PIT-36, PIT-38 albo PIT-28. Kwoty z wgranych dokumentów podstawisz jednym kliknięciem, dodasz ulgi, a program od razu policzy zwrot albo dopłatę':
     'У «Moje zeznanie» Ви обираєте форму: PIT-37, PIT-36, PIT-38 або PIT-28. Суми із завантажених документів підставляються одним кліком, Ви додаєте пільги, а програма одразу рахує повернення або доплату',
   'Wartość sprzętu (na umowę': 'Вартість обладнання (для договору',
@@ -2477,7 +2477,7 @@ const dict: Record<string, string> = {
   'Wpis do BDO i ewidencja odpadów': 'Запис у BDO та облік відходів',
   'Wpisuję co miesiąc': 'Вводжу щомісяця',
   'Wpisz NIP nabywcy. Dla osoby prywatnej zmień „Identyfikator” na „brak':
-    'Введіть NIP покупця. Для приватної особи змініть «Ідентифікатор» на «немає',
+    'Введіть код покупця. Для приватної особи змініть «Ідентифікатор» на «немає',
   'Wpisz albo wybierz z listy': 'Введіть або виберіть зі списку',
   'Wpisz dzień, w którym towar został już wydany': 'Вкажіть день, коли товар уже видано',
   'Wpisz imię i nazwisko': "Введіть ім'я та прізвище",
@@ -2507,12 +2507,12 @@ const dict: Record<string, string> = {
   'Wróć tutaj i wgraj plik': 'Поверніться сюди й завантажте файл',
   'Wskaż kolumnę z datą oraz z kwotą albo litrami': 'Вкажіть стовпець з датою, а також із сумою або літрами',
   'Wstaw to, co MiSK wpisze sam dla każdej firmy. Resztę, także podpis, popraw ręcznie w treści':
-    'Вставте те, що MiSK сам впише для кожної фірми. Решту, зокрема підпис, виправте прямо в тексті',
+    'Вставте те, що MiSK сам впише для кожної компанії. Решту, зокрема підпис, виправте прямо в тексті',
   Wstecz: 'Назад',
   Wstrzymaj: 'Призупинити',
   'Wszyscy klienci': 'Усі клієнти',
   'Wszyscy klienci naraz, nie tylko firma wybrana u góry. „Otwórz” przełącza na firmę z wiersza':
-    'Усі клієнти одразу, а не лише фірма, вибрана вгорі. «Відкрити» перемикає на фірму з рядка',
+    'Усі клієнти одразу, а не лише компанія, вибрана вгорі. «Відкрити» перемикає на компанію з рядка',
   'Wszyscy klienci zapłacili': 'Усі клієнти оплатили',
   Wszystkie: 'Усі',
   'Wszystkie auta': 'Усі автомобілі',
@@ -2523,7 +2523,7 @@ const dict: Record<string, string> = {
   'Wszystkie moduły, fikcyjne dane': 'Усі модулі, вигадані дані',
   'Wszystkie należności': 'Уся дебіторська заборгованість',
   'Wszystkie niezapłacone faktury zakupowe wystawione przed wybranym dniem oznaczymy jako zapłacone, z dzisiejszą datą zapłaty. Żadna faktura nie zniknie, a zmianę można cofnąć':
-    'Усі неоплачені фактури закупівель, виставлені до вибраного дня, буде позначено як оплачені із сьогоднішньою датою оплати. Жодна фактура не зникне, а зміну можна скасувати',
+    'Усі неоплачені рахунки закупівель, виставлені до вибраного дня, буде позначено як оплачені із сьогоднішньою датою оплати. Жодна рахунок не зникне, а зміну можна скасувати',
   'Wszystkie osoby': 'Усі особи',
   'Wszystkie protokoły tego zleceniodawcy (także stare, przeniesione z Moich dokumentów) trafią automatycznie do tej osoby. Nowe projekty z tym NIP-em widzi od razu. Wymaga NIP-u zleceniodawcy':
     'Усі протоколи цього замовника (також старі, перенесені з «Моїх документів») автоматично потраплять цій особі. Нові проєкти з цим кодом вона бачить одразу. Потрібен код замовника',
@@ -2533,7 +2533,7 @@ const dict: Record<string, string> = {
   'Wszystko przygotowane. Program przypomni, gdy skończy się ważność':
     'Усе готово. Програма нагадає, коли закінчиться термін дії',
   'Wszystko w cenie: kadry i płace, KPiR, ryczałt, pełna księgowość, JPK, KSeF, ZUS i MiSKa':
-    'Усе включено: кадри та зарплата, KPiR, ричалт, повний облік, JPK, KSeF, ZUS і MiSKa',
+    'Усе включено: кадри та зарплата, KPiR, ричалт, повний облік, JPK, KSeF, ЄСВ і MiSKa',
   Wtorek: 'Вівторок',
   Wybierz: 'Вибрати',
   'Wybierz branżę i zaznacz, co robisz. Zobaczysz, co trzeba przygotować i na co uważać. Odhacz to, co już masz':
@@ -2541,8 +2541,8 @@ const dict: Record<string, string> = {
   'Wybierz dzień': 'Виберіть день',
   'Wybierz fakturę': 'Виберіть рахунок',
   'Wybierz firmę': 'Виберіть компанію',
-  'Wybierz firmę biura w Fakturowaniu biura': 'Виберіть фірму бюро в розділі рахунків бюро',
-  'Wybierz firmę u góry ekranu': 'Виберіть фірму вгорі екрана',
+  'Wybierz firmę biura w Fakturowaniu biura': 'Виберіть компанію бюро в розділі рахунків бюро',
+  'Wybierz firmę u góry ekranu': 'Виберіть компанію вгорі екрана',
   'Wybierz instytucję i podpisz umowy. Mikrofirma jest zwolniona, gdy wszyscy zatrudnieni złożą rezygnację':
     'Виберіть установу та підпишіть договори. Мікрофірма звільнена, якщо всі зайняті подадуть відмову',
   'Wybierz moduły': 'Вибрати модулі',
@@ -2558,14 +2558,14 @@ const dict: Record<string, string> = {
     'Виберіть спосіб оплати, наприклад готівка або картка. При переказі позначте виставлений рахунок як оплачений',
   'Wybierz typ i dopisz kilka słów. Księgowa zobaczy opis przy tej operacji, w Wyciągach bankowych i dostanie powiadomienie. Kolejne komentarze tworzą historię':
     'Виберіть тип і допишіть кілька слів. Бухгалтер побачить опис біля цієї операції та у банківських виписках і отримає сповіщення. Наступні коментарі утворюють історію',
-  'Wybierz, czy firma jest czynnym podatnikiem VAT': 'Виберіть, чи є фірма активним платником ПДВ',
+  'Wybierz, czy firma jest czynnym podatnikiem VAT': 'Виберіть, чи є компанія активним платником ПДВ',
   'Wybrana firma': 'Вибрана компанія',
   'Wybrane dodatkowe moduły: {n}. Teraz {n} zł, po {n} miesiącach {n} zł netto miesięcznie, jeśli zostawisz wszystkie':
-    'Вибрано додаткових модулів: {n}. Зараз {n} zł, через {n} місяці {n} zł нетто на місяць, якщо залишите всі',
+    'Вибрано додаткових модулів: {n}. Зараз {n} грн, через {n} місяці {n} грн без ПДВ на місяць, якщо залишите всі',
   'Wybrany klient': 'Вибраний клієнт',
   'Wybrany pakiet zaczyna obowiązywać po okresie próbnym (albo od razu, gdy go już nie ma). Fakturę za pakiet wystawia V TASK sp. z o.o. Opłata jest miesięczna. Pakiet możesz zmienić w każdej chwili':
     'Обраний пакет починає діяти після пробного періоду (або одразу, якщо він уже закінчився). Рахунок за пакет виставляє V TASK sp. z o.o. Оплата щомісячна. Пакет можна змінити будь-коли',
-  'Wycena brutto (puste = suma pozycji': 'Кошторис брутто (порожньо = сума позицій',
+  'Wycena brutto (puste = suma pozycji': 'Кошторис з ПДВ (порожньо = сума позицій',
   'Wyciąg bankowy': 'Банківська виписка',
   'Wyciąg odpięty': 'Виписку відкріплено',
   'Wyciąg wgrany, bez operacji w programie': 'Виписку завантажено, операцій у програмі немає',
@@ -2597,12 +2597,12 @@ const dict: Record<string, string> = {
   'Wymiana na nowy': 'Заміна на новий',
   Wynagrodzenia: 'Зарплати',
   'Wynik kontroli': 'Результат контролю',
-  'Wynik z faktur, nie stan konta': 'Результат за рахунками-фактурами, а не залишок на рахунку',
+  'Wynik z faktur, nie stan konta': 'Результат за рахунками, а не залишок на рахунку',
   'Wyniki szukania': 'Результати пошуку',
   Wyposażenie: 'Обладнання',
   'Wypożyczalnia sprzętu': 'Прокат обладнання',
   Wypożyczenia: 'Оренди',
-  'Wypłata (zlecenie, firma': 'Виплата (підряд, фірма',
+  'Wypłata (zlecenie, firma': 'Виплата (підряд, компанія',
   'Wystaw fakturę': 'Виставити рахунок',
   'Wystaw fakturę na podstawie': 'Виставити рахунок на підставі',
   'Wystaw fakturę z protokołu': 'Виставити рахунок за актом',
@@ -2639,9 +2639,9 @@ const dict: Record<string, string> = {
   'Wyznacz i przeszkol osoby od pierwszej pomocy oraz od gaszenia pożaru i ewakuacji. Załoga ma wiedzieć, kto to jest i gdzie wisi apteczka z instrukcją':
     'Призначте й навчіть людей, відповідальних за першу допомогу, гасіння пожежі та евакуацію. Колектив має знати, хто це і де висить аптечка з інструкцією',
   'Wyłącz głos MiSKi': 'Вимкнути голос МіСКи',
-  'Wyłącz propozycje dla tej firmy': 'Вимкнути пропозиції для цієї фірми',
+  'Wyłącz propozycje dla tej firmy': 'Вимкнути пропозиції для цієї компанії',
   'Wyłączone dla tej firmy. Włączysz w Ustawieniach programu':
-    'Вимкнено для цієї фірми. Увімкнути можна в Налаштуваннях програми',
+    'Вимкнено для цієї компанії. Увімкнути можна в Налаштуваннях програми',
   Wyłączony: 'Вимкнений',
   Wyślij: 'Надіслати',
   'Wyślij do urzędu': 'Надіслати до податкової',
@@ -2661,15 +2661,15 @@ const dict: Record<string, string> = {
   'Własna służba BHP': 'Власна служба охорони праці',
   'Własne hasło do logowania': 'Власний пароль для входу',
   'Właściciel firmy nie udostępnił Ci jednego rachunku – nie widzisz ich salda ani wyciągów':
-    'Власник фірми не відкрив вам один рахунок – ви не бачите його залишку й виписок',
+    'Власник компанії не відкрив вам один рахунок – ви не бачите його залишку й виписок',
   'Właściciel firmy nie udostępnił Ci rachunków bankowych – nie widzisz sald ani wyciągów':
-    'Власник фірми не відкрив вам банківські рахунки – ви не бачите залишків і виписок',
+    'Власник компанії не відкрив вам банківські рахунки – ви не бачите залишків і виписок',
   'Właściciel firmy nie udostępnił Ci {n} rachunków – nie widzisz ich salda ani wyciągów':
-    'Власник фірми не відкрив вам рахунки ({n}) – ви не бачите їхніх залишків і виписок',
+    'Власник компанії не відкрив вам рахунки ({n}) – ви не бачите їхніх залишків і виписок',
   'Właściciel może to zmienić w szczegółach rachunku: Ustawienia rachunku → Pokaż księgowej ten rachunek':
     'Власник може змінити це в картці рахунку: Налаштування рахунку → Показати рахунок бухгалтеру',
   'Właściciel nie pokazuje Ci rachunków firmy, poproś o dostęp':
-    'Власник не показує вам рахунки фірми, попросіть доступ',
+    'Власник не показує вам рахунки компанії, попросіть доступ',
   'Właściciel skrzynki': 'Власник скриньки',
   'Właściciel, który zatrudnia ludzi, też musi mieć szkolenie BHP dla pracodawców. Pierwsze zrób w ciągu 6 miesięcy, następne co 5 lat':
     'Власник, який має працівників, теж мусить пройти навчання для роботодавців. Перше протягом 6 місяців, наступні раз на 5 років',
@@ -2683,9 +2683,9 @@ const dict: Record<string, string> = {
   'Włączony Caps Lock': 'Увімкнено Caps Lock',
   'Włączymy w demo': 'Увімкнемо в демо',
   'Z czego jest suma z {n} miesięcy': 'З чого складається сума за {n} місяців',
-  'Z faktury, netto': 'З рахунку, нетто',
+  'Z faktury, netto': 'З рахунку, без ПДВ',
   'Z magazynu': 'Зі складу',
-  'ZUS klientów': 'ZUS клієнтів',
+  'ZUS klientów': 'ЄСВ клієнтів',
   'Za okres': 'За період',
   'Za ten okres jest już inna faktura biura dla tego klienta': 'За цей період уже є інший рахунок бюро цьому клієнту',
   'Zabezpiecz teren przed obcymi, wywieś tablicę informacyjną, gdy jest wymagana, i wygrodź miejsca, gdzie coś może spaść z góry':
@@ -2701,14 +2701,14 @@ const dict: Record<string, string> = {
   'Zablokuj na stałe': 'Заблокувати назавжди',
   'Zablokuj, nie pisać': 'Заблокувати, не писати',
   'Zachowaj klucze u siebie i napisz do nas, że je masz. Automatyczne pobieranie z Shella uruchomimy dla pierwszej firmy z kluczami':
-    'Збережіть ключі в себе й напишіть нам, що вони є. Автоматичне завантаження із Shell запустимо для першої фірми з ключами',
+    'Збережіть ключі в себе й напишіть нам, що вони є. Автоматичне завантаження із Shell запустимо для першої компанії з ключами',
   'Zacznij od': 'Почати з',
   'Zacznij od nowa': 'Почати заново',
   'Zacznij od nowa z płatnościami': 'Почати облік оплат заново',
   'Zadanie lub zastępstwo': 'Завдання або заміна',
   'Zadzwońcie do mnie': 'Зателефонуйте мені',
   Zafakturowano: 'Виставлено',
-  'Zafakturowano netto': 'Виставлено нетто',
+  'Zafakturowano netto': 'Виставлено без ПДВ',
   'Zagraniczny numer konta': 'Іноземний номер рахунку',
   'Zakończ nagrywanie': 'Завершити запис',
   'Zaksięgowana z innym odliczeniem VAT niż w tym wierszu': 'Проведено з іншим відрахуванням ПДВ, ніж у цьому рядку',
@@ -2717,12 +2717,12 @@ const dict: Record<string, string> = {
   Zakupy: 'Покупки',
   'Zakupy i dostawy': 'Закупівлі та поставки',
   'Zakupy i koszty': 'Закупівлі та витрати',
-  'Zakładki w menu firmy': 'Вкладки в меню фірми',
-  'Zakładki w menu firmy zmienia tylko właściciel firmy': 'Вкладки в меню фірми змінює лише власник фірми',
+  'Zakładki w menu firmy': 'Вкладки в меню компанії',
+  'Zakładki w menu firmy zmienia tylko właściciel firmy': 'Вкладки в меню компанії змінює лише власник компанії',
   'Zakładki w moim menu': 'Вкладки в моєму меню',
   Zaliczka: 'Аванс',
-  'Zaliczka CIT': 'Аванс CIT',
-  'Zaliczka po korekcie brutto': 'Аванс після коригування (брутто',
+  'Zaliczka CIT': 'Аванс податок на прибуток',
+  'Zaliczka po korekcie brutto': 'Аванс після коригування (з ПДВ',
   'Zaliczka po korekcie musi być kwotą od zera w górę': 'Аванс після коригування має бути не менше нуля',
   'Zaliczka po korekcie nie może być wyższa niż wartość zamówienia po korekcie':
     'Аванс після коригування не може перевищувати вартість замовлення після коригування',
@@ -2766,10 +2766,10 @@ const dict: Record<string, string> = {
   'Zapisano zwrot dla klienta': 'Повернення клієнту збережено',
   'Zapisano źródło adresu': 'Джерело адреси збережено',
   'Zapisano, komu zwrócić': 'Збережено, кому повернути',
-  'Zapisano: to zakup firmy': 'Збережено: це покупка фірми',
+  'Zapisano: to zakup firmy': 'Збережено: це покупка компанії',
   'Zapisuje dokument i od razu otwiera okno drukowania': 'Зберігає документ і одразу відкриває вікно друку',
   'Zapisujemy go zaszyfrowany. Zobaczy go tylko właściciel i administrator firmy':
-    'Він зберігається зашифрованим. Побачать його лише власник та адміністратор фірми',
+    'Він зберігається зашифрованим. Побачать його лише власник та адміністратор компанії',
   Zapisywanie: 'Збереження',
   Zapisz: 'Зберегти',
   'Zapisz budżet': 'Зберегти бюджет',
@@ -2813,7 +2813,7 @@ const dict: Record<string, string> = {
   'Zapłacono dnia (puste = nie zapłacono': 'Сплачено (порожньо = не сплачено',
   'Zapłacono dziś': 'Сплачено сьогодні',
   'Zapłacono prywatnie, a faktura poszła na firmę, bo w sklepie był zapisany jej NIP':
-    'Оплачено приватно, але рахунок виставлено на фірму, бо в магазині був збережений її NIP',
+    'Оплачено приватно, але рахунок виставлено на компанію, бо в магазині був збережений її код',
   'Zapłata do firmy faktoringowej': 'Сплата факторинговій компанії',
   'Zarejestruj firmę': 'Зареєструвати компанію',
   'Zarządzanie biurem': 'Керування бюро',
@@ -2877,7 +2877,7 @@ const dict: Record<string, string> = {
   'Zleceniobiorcy i podwykonawcy też mają być bezpieczni': 'Підрядники теж мають працювати безпечно',
   'Zleceniobiorcy z minimalną stawką godzinową potwierdzaj liczbę godzin i trzymaj te potwierdzenia':
     'Для виконавців з мінімальною погодинною ставкою підтверджуйте кількість годин і зберігайте ці підтвердження',
-  'Zleceniodawca – firma, dla której wystawisz fakturę': 'Замовник – фірма, якій ви виставите рахунок',
+  'Zleceniodawca – firma, dla której wystawisz fakturę': 'Замовник – компанія, якій ви виставите рахунок',
   'Zleć pomiary laboratorium i zapisz wyniki. Przekaż je pracownikom i powtarzaj badania w terminach z rozporządzenia':
     'Замовте вимірювання в лабораторії та запишіть результати. Повідомте їх працівникам і повторюйте вимірювання у строки з розпорядження',
   'Zmiana ceny lub liczby wejść dotyczy tylko nowych karnetów. Sprzedane zostają bez zmian':
@@ -2898,7 +2898,7 @@ const dict: Record<string, string> = {
   'Zmień budżet': 'Змінити бюджет',
   'Zmień dane lub ważność': 'Змінити дані або термін',
   'Zmień firmę': 'Змінити компанію',
-  'Zmień firmę biura': 'Змінити фірму бюро',
+  'Zmień firmę biura': 'Змінити компанію бюро',
   'Zmień koszt': 'Змінити вартість',
   'Zmień podział': 'Змінити поділ',
   'Zmień profil': 'Змінити профіль',
@@ -2914,14 +2914,14 @@ const dict: Record<string, string> = {
   'Zobacz zmiany': 'Переглянути зміни',
   'Zobacz, jak działa': 'Подивитися, як працює',
   'Zobowiązania podatkowe': 'Податкові зобов’язання',
-  'Zostaje netto': 'Залишається нетто',
+  'Zostaje netto': 'Залишається без ПДВ',
   'Zostaje po podatkach': 'Залишається після податків',
   'Zostaje po wydatkach': 'Залишається після витрат',
   'Zostajesz z tym modułem za opłatą. Szczegóły są w „Pakiet MiSK':
     'Ви залишили цей модуль за плату. Подробиці в «Pakiet MiSK',
   'Zostaję z modułem': 'Залишаю модуль',
   'Zostaw faktury, których termin płatności jeszcze nie minął w tym dniu':
-    'Залишити фактури, строк оплати яких на цей день ще не минув',
+    'Залишити рахунки, строк оплати яких на цей день ще не минув',
   'Zostaw kontakt, a zadzwonimy, zapytamy, czego potrzebujesz, i dobierzemy program do Twojej firmy. Rozmowa do niczego nie zobowiązuje':
     "Залиште контакт: ми зателефонуємо, запитаємо, що вам потрібно, і підберемо програму для вашої компанії. Розмова ні до чого не зобов'язує",
   'Zostało wejść': 'Залишилось відвідувань',
@@ -2970,7 +2970,7 @@ const dict: Record<string, string> = {
   'brak faktury': 'немає рахунку',
   'brak odczytu': 'немає показань',
   'brakuje dla': 'бракує для',
-  'brutto), bo zmieniono ją ręcznie': 'брутто), бо рахунок змінено вручну',
+  'brutto), bo zmieniono ją ręcznie': 'з ПДВ), бо рахунок змінено вручну',
   'brzmienie z': 'редакція від',
   'co miesiąc': 'щомісяця',
   cze: 'чер',
@@ -2992,7 +2992,7 @@ const dict: Record<string, string> = {
   'drugie tankowanie tego dnia': 'друга заправка за день',
   dzień: 'день',
   dzisiaj: 'сьогодні',
-  'faktura z dni tego zakupu': 'фактура за дні цієї покупки',
+  'faktura z dni tego zakupu': 'рахунок за дні цієї покупки',
   'faktury, podatki, bank i kadry do {n} pracowników': 'рахунки, податки, банк і кадри до {n} працівників',
   'funkcje, które są tylko w Premium': 'функції, які є лише в Premium',
   'godz. Cennik klienta nie ma stawki za ten czas, więc program go nie dolicza':
@@ -3046,10 +3046,10 @@ const dict: Record<string, string> = {
   'miasto z listy': 'місто зі списку',
   'miesiące za darmo': 'місяці безкоштовно',
   'miesiące za darmo, potem {n} zł netto miesięcznie, jeśli zostawisz':
-    'місяці безкоштовно, потім {n} zł нетто на місяць, якщо залишите',
+    'місяці безкоштовно, потім {n} грн без ПДВ на місяць, якщо залишите',
   miesięcy: 'місяців',
   'moduł 42 zł, 3 moduły 100 zł, 5 modułów 150 zł netto miesięcznie':
-    'модуль 42 zł, 3 модулі 100 zł, 5 модулів 150 zł нетто на місяць',
+    'модуль 42 грн, 3 модулі 100 грн, 5 модулів 150 грн без ПДВ на місяць',
   'na fakturze': 'у рахунку',
   'na fakturę': 'до рахунку',
   'na jakim koncie to jest': 'на якому акаунті це',
@@ -3058,7 +3058,7 @@ const dict: Record<string, string> = {
   'na plus: zysk przed podatkami': 'у плюсі: прибуток до податків',
   'na tym urządzeniu': 'на цьому пристрої',
   'najbliższe Twojej branży, Twoje funkcje włączymy': 'найближче до вашої галузі, потрібні функції увімкнемо',
-  'nazwa firmy z listy': 'назва фірми зі списку',
+  'nazwa firmy z listy': 'назва компанії зі списку',
   'nazwa klienta': 'назва клієнта',
   'nazwa@firma.pl': 'ім’я@компанія.ua',
   'nie ma już tego składnika': 'цього інгредієнта вже немає',
@@ -3135,7 +3135,7 @@ const dict: Record<string, string> = {
   'poza sprzedażą': 'не в продажу',
   'pracy, więc marży i oceny jeszcze nie liczymy. Uzupełnij „Koszt godziny” w zakładce „Pracownicy':
     'роботи, тому маржа й оцінка поки не рахуються. Заповніть «Вартість години» на вкладці «Працівники',
-  'propozycja: jedna płatność, kilka faktur': 'пропозиція: один платіж, кілька фактур',
+  'propozycja: jedna płatność, kilka faktur': 'пропозиція: один платіж, кілька рахунків',
   'prowadzi na stronę': 'веде на сайт',
   'przelew zlecony': 'переказ доручено',
   'przypisanego do konta': 'прив’язаного до акаунта',
@@ -3166,7 +3166,7 @@ const dict: Record<string, string> = {
   'spoza magazynu': 'не зі складу',
   'sprawdzamy dane': 'перевіряємо дані',
   'sprzedaż minus koszty netto, przed podatkami. To nie jest stan konta':
-    'продажі мінус витрати нетто, до податків. Це не залишок на рахунку',
+    'продажі мінус витрати без ПДВ, до податків. Це не залишок на рахунку',
   'stała kwota': 'стала сума',
   sty: 'січ',
   styczeń: 'січень',
@@ -3176,7 +3176,7 @@ const dict: Record<string, string> = {
     'керівник побачить прохання й ціну, а потім вирішить. Ви нічого не платите',
   'szkic usunięty': 'чернетку видалено',
   'są na początku listy, każda z fakturą albo zestawem faktur na przycisku':
-    'на початку списку, у кожної на кнопці фактура або набір фактур',
+    'на початку списку, у кожної на кнопці рахунок або набір рахунків',
   'ta sama kwota': 'та сама сума',
   'tego klienta obsługuje więcej niż jedno biuro i nie wiadomo, dla którego była ta praca. Jeśli dla Twojego, dopisz ją w pozycjach':
     'цього клієнта обслуговує більше одного бюро, і невідомо, для якого була ця робота. Якщо для вашого, додайте її в позиції',
@@ -3185,13 +3185,13 @@ const dict: Record<string, string> = {
   'termin minął': 'термін минув',
   'tylko na prywatnym komputerze': 'лише на особистому комп’ютері',
   'tylko podgląd': 'лише перегляд',
-  'udostępniona już w innej firmie': 'уже відкрита в іншій фірмі',
+  'udostępniona już w innej firmie': 'уже відкрита в іншій компанії',
   ukryta: 'прихована',
-  'ukryta w firmie': 'прихована у фірмі',
+  'ukryta w firmie': 'прихована у компанії',
   'ułożona w jednym panelu': 'зібрана в одній панелі',
   'w menu': 'у меню',
   'w pakiecie': 'у пакеті',
-  'w tym wypłaty (szacunek ze składek ZUS': 'у тому числі виплати (оцінка за внесками ZUS',
+  'w tym wypłaty (szacunek ze składek ZUS': 'у тому числі виплати (оцінка за внесками ЄСВ',
   'w wydatkach': 'у витратах',
   'w {n} dni razem do zapłaty {n} zł, bez liczenia wpłat od klientów':
     'за {n} днів разом до сплати {n} зл, без урахування оплат від клієнтів',
@@ -3225,7 +3225,7 @@ const dict: Record<string, string> = {
   'zostało dni': 'залишилось днів',
   zwrot: 'повернення',
   'zwrot dla klienta': 'повернення клієнту',
-  'zwykle ok. {n} zł, ok. {n}. dnia miesiąca': 'зазвичай бл. {n} злотих, близько {n} числа',
+  'zwykle ok. {n} zł, ok. {n}. dnia miesiąca': 'зазвичай бл. {n} гривень, близько {n} числа',
   Ładowanie: 'Завантаження',
   'Ładunek nie może się przesuwać ani wystawać bez oznaczenia, a auto nie może ważyć więcej, niż pozwala dowód. Woź pasy i maty, sprawdź je przed drogą':
     'Вантаж не може зсуватися чи виступати без позначення, а авто не може важити більше, ніж дозволено в документах. Возіть ремені та мати, перевіряйте їх перед дорогою',
@@ -3233,7 +3233,7 @@ const dict: Record<string, string> = {
   'Łączę {n}/{n': 'Пов’язую {n}/{n',
   'Ściany wykopu': 'Стінки котловану',
   'Średnie i duże firmy z wymienionych branż muszą wpisać się do wykazu w 6 miesięcy i wdrożyć zabezpieczenia. Sprawdź załączniki do ustawy':
-    'Середні й великі фірми із зазначених галузей мають за 6 місяців внести себе до реєстру та запровадити захист. Перевірте додатки до закону',
+    'Середні й великі компанії із зазначених галузей мають за 6 місяців внести себе до реєстру та запровадити захист. Перевірте додатки до закону',
   Środa: 'Середа',
   'Środki trwałe': 'Основні засоби',
   'Środki trwałe i WNiP': 'Основні засоби і НМА',
@@ -3442,9 +3442,9 @@ const dict: Record<string, string> = {
   'Записи зберігаються в приватному сховищі, без публічних посилань. Прослухати може лише автор, а після передачі – бухгалтер, власник і адміністратор компанії. Запис видаляється автоматично через 90 днів (розшифровка залишається в історії розмови); автор може видалити його раніше':
     'Записи зберігаються в приватному сховищі, без публічних посилань. Прослухати може лише автор, а після передачі – бухгалтер, власник і адміністратор компанії. Запис видаляється автоматично через 90 днів (розшифровка залишається в історії розмови); автор може видалити його раніше',
   'Записи, надіслані MiSKA через WhatsApp і в застосунку (кнопка зі звуковою хвилею біля поля питання). Їх можна прослухати, прочитати розшифровку і передати бухгалтеру':
-    'Записи, надіслані MiSKA через WhatsApp і в застосунку (кнопка зі звуковою хвилею біля поля питання). Їх можна прослухати, прочитати розшифровку і передати бухгалтеру',
+    'Записи, надіслані MiSKa через WhatsApp і в застосунку (кнопка зі звуковою хвилею біля поля питання). Їх можна прослухати, прочитати розшифровку і передати бухгалтеру',
   'Записів ще немає. Запишіть повідомлення в MiSKA або надішліть голосове в WhatsApp MiSKA':
-    'Записів ще немає. Запишіть повідомлення в MiSKA або надішліть голосове в WhatsApp MiSKA',
+    'Записів ще немає. Запишіть повідомлення в MiSKa або надішліть голосове в WhatsApp MiSKa',
   'Запитання бухгалтера': 'Запитання бухгалтера',
   'Заповнити дані': 'Заповнити дані',
   'Зараховані рахунки': 'Зараховані рахунки',
@@ -3476,7 +3476,7 @@ const dict: Record<string, string> = {
   'Календар термінів': 'Календар термінів',
   Картка: 'Картка',
   Каса: 'Каса',
-  'Каса – готівка у фірмі': 'Каса – готівка у фірмі',
+  'Каса – готівка у фірмі': 'Каса – готівка у компанії',
   'Категорія витрат': 'Категорія витрат',
   Квитанція: 'Квитанція',
   'Квитки, готелі та інші документи': 'Квитки, готелі та інші документи',
@@ -3520,7 +3520,7 @@ const dict: Record<string, string> = {
   'Назад до рахунків': 'Назад до рахунків',
   'Назад до списку': 'Назад до списку',
   'Назва (необовʼязково': 'Назва (необовʼязково',
-  'Назва (фірма або ім’я та прізвище': 'Назва (фірма або ім’я та прізвище',
+  'Назва (фірма або ім’я та прізвище': 'Назва (компанія або ім’я та прізвище',
   'Назва постачальника': 'Назва постачальника',
   'Накладна від постачальника': 'Накладна від постачальника',
   'Накладні від постачальників': 'Накладні від постачальників',
@@ -3592,7 +3592,7 @@ const dict: Record<string, string> = {
   'Передоплата активна': 'Передоплата активна',
   'Передоплата постачальнику': 'Передоплата постачальнику',
   Передоплати: 'Передоплати',
-  'Перенести до фірми з кодом покупця': 'Перенести до фірми з кодом покупця',
+  'Перенести до фірми з кодом покупця': 'Перенести до компанії з кодом покупця',
   'Платежі податків і ЄСВ': 'Платежі податків і ЄСВ',
   'Платежі податків і ЄСВ порівнюємо із сумами, які порахував і надіслав бухгалтер: сплачено повністю, частково чи з переплатою':
     'Платежі податків і ЄСВ порівнюємо із сумами, які порахував і надіслав бухгалтер: сплачено повністю, частково чи з переплатою',
@@ -3692,7 +3692,7 @@ const dict: Record<string, string> = {
   'Редагувати запис': 'Редагувати запис',
   'Реєстрація податкових накладних за 16–кінець місяця': 'Реєстрація податкових накладних за 16–кінець місяця',
   'Реєстрація податкових накладних за 1–15 число': 'Реєстрація податкових накладних за 1–15 число',
-  'Розпізнає MiSKA (ШІ': 'Розпізнає MiSKA (ШІ',
+  'Розпізнає MiSKA (ШІ': 'Розпізнає MiSKa (ШІ',
   'Рух у касі': 'Рух у касі',
   'Різниця до сплати': 'Різниця до сплати',
   'Річна декларація з податку на прибуток і фінансова звітність':
@@ -3728,7 +3728,7 @@ const dict: Record<string, string> = {
   'Створити видаткову накладну': 'Створити видаткову накладну',
   'Створіть її з комерційної пропозиції одним кліком або з нуля, з позиціями з прайс-листа':
     'Створіть її з комерційної пропозиції одним кліком або з нуля, з позиціями з прайс-листа',
-  'Стороння фірма': 'Стороння фірма',
+  'Стороння фірма': 'Стороння компанія',
   'Строк повернення': 'Строк повернення',
   'Сума до сплати (грн': 'Сума до сплати (грн',
   'Сума за договором (грн': 'Сума за договором (грн',

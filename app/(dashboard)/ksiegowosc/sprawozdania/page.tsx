@@ -1,7 +1,7 @@
 'use client'
 
 import { useLoadTicket } from '@/lib/use-current-load'
-import { APP_LOCALE } from '@/lib/country'
+import { APP_LOCALE, IS_UA } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, FileBarChart, Loader2, Printer, RefreshCw, Trash2, Wand2 } from 'lucide-react'
@@ -214,10 +214,15 @@ export default function StatementsPage() {
             <TabsTrigger value="cf">Przepływy pieniężne</TabsTrigger>
             <TabsTrigger value="cit">CIT</TabsTrigger>
             <TabsTrigger value="close">Zamknięcie roku</TabsTrigger>
-            <TabsTrigger value="jpk">JPK_KR_PD</TabsTrigger>
-            <TabsTrigger value="jpkst">JPK_ST_KR i wysyłka</TabsTrigger>
-            <TabsTrigger value="esf">e-Sprawozdanie</TabsTrigger>
-            <TabsTrigger value="krs">Zatwierdzenie i KRS</TabsTrigger>
+            {/* Pliki i wysyłka do polskich urzędów (MF, KRS) – nie w wersji ukraińskiej */}
+            {!IS_UA && (
+              <>
+                <TabsTrigger value="jpk">JPK_KR_PD</TabsTrigger>
+                <TabsTrigger value="jpkst">JPK_ST_KR i wysyłka</TabsTrigger>
+                <TabsTrigger value="esf">e-Sprawozdanie</TabsTrigger>
+                <TabsTrigger value="krs">Zatwierdzenie i KRS</TabsTrigger>
+              </>
+            )}
             <TabsTrigger value="export">Eksport do innych programów</TabsTrigger>
             <TabsTrigger value="archive">Dokumentacja i archiwum</TabsTrigger>
           </TabsList>
@@ -777,31 +782,33 @@ export default function StatementsPage() {
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Sprawozdanie finansowe i JPK</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p>
-                  <b>e-Sprawozdanie finansowe</b> (XML jednostki mikro albo małej) pobierzesz w zakładce{' '}
-                  <button type="button" className="underline" onClick={() => setTab('esf')}>
-                    e-Sprawozdanie
-                  </button>
-                  . Uchwały, terminy i listę kroków do KRS znajdziesz w zakładce{' '}
-                  <button type="button" className="underline" onClick={() => setTab('krs')}>
-                    Zatwierdzenie i KRS
-                  </button>
-                  .
-                </p>
-                <p>
-                  <b>JPK_KR_PD</b> (księgi rachunkowe do CIT-8) pobierzesz w zakładce{' '}
-                  <button type="button" className="underline" onClick={() => setTab('jpk')}>
-                    JPK_KR_PD
-                  </button>
-                  .
-                </p>
-              </CardContent>
-            </Card>
+            {!IS_UA && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Sprawozdanie finansowe i JPK</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <p>
+                    <b>e-Sprawozdanie finansowe</b> (XML jednostki mikro albo małej) pobierzesz w zakładce{' '}
+                    <button type="button" className="underline" onClick={() => setTab('esf')}>
+                      e-Sprawozdanie
+                    </button>
+                    . Uchwały, terminy i listę kroków do KRS znajdziesz w zakładce{' '}
+                    <button type="button" className="underline" onClick={() => setTab('krs')}>
+                      Zatwierdzenie i KRS
+                    </button>
+                    .
+                  </p>
+                  <p>
+                    <b>JPK_KR_PD</b> (księgi rachunkowe do CIT-8) pobierzesz w zakładce{' '}
+                    <button type="button" className="underline" onClick={() => setTab('jpk')}>
+                      JPK_KR_PD
+                    </button>
+                    .
+                  </p>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           <TabsContent value="jpk">

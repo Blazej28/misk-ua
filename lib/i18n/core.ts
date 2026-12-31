@@ -70,6 +70,29 @@ export function templateKeyOf(core: string): string | null {
   return /\d/.test(core) ? core.replace(NUM_RE, '{n}') : null
 }
 
+/** Napisy sklejone z nazwą („Zwiń: Do zapłaty”): w słowniku jest wzór z {x}, a nazwę tłumaczymy osobno. */
+const NAMED = [
+  'Zwiń: {x}',
+  'Więcej: {x}',
+  'Zmień skrót: {x}',
+  '{x} w moim menu',
+  '{x} w menu firmy',
+  '{x} (szacunek',
+  '{x} (podpowiedź – ołówek albo prawy klik zmienia skrót',
+]
+
+function translateNamed(key: string, dict: Dict): string | null {
+  for (const pattern of NAMED) {
+    const [before, after] = pattern.split('{x}')
+    if (key.length <= before.length + after.length || !key.startsWith(before) || !key.endsWith(after)) continue
+    const tpl = dict[pattern]
+    const name = key.slice(before.length, key.length - after.length)
+    if (!tpl) return null
+    return tpl.replace('{x}', () => translateText(name, dict) ?? name)
+  }
+  return null
+}
+
 /**
  * Tłumaczy napis zachowując znaki dookoła; zwraca null, gdy nie ma tłumaczenia.
  * `onMissing` dostaje klucz, którego brakuje w słowniku (do dociągnięcia z serwera).
@@ -89,8 +112,12 @@ export function translateText(s: string, dict: Dict, onMissing?: (key: string) =
       let i = 0
       tr = tplTr.replace(/\{n\}/g, () => nums[i++] ?? '')
     } else {
-      onMissing?.(tpl ?? key)
-      return null
+      const named = translateNamed(key, dict)
+      if (named === null) {
+        onMissing?.(tpl ?? key)
+        return null
+      }
+      tr = named
     }
   }
   if (!tr || tr === key) return null

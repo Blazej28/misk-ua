@@ -11,7 +11,7 @@ import { translateText, type Dict } from './core'
 
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const
 const SKIP_SELECTOR =
-  '[data-no-i18n],[translate="no"],script,style,noscript,textarea,code,pre,[contenteditable="true"],.invoice-sheet'
+  '[data-no-i18n],[translate="no"],script,style,noscript,code,pre,[contenteditable="true"],.invoice-sheet'
 
 interface NodeState {
   pl: string
@@ -134,6 +134,8 @@ export class DomTranslator {
   private translateTextNode(t: Text, checked = false) {
     const value = t.nodeValue ?? ''
     if (!value.trim()) return
+    // Treść pola tekstowego pisze użytkownik; tłumaczymy tylko jego podpowiedź (placeholder)
+    if (t.parentElement?.tagName === 'TEXTAREA') return
     if (!checked && this.skipped(t.parentElement)) return
     const st = this.texts.get(t)
     // Węzeł już przetłumaczony i nie zmieniony przez Reacta

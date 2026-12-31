@@ -16,6 +16,7 @@ import { ZusPersonFields } from '@/components/hr/zus-person-fields'
 import { Switch } from '@/components/ui/switch'
 import { EDUCATION_LEVELS } from '@/lib/hr/vacation'
 import { todayInCountry } from '@/lib/today'
+import { IS_UA } from '@/lib/country'
 
 export type EmployeeFormValues = {
   first_name: string
@@ -162,24 +163,27 @@ export function EmployeeForm({
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {text('first_name', 'Imię *', { required: true })}
           {text('last_name', 'Nazwisko *', { required: true })}
-          <div className="space-y-2">
-            {text('pesel', 'PESEL', {
-              inputMode: 'numeric',
-              maxLength: 11,
-              pattern: '\\d{11}',
-              title: '11 cyfr',
-              onChange: e => {
-                const pesel = e.target.value.replace(/\s/g, '')
-                setV(prev => ({
-                  ...prev,
-                  pesel,
-                  birth_date: birthDateAfterPeselChange(prev.pesel, pesel, prev.birth_date),
-                }))
-              },
-            })}
-            <PeselHint pesel={v.pesel} birthDate={v.birth_date} />
-          </div>
-          {text('birth_date', 'Data urodzenia (uzupełnia się z PESEL)', { type: 'date' })}
+          {/* PESEL, PIT-2, PPK i ZUS są tylko w Polsce; w UA osobę identyfikuje РНОКПП (pole niżej) */}
+          {!IS_UA && (
+            <div className="space-y-2">
+              {text('pesel', 'PESEL', {
+                inputMode: 'numeric',
+                maxLength: 11,
+                pattern: '\\d{11}',
+                title: '11 cyfr',
+                onChange: e => {
+                  const pesel = e.target.value.replace(/\s/g, '')
+                  setV(prev => ({
+                    ...prev,
+                    pesel,
+                    birth_date: birthDateAfterPeselChange(prev.pesel, pesel, prev.birth_date),
+                  }))
+                },
+              })}
+              <PeselHint pesel={v.pesel} birthDate={v.birth_date} />
+            </div>
+          )}
+          {text('birth_date', IS_UA ? 'Data urodzenia' : 'Data urodzenia (uzupełnia się z PESEL)', { type: 'date' })}
           {text('email', 'E-mail', { type: 'email' })}
           {text('phone', 'Telefon', { type: 'tel' })}
           {text('nip', PO.fieldNip, { inputMode: 'numeric', maxLength: 13 })}
@@ -264,12 +268,14 @@ export function EmployeeForm({
             <Label htmlFor="notes">Uwagi</Label>
             <Textarea id="notes" value={v.notes} onChange={e => set('notes', e.target.value)} rows={3} />
           </div>
-          <div className="md:col-span-2">
-            <ZusPersonFields
-              value={v}
-              onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)}
-            />
-          </div>
+          {!IS_UA && (
+            <div className="md:col-span-2">
+              <ZusPersonFields
+                value={v}
+                onChange={(k, x) => set(k as keyof EmployeeFormValues, (typeof x === 'string' ? x : '') as never)}
+              />
+            </div>
+          )}
           <div className="space-y-2 rounded-lg border p-3 md:col-span-2">
             <p className="font-medium">Ustawienia do list płac i urlopów</p>
             <div className="max-w-md space-y-1">
@@ -288,21 +294,22 @@ export function EmployeeForm({
                 </SelectContent>
               </Select>
             </div>
-            {(
-              [
-                ['pit2', 'PIT-2 złożony (kwota zmniejszająca podatek co miesiąc)'],
-                ['ppk', 'Uczestniczy w PPK (pracownik 2%, pracodawca 1,5%)'],
-                ['elevated_costs', 'Podwyższone koszty 300 грн (dojazd z innej miejscowości)'],
-                ['youth_relief', 'Ulga dla młodych do 26 lat (gdy wiek się zgadza)'],
-                ['student', 'Student lub uczeń do 26 lat (zlecenie bez składek ZUS)'],
-                ['voluntary_sickness', 'Dobrowolne chorobowe na zleceniu (2,45%)'],
-              ] as const
-            ).map(([k, label]) => (
-              <label key={k} className="flex items-center gap-2 text-sm">
-                <Switch checked={v[k]} onCheckedChange={x => set(k, x)} />
-                {label}
-              </label>
-            ))}
+            {!IS_UA &&
+              (
+                [
+                  ['pit2', 'PIT-2 złożony (kwota zmniejszająca podatek co miesiąc)'],
+                  ['ppk', 'Uczestniczy w PPK (pracownik 2%, pracodawca 1,5%)'],
+                  ['elevated_costs', 'Podwyższone koszty 300 грн (dojazd z innej miejscowości)'],
+                  ['youth_relief', 'Ulga dla młodych do 26 lat (gdy wiek się zgadza)'],
+                  ['student', 'Student lub uczeń do 26 lat (zlecenie bez składek ZUS)'],
+                  ['voluntary_sickness', 'Dobrowolne chorobowe na zleceniu (2,45%)'],
+                ] as const
+              ).map(([k, label]) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <Switch checked={v[k]} onCheckedChange={x => set(k, x)} />
+                  {label}
+                </label>
+              ))}
           </div>
         </CardContent>
       </Card>
